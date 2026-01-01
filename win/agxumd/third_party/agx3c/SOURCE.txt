@@ -1,0 +1,22 @@
+agx3c: native shader compile path of the generator tree (tools/agx3c), headers only.
+Source       tools/agx3c of this repository, copied verbatim from the development tree the headers were built from
+Files        agx3c.h        = tools/agx3c/native/agx3c.h
+             agx3_binding.h = tools/agx3c/be/agx3_binding.h
+Copied verbatim (sha256 below).  The LIBRARIES are NOT here: libagx3c holds the encoder table image extracted from Apple's code and captured program templates, and is built per
+architecture from that repository (tools/agx3c/native/win/build-native.cmd: agx3c.lib, plus dxil-spirv.lib and mesa-nir-vtn.lib of tools/dxilfe/win/build-chain.cmd).  The UMD build
+(win/agxumd/build-m2c.cmd) takes them from AGX3C_LIB_DIR\<arch>\ at build time; tests/agxumd_host/check_agx3c_headers.sh compares these headers with the commit above when the repository is present.
+32857d28f4d1a743a3867926b3b1e0d34a9c5d51d2badaba082f166625f22fb4  third_party/agx3c/agx3_binding.h
+7fc195734d86eca2891e749b5514cfaf8e0b1d468d7b0397901543e394b9f842  third_party/agx3c/agx3c.h
+
+a development stream (2026-11-24): both headers now equal tools/agx3c/native/agx3c.h and tools/agx3c/be/agx3_binding.h OF THIS REPOSITORY (the compiler tree is merged here from a development stream);
+added: AGX3_PS_* (pixel constant buffers), agx3c_result.nbuf for pixel stages.  check_agx3c_headers.sh compares with the in-tree files first.
+
+a development stream (2026-11-24): both headers again equal the in-tree files; added: struct agx3_blend and the blend factor / operation enums (agx3_pipeline_key.blend), agx3c_key.want_listing,
+agx3c_result.blend_tile / blend_const / listing (BLEND.md).
+
+a development stream (2026-11-24, CAPTURE-G-COMPILER.md section 13): both headers again equal the in-tree files (they had fallen behind: agx3c_result.tex_pairs / load_sampler / ps_gentex, the
+compute descriptor-pair block of agx3_binding.h); the UMD reads ps_gentex and load_sampler for the general pixel texture path.
+
+a development stream (2026-11-27, GG2B): agx3c.h again equals tools/agx3c/native/agx3c.h (agx3c_key.gg_mask + AGX3C_GG_* bits, the vertex formats AGX3C_VF_UNORM8X1 .. UINT10_10_10_2); agx3_binding.h unchanged.
+
+a development stream (2026-12-01): agx3_binding.h equals the in-tree file again; added AGX3_PSF_PAIRS (OITCHAIN part B: bits 8..15 of ps_img_form).

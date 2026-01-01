@@ -1,0 +1,1695 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* SPDX-FileCopyrightText: The Asahi Linux Contributors */
+/* SPDX-FileCopyrightText: 2026 Sasha Kot */
+/* Portions derived from m1n1, MIT, see openboot/LICENSE.MIT */
+
+#include "hv_sprr.h"
+#include "cpu_regs.h"
+#include "hv.h"
+#include "malloc.h"
+#include "memory.h"
+#include "smp.h"
+#include "string.h"
+#include "utils.h"
+#include "xnuboot.h"
+
+#define HV_SPRR_NO_ACCESS (~0ULL)
+
+// only 16K granule is supported, no Rosetta under this emulation
+#define SPRR_PAGE_SHIFT 14
+#define SPRR_PT_ENTRIES 2048
+#define SPRR_OA_MASK    GENMASK(47, SPRR_PAGE_SHIFT)
+
+#define SPRR_IDX_PXN    BIT(0)
+#define SPRR_IDX_UXN    BIT(1)
+#define SPRR_IDX_AP_EL0 BIT(2)
+#define SPRR_IDX_AP_RO  BIT(3)
+
+static u8 sprr_perm_nibble(u64 perm, u32 index)
+{
+    return (perm >> (index * 4)) & 0xf;
+}
+
+#define SPRR_WP_N_BUCKETS     4096
+#define SPRR_N_CACHED_SHADOWS 256
+
+#define SPRR_VECTOR_VA          0xffffffffffffc000UL
+#define SPRR_VECTOR_STRIDE      0x80
+#define SPRR_VECTOR_TYPE        GENMASK(1, 0)
+#define SPRR_VECTOR_TYPE_SYNC   0
+#define SPRR_VECTOR_TYPE_IRQ    1
+#define SPRR_VECTOR_TYPE_FIQ    2
+#define SPRR_VECTOR_TYPE_SERROR 3
+extern const u8 hv_sprr_vectors[SZ_16K];
+
+static struct hv_sprr_cpu hv_sprr_cpus[MAX_CPUS];
+static struct hv_sprr_shadow sprr_shadows[SPRR_N_CACHED_SHADOWS];
+static u32 sprr_lru_clock;
+
+static struct hv_sprr_cpu *hv_sprr_this(void)
+{
+    return &hv_sprr_cpus[smp_id()];
+}
+
+static u64 apple_timer_now(void)
+{
+    return mrs(SYS_IMP_APL_CNTVCT_ALIAS_EL0);
+}
+
+bool hv_sprr_timer_pending(void)
+{
+    struct hv_sprr_cpu *cpu = hv_sprr_this();
+
+    if (hv_sptm_mode != SPTM_EMULATION)
+        return false;
+    if (!(cpu->shadow[HV_VREG_APL_CNTV_CTL_EL0] & CNTx_CTL_ENABLE))
+        return false;
+    if (cpu->shadow[HV_VREG_APL_CNTV_CTL_EL0] & CNTx_CTL_IMASK)
+        return false;
+
+    return (s64)(cpu->timer_deadline - apple_timer_now()) <= 0;
+}
+
+void hv_sprr_timer_arm(void)
+{
+    struct hv_sprr_cpu *cpu = hv_sprr_this();
+
+    if (hv_sptm_mode != SPTM_EMULATION)
+        return;
+    if (!(cpu->shadow[HV_VREG_APL_CNTV_CTL_EL0] & CNTx_CTL_ENABLE))
+        return;
+    if (cpu->shadow[HV_VREG_APL_CNTV_CTL_EL0] & CNTx_CTL_IMASK)
+        return;
+
+    /* Check if the guest's timer has already expired */
+    s64 apple_delta = cpu->timer_deadline - apple_timer_now();
+    if (apple_delta <= 0) {
+        hv_update_fiq();
+        return;
+    }
+
+    /* Scale the guest's Apple timer (24 MHz on M4 Pro) to host timer ticks (1GHz on M4 Pro) */
+    u64 host_ticks = DIV_ROUND_UP(apple_delta * mrs(CNTFRQ_EL0), mrs(SYS_IMP_APL_CNTFRQ_EL0));
+    u64 host_now = mrs(CNTPCT_EL0);
+    s64 host_remaining = mrs(CNTP_CVAL_EL0) - host_now;
+
+    /* Make sure we don't postpone openboot's timer */
+    if (host_remaining <= 0)
+        return;
+    if (host_ticks >= (u64)host_remaining)
+        return;
+    msr(CNTP_CVAL_EL0, host_now + host_ticks);
+    sysop("isb");
+}
+
+static const u8 sprr_protection_regs[] = {
+    HV_VREG_CTRR_C_LWR_EL1,     HV_VREG_CTRR_C_UPR_EL1,     HV_VREG_CTRR_C_CTL_EL1,
+    HV_VREG_CTRR_D_LWR_EL1,     HV_VREG_CTRR_D_UPR_EL1,     HV_VREG_CTRR_D_CTL_EL1,
+    HV_VREG_CTXR_A_LWR_EL1,     HV_VREG_CTXR_A_UPR_EL1,     HV_VREG_CTXR_A_CTL_EL1,
+    HV_VREG_CTXR_B_LWR_EL1,     HV_VREG_CTXR_B_UPR_EL1,     HV_VREG_CTXR_B_CTL_EL1,
+    HV_VREG_CTXR_C_LWR_EL1,     HV_VREG_CTXR_C_UPR_EL1,     HV_VREG_CTXR_C_CTL_EL1,
+    HV_VREG_CTXR_D_LWR_EL1,     HV_VREG_CTXR_D_UPR_EL1,     HV_VREG_CTXR_D_CTL_EL1,
+    HV_VREG_CTRR_A_CTL_EL1,     HV_VREG_CTRR_B_CTL_EL1,     HV_VREG_ACC_CTRR_A_CTL_EL2,
+    HV_VREG_ACC_CTRR_B_CTL_EL2, HV_VREG_ACC_CTRR_C_CTL_EL2, HV_VREG_ACC_CTRR_D_CTL_EL2,
+    HV_VREG_ACC_CTXR_A_CTL_EL2, HV_VREG_ACC_CTXR_B_CTL_EL2, HV_VREG_ACC_CTXR_C_CTL_EL2,
+    HV_VREG_ACC_CTXR_D_CTL_EL2,
+};
+
+static void sprr_init_cpu(int i)
+{
+    struct hv_sprr_cpu *cpu = &hv_sprr_cpus[i];
+
+    cpu->apctl_el1 = APCTL_ENABLE_EL1;
+    cpu->timer_deadline = 0;
+    memset(cpu->shadow, 0, sizeof(cpu->shadow));
+
+    /* SPTM either panics or gets stuck in a polling loop if any bit here isn't set */
+    cpu->shadow[HV_VREG_HCR_EL2] = HCR_RW | HCR_E2H | HCR_APK | HCR_API;
+    cpu->shadow[HV_VREG_APSTS_EL1] = 1;
+
+    /* SPTM expects CTRR to be enabled and locked */
+    cpu->shadow[HV_VREG_CTRR_A_CTL_EL1] = 0x8000000000000001;
+    cpu->shadow[HV_VREG_CTRR_B_CTL_EL1] = 0x8000000000000001;
+    cpu->shadow[HV_VREG_ACC_CTRR_A_CTL_EL2] = 0x8000000000000001;
+    cpu->shadow[HV_VREG_ACC_CTRR_B_CTL_EL2] = 0x8000000000000001;
+    cpu->shadow[HV_VREG_ACC_CTRR_C_CTL_EL2] = 0x8000000000000001;
+    cpu->shadow[HV_VREG_ACC_CTRR_D_CTL_EL2] = 0x8000000000000001;
+
+    /*
+     * This is another set of CTRR registers and presumably these values mean
+     * at least enabled and locked as well. SPTM will panic if it finds anything
+     * different in here.
+     */
+    cpu->shadow[HV_VREG_ACC_CTXR_A_CTL_EL2] = 0xc000000000aa019a;
+    cpu->shadow[HV_VREG_ACC_CTXR_B_CTL_EL2] = 0xc0000000009a02aa;
+    cpu->shadow[HV_VREG_ACC_CTXR_C_CTL_EL2] = 0xc000000000aa026a;
+    cpu->shadow[HV_VREG_ACC_CTXR_D_CTL_EL2] = 0xc000000000aa02a9;
+}
+
+void hv_sprr_init_secondary(int cpu)
+{
+    for (u32 i = 0; i < ARRAY_SIZE(sprr_protection_regs); i++)
+        hv_sprr_cpus[cpu].shadow[sprr_protection_regs[i]] =
+            hv_sprr_cpus[boot_cpu_idx].shadow[sprr_protection_regs[i]];
+}
+
+#define SCTRL_PAC_BITS (SCTLR_EnIA | SCTLR_EnIB | SCTLR_EnDA | SCTLR_EnDB)
+
+static void sprr_update_pac(u64 pstate)
+{
+    struct hv_sprr_cpu *cpu = hv_sprr_this();
+
+    if (hv_sptm_mode != SPTM_EMULATION)
+        return;
+
+    u64 enable = 0;
+    if ((pstate & SPSR_M) == SPSR_M_EL0)
+        enable = APCTL_ENABLE_EL0;
+    else
+        enable = APCTL_ENABLE_EL1;
+
+    /*
+     * On real hardware, APCTL enables an additional key for the selected exception level.
+     * Since we can't emulate that we just enable all keys in SCTRL which looks the same
+     * to the guest since the keys are opaque anyway and all that matters is that some key
+     * is used and that PAC is enabled.
+     */
+    u64 pac = cpu->sctlr_pac;
+    if ((cpu->apctl_el1 & APCTL_APPLE_MODE) && (cpu->apctl_el1 & enable))
+        pac |= SCTRL_PAC_BITS;
+
+    u64 sctlr = mrs(SYS_SCTLR_EL12);
+    sctlr &= ~SCTRL_PAC_BITS;
+    sctlr |= pac;
+    msr(SYS_SCTLR_EL12, sctlr);
+    sysop("isb");
+}
+
+static const u8 sprr_lvl_off[4] = {47, 36, 25, 14};
+
+static int sprr_start_level(u32 va_bits)
+{
+    for (int i = 0; i < 3; i++)
+        if (va_bits > sprr_lvl_off[i])
+            return i;
+    return 3;
+}
+
+static struct sprr_wp_page *sprr_wp_hash[SPRR_WP_N_BUCKETS];
+
+static struct sprr_wp_page **sprr_wp_bucket(u64 ipa)
+{
+    return &sprr_wp_hash[(ipa >> SPRR_PAGE_SHIFT) & (SPRR_WP_N_BUCKETS - 1)];
+}
+
+static struct sprr_wp_page *sprr_wp_find(u64 ipa)
+{
+    ipa &= ~(u64)(SZ_16K - 1);
+    for (struct sprr_wp_page *wp = *sprr_wp_bucket(ipa); wp; wp = wp->hnext)
+        if (wp->ipa == ipa)
+            return wp;
+    return NULL;
+}
+
+// memalign(16K, 16K) adds 16 bytes dlmalloc tracking which then grabs 32K so we'd be
+// wasting almost 50% of the allocated memory. Let's build our own silly allocator for the
+// tables instead since we'll have a *LOT* of those.
+#define SPRR_TABLE_SIZE   (SPRR_PT_ENTRIES * sizeof(u64))
+#define SPRR_CHUNK_TABLES 128
+
+struct sprr_chunk {
+    struct sprr_chunk *next;
+    u64 base, end;
+};
+
+static struct sprr_chunk *sprr_chunks;
+static void *sprr_free_tables;
+static u64 sprr_pool_base, sprr_pool_top;
+
+u64 hv_sprr_reserve_pool(u64 size)
+{
+    size = ALIGN_UP(size, SPRR_CHUNK_TABLES * SPRR_TABLE_SIZE);
+    sprr_pool_base = top_of_memory_alloc(size);
+    sprr_pool_top = sprr_pool_base + size;
+    return cur_boot_args.phys_base + cur_boot_args.mem_size;
+}
+
+static u64 *sprr_pool_alloc(void)
+{
+    if (!sprr_free_tables) {
+        u64 size = SPRR_CHUNK_TABLES * SPRR_TABLE_SIZE;
+        if (sprr_pool_top - sprr_pool_base < size)
+            panic("hv_sprr: shadow pool exhausted");
+        sprr_pool_top -= size;
+        u8 *mem = (u8 *)sprr_pool_top;
+        struct sprr_chunk *chunk = malloc(sizeof(*chunk));
+
+        chunk->base = (u64)mem;
+        chunk->end = (u64)mem + size;
+        chunk->next = sprr_chunks;
+        sprr_chunks = chunk;
+
+        hv_map_hw_ro(chunk->base, chunk->base, size);
+
+        for (u32 i = 0; i < SPRR_CHUNK_TABLES; i++) {
+            void *t = mem + i * SPRR_TABLE_SIZE;
+            *(void **)t = sprr_free_tables;
+            sprr_free_tables = t;
+        }
+    }
+
+    void *t = sprr_free_tables;
+    sprr_free_tables = *(void **)t;
+    return t;
+}
+
+static void sprr_pool_release(u64 *t)
+{
+    *(void **)t = sprr_free_tables;
+    sprr_free_tables = t;
+}
+
+static void sprr_wp_track(struct exc_info *ctx, struct sprr_mirror *mirror)
+{
+    struct sprr_wp_page *wp = sprr_wp_find(mirror->ipa);
+
+    if (!wp) {
+        u64 page = mirror->ipa & ~(u64)(SZ_16K - 1);
+        if (hv_pt_set_writable(page, false) < 0) {
+            printf("hv_sprr: cannot write-protect guest PT page at IPA 0x%lx, its shadow cannot be "
+                   "kept in sync\n",
+                   page);
+            hv_exc_proxy(ctx, START_HV, HV_PANIC, NULL);
+            return;
+        }
+        wp = malloc(sizeof(*wp));
+        memset(wp, 0, sizeof(*wp));
+        wp->ipa = page;
+        wp->hnext = *sprr_wp_bucket(page);
+        *sprr_wp_bucket(page) = wp;
+    }
+
+    mirror->hnext = wp->mirrors;
+    wp->mirrors = mirror;
+}
+
+static void sprr_wp_untrack(struct sprr_mirror *mirror)
+{
+    struct sprr_wp_page *wp = sprr_wp_find(mirror->ipa);
+    if (!wp)
+        return;
+
+    for (struct sprr_mirror **p = &wp->mirrors; *p; p = &(*p)->hnext) {
+        if (*p == mirror) {
+            *p = mirror->hnext;
+            break;
+        }
+    }
+
+    if (wp->mirrors)
+        return;
+
+    hv_pt_set_writable(wp->ipa, true);
+    for (struct sprr_wp_page **p = sprr_wp_bucket(wp->ipa); *p; p = &(*p)->hnext) {
+        if (*p == wp) {
+            *p = wp->hnext;
+            break;
+        }
+    }
+    free(wp);
+}
+
+bool hv_sprr_is_pt_page(u64 ipa)
+{
+    return sprr_wp_find(ipa) != NULL;
+}
+
+bool hv_sprr_is_shadow_page(u64 ipa)
+{
+    for (struct sprr_chunk *chunk = sprr_chunks; chunk; chunk = chunk->next)
+        if (ipa >= chunk->base && ipa < chunk->end)
+            return true;
+
+    return false;
+}
+
+static u64 sprr_ipa_to_pa(u64 ipa)
+{
+    return hv_pt_walk(ipa) & SPRR_OA_MASK;
+}
+
+static u64 *sprr_alloc_table(void)
+{
+    u64 *t = sprr_pool_alloc();
+
+    memset64(t, 0, SPRR_PT_ENTRIES * sizeof(u64));
+    return t;
+}
+
+#define SPRR_COMMPAGE_VA            0x0000000fffffc000UL
+#define SPRR_COMMPAGE_USER_TIMEBASE 0x90
+#define SPRR_COMMPAGE_CONT_HWCLOCK  0x91
+#define SPRR_COMMPAGE_xPRR_MODE     0x10c
+static struct {
+    u64 ipa;
+    u8 *data;
+} sprr_commpage;
+
+bool hv_sprr_is_commpage(u64 ipa)
+{
+    if (hv_sptm_mode != SPTM_EMULATION)
+        return false;
+    if (!sprr_commpage.data)
+        return false;
+    if (sprr_commpage.ipa != ALIGN_DOWN(ipa, SZ_16K))
+        return false;
+    return true;
+}
+
+void hv_sprr_commpage_updated(u64 ipa, u64 bytes)
+{
+    u64 off = ipa - sprr_commpage.ipa;
+    u64 end = off + bytes;
+    u64 value[4] = {0};
+
+    if (bytes > sizeof(value))
+        panic("hv_sprr: unsupported commpage store size");
+    memcpy(value, (void *)(sprr_ipa_to_pa(sprr_commpage.ipa) + off), bytes);
+
+    if (off <= SPRR_COMMPAGE_USER_TIMEBASE && SPRR_COMMPAGE_USER_TIMEBASE < end)
+        ((u8 *)value)[SPRR_COMMPAGE_USER_TIMEBASE - off] = 0;
+    if (off <= SPRR_COMMPAGE_CONT_HWCLOCK && SPRR_COMMPAGE_CONT_HWCLOCK < end)
+        ((u8 *)value)[SPRR_COMMPAGE_CONT_HWCLOCK - off] = 0;
+    if (off <= SPRR_COMMPAGE_xPRR_MODE && SPRR_COMMPAGE_xPRR_MODE < end)
+        ((u8 *)value)[SPRR_COMMPAGE_xPRR_MODE - off] = 0;
+
+    u64 dst = (u64)sprr_commpage.data + off;
+    switch (bytes) {
+        case 1:
+            write8(dst, (u8)value[0]);
+            break;
+        case 2:
+            write16(dst, (u16)value[0]);
+            break;
+        case 4:
+            write32(dst, (u32)value[0]);
+            break;
+        case 8:
+            write64(dst, value[0]);
+            break;
+        default:
+            memcpy((void *)dst, value, bytes);
+            break;
+    }
+}
+
+static u64 sprr_commpage_map(u8 level, u64 descriptor)
+{
+    u64 ipa = descriptor & SPRR_OA_MASK;
+
+    if (level != 3)
+        panic("hv_sprr: commpage not at level 3");
+    if (sprr_commpage.data && sprr_commpage.ipa != ipa)
+        panic("hv_sprr: commpage IPA changed from 0x%lx to 0x%lx", sprr_commpage.ipa, ipa);
+
+    if (!sprr_commpage.data) {
+        sprr_commpage.ipa = ipa;
+        u8 *data = (u8 *)sprr_alloc_table(); /* not actually a table but just a SZ_16K page */
+        if (hv_pt_set_writable(ipa, false) < 0)
+            panic("hv_sprr: can't protect commpage");
+
+        memcpy(data, (void *)sprr_ipa_to_pa(ipa), SZ_16K);
+        data[SPRR_COMMPAGE_USER_TIMEBASE] = 0;
+        data[SPRR_COMMPAGE_CONT_HWCLOCK] = 0;
+        data[SPRR_COMMPAGE_xPRR_MODE] = 0;
+
+        sprr_commpage.data = data;
+    }
+
+    return (descriptor & ~SPRR_OA_MASK) | (u64)sprr_commpage.data;
+}
+
+static struct sprr_mirror *sprr_mirror_table(struct exc_info *ctx, struct hv_sprr_shadow *sh,
+                                             u64 ipa, u8 level, u64 va_base, u32 nents);
+static void sprr_mirror_entry(struct exc_info *ctx, struct sprr_mirror *mirror, u32 i, u64 pa);
+
+static void sprr_mirror_free(struct sprr_mirror *mirror)
+{
+    struct sprr_mirror *next;
+    for (struct sprr_mirror *c = mirror->children; c; c = next) {
+        next = c->sibling;
+        sprr_mirror_free(c);
+    }
+    sprr_wp_untrack(mirror);
+    sprr_pool_release(mirror->el);
+    sprr_pool_release(mirror->gl);
+    free(mirror);
+}
+
+static void sprr_shadow_free(struct hv_sprr_shadow *sh)
+{
+    sprr_mirror_free(sh->top);
+
+    for (int i = 0; i < 4; i++) {
+        if (sh->vector_tables[i])
+            sprr_pool_release(sh->vector_tables[i]);
+        if (sh->amcc_tables[i])
+            sprr_pool_release(sh->amcc_tables[i]);
+    }
+
+    memset(sh, 0, sizeof(*sh));
+}
+
+static void sprr_drop_child(struct sprr_mirror *mirror, u32 i)
+{
+    for (struct sprr_mirror **p = &mirror->children; *p; p = &(*p)->sibling) {
+        if ((*p)->idx == i) {
+            struct sprr_mirror *c = *p;
+            *p = c->sibling;
+            sprr_mirror_free(c);
+            return;
+        }
+    }
+}
+
+#define SPRR_R BIT(2)
+#define SPRR_W BIT(1)
+#define SPRR_X BIT(0)
+
+/* clang-format off */
+static const u8 sprr_el_rwx[16] = {
+    0,               SPRR_R | SPRR_X, SPRR_R,          SPRR_R | SPRR_W,
+    0,               SPRR_R | SPRR_X, SPRR_R,          0,
+    0,               SPRR_X,          SPRR_R,          SPRR_R | SPRR_W,
+    0,               SPRR_R | SPRR_X, SPRR_R,          SPRR_R | SPRR_W,
+};
+
+static const u8 sprr_gl_rwx[16] = {
+    0,               0,               0,               0,
+    SPRR_R | SPRR_X, SPRR_R | SPRR_X, SPRR_R | SPRR_X, SPRR_R | SPRR_X,
+    SPRR_R,          SPRR_R,          SPRR_R,          SPRR_R,
+    SPRR_R | SPRR_W, SPRR_R | SPRR_W, SPRR_R | SPRR_W, SPRR_R | SPRR_W,
+};
+/* clang-format on */
+
+// the value that cannot be expressed are over-granted: arbitrary decision since a missing access
+// would be a fault the guest cannot handle but a missing fault might be used for e.g. copy-on-write
+// and break as well. doesn't matter in practise because XNU never seems to use any of these.
+static u64 sprr_leaf_bits(u8 k, u8 u)
+{
+    u64 bits = 0;
+
+    if (!(k & SPRR_X))
+        bits |= PTE_PXN;
+    if (!(u & SPRR_X))
+        bits |= PTE_UXN;
+    if (u & SPRR_R)
+        bits |= PTE_AP_EL0;
+    if (!((k | u) & SPRR_W))
+        bits |= PTE_AP_RO;
+
+    return bits;
+}
+
+static void sprr_leaf_init(struct hv_sprr_shadow *sh)
+{
+    for (u32 guarded = 0; guarded < 2; guarded++) {
+        const u8 *tbl = guarded ? sprr_gl_rwx : sprr_el_rwx;
+
+        for (u32 index = 0; index < SPRR_N_INDICES; index++) {
+            u8 k = tbl[sprr_perm_nibble(sh->perm_el1, index)];
+            u8 u = tbl[sprr_perm_nibble(sh->perm_el0, index)];
+
+            // no access from either kernel or userspace -> only way to express it is to just not
+            // map it
+            if (!k && !u) {
+                sh->leaf[guarded][index] = HV_SPRR_NO_ACCESS;
+                continue;
+            }
+
+            sh->leaf[guarded][index] = sprr_leaf_bits(k, u);
+        }
+    }
+}
+
+static bool pte_contains_vector_page(struct sprr_mirror *mirror, u64 va)
+{
+    struct hv_sprr_shadow *sh = mirror->owner;
+
+    /* We only need the vector page for TTBR1 / the kernel's address space */
+    if (sh->ttbr_idx != 1)
+        return false;
+
+    /* Check if this entry (which may a table) covers the target address for our vector page */
+    if (va != ALIGN_DOWN(SPRR_VECTOR_VA, BIT(sprr_lvl_off[mirror->level])))
+        return false;
+
+    return true;
+}
+
+static u64 sprr_vector_entry(struct hv_sprr_shadow *sh, u8 level)
+{
+    if (level < 3) {
+        u64 **table = &sh->vector_tables[level + 1];
+        if (!*table)
+            *table = sprr_alloc_table();
+        u32 index = (SPRR_VECTOR_VA >> sprr_lvl_off[level + 1]) & (SPRR_PT_ENTRIES - 1);
+        (*table)[index] = sprr_vector_entry(sh, level + 1);
+        return (u64)*table | PTE_VALID | PTE_TYPE;
+    }
+
+    u64 mair = mrs(SYS_MAIR_EL12);
+    for (int attr = 0; attr < 8; attr++) {
+        u8 value = mair >> (8 * attr);
+        if (value == 0xff) /* Normal Memory, Write-back, XS=0, usually at attr = 0 */
+            return (u64)hv_sprr_vectors | PTE_VALID | PTE_TYPE | PTE_ACCESS | PTE_AP_RO | PTE_UXN |
+                   PTE_SH_IS | PTE_MAIR_IDX(attr);
+    }
+
+    panic("hv_sprr: no normal-memory MAIR slot for vector page");
+}
+
+/*
+ * AMCC aperture injection (SPTM emulation only).
+ *
+ * On real M5 the AMCC/CTRR MMIO aperture [0x200000000, 0x204000000) is mapped
+ * identity (VA==PA) by the early iBoot boot-context table SPTM inherits. Under
+ * the HV that early device-identity region does not exist, and SPTM's own
+ * bootstrap never maps device MMIO (only RAM carveouts), so ctrr_lock_sptm takes
+ * a stage-1 translation fault reading e.g. 0x200000ae8 -- before the stage-2
+ * VirtualAMCC HOOK is ever consulted. Mirror the real mapping by injecting two
+ * identity device BLOCKS at L2[256]/L2[257] into the TTBR0 shadow; the stage-2
+ * HOOK then emulates the register semantics (amcc.py). Blocks (not pages) keep
+ * the two 32MB halves in distinct L2 slots with no shared L3 table.
+ * 
+ */
+#define SPRR_AMCC_LO 0x200000000UL
+#define SPRR_AMCC_HI 0x202000000UL /* second 32MB block base; together cover up to 0x204000000 */
+
+static bool pte_contains_amcc(struct sprr_mirror *mirror, u64 va)
+{
+    if (mirror->owner->ttbr_idx != 0) /* aperture is an identity low VA -> TTBR0 */
+        return false;
+    if (mirror->level < 1 || mirror->level > 2) /* blocks live at level 2 */
+        return false;
+    u64 sz = BIT(sprr_lvl_off[mirror->level]);
+    return (ALIGN_DOWN(SPRR_AMCC_LO, sz) == va) || (ALIGN_DOWN(SPRR_AMCC_HI, sz) == va);
+}
+
+static u64 sprr_amcc_entry(struct hv_sprr_shadow *sh, u8 level, u64 target_va)
+{
+    if (level < 2) {
+        u64 **table = &sh->amcc_tables[level + 1];
+        if (!*table)
+            *table = sprr_alloc_table();
+        u32 index = (target_va >> sprr_lvl_off[level + 1]) & (SPRR_PT_ENTRIES - 1);
+        (*table)[index] = sprr_amcc_entry(sh, level + 1, target_va);
+        return (u64)*table | PTE_VALID | PTE_TYPE;
+    }
+
+    /* level 2: identity device block, kernel RW, PXN|UXN. The stage-2 HOOK
+     * intercepts the access, so any device MAIR slot (fall back to normal) works. */
+    u64 mair = mrs(SYS_MAIR_EL12);
+    int dev = -1, norm = -1;
+    for (int attr = 0; attr < 8; attr++) {
+        u8 v = mair >> (8 * attr);
+        if (dev < 0 && (v == 0x00 || v == 0x04 || v == 0x08 || v == 0x0c))
+            dev = attr;
+        if (norm < 0 && v == 0xff)
+            norm = attr;
+    }
+    int attr = (dev >= 0) ? dev : norm;
+    if (attr < 0)
+        panic("hv_sprr: no device/normal MAIR slot for AMCC aperture (MAIR 0x%lx)", mair);
+    return (target_va & SPRR_OA_MASK) | PTE_VALID | PTE_ACCESS | PTE_PXN | PTE_UXN |
+           PTE_MAIR_IDX(attr);
+}
+
+static void sprr_mirror_entry(struct exc_info *ctx, struct sprr_mirror *mirror, u32 i, u64 pa)
+{
+    struct hv_sprr_shadow *sh = mirror->owner;
+    u64 d = read64(pa + i * sizeof(u64));
+    u64 va = mirror->va_base + ((u64)i << sprr_lvl_off[mirror->level]);
+
+    if (pte_contains_vector_page(mirror, va) && (d & PTE_VALID) && mirror->level == 3)
+        panic("hv_sprr: guest mapping collides with exception vector VA 0x%lx", SPRR_VECTOR_VA);
+
+    if (mirror->level < 3 && (mirror->el[i] & PTE_VALID) &&
+        FIELD_GET(PTE_TYPE, mirror->el[i]) == PTE_TABLE)
+        sprr_drop_child(mirror, i);
+
+    if (!(d & PTE_VALID)) {
+        u64 entry = 0;
+
+        /*
+         * Inject a page with custom exception vectors if this entry covers the target address.
+         * sprr_vector_entry will build the required tables if we're not already at the last level.
+         */
+        if (pte_contains_vector_page(mirror, va))
+            entry = sprr_vector_entry(sh, mirror->level);
+        else if (pte_contains_amcc(mirror, va)) {
+            if (mirror->level < 2) {
+                /* covering entry (e.g. L1[0]) invalid: build the L2 subtree with both blocks */
+                sprr_amcc_entry(sh, mirror->level, SPRR_AMCC_LO);
+                entry = sprr_amcc_entry(sh, mirror->level, SPRR_AMCC_HI);
+            } else {
+                /* at the block level (L2): inject the single device block for this index */
+                entry = sprr_amcc_entry(sh, mirror->level, va);
+            }
+        }
+
+        mirror->el[i] = mirror->gl[i] = entry;
+        return;
+    }
+
+    if (mirror->level < 3 && FIELD_GET(PTE_TYPE, d) == PTE_TABLE) {
+        // without SPRR these restrict everything below the entry, with SPRR we have no idea what
+        // they do. XNU does set them, so ignoring them potentially over-grants.
+        if (d & PTE_TABLE_PERM)
+            printf("hv_sprr: L%d[%d] (VA 0x%lx) table attrs 0x%lx ignored\n", mirror->level, i, va,
+                   FIELD_GET(PTE_TABLE_PERM, d));
+
+        if (!hv_pt_is_ram(d & SPRR_OA_MASK)) {
+            printf("hv_sprr: L%d[%d] (VA 0x%lx) points at non-RAM IPA 0x%lx, leaving unmapped\n",
+                   mirror->level, i, va, d & SPRR_OA_MASK);
+            mirror->el[i] = mirror->gl[i] = 0;
+            return;
+        }
+        struct sprr_mirror *c =
+            sprr_mirror_table(ctx, sh, d & SPRR_OA_MASK, mirror->level + 1, va, SPRR_PT_ENTRIES);
+        c->idx = i;
+        c->sibling = mirror->children;
+        mirror->children = c;
+        mirror->el[i] = ((u64)c->el & SPRR_OA_MASK) | PTE_VALID | FIELD_PREP(PTE_TYPE, PTE_TABLE);
+        mirror->gl[i] = ((u64)c->gl & SPRR_OA_MASK) | PTE_VALID | FIELD_PREP(PTE_TYPE, PTE_TABLE);
+        return;
+    }
+
+    u32 index = ((d & PTE_AP_RO) ? SPRR_IDX_AP_RO : 0) | ((d & PTE_AP_EL0) ? SPRR_IDX_AP_EL0 : 0) |
+                ((d & PTE_UXN) ? SPRR_IDX_UXN : 0) | ((d & PTE_PXN) ? SPRR_IDX_PXN : 0);
+    u64 base = d & ~(u64)(PTE_AP_RO | PTE_AP_EL0 | PTE_PXN | PTE_UXN);
+    u64 pel = sh->leaf[0][index];
+    u64 pgl = sh->leaf[1][index];
+    if (pel == HV_SPRR_NO_ACCESS)
+        mirror->el[i] = 0;
+    else {
+        u64 descriptor = base | pel;
+        if (sh->ttbr_idx == 0 &&
+            va == ALIGN_DOWN(SPRR_COMMPAGE_VA, BIT(sprr_lvl_off[mirror->level])))
+            descriptor = sprr_commpage_map(mirror->level, descriptor);
+        mirror->el[i] = descriptor;
+    }
+
+    if (pgl == HV_SPRR_NO_ACCESS)
+        mirror->gl[i] = 0;
+    else
+        mirror->gl[i] = base | pgl;
+}
+
+static struct sprr_mirror *sprr_mirror_table(struct exc_info *ctx, struct hv_sprr_shadow *sh,
+                                             u64 ipa, u8 level, u64 va_base, u32 nents)
+{
+    struct sprr_mirror *mirror = malloc(sizeof(*mirror));
+    memset(mirror, 0, sizeof(*mirror));
+
+    mirror->owner = sh;
+    mirror->ipa = ipa;
+    mirror->va_base = va_base;
+    mirror->level = level;
+    mirror->nents = nents;
+    mirror->el = sprr_alloc_table();
+    mirror->gl = sprr_alloc_table();
+    sprr_wp_track(ctx, mirror);
+
+    u64 pa = sprr_ipa_to_pa(ipa);
+    for (u32 i = 0; i < nents; i++)
+        sprr_mirror_entry(ctx, mirror, i, pa);
+
+    return mirror;
+}
+
+// if a guest tries to edit its own pagetables from EL0/GL0 something is terribly wrong
+void hv_sprr_pt_writer_check(struct exc_info *ctx, u64 ipa, u64 far)
+{
+    if (FIELD_GET(SPSR_M, ctx->spsr) != SPSR_M_EL0)
+        return;
+
+    printf("hv_sprr: EL0 write to a write-protected PT page: IPA 0x%lx VA 0x%lx PC 0x%lx "
+           "(mirror outlived the page table)\n",
+           ipa, far, ctx->elr);
+    hv_exc_proxy(ctx, START_HV, HV_PANIC, NULL);
+}
+
+void hv_sprr_pt_updated(struct exc_info *ctx, u64 ipa, u64 bytes)
+{
+    struct sprr_wp_page *wp = sprr_wp_find(ipa);
+    if (!wp)
+        return;
+
+    u64 first = ipa & ~7UL, end = ipa + bytes;
+    u64 pa = sprr_ipa_to_pa(wp->ipa);
+
+    struct sprr_mirror *next;
+    for (struct sprr_mirror *mirror = wp->mirrors; mirror; mirror = next) {
+        next = mirror->hnext;
+        for (u64 a = first; a < end; a += 8)
+            if (a >= mirror->ipa && (a - mirror->ipa) / sizeof(u64) < mirror->nents)
+                sprr_mirror_entry(ctx, mirror, (a - mirror->ipa) / sizeof(u64), pa);
+    }
+
+    // we must not do TLB maintenance here because XNU relies on running on TLBs only while
+    // the actual PTEs have changed early when it retypes its pages RO. wait for XNU to issue
+    // the TLB
+}
+
+static void sprr_write_hw_ttbr(int ttbr_idx, u64 val)
+{
+    if (ttbr_idx == 0)
+        msr(SYS_TTBR0_EL12, val);
+    else
+        msr(SYS_TTBR1_EL12, val);
+}
+
+static void sprr_set_cur_shadow(struct hv_sprr_cpu *cpu, int ttbr_idx, struct hv_sprr_shadow *sh)
+{
+    if (cpu->cur[ttbr_idx] == sh)
+        return;
+
+    if (cpu->cur[ttbr_idx])
+        cpu->cur[ttbr_idx]->active &= ~BIT(smp_id());
+    if (sh)
+        sh->active |= BIT(smp_id());
+
+    cpu->cur[ttbr_idx] = sh;
+}
+
+static void hv_sprr_switch_tables(struct hv_sprr_cpu *cpu)
+{
+    if (!cpu->sprr_en)
+        return;
+    for (int i = 0; i < 2; i++) {
+        struct hv_sprr_shadow *sh = cpu->cur[i];
+        if (!sh)
+            continue;
+        u64 top_pa = (u64)(cpu->guarded ? sh->top->gl : sh->top->el);
+        // the el/gl trees share the guest ASID but have different permissions while CPUs run in
+        // different worlds -> disallow CnP
+        sprr_write_hw_ttbr(i, (cpu->guest_ttbr[i] & ~(SPRR_OA_MASK | TTBR_CNP)) |
+                                  (top_pa & SPRR_OA_MASK));
+    }
+
+    // the trees have different perms but the same ASID so we need to invalidate here
+    sysop("dsb ishst");
+    sysop("tlbi vmalle1");
+    sysop("dsb nsh");
+    sysop("isb");
+}
+
+static struct hv_sprr_shadow *sprr_get_shadow(struct exc_info *ctx, struct hv_sprr_cpu *cpu,
+                                              int ttbr_idx, u64 guest_ttbr, u32 va_bits)
+{
+    struct hv_sprr_shadow *slot = NULL;
+
+    if (va_bits < SPRR_PAGE_SHIFT || va_bits > 48 || (guest_ttbr & TTBR_BADDR & (SZ_16K - 1)) ||
+        !hv_pt_is_ram(guest_ttbr & SPRR_OA_MASK)) {
+        printf("hv_sprr: unsupported TTBR%d root 0x%lx (%d VA bits)\n", ttbr_idx, guest_ttbr,
+               va_bits);
+        hv_exc_proxy(ctx, START_HV, HV_PANIC, NULL);
+        return NULL;
+    }
+
+    for (int i = 0; i < SPRR_N_CACHED_SHADOWS; i++) {
+        struct hv_sprr_shadow *sh = &sprr_shadows[i];
+        if (!sh->guest_ttbr) {
+            if (!slot || slot->guest_ttbr)
+                slot = sh;
+            continue;
+        }
+        if (sh->ttbr_idx == ttbr_idx && sh->va_bits == va_bits &&
+            ((sh->guest_ttbr ^ guest_ttbr) & SPRR_OA_MASK) == 0 &&
+            sh->perm_el0 == cpu->sprr_perm_el0 && sh->perm_el1 == cpu->sprr_perm_el1) {
+            sh->lru = ++sprr_lru_clock;
+            return sh;
+        }
+        if (sh->active)
+            continue;
+        if (!slot || (slot->guest_ttbr && sh->lru < slot->lru))
+            slot = sh;
+    }
+
+    if (!slot) {
+        printf("hv_sprr: shadow cache exhausted\n");
+        hv_exc_proxy(ctx, START_HV, HV_PANIC, NULL);
+        return NULL;
+    }
+
+    if (slot->guest_ttbr)
+        sprr_shadow_free(slot);
+
+    int start = sprr_start_level(va_bits);
+    slot->guest_ttbr = guest_ttbr;
+    slot->va_bits = va_bits;
+    slot->ttbr_idx = ttbr_idx;
+    slot->perm_el0 = cpu->sprr_perm_el0;
+    slot->perm_el1 = cpu->sprr_perm_el1;
+    sprr_leaf_init(slot);
+    slot->lru = ++sprr_lru_clock;
+    slot->top =
+        sprr_mirror_table(ctx, slot, guest_ttbr & SPRR_OA_MASK, start,
+                          ttbr_idx ? 0UL - BIT(va_bits) : 0, 1u << (va_bits - sprr_lvl_off[start]));
+
+    return slot;
+}
+
+static bool sprr_mmu_on(void)
+{
+    return mrs(SYS_SCTLR_EL12) & SCTLR_M;
+}
+
+static void sprr_update_vbar(struct hv_sprr_cpu *cpu)
+{
+    u64 vbar;
+
+    if (cpu->sprr_en) {
+        if (sprr_mmu_on())
+            vbar = SPRR_VECTOR_VA;
+        else
+            vbar = (u64)hv_sprr_vectors;
+    } else {
+        /* We can't easily inject a page if we don't own the guest's pagetables */
+        vbar = cpu->vbar_el1;
+    }
+    msr(SYS_VBAR_EL12, vbar);
+}
+
+static void sprr_load_shadow(struct exc_info *ctx, struct hv_sprr_cpu *cpu, int ttbr_idx)
+{
+    u64 tcr = mrs(SYS_TCR_EL12);
+    u64 tg = ttbr_idx ? FIELD_GET(TCR_TG1, tcr) : FIELD_GET(TCR_TG0, tcr);
+    u64 tsz = ttbr_idx ? FIELD_GET(TCR_T1SZ, tcr) : FIELD_GET(TCR_T0SZ, tcr);
+
+    sprr_set_cur_shadow(cpu, ttbr_idx, NULL);
+    if (tcr & (ttbr_idx ? TCR_EPD1 : TCR_EPD0))
+        return;
+    if (tg != (ttbr_idx ? TCR_TG1_16K : TCR_TG0_16K)) {
+        printf("hv_sprr: unsupported TTBR%d granule in TCR 0x%lx\n", ttbr_idx, tcr);
+        hv_exc_proxy(ctx, START_HV, HV_PANIC, NULL);
+        return;
+    }
+    sprr_set_cur_shadow(cpu, ttbr_idx,
+                        sprr_get_shadow(ctx, cpu, ttbr_idx, cpu->guest_ttbr[ttbr_idx], 64 - tsz));
+}
+
+static void sprr_reload_shadows(struct exc_info *ctx, struct hv_sprr_cpu *cpu)
+{
+    u64 tcr = mrs(SYS_TCR_EL12);
+
+    if (tcr & (TCR_HA | TCR_HD)) {
+        printf("hv_sprr: TCR 0x%lx enabled HW AF/dirty updates\n", tcr);
+        hv_exc_proxy(ctx, START_HV, HV_PANIC, NULL);
+    }
+
+    for (int i = 0; i < 2; i++)
+        sprr_load_shadow(ctx, cpu, i);
+}
+
+static void hv_sprr_build(struct exc_info *ctx, struct hv_sprr_cpu *cpu)
+{
+    if (!cpu->sprr_en)
+        return;
+    sprr_reload_shadows(ctx, cpu);
+    hv_sprr_switch_tables(cpu);
+}
+
+static void hv_sprr_activate(struct exc_info *ctx, struct hv_sprr_cpu *cpu)
+{
+    cpu->guest_ttbr[0] = mrs(SYS_TTBR0_EL12);
+    cpu->guest_ttbr[1] = mrs(SYS_TTBR1_EL12);
+
+    hv_write_hcr(mrs(HCR_EL2) | HCR_TTLB);
+
+    if (sprr_mmu_on())
+        hv_sprr_build(ctx, cpu);
+
+    /*
+     * Start trapping all exception entries and returns now that SPRR is on and we're now
+     * able to inject a page to the guest to forward all exceptions to EL2. We need to update
+     * our shadows of the exception register here since these will now be used instead of the
+     * real hardware ones.
+     */
+    cpu->el1.spsr = mrs(SYS_SPSR_EL12);
+    cpu->el1.elr = mrs(SYS_ELR_EL12);
+    cpu->el1.esr = mrs(SYS_ESR_EL12);
+    cpu->el1.far = mrs(SYS_FAR_EL12);
+    cpu->el1.afsr1 = mrs(SYS_AFSR1_EL12);
+    sprr_update_vbar(cpu);
+    /* FEAT_FGT (ARMv8.6, M2+) provides the ERET fine-grained trap used to forward
+     * guest exception returns to EL2. On a pre-FGT host (M1) HFGITR_EL2 is UNDEF,
+     * so skip it; ERET-reliant guarded transitions are then not emulated. */
+    if (hv_has_fgt)
+        msr(SYS_HFGITR_EL2, mrs(SYS_HFGITR_EL2) | HFGITR_ERET);
+    sysop("isb");
+}
+
+static void sprr_release_shadows(struct hv_sprr_cpu *cpu)
+{
+    sprr_set_cur_shadow(cpu, 0, NULL);
+    sprr_set_cur_shadow(cpu, 1, NULL);
+}
+
+static void hv_sprr_deactivate(struct hv_sprr_cpu *cpu)
+{
+    sprr_release_shadows(cpu);
+    for (int i = 0; i < 2; i++)
+        sprr_write_hw_ttbr(i, cpu->guest_ttbr[i]);
+
+    hv_write_hcr(mrs(HCR_EL2) & ~HCR_TTLB);
+
+    sysop("dsb ishst");
+    sysop("tlbi vmalle1");
+    sysop("dsb nsh");
+    sysop("isb");
+
+    /*
+     * After SPRR is disabled we no longer trap exception entry/return and the guest starts
+     * using the real hardware registers again
+     */
+    msr(SYS_SPSR_EL12, cpu->el1.spsr);
+    msr(SYS_ELR_EL12, cpu->el1.elr);
+    msr(SYS_ESR_EL12, cpu->el1.esr);
+    msr(SYS_FAR_EL12, cpu->el1.far);
+    msr(SYS_AFSR1_EL12, cpu->el1.afsr1);
+    sprr_update_vbar(cpu);
+    if (hv_has_fgt)
+        msr(SYS_HFGITR_EL2, mrs(SYS_HFGITR_EL2) & ~HFGITR_ERET);
+    sysop("isb");
+}
+
+static void hv_sprr_rebuild(struct exc_info *ctx, struct hv_sprr_cpu *cpu)
+{
+    if (!cpu->sprr_en)
+        return;
+    if (sprr_mmu_on()) {
+        hv_sprr_build(ctx, cpu);
+        sprr_update_vbar(cpu);
+    }
+}
+
+static bool sprr_shadows_active(struct hv_sprr_cpu *cpu)
+{
+    return cpu->sprr_en && sprr_mmu_on();
+}
+
+static u64 sprr_read_ttbr(struct hv_sprr_cpu *cpu, int ttbr_idx)
+{
+    if (!sprr_shadows_active(cpu))
+        return ttbr_idx ? mrs(SYS_TTBR1_EL12) : mrs(SYS_TTBR0_EL12);
+
+    return cpu->guest_ttbr[ttbr_idx];
+}
+
+static void sprr_write_ttbr(struct exc_info *ctx, struct hv_sprr_cpu *cpu, int ttbr_idx, u64 val)
+{
+    cpu->guest_ttbr[ttbr_idx] = val;
+
+    if (!sprr_shadows_active(cpu)) {
+        sprr_write_hw_ttbr(ttbr_idx, val);
+        return;
+    }
+
+    sprr_load_shadow(ctx, cpu, ttbr_idx);
+    hv_sprr_switch_tables(cpu);
+    sprr_update_vbar(cpu);
+}
+
+static void sprr_write_tcr(struct exc_info *ctx, struct hv_sprr_cpu *cpu, u64 val)
+{
+    u64 old = mrs(SYS_TCR_EL12);
+
+    msr(SYS_TCR_EL12, val);
+    if ((old ^ val) &
+        (TCR_TG0 | TCR_TG1 | TCR_T0SZ | TCR_T1SZ | TCR_EPD0 | TCR_EPD1 | TCR_HA | TCR_HD))
+        hv_sprr_rebuild(ctx, cpu);
+}
+
+static void sprr_write_sctlr(struct exc_info *ctx, struct hv_sprr_cpu *cpu, u64 val)
+{
+    // no idea what this would do together with SPRR so just disallow it
+    if (val & SCTLR_WXN) {
+        printf("hv_sprr: guest enabled SCTLR_EL1.WXN (0x%lx)\n", val);
+        hv_exc_proxy(ctx, START_HV, HV_PANIC, NULL);
+    }
+
+    // The shadow has to be installed before the guest's MMU goes live. hv_sprr_build is a
+    // no-op with SPRR still off, in which case hv_sprr_activate builds instead.
+    if ((val & SCTLR_M) && !sprr_mmu_on())
+        hv_sprr_build(ctx, cpu);
+
+    cpu->sctlr_pac = val & SCTRL_PAC_BITS;
+    msr(SYS_SCTLR_EL12, val);
+    sprr_update_pac(ctx->spsr);
+    sprr_update_vbar(cpu);
+}
+
+static void sprr_drop_asid(u64 asid)
+{
+    for (int i = 0; i < SPRR_N_CACHED_SHADOWS; i++) {
+        struct hv_sprr_shadow *sh = &sprr_shadows[i];
+
+        if (!sh->guest_ttbr || sh->active)
+            continue;
+        if (FIELD_GET(TTBR_ASID, sh->guest_ttbr) != asid)
+            continue;
+
+        sprr_shadow_free(sh);
+    }
+}
+
+static bool hv_sprr_gxf_tlbi(void)
+{
+    sysop("dsb sy");
+    sysop("tlbi vmalls12e1os");
+    sysop("dsb sy");
+    sysop("isb");
+
+    return true;
+}
+
+#define TLBI(crm, op2)                                                                             \
+    case SYSREG_ISS(sys_reg(1, 0, 8, crm, op2)):                                                   \
+        __asm__ volatile("sys #0, c8, c" #crm ", #" #op2 ", %0" ::"r"(wval) : "memory");           \
+        break;                                                                                     \
+    case SYSREG_ISS(sys_reg(1, 0, 9, crm, op2)): /* FEAT_XS nXS variant */                         \
+        __asm__ volatile("sys #0, c9, c" #crm ", #" #op2 ", %0" ::"r"(wval) : "memory");           \
+        break;
+
+static bool hv_sprr_handle_tlbi(u64 reg, u64 wval)
+{
+    // first just replay the instruction that was trapped
+    switch (reg) {
+        TLBI(1, 0) // VMALLE1OS
+        TLBI(1, 1) // VAE1OS
+        TLBI(1, 2) // ASIDE1OS
+        TLBI(1, 3) // VAAE1OS
+        TLBI(1, 5) // VALE1OS
+        TLBI(1, 7) // VAALE1OS
+        TLBI(2, 1) // RVAE1IS
+        TLBI(2, 3) // RVAAE1IS
+        TLBI(2, 5) // RVALE1IS
+        TLBI(2, 7) // RVAALE1IS
+        TLBI(3, 0) // VMALLE1IS
+        TLBI(3, 1) // VAE1IS
+        TLBI(3, 2) // ASIDE1IS
+        TLBI(3, 3) // VAAE1IS
+        TLBI(3, 5) // VALE1IS
+        TLBI(3, 7) // VAALE1IS
+        TLBI(5, 1) // RVAE1OS
+        TLBI(5, 3) // RVAAE1OS
+        TLBI(5, 5) // RVALE1OS
+        TLBI(5, 7) // RVAALE1OS
+        TLBI(6, 1) // RVAE1
+        TLBI(6, 3) // RVAAE1
+        TLBI(6, 5) // RVALE1
+        TLBI(6, 7) // RVAALE1
+        TLBI(7, 0) // VMALLE1
+        TLBI(7, 1) // VAE1
+        TLBI(7, 2) // ASIDE1
+        TLBI(7, 3) // VAAE1
+        TLBI(7, 5) // VALE1
+        TLBI(7, 7) // VAALE1
+
+        default:
+            printf("hv_sprr: unhandled TLBI op0=1 op1=%ld CRn=%ld CRm=%ld op2=%ld\n",
+                   FIELD_GET(ESR_ISS_MSR_OP1, reg), FIELD_GET(ESR_ISS_MSR_CRn, reg),
+                   FIELD_GET(ESR_ISS_MSR_CRm, reg), FIELD_GET(ESR_ISS_MSR_OP2, reg));
+            return false;
+    }
+
+    // if XNU drops an ASID we must drop our shadow tables since it might just hand back
+    // the memory to userspace soon
+    switch (reg) {
+        case SYSREG_ISS(sys_reg(1, 0, 8, 1, 2)): // ASIDE1OS
+        case SYSREG_ISS(sys_reg(1, 0, 8, 3, 2)): // ASIDE1IS
+        case SYSREG_ISS(sys_reg(1, 0, 8, 7, 2)): // ASIDE1
+        case SYSREG_ISS(sys_reg(1, 0, 9, 1, 2)): // ASIDE1OSNXS
+        case SYSREG_ISS(sys_reg(1, 0, 9, 3, 2)): // ASIDE1ISNXS
+        case SYSREG_ISS(sys_reg(1, 0, 9, 7, 2)): // ASIDE1NXS
+            sprr_drop_asid(FIELD_GET(TTBR_ASID, wval));
+            break;
+    }
+
+    return true;
+}
+
+// called from hv_handle_msr which also tries to handle some TLBIs and used to skip those if true
+bool hv_sprr_traps_tlbi(void)
+{
+    return hv_sptm_mode == SPTM_EMULATION && hv_sprr_this()->sprr_en;
+}
+
+bool hv_sprr_handle_msr(struct exc_info *ctx, u64 reg, u32 rt, bool is_read)
+{
+    struct hv_sprr_cpu *cpu = hv_sprr_this();
+
+    if (hv_sptm_mode != SPTM_EMULATION || !cpu->sprr_en)
+        return false;
+
+    ctx->regs[31] = 0;
+
+    u64 crn = FIELD_GET(ESR_ISS_MSR_CRn, reg);
+    if (!is_read && FIELD_GET(ESR_ISS_MSR_OP0, reg) == 1 &&
+        (crn == 8 || crn == 9)) /* 8 = standard , 9 = nXS */
+        return hv_sprr_handle_tlbi(reg, ctx->regs[rt]);
+
+    return false;
+}
+
+static void hv_sprr_switch_world(struct exc_info *ctx, struct hv_sprr_cpu *cpu, bool guarded)
+{
+    struct hv_sprr_exc_regs *from = cpu->guarded ? &cpu->gl1 : &cpu->el1;
+    struct hv_sprr_exc_regs *to = guarded ? &cpu->gl1 : &cpu->el1;
+
+    from->sp = ctx->sp[1];
+    ctx->sp[1] = to->sp;
+    cpu->guarded = guarded;
+
+    hv_sprr_switch_tables(cpu);
+}
+
+/* HVDBG ring buffer for GL0-launch diagnosis (fast, printf-free; read post-mortem via nm symbol
+ * + the openboot virt/phys slide). 256 (kind,value) pairs: kind 1 = ELR_GL1 write (value=wval),
+ * kind 2 = GXF-exit ret_pc (post guard check), kind 3 = genter (value=link_pc),
+ * kind 4 = gexit entry (value=cpu->guarded, logged BEFORE the !guarded bail). */
+u64 hvdbg_gx[512];
+u32 hvdbg_gx_i;
+static bool _dbg_after_genter;
+static u32 _dbg_emul_n;
+
+static void hv_gxf_genter(struct exc_info *ctx, u8 imm)
+{
+    struct hv_sprr_cpu *cpu = hv_sprr_this();
+    u64 link_pstate = ctx->spsr;
+    u64 link_pc = ctx->elr;
+
+    // genter from GL is weird but allowed ¯\_(ツ)_/¯
+    bool from_guarded = cpu->guarded;
+
+    { u32 j = (hvdbg_gx_i++ & 255) * 2; hvdbg_gx[j] = 3; hvdbg_gx[j + 1] = link_pc; }
+    { static bool _og; if (!_og) { _og = true; printf("HVDBG: GENTER FIRST link_pc=0x%lx gxf_enter=0x%lx from_guarded=%d imm=%u\n", link_pc, cpu->gxf_enter, (int)from_guarded, imm); } }
+    _dbg_after_genter = true;
+
+    cpu->gl1.spsr = link_pstate;
+    cpu->gl1.elr = link_pc;
+    cpu->gl1.esr = HV_GXF_ESR_GENTER | FIELD_PREP(HV_HVC_GENTER_IMM, imm);
+    if (from_guarded)
+        cpu->aspsr_gl1 |= ASPSR_GUARDED;
+    else
+        cpu->aspsr_gl1 &= ~ASPSR_GUARDED;
+
+    if (!from_guarded)
+        hv_sprr_switch_world(ctx, cpu, true);
+
+    ctx->elr = cpu->gxf_enter;
+    ctx->spsr = (link_pstate | SPSR_D | SPSR_A | SPSR_I | SPSR_F) & ~SPSR_M;
+    // genter automatically sets SPSel = 1
+    ctx->spsr |= FIELD_PREP(SPSR_M, SPSR_M_EL1H);
+    sprr_update_pac(ctx->spsr);
+}
+
+static bool hv_gxf_gexit(struct exc_info *ctx)
+{
+    struct hv_sprr_cpu *cpu = hv_sprr_this();
+
+    { u32 j = (hvdbg_gx_i++ & 255) * 2; hvdbg_gx[j] = 4; hvdbg_gx[j + 1] = cpu->guarded; }
+    { static bool _ox; if (!_ox) { _ox = true; printf("HVDBG: GEXIT FIRST guarded=%d\n", (int)cpu->guarded); } }
+
+    if (!cpu->guarded)
+        return false;
+
+    u64 ret_pc = cpu->gl1.elr;
+    u64 ret_pstate = cpu->gl1.spsr;
+
+    {
+        u32 j = (hvdbg_gx_i++ & 255) * 2;
+        hvdbg_gx[j] = 2;
+        hvdbg_gx[j + 1] = ret_pc;
+    }
+    { static u32 _gn; if (_gn < 64) { _gn++;
+        if (_gn == 1) {
+            printf("HVDBG: gexit#1 ret_pc=0x%lx sprr_en=%d sprr_config=0x%lx perm_el1=0x%lx perm_el0=0x%lx ttbr1=0x%lx cur1=%d\n",
+                  ret_pc, (int)cpu->sprr_en, cpu->sprr_config, cpu->sprr_perm_el1, cpu->sprr_perm_el0, cpu->guest_ttbr[1], !!cpu->cur[1]);
+            struct hv_sprr_shadow *_s = cpu->cur[1];
+            if (_s) for (int _ix = 8; _ix <= 11; _ix++)
+                printf("HVDBG:   cur1 leaf idx%d: el=0x%lx gl=0x%lx (PXN el=%d gl=%d)\n", _ix,
+                       _s->leaf[0][_ix], _s->leaf[1][_ix], !!(_s->leaf[0][_ix] & PTE_PXN), !!(_s->leaf[1][_ix] & PTE_PXN));
+            /* PT walk of the kernel's GL0 tables for our hook VA (ret_pc): found SPRR index=10,
+             * PXN clear in both trees -> our hook's PAGE IS executable. So the iabort is NOT on our
+             * hook; it's on the b-target dbg4_main (a separate section) or GL0 never reaches our hook.
+             * (Can't read ret_pc as an HV VA here -- it's a guest VA; use the PA from the walk.) */
+            for (int _which = 0; _which < 2; _which++) {
+                /* _which 0 = our hook (ret_pc); 1 = b-target dbg4_main (decoded from the hook's PA) */
+                static u64 _tgt;  /* set by pass 0 */
+                u64 _va = _which ? _tgt : ret_pc;
+                u64 _tbl = cpu->guest_ttbr[1] & SPRR_OA_MASK, _d = 0, _pa = 0;
+                for (int _l = 1; _l <= 3; _l++) {
+                    u32 _sh = 14 + (3 - _l) * 11, _ix2 = (_va >> _sh) & 0x7ff;
+                    _d = read64(sprr_ipa_to_pa(_tbl) + _ix2 * 8);
+                    if (!(_d & PTE_VALID)) { printf("HVDBG:   PTwalk(%d) va=0x%lx L%d[%d] INVALID\n", _which, _va, _l, _ix2); _d = 0; break; }
+                    if (_l < 3 && FIELD_GET(PTE_TYPE, _d) == PTE_TABLE) { _tbl = _d & SPRR_OA_MASK; continue; }
+                    _pa = (_d & SPRR_OA_MASK) | (_va & 0x3fff);
+                    u32 _idx = ((_d & PTE_AP_RO) ? 8 : 0) | ((_d & PTE_AP_EL0) ? 4 : 0) | ((_d & PTE_UXN) ? 2 : 0) | ((_d & PTE_PXN) ? 1 : 0);
+                    printf("HVDBG:   PTwalk(%d) va=0x%lx leaf d=0x%lx idx=%u exec(el=%d gl=%d)\n", _which, _va, _d, _idx,
+                           !(_s->leaf[0][_idx] & PTE_PXN), !(_s->leaf[1][_idx] & PTE_PXN));
+                    break;
+                }
+                if (_which == 0 && _d) {
+                    u64 _binstr = read64(sprr_ipa_to_pa(_pa & ~0xfffUL)) >> 32;  /* `b dbg4_main` at ret_pc+4 (ret_pc is page-aligned) */
+                    s64 _boff = ((s64)(_binstr << 38)) >> 36;
+                    _tgt = ret_pc + 4 + _boff;
+                    printf("HVDBG:   hook+4 instr=0x%lx -> b-target dbg4_main=0x%lx\n", _binstr, _tgt);
+                }
+            }
+        }
+        else printf("HVDBG: gexit#%u ret_pc=0x%lx spsr=0x%lx\n", _gn, ret_pc, ret_pstate); } }
+
+    if (!(cpu->aspsr_gl1 & ASPSR_GUARDED))
+        hv_sprr_switch_world(ctx, cpu, false);
+
+    ctx->elr = ret_pc;
+    ctx->spsr = ret_pstate;
+    sprr_update_pac(ctx->spsr);
+    return true;
+}
+
+/*
+ * When SPRR is disabled we use the real hardware registers because we can't easily inject the
+ * page redirecting all exceptions via hvc to EL2.
+ */
+#define VREG_EL1_BANKED(vreg_id, hwreg, field)                                                     \
+    case vreg_id:                                                                                  \
+        if (cpu->sprr_en) {                                                                        \
+            if (is_read)                                                                           \
+                rval = cpu->el1.field;                                                             \
+            else                                                                                   \
+                cpu->el1.field = wval;                                                             \
+        } else if (is_read)                                                                        \
+            rval = _mrs(sr_tkn(hwreg));                                                            \
+        else                                                                                       \
+            _msr(sr_tkn(hwreg), wval);                                                             \
+        break
+
+#define VREG_MASKED_ALIAS(vreg_id, shadow_id, mask)                                                \
+    case vreg_id:                                                                                  \
+        if (is_read)                                                                               \
+            rval = cpu->shadow[shadow_id];                                                         \
+        else                                                                                       \
+            cpu->shadow[shadow_id] = wval & (mask);                                                \
+        break
+
+#define VREG_MASKED(vreg_id, mask) VREG_MASKED_ALIAS(vreg_id, vreg_id, mask)
+
+#define VREG_STORED(vreg_id, field)                                                                \
+    case vreg_id:                                                                                  \
+        if (is_read)                                                                               \
+            rval = cpu->field;                                                                     \
+        else                                                                                       \
+            cpu->field = wval;                                                                     \
+        break
+
+static bool hv_sprr_emulate_sysreg(struct exc_info *ctx, u32 vreg, bool is_read, u32 rt,
+                                   bool locked)
+{
+    struct hv_sprr_cpu *cpu = hv_sprr_this();
+
+    ctx->regs[31] = 0;
+    u64 wval = ctx->regs[rt];
+    u64 rval = 0;
+
+    { u32 j = (hvdbg_gx_i++ & 255) * 2; hvdbg_gx[j] = 5; hvdbg_gx[j + 1] = ((u64)vreg << 1) | is_read; }
+    { static bool _o; if (!_o) { _o = true; printf("HVDBG: sysreg-emul FIRST vreg=%u rd=%u\n", vreg, is_read); } }
+
+    switch (vreg) {
+        VREG_STORED(HV_VREG_APCTL_EL12, apctl_el12);
+
+        VREG_STORED(HV_VREG_GXF_ENTER_EL1, gxf_enter);
+        VREG_STORED(HV_VREG_GXF_ABORT_EL1, gxf_abort);
+        VREG_STORED(HV_VREG_TPIDR_GL1, tpidr_gl1);
+        VREG_STORED(HV_VREG_ASPSR_GL1, aspsr_gl1);
+        VREG_STORED(HV_VREG_ASPSR_EL1, aspsr_el1);
+        VREG_STORED(HV_VREG_SPRR_AMRANGE_EL1, sprr_amrange);
+        VREG_STORED(HV_VREG_SPRR_UMPRR_EL1, sprr_umprr);
+        VREG_STORED(HV_VREG_SPRR_PMPRR_EL1, sprr_pmprr);
+        VREG_STORED(HV_VREG_SPRR_PPERM_SH1_EL1, sprr_pperm_sh1);
+        VREG_STORED(HV_VREG_SPRR_PPERM_SH2_EL1, sprr_pperm_sh2);
+        VREG_STORED(HV_VREG_SPRR_PPERM_SH3_EL1, sprr_pperm_sh3);
+        VREG_STORED(HV_VREG_SPRR_UPERM_SH1_EL1, sprr_uperm_sh1);
+        VREG_STORED(HV_VREG_SPRR_UPERM_SH2_EL1, sprr_uperm_sh2);
+        VREG_STORED(HV_VREG_SPRR_UPERM_SH3_EL1, sprr_uperm_sh3);
+
+        VREG_STORED(HV_VREG_VBAR_GL1, vbar_gl1);
+        case HV_VREG_ELR_GL1:
+            if (is_read) {
+                rval = cpu->gl1.elr;
+            } else {
+                cpu->gl1.elr = wval;
+                /* OPT2 (M1 has no FGT -> plain ERET can't be trapped): a guarded native `eret`
+                 * consumes the HW EL1 exception bank, not the emulated ELR_GL1. Mirror the guarded
+                 * ELR_GL1 into HW ELR_EL1 so SPTM's launch erets (a6a5c TXM / a70a8 CL4) land on
+                 * the intended entry instead of pc 0. */
+                if (cpu->guarded)
+                    _msr(sr_tkn(SYS_ELR_EL12), wval);
+                u32 j = (hvdbg_gx_i++ & 255) * 2;
+                hvdbg_gx[j] = 1;
+                hvdbg_gx[j + 1] = wval;
+            }
+            break;
+        case HV_VREG_SPSR_GL1:
+            if (is_read) {
+                rval = cpu->gl1.spsr;
+            } else {
+                cpu->gl1.spsr = wval;
+                if (cpu->guarded)                      /* OPT2: see ELR_GL1 above */
+                    _msr(sr_tkn(SYS_SPSR_EL12), wval);
+            }
+            break;
+        VREG_STORED(HV_VREG_ESR_GL1, gl1.esr);
+        VREG_STORED(HV_VREG_FAR_GL1, gl1.far);
+        VREG_STORED(HV_VREG_AFSR1_GL1, gl1.afsr1);
+        VREG_EL1_BANKED(HV_VREG_ELR_EL1, SYS_ELR_EL12, elr);
+        VREG_EL1_BANKED(HV_VREG_SPSR_EL1, SYS_SPSR_EL12, spsr);
+        VREG_EL1_BANKED(HV_VREG_ESR_EL1, SYS_ESR_EL12, esr);
+        VREG_EL1_BANKED(HV_VREG_FAR_EL1, SYS_FAR_EL12, far);
+        VREG_EL1_BANKED(HV_VREG_AFSR1_EL1, SYS_AFSR1_EL12, afsr1);
+
+        /*
+         * SPTM writes the end address, then reads it back and checks if the lower bits are
+         * cleared. It accesses the _EL12 variants but doesn't validate them but we might need
+         * that once we add support for "secure kernel".
+         */
+        VREG_MASKED(HV_VREG_CTRR_C_LWR_EL1, ~0xfffULL);
+        VREG_MASKED(HV_VREG_CTRR_C_UPR_EL1, ~0xfffULL);
+        VREG_MASKED(HV_VREG_CTRR_D_LWR_EL1, ~0xfffULL);
+        VREG_MASKED(HV_VREG_CTRR_D_UPR_EL1, ~0xfffULL);
+        VREG_MASKED(HV_VREG_CTRR_C_LWR_EL12, ~0xfffULL);
+        VREG_MASKED(HV_VREG_CTRR_C_UPR_EL12, ~0xfffULL);
+        VREG_MASKED(HV_VREG_CTRR_D_LWR_EL12, ~0xfffULL);
+        VREG_MASKED(HV_VREG_CTRR_D_UPR_EL12, ~0xfffULL);
+        VREG_MASKED(HV_VREG_CTRR_D_LWR_EL2, ~0xfffULL);
+        VREG_MASKED(HV_VREG_CTRR_D_UPR_EL2, ~0xfffULL);
+        VREG_MASKED(HV_VREG_CTXR_A_LWR_EL1, ~0xfffULL);
+        VREG_MASKED(HV_VREG_CTXR_A_UPR_EL1, ~0xfffULL);
+        VREG_MASKED(HV_VREG_CTXR_B_LWR_EL1, ~0xfffULL);
+        VREG_MASKED(HV_VREG_CTXR_B_UPR_EL1, ~0xfffULL);
+        VREG_MASKED(HV_VREG_CTXR_C_LWR_EL1, ~0xfffULL);
+        VREG_MASKED(HV_VREG_CTXR_C_UPR_EL1, ~0xfffULL);
+        VREG_MASKED(HV_VREG_CTXR_D_LWR_EL1, ~0xfffULL);
+        VREG_MASKED(HV_VREG_CTXR_D_UPR_EL1, ~0xfffULL);
+        VREG_MASKED(HV_VREG_CTXR_A_LWR_EL12, ~0xfffULL);
+        VREG_MASKED(HV_VREG_CTXR_A_UPR_EL12, ~0xfffULL);
+        VREG_MASKED(HV_VREG_CTXR_B_LWR_EL12, ~0xfffULL);
+        VREG_MASKED(HV_VREG_CTXR_B_UPR_EL12, ~0xfffULL);
+        VREG_MASKED(HV_VREG_CTXR_C_LWR_EL12, ~0xfffULL);
+        VREG_MASKED(HV_VREG_CTXR_C_UPR_EL12, ~0xfffULL);
+        VREG_MASKED(HV_VREG_CTXR_D_LWR_EL12, ~0xfffULL);
+        VREG_MASKED(HV_VREG_CTXR_D_UPR_EL12, ~0xfffULL);
+
+        /*
+         * This is a bit of hack to make SPTM happy since it also checks the per-cluster
+         * variants against the same values the per-core ones have after it wrote those. Just
+         * mirror the per-cluster register even though it's not quite clear what happens on real
+         * hardware.
+         */
+        VREG_MASKED_ALIAS(HV_VREG_ACC_CTRR_C_LWR_EL2, HV_VREG_CTRR_C_LWR_EL1, ~0xfffULL);
+        VREG_MASKED_ALIAS(HV_VREG_ACC_CTRR_C_UPR_EL2, HV_VREG_CTRR_C_UPR_EL1, ~0xfffULL);
+        VREG_MASKED_ALIAS(HV_VREG_ACC_CTRR_D_LWR_EL2, HV_VREG_CTRR_D_LWR_EL1, ~0xfffULL);
+        VREG_MASKED_ALIAS(HV_VREG_ACC_CTRR_D_UPR_EL2, HV_VREG_CTRR_D_UPR_EL1, ~0xfffULL);
+        VREG_MASKED_ALIAS(HV_VREG_ACC_CTXR_A_LWR_EL2, HV_VREG_CTXR_A_LWR_EL1, ~0xfffULL);
+        VREG_MASKED_ALIAS(HV_VREG_ACC_CTXR_A_UPR_EL2, HV_VREG_CTXR_A_UPR_EL1, ~0xfffULL);
+        VREG_MASKED_ALIAS(HV_VREG_ACC_CTXR_B_LWR_EL2, HV_VREG_CTXR_B_LWR_EL1, ~0xfffULL);
+        VREG_MASKED_ALIAS(HV_VREG_ACC_CTXR_B_UPR_EL2, HV_VREG_CTXR_B_UPR_EL1, ~0xfffULL);
+        VREG_MASKED_ALIAS(HV_VREG_ACC_CTXR_C_LWR_EL2, HV_VREG_CTXR_C_LWR_EL1, ~0xfffULL);
+        VREG_MASKED_ALIAS(HV_VREG_ACC_CTXR_C_UPR_EL2, HV_VREG_CTXR_C_UPR_EL1, ~0xfffULL);
+        VREG_MASKED_ALIAS(HV_VREG_ACC_CTXR_D_LWR_EL2, HV_VREG_CTXR_D_LWR_EL1, ~0xfffULL);
+        VREG_MASKED_ALIAS(HV_VREG_ACC_CTXR_D_UPR_EL2, HV_VREG_CTXR_D_UPR_EL1, ~0xfffULL);
+
+        case HV_VREG_SPRR_CONFIG_EL1:
+            if (is_read) {
+                rval = cpu->sprr_config;
+            } else {
+                if (!locked)
+                    return false;
+                bool en = wval & SPRR_CONFIG_EN;
+                bool was_en = cpu->sprr_en;
+                cpu->sprr_config = wval;
+                cpu->sprr_en = en;
+                if (en && !was_en)
+                    hv_sprr_activate(ctx, cpu);
+                else if (!en && was_en)
+                    hv_sprr_deactivate(cpu);
+            }
+            break;
+        case HV_VREG_GXF_CONFIG_EL1:
+            if (is_read)
+                rval = cpu->gxf_en ? GXF_CONFIG_EN : 0;
+            else
+                cpu->gxf_en = wval & GXF_CONFIG_EN;
+            break;
+        case HV_VREG_GXF_STATUS_EL1:
+            if (is_read)
+                rval = cpu->guarded ? GXF_STATUS_GUARDED : 0;
+            break;
+        // XNU rewrites these with the value they already hold on all the time but we only care
+        // if it writes a new value which would change the way we need to shadow perms
+        case HV_VREG_SPRR_PERM_EL0:
+            if (is_read) {
+                rval = cpu->sprr_perm_el0;
+            } else if (wval != cpu->sprr_perm_el0) {
+                if (!locked)
+                    return false;
+                cpu->sprr_perm_el0 = wval;
+                hv_sprr_rebuild(ctx, cpu);
+            }
+            break;
+        case HV_VREG_SPRR_PERM_EL1:
+            if (is_read) {
+                rval = cpu->sprr_perm_el1;
+            } else if (wval != cpu->sprr_perm_el1) {
+                if (!locked)
+                    return false;
+                cpu->sprr_perm_el1 = wval;
+                hv_sprr_rebuild(ctx, cpu);
+            }
+            break;
+        case HV_VREG_VBAR_EL1:
+            if (is_read) {
+                rval = cpu->vbar_el1;
+            } else {
+                cpu->vbar_el1 = wval;
+                if (!cpu->sprr_en)
+                    sprr_update_vbar(cpu);
+            }
+            break;
+        case HV_VREG_TTBR0_EL1:
+        case HV_VREG_TTBR1_EL1: {
+            int ttbr_idx = vreg == HV_VREG_TTBR1_EL1;
+            if (is_read) {
+                rval = sprr_read_ttbr(cpu, ttbr_idx);
+            } else {
+                if (!locked)
+                    return false;
+                sprr_write_ttbr(ctx, cpu, ttbr_idx, wval);
+            }
+            break;
+        }
+        case HV_VREG_TCR_EL1:
+            if (is_read) {
+                rval = mrs(SYS_TCR_EL12);
+            } else {
+                if (!locked)
+                    return false;
+                sprr_write_tcr(ctx, cpu, wval);
+            }
+            break;
+        case HV_VREG_SCTLR_EL1:
+            if (is_read) {
+                rval = mrs(SYS_SCTLR_EL12);
+                rval &= ~SCTRL_PAC_BITS;
+                rval |= cpu->sctlr_pac;
+            } else {
+                if (!locked)
+                    return false;
+                sprr_write_sctlr(ctx, cpu, wval);
+            }
+            break;
+
+        case HV_VREG_APCTL_EL1:
+            if (is_read) {
+                rval = cpu->apctl_el1;
+            } else {
+                cpu->apctl_el1 = wval;
+                sprr_update_pac(ctx->spsr);
+            }
+            break;
+
+        case HV_VREG_APL_CNTV_CTL_EL0:
+            if (is_read) {
+                rval = cpu->shadow[HV_VREG_APL_CNTV_CTL_EL0];
+                if ((rval & CNTx_CTL_ENABLE) && (s64)(cpu->timer_deadline - apple_timer_now()) <= 0)
+                    rval |= CNTx_CTL_ISTATUS;
+            } else {
+                cpu->shadow[vreg] = wval & (CNTx_CTL_ENABLE | CNTx_CTL_IMASK);
+                hv_update_fiq();
+                hv_sprr_timer_arm();
+            }
+            break;
+        case HV_VREG_APL_CNTV_TVAL_EL0:
+            if (is_read) {
+                rval = (u32)(cpu->timer_deadline - apple_timer_now());
+            } else {
+                cpu->timer_deadline = apple_timer_now() + (s32)wval;
+                hv_update_fiq();
+                hv_sprr_timer_arm();
+            }
+            break;
+        default:
+            if (vreg >= HV_VREG_MAX)
+                panic("hv_sprr: unknown vreg %d", vreg);
+            if (is_read)
+                rval = cpu->shadow[vreg];
+            else
+                cpu->shadow[vreg] = wval;
+            break;
+    }
+
+    if (is_read)
+        ctx->regs[rt] = rval;
+    return true;
+}
+
+bool hv_sprr_handle_eret(struct exc_info *ctx)
+{
+    struct hv_sprr_cpu *cpu = hv_sprr_this();
+    struct hv_sprr_exc_regs *regs = cpu->guarded ? &cpu->gl1 : &cpu->el1;
+
+    if (hv_sptm_mode != SPTM_EMULATION)
+        return false;
+    if (!cpu->sprr_en)
+        return false;
+    if (FIELD_GET(ESR_ISS, ctx->esr) != 0)
+        return false;
+
+    ctx->elr = regs->elr;
+    hv_set_elr(ctx->elr);
+
+    ctx->spsr = regs->spsr;
+    hv_set_spsr(ctx->spsr);
+    sprr_update_pac(ctx->spsr);
+
+    return true;
+}
+
+static void hv_sprr_vector_enter(struct exc_info *ctx, u16 imm)
+{
+    struct hv_sprr_cpu *cpu = hv_sprr_this();
+    struct hv_sprr_exc_regs *regs = cpu->guarded ? &cpu->gl1 : &cpu->el1;
+    unsigned slot = FIELD_GET(HV_HVC_VECTOR_SLOT, imm);
+    unsigned type = FIELD_GET(SPRR_VECTOR_TYPE, slot);
+    u64 offset = slot * SPRR_VECTOR_STRIDE;
+
+    regs->elr = mrs(SYS_ELR_EL12);
+    regs->spsr = mrs(SYS_SPSR_EL12);
+    switch (type) {
+        case SPRR_VECTOR_TYPE_SERROR:
+            regs->esr = mrs(SYS_ESR_EL12);
+            break;
+        case SPRR_VECTOR_TYPE_SYNC:
+            regs->esr = mrs(SYS_ESR_EL12);
+            switch (FIELD_GET(ESR_EC, regs->esr)) {
+                case ESR_EC_IABORT_LOWER:
+                case ESR_EC_IABORT:
+                case ESR_EC_DABORT_LOWER:
+                case ESR_EC_DABORT:
+                case ESR_EC_PC_ALIGN:
+                case ESR_EC_WATCH_LOWER:
+                case ESR_EC_WATCH:
+                    regs->far = mrs(SYS_FAR_EL12);
+                    break;
+                case ESR_EC_IMPDEF:
+                    regs->far = mrs(SYS_FAR_EL12);
+                    regs->afsr1 = mrs(SYS_AFSR1_EL12);
+                    break;
+            }
+            break;
+        case SPRR_VECTOR_TYPE_IRQ:
+        case SPRR_VECTOR_TYPE_FIQ:
+            /* These don't have ESR or anything, just forward them */
+            break;
+    }
+
+    if (cpu->guarded) {
+        cpu->aspsr_gl1 |= ASPSR_GUARDED;
+        ctx->elr = cpu->vbar_gl1 + offset;
+    } else {
+        /* ASPSR doesn't exist in EL so no need to update anything here */
+        ctx->elr = cpu->vbar_el1 + offset;
+    }
+
+    sprr_update_pac(ctx->spsr);
+    hv_set_elr(ctx->elr);
+}
+
+bool hv_hvc_dispatch_unlocked(struct exc_info *ctx, u16 imm)
+{
+    if (hv_sptm_mode != SPTM_EMULATION)
+        return false;
+
+    if ((imm & HV_HVC_VECTOR_MASK) == HV_HVC_VECTOR_BASE) {
+        hv_sprr_vector_enter(ctx, imm);
+        return true;
+    }
+
+    if (imm & HV_HVC_SYSREG_FLAG)
+        return hv_sprr_emulate_sysreg(ctx, FIELD_GET(HV_HVC_SYSREG_VREG, imm),
+                                      imm & HV_HVC_SYSREG_DIR, FIELD_GET(HV_HVC_SYSREG_RT, imm),
+                                      false);
+
+    if ((imm & HV_HVC_GENTER_MASK) == HV_HVC_GENTER_BASE) {
+        hv_gxf_genter(ctx, FIELD_GET(HV_HVC_GENTER_IMM, imm));
+    } else if (imm == HV_HVC_GEXIT) {
+        if (!hv_gxf_gexit(ctx))
+            return false;
+    } else {
+        return false;
+    }
+
+    hv_set_spsr(ctx->spsr);
+    hv_set_elr(ctx->elr);
+    msr(SP_EL1, ctx->sp[1]);
+    return true;
+}
+
+bool hv_hvc_dispatch(struct exc_info *ctx, u16 imm)
+{
+    if (hv_sptm_mode != SPTM_EMULATION)
+        return false;
+
+    if (imm == HV_HVC_GXF_TLBI_ALL || (imm & HV_HVC_GXF_TLBI_MASK) == HV_HVC_GXF_TLBI_ARG)
+        return hv_sprr_gxf_tlbi();
+
+    if (imm & HV_HVC_SYSREG_FLAG)
+        return hv_sprr_emulate_sysreg(ctx, FIELD_GET(HV_HVC_SYSREG_VREG, imm),
+                                      imm & HV_HVC_SYSREG_DIR, FIELD_GET(HV_HVC_SYSREG_RT, imm),
+                                      true);
+
+    return false;
+}
+
+void hv_sprr_init(void)
+{
+    if (hv_sptm_mode != SPTM_EMULATION)
+        return;
+    for (int i = 0; i < MAX_CPUS; i++)
+        sprr_init_cpu(i);
+    if (hv_map_hw_ro((u64)hv_sprr_vectors, (u64)hv_sprr_vectors, SZ_16K) < 0)
+        panic("hv_sprr: cannot map vector page");
+}

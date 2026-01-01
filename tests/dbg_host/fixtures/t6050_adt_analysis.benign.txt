@@ -1,0 +1,35 @@
+# Dropped properties of the M5 Pro tree whose values occur in the sanitised fixture by coincidence: register and
+# memory addresses, interrupt numbers, product and model names. None identifies a unit. Used with
+# `adtsan.py verify IN OUT --benign THIS_FILE`. Reviewed by reading the names; never add an identifier name here.
+acc-impl
+acc-impl-reg
+artwork-device-idiom
+clock-ids
+coprovider-group
+dart-gapf-sr-region
+dma-provider-rx
+dma-provider-tx
+error-interrupts
+event_name-bit13
+fdr-product-type
+gfx-handoff-base
+gfx-shared-l2-region-base
+gfx-shared-region-base
+gpu-region-base
+hid-transport-mux
+hw-name
+location-name
+mmio-wd-e
+model
+other-interrupts
+pmu_name_F1DY
+pmu_name_F2DY
+pmu_name_L1DY
+region-base
+soc-id
+sub-product-type
+table-address
+target-sub-type
+tz0-size
+unique-model
+vm-base

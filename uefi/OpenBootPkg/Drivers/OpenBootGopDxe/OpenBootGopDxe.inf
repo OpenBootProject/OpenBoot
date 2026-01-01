@@ -1,0 +1,38 @@
+## @file
+# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2026 Sasha Kot
+##
+
+[Defines]
+  INF_VERSION       = 0x00010005
+  BASE_NAME         = OpenBootGopDxe
+  FILE_GUID         = 942a1f67-01c4-4a7b-907b-707f35cc8101
+  MODULE_TYPE       = DXE_DRIVER
+  ENTRY_POINT       = OpenBootGopInitialize
+
+[Sources]
+  OpenBootGopDxe.c
+
+[Packages]
+  MdeModulePkg/MdeModulePkg.dec
+  MdePkg/MdePkg.dec
+  OpenBootPkg/OpenBootPkg.dec
+
+[LibraryClasses]
+  BaseMemoryLib
+  DebugLib
+  DevicePathLib
+  FrameBufferBltLib
+  MemoryAllocationLib
+  OpenBootHandoffLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+
+[Protocols]
+  gEfiDevicePathProtocolGuid
+  gEfiEdidActiveProtocolGuid
+  gEfiEdidDiscoveredProtocolGuid
+  gEfiGraphicsOutputProtocolGuid
+
+[Depex]
+  TRUE

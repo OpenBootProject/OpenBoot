@@ -1,0 +1,50 @@
+## @file
+# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2026 Sasha Kot
+##
+
+[Defines]
+  INF_VERSION       = 0x00010005
+  BASE_NAME         = OpenBootNvmeDxe
+  FILE_GUID         = 0f1e6a44-0c60-4f5c-8e12-0f8f0f101001
+  MODULE_TYPE       = DXE_DRIVER
+  ENTRY_POINT       = OpenBootNvmeInitialize
+
+[Sources]
+  OpenBootNvmeDxe.c
+
+[Packages]
+  ArmPkg/ArmPkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  MdePkg/MdePkg.dec
+  OpenBootPkg/OpenBootPkg.dec
+
+[LibraryClasses]
+  BaseLib
+  CacheMaintenanceLib
+  ArmLib
+  BaseMemoryLib
+  DebugLib
+  DevicePathLib
+  IoLib
+  MemoryAllocationLib
+  OpenBootHandoffLib
+  PcdLib
+  TimerLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+
+[Guids]
+  gOpenBootStorageDevicePathGuid
+  gEfiEventExitBootServicesGuid
+
+[Protocols]
+  gEfiBlockIoProtocolGuid
+  gEfiDevicePathProtocolGuid
+
+[Pcd]
+  gOpenBootPkgTokenSpaceGuid.PcdOpenBootVansWinFirst  ## PRODUCES
+  gOpenBootPkgTokenSpaceGuid.PcdOpenBootVansWinLast   ## PRODUCES
+
+[Depex]
+  TRUE

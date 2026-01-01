@@ -1,0 +1,22 @@
+# REUSE compliance: every file has a licence and a copyright holder (SPDX tag in the file or a glob in .reuse/dep5).
+name: reuse
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install the pinned REUSE tool
+        run: |
+          python3 -m venv .venv-reuse
+          .venv-reuse/bin/pip install --only-binary :all: reuse==6.3.0
+      - name: reuse lint
+        run: .venv-reuse/bin/reuse lint

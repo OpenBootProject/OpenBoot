@@ -1,0 +1,300 @@
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #51845 h=FFFFD38AC05E59A0 mp=0 lvl=0 proc=usr mode=2 start=432 num=80 flags=0xa (64k=1 rep=0 init=1 evict=0) va=0x6283b00000 e0=21:1eb0 eN=21:23a0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #51847 h=FFFFD38AC05E59A0 mp=0 lvl=0 proc=usr mode=2 start=0 num=392 flags=0xa (64k=1 rep=0 init=1 evict=0) va=0x6284000000 e0=21:23b0 eN=21:3c20
+agxkmd: DescribeAllocation: FFFFD38AC05E59A0 3456x2234 fmt 2 (D3DDDIFMT 21) aflags 0x41 refresh 120/1 ms 0/0 pdfa 0 rotation 0 (as passed) flags 0x0
+agxkmd: display: standard allocation type 2 3456x2234 fmt 2 (flags 0x41)
+agxkmd: CreateAllocation[0]: FFFFD38AC05E5A80 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41 (PRIMARY) size 0x1d80000 resource 0000000000000000 (display-relevant, DISPLAY.md 19)
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #51849 h=FFFFD38AC05E5A80 mp=0 lvl=0 proc=sys mode=2 start=0 num=472 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:3c30 eN=21:59a0
+agxkmd: PB-disp 9 VIRTUAL_FILL #10276 h=FFFFD38AC05E5A80 mp=0 seg 0->0 src=0x0 dst=0x14000000 size=0x1d80000 off=0x0 fill=0x0 xf=0x0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #51851 h=FFFFD38AC05E5A80 mp=0 lvl=0 proc=usr mode=2 start=392 num=120 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x6285880000 e0=21:3c30 eN=21:43a0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #51853 h=FFFFD38AC05E5A80 mp=0 lvl=0 proc=usr mode=2 start=0 num=352 flags=0xa (64k=1 rep=0 init=1 evict=0) va=0x6286000000 e0=21:43b0 eN=21:59a0
+agxkmd: display: source visible 1
+agxkmd: display: SVSA #1503 alloc FFFFD38AC05E59A0 seg 1 addr 0x1001eb0000 flags 0x1 pa 0x10b064a0000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41 size 0x1d80000 fence 20838 pid 0 -> SHOW (zero copy); latched 1503 null 0 overwritten 0
+agxkmd: 2B full: MAP slot 4 pa 0x10b064a0000 bytes 0x1d74000 -> 0 (ok)
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #51857 h=FFFFD38AC05E5A80 mp=0 lvl=0 proc=sys mode=2 start=0 num=472 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:3c30 eN=21:59a0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #51858 h=FFFFD38AC05E5A80 mp=0 lvl=0 proc=sys mode=2 start=288 num=7552 flags=0x0 (64k=0 rep=0 init=0 evict=0) va=0x2120000 e0=1:10607b53 eN=1:10ac7fdf
+agxkmd: PB-disp 8 VIRTUAL_TRANSFER #8 h=FFFFD38AC05E5A80 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x1d80000 off=0x0 fill=0x0 xf=0x0
+agxkmd: display: Present #1523 ctx kind 2 flags 0x1 src FFFFD38AC0779C20 seg 0 addr 0x0 va 0x0 (1: 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41 size 0x1d80000) -> dst FFFFD38AC0779E60 seg 1 addr 0x1001eb0000 (1: 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41) rect 0,0-3456,2234 subrects 1 dma FFFF82866B82D000: not executed: not resident in segment 1
+agxkmd: reserve VA 0x3000000000 +0x2000000 (low alias window (UMD maps the layout's first 32 MiB here), user-map 1): 0x00000000, start 0x3000000000
+agxkmd: reserve VA 0x10000000000 +0x10000000 (shader heap + render target window (2^40; the layout's pools follow the render target: 256 MiB hold an 8192 x 4096 RGBA8 target), user-map 1): 0x00000000, start 0x10000000000
+agxkmd: reserve VA 0x6200000000 +0x80000000 (range 6 - 2^36 alias (driver), user-map 0): 0x00000000, start 0x6200000000
+agxkmd: reserve VA 0x7200000000 +0x80000000 (range 6 kernel windows (driver), user-map 0): 0x00000000, start 0x7200000000
+agxkmd: reserve VA 0x8200000000 +0x80000000 (range 6 + 2^36 alias (driver), user-map 0): 0x00000000, start 0x8200000000
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: DestroyAllocation: FFFFD38AC05E5A80 3456x2234 fmt 2 layout 0 aflags 0x41 size 0x1d80000 (display-relevant) irql 0
+agxkmd: DestroyAllocation: FFFFD38AC05E59A0 3456x2234 fmt 2 layout 0 aflags 0x41 size 0x1d80000 (display-relevant) irql 0
+agxkmd: display: DestroyAllocation of FFFFD38AC05E59A0: the flip machine dropped it (scanned 1, panel 0x4 shown 0x1001eb0000 in flight 0 pending 0)
+agxkmd: display: scan guard: DestroyAllocation (memory leaves) alloc FFFFD38AC05E59A0 pa 0x0 +0x0 touches what the panel scans (panel 0x4 shown 0x1001eb0000 slot 0x4 in flight 0 pending 0): the panel leaves it (boot framebuffer)
+agxkmd: display: scan guard: the panel left in 3343 us (panel 0xff, stale unmaps 6)
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateDevice: pasid 0 hKmdProcess FFFFD38AC1B44000 flags 0x0
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: health 2050 ms: irq/s msg 0 0 0 0 +0, outbox 0 gpu 0 unclaimed 0; dpc/s 120 busy 338 us/s max 17 us; poll/s 20 busy 104 us/s; cmo 0 MB/s; dbg cut 11
+agxkmd: health: submits/s 0 (+0: scv 20838 queued 20838 empty 0 failed 0), ctx/s +13 -0, bind/s 0 unbind/s 0, proc/s 0; flips/s 0 vsync/s 120 2B/s 0 2A-route/s 0 2A-copy/s 0 (frames 1503)
+agxkmd: queue: 0 entries in 0 context(s); pushed 20838 ran 20838; stuck 1 (last fence 20838 waits on core) kicks 0; tdr_hold 0
+agxkmd: display: standard allocation type 1 3456x2234 fmt 2 (flags 0x41)
+agxkmd: CreateAllocation[0]: FFFFD38ABF181990 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41 (PRIMARY) size 0x1d80000 resource 0000000000000000 (display-relevant, DISPLAY.md 19)
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #52210 h=FFFFD38ABF181990 mp=0 lvl=0 proc=sys mode=2 start=0 num=472 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:1eb0 eN=21:3c20
+agxkmd: PB-disp 9 VIRTUAL_FILL #10331 h=FFFFD38ABF181990 mp=0 seg 0->0 src=0x0 dst=0x14000000 size=0x1d80000 off=0x0 fill=0x0 xf=0x0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #52213 h=FFFFD38ABF181990 mp=0 lvl=0 proc=usr mode=2 start=432 num=80 flags=0xa (64k=1 rep=0 init=1 evict=0) va=0x6283b00000 e0=21:1eb0 eN=21:23a0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #52215 h=FFFFD38ABF181990 mp=0 lvl=0 proc=usr mode=2 start=0 num=392 flags=0xa (64k=1 rep=0 init=1 evict=0) va=0x6284000000 e0=21:23b0 eN=21:3c20
+agxkmd: DescribeAllocation: FFFFD38ABF181990 3456x2234 fmt 2 (D3DDDIFMT 21) aflags 0x41 refresh 120/1 ms 0/0 pdfa 0 rotation 0 (as passed) flags 0x0
+agxkmd: display: standard allocation type 2 3456x2234 fmt 2 (flags 0x41)
+agxkmd: CreateAllocation[0]: FFFFD38ABF182100 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41 (PRIMARY) size 0x1d80000 resource 0000000000000000 (display-relevant, DISPLAY.md 19)
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #52217 h=FFFFD38ABF182100 mp=0 lvl=0 proc=sys mode=2 start=0 num=472 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:3c30 eN=21:59a0
+agxkmd: PB-disp 9 VIRTUAL_FILL #10332 h=FFFFD38ABF182100 mp=0 seg 0->0 src=0x0 dst=0x14000000 size=0x1d80000 off=0x0 fill=0x0 xf=0x0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #52219 h=FFFFD38ABF182100 mp=0 lvl=0 proc=usr mode=2 start=392 num=120 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x6285880000 e0=21:3c30 eN=21:43a0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #52221 h=FFFFD38ABF182100 mp=0 lvl=0 proc=usr mode=2 start=0 num=352 flags=0xa (64k=1 rep=0 init=1 evict=0) va=0x6286000000 e0=21:43b0 eN=21:59a0
+agxkmd: display: source visible 1
+agxkmd: display: SVSA #1504 alloc FFFFD38ABF181990 seg 1 addr 0x1001eb0000 flags 0x1 pa 0x10b064a0000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41 size 0x1d80000 fence 20838 pid 0 -> SHOW (zero copy); latched 1504 null 0 overwritten 0
+agxkmd: 2B full: MAP slot 4 pa 0x10b064a0000 bytes 0x1d74000 -> 0 (ok)
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #52225 h=FFFFD38ABF182100 mp=0 lvl=0 proc=sys mode=2 start=0 num=472 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:3c30 eN=21:59a0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #52226 h=FFFFD38ABF182100 mp=0 lvl=0 proc=sys mode=2 start=288 num=7552 flags=0x0 (64k=0 rep=0 init=0 evict=0) va=0x2120000 e0=1:106df800 eN=1:10ac8b8c
+agxkmd: PB-disp 8 VIRTUAL_TRANSFER #9 h=FFFFD38ABF182100 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x1d80000 off=0x0 fill=0x0 xf=0x0
+agxkmd: display: Present #1524 ctx kind 2 flags 0x1 src FFFFD38ABA3B9660 seg 0 addr 0x0 va 0x0 (1: 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41 size 0x1d80000) -> dst FFFFD38ABA3B9600 seg 1 addr 0x1001eb0000 (1: 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41) rect 0,0-3456,2234 subrects 1 dma FFFF82866B850000: not executed: not resident in segment 1
+agxkmd: reserve VA 0x3000000000 +0x2000000 (low alias window (UMD maps the layout's first 32 MiB here), user-map 1): 0x00000000, start 0x3000000000
+agxkmd: reserve VA 0x10000000000 +0x10000000 (shader heap + render target window (2^40; the layout's pools follow the render target: 256 MiB hold an 8192 x 4096 RGBA8 target), user-map 1): 0x00000000, start 0x10000000000
+agxkmd: reserve VA 0x6200000000 +0x80000000 (range 6 - 2^36 alias (driver), user-map 0): 0x00000000, start 0x6200000000
+agxkmd: reserve VA 0x7200000000 +0x80000000 (range 6 kernel windows (driver), user-map 0): 0x00000000, start 0x7200000000
+agxkmd: reserve VA 0x8200000000 +0x80000000 (range 6 + 2^36 alias (driver), user-map 0): 0x00000000, start 0x8200000000
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: DestroyAllocation: FFFFD38ABF182100 3456x2234 fmt 2 layout 0 aflags 0x41 size 0x1d80000 (display-relevant) irql 0
+agxkmd: DestroyAllocation: FFFFD38ABF181990 3456x2234 fmt 2 layout 0 aflags 0x41 size 0x1d80000 (display-relevant) irql 0
+agxkmd: display: DestroyAllocation of FFFFD38ABF181990: the flip machine dropped it (scanned 1, panel 0x4 shown 0x1001eb0000 in flight 0 pending 0)
+agxkmd: display: scan guard: DestroyAllocation (memory leaves) alloc FFFFD38ABF181990 pa 0x0 +0x0 touches what the panel scans (panel 0x4 shown 0x1001eb0000 slot 0x4 in flight 0 pending 0): the panel leaves it (boot framebuffer)
+agxkmd: display: scan guard: the panel left in 9334 us (panel 0xff, stale unmaps 7)
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #52269 h=FFFFD38AC05D4440 mp=0 lvl=0 proc=sys mode=2 start=0 num=1 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:1eb0 eN=21:1eb0
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: health 2049 ms: irq/s msg 0 0 0 0 +0, outbox 0 gpu 0 unclaimed 0; dpc/s 120 busy 331 us/s max 19 us; poll/s 20 busy 101 us/s; cmo 0 MB/s; dbg cut 10
+agxkmd: health: submits/s 0 (+0: scv 20838 queued 20838 empty 0 failed 0), ctx/s +13 -0, bind/s 0 unbind/s 0, proc/s 0; flips/s 0 vsync/s 120 2B/s 0 2A-route/s 0 2A-copy/s 0 (frames 1504)
+agxkmd: queue: 0 entries in 0 context(s); pushed 20838 ran 20838; stuck 1 (last fence 20838 waits on core) kicks 0; tdr_hold 0
+agxkmd: display: standard allocation type 1 3456x2234 fmt 2 (flags 0x41)
+agxkmd: CreateAllocation[0]: FFFFD38AC05E0680 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41 (PRIMARY) size 0x1d80000 resource 0000000000000000 (display-relevant, DISPLAY.md 19)
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #52578 h=FFFFD38AC05E0680 mp=0 lvl=0 proc=sys mode=2 start=0 num=472 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:1eb0 eN=21:3c20
+agxkmd: PB-disp 9 VIRTUAL_FILL #10387 h=FFFFD38AC05E0680 mp=0 seg 0->0 src=0x0 dst=0x14000000 size=0x1d80000 off=0x0 fill=0x0 xf=0x0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #52581 h=FFFFD38AC05E0680 mp=0 lvl=0 proc=usr mode=2 start=432 num=80 flags=0xa (64k=1 rep=0 init=1 evict=0) va=0x6283b00000 e0=21:1eb0 eN=21:23a0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #52583 h=FFFFD38AC05E0680 mp=0 lvl=0 proc=usr mode=2 start=0 num=392 flags=0xa (64k=1 rep=0 init=1 evict=0) va=0x6284000000 e0=21:23b0 eN=21:3c20
+agxkmd: DescribeAllocation: FFFFD38AC05E0680 3456x2234 fmt 2 (D3DDDIFMT 21) aflags 0x41 refresh 120/1 ms 0/0 pdfa 0 rotation 0 (as passed) flags 0x0
+agxkmd: display: standard allocation type 2 3456x2234 fmt 2 (flags 0x41)
+agxkmd: CreateAllocation[0]: FFFFD38AC05E0F40 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41 (PRIMARY) size 0x1d80000 resource 0000000000000000 (display-relevant, DISPLAY.md 19)
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #52585 h=FFFFD38AC05E0F40 mp=0 lvl=0 proc=sys mode=2 start=0 num=472 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:3c30 eN=21:59a0
+agxkmd: PB-disp 9 VIRTUAL_FILL #10388 h=FFFFD38AC05E0F40 mp=0 seg 0->0 src=0x0 dst=0x14000000 size=0x1d80000 off=0x0 fill=0x0 xf=0x0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #52587 h=FFFFD38AC05E0F40 mp=0 lvl=0 proc=usr mode=2 start=392 num=120 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x6285880000 e0=21:3c30 eN=21:43a0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #52589 h=FFFFD38AC05E0F40 mp=0 lvl=0 proc=usr mode=2 start=0 num=352 flags=0xa (64k=1 rep=0 init=1 evict=0) va=0x6286000000 e0=21:43b0 eN=21:59a0
+agxkmd: display: source visible 1
+agxkmd: display: SVSA #1505 alloc FFFFD38AC05E0680 seg 1 addr 0x1001eb0000 flags 0x1 pa 0x10b064a0000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41 size 0x1d80000 fence 20838 pid 0 -> SHOW (zero copy); latched 1505 null 0 overwritten 0
+agxkmd: 2B full: MAP slot 4 pa 0x10b064a0000 bytes 0x1d74000 -> 0 (ok)
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #52593 h=FFFFD38AC05E0F40 mp=0 lvl=0 proc=sys mode=2 start=0 num=472 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:3c30 eN=21:59a0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #52594 h=FFFFD38AC05E0F40 mp=0 lvl=0 proc=sys mode=2 start=288 num=7552 flags=0x0 (64k=0 rep=0 init=0 evict=0) va=0x2120000 e0=1:106499d5 eN=1:10ac7a61
+agxkmd: PB-disp 8 VIRTUAL_TRANSFER #10 h=FFFFD38AC05E0F40 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x1d80000 off=0x0 fill=0x0 xf=0x0
+agxkmd: display: Present #1525 ctx kind 2 flags 0x1 src FFFFD38AC07629A0 seg 0 addr 0x0 va 0x0 (1: 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41 size 0x1d80000) -> dst FFFFD38AC07631E0 seg 1 addr 0x1001eb0000 (1: 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41) rect 0,0-3456,2234 subrects 1 dma FFFF82866B873000: not executed: not resident in segment 1
+agxkmd: reserve VA 0x3000000000 +0x2000000 (low alias window (UMD maps the layout's first 32 MiB here), user-map 1): 0x00000000, start 0x3000000000
+agxkmd: reserve VA 0x10000000000 +0x10000000 (shader heap + render target window (2^40; the layout's pools follow the render target: 256 MiB hold an 8192 x 4096 RGBA8 target), user-map 1): 0x00000000, start 0x10000000000
+agxkmd: reserve VA 0x6200000000 +0x80000000 (range 6 - 2^36 alias (driver), user-map 0): 0x00000000, start 0x6200000000
+agxkmd: reserve VA 0x7200000000 +0x80000000 (range 6 kernel windows (driver), user-map 0): 0x00000000, start 0x7200000000
+agxkmd: reserve VA 0x8200000000 +0x80000000 (range 6 + 2^36 alias (driver), user-map 0): 0x00000000, start 0x8200000000
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: DestroyAllocation: FFFFD38AC05E0F40 3456x2234 fmt 2 layout 0 aflags 0x41 size 0x1d80000 (display-relevant) irql 0
+agxkmd: DestroyAllocation: FFFFD38AC05E0680 3456x2234 fmt 2 layout 0 aflags 0x41 size 0x1d80000 (display-relevant) irql 0
+agxkmd: display: DestroyAllocation of FFFFD38AC05E0680: the flip machine dropped it (scanned 1, panel 0x4 shown 0x1001eb0000 in flight 0 pending 0)
+agxkmd: display: scan guard: DestroyAllocation (memory leaves) alloc FFFFD38AC05E0680 pa 0x0 +0x0 touches what the panel scans (panel 0x4 shown 0x1001eb0000 slot 0x4 in flight 0 pending 0): the panel leaves it (boot framebuffer)
+agxkmd: display: scan guard: the panel left in 4047 us (panel 0xff, stale unmaps 8)
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #52637 h=FFFFD38AC03067A0 mp=0 lvl=0 proc=sys mode=2 start=0 num=1 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:1eb0 eN=21:1eb0
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: health 2000 ms: irq/s msg 0 0 0 0 +0, outbox 0 gpu 0 unclaimed 0; dpc/s 120 busy 338 us/s max 19 us; poll/s 20 busy 109 us/s; cmo 0 MB/s; dbg cut 12
+agxkmd: health: submits/s 0 (+0: scv 20838 queued 20838 empty 0 failed 0), ctx/s +14 -0, bind/s 0 unbind/s 0, proc/s 0; flips/s 0 vsync/s 120 2B/s 0 2A-route/s 0 2A-copy/s 0 (frames 1505)
+agxkmd: queue: 0 entries in 0 context(s); pushed 20838 ran 20838; stuck 1 (last fence 20838 waits on core) kicks 0; tdr_hold 0
+agxkmd: 2B full (084): live, frames 1505 flips 1505 done 1514 boot 9 2A 0, maps 12 evict 0 refused 0, coalesced 0 busy 0 fence wait 95 late 0, panel 0xff shown 0x1001eb0000, lat n 1514 mean 12461 max 18261 us, vsyncs 63691 (on), ticks 63703 skipped 5; latched 1505 null 0 overwritten 0, guard 30652 hit 8 late 0, leave 8 left 8 max 18859 us, stale unmaps 8, presents 1525
+agxkmd: 2B full MPO3: flips 1493 plane 0 off 0 no plane 0 0 refused 0, vsync CRTC_VSYNC_WITH_MULTIPLANE_OVERLAY2 (shown pid 0)
+agxkmd: display: standard allocation type 1 3456x2234 fmt 2 (flags 0x41)
+agxkmd: CreateAllocation[0]: FFFFD38AC05D7620 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41 (PRIMARY) size 0x1d80000 resource 0000000000000000 (display-relevant, DISPLAY.md 19)
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #52946 h=FFFFD38AC05D7620 mp=0 lvl=0 proc=sys mode=2 start=0 num=472 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:1eb0 eN=21:3c20
+agxkmd: PB-disp 9 VIRTUAL_FILL #10443 h=FFFFD38AC05D7620 mp=0 seg 0->0 src=0x0 dst=0x14000000 size=0x1d80000 off=0x0 fill=0x0 xf=0x0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #52949 h=FFFFD38AC05D7620 mp=0 lvl=0 proc=usr mode=2 start=432 num=80 flags=0xa (64k=1 rep=0 init=1 evict=0) va=0x6283b00000 e0=21:1eb0 eN=21:23a0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #52951 h=FFFFD38AC05D7620 mp=0 lvl=0 proc=usr mode=2 start=0 num=392 flags=0xa (64k=1 rep=0 init=1 evict=0) va=0x6284000000 e0=21:23b0 eN=21:3c20
+agxkmd: DescribeAllocation: FFFFD38AC05D7620 3456x2234 fmt 2 (D3DDDIFMT 21) aflags 0x41 refresh 120/1 ms 0/0 pdfa 0 rotation 0 (as passed) flags 0x0
+agxkmd: display: standard allocation type 2 3456x2234 fmt 2 (flags 0x41)
+agxkmd: CreateAllocation[0]: FFFFD38AC05D6660 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41 (PRIMARY) size 0x1d80000 resource 0000000000000000 (display-relevant, DISPLAY.md 19)
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #52953 h=FFFFD38AC05D6660 mp=0 lvl=0 proc=sys mode=2 start=0 num=472 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:3c30 eN=21:59a0
+agxkmd: PB-disp 9 VIRTUAL_FILL #10444 h=FFFFD38AC05D6660 mp=0 seg 0->0 src=0x0 dst=0x14000000 size=0x1d80000 off=0x0 fill=0x0 xf=0x0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #52955 h=FFFFD38AC05D6660 mp=0 lvl=0 proc=usr mode=2 start=392 num=120 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x6285880000 e0=21:3c30 eN=21:43a0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #52957 h=FFFFD38AC05D6660 mp=0 lvl=0 proc=usr mode=2 start=0 num=352 flags=0xa (64k=1 rep=0 init=1 evict=0) va=0x6286000000 e0=21:43b0 eN=21:59a0
+agxkmd: display: source visible 1
+agxkmd: display: SVSA #1506 alloc FFFFD38AC05D7620 seg 1 addr 0x1001eb0000 flags 0x1 pa 0x10b064a0000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41 size 0x1d80000 fence 20838 pid 0 -> SHOW (zero copy); latched 1506 null 0 overwritten 0
+agxkmd: 2B full: MAP slot 4 pa 0x10b064a0000 bytes 0x1d74000 -> 0 (ok)
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #52961 h=FFFFD38AC05D6660 mp=0 lvl=0 proc=sys mode=2 start=0 num=472 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:3c30 eN=21:59a0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #52962 h=FFFFD38AC05D6660 mp=0 lvl=0 proc=sys mode=2 start=288 num=7552 flags=0x0 (64k=0 rep=0 init=0 evict=0) va=0x2120000 e0=1:1064977c eN=1:10ac8a68
+agxkmd: PB-disp 8 VIRTUAL_TRANSFER #11 h=FFFFD38AC05D6660 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x1d80000 off=0x0 fill=0x0 xf=0x0
+agxkmd: display: Present #1526 ctx kind 2 flags 0x1 src FFFFD38AC07792C0 seg 0 addr 0x0 va 0x0 (1: 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41 size 0x1d80000) -> dst FFFFD38AC0779D40 seg 1 addr 0x1001eb0000 (1: 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41) rect 0,0-3456,2234 subrects 1 dma FFFF82866B896000: not executed: not resident in segment 1
+agxkmd: reserve VA 0x3000000000 +0x2000000 (low alias window (UMD maps the layout's first 32 MiB here), user-map 1): 0x00000000, start 0x3000000000
+agxkmd: reserve VA 0x10000000000 +0x10000000 (shader heap + render target window (2^40; the layout's pools follow the render target: 256 MiB hold an 8192 x 4096 RGBA8 target), user-map 1): 0x00000000, start 0x10000000000
+agxkmd: reserve VA 0x6200000000 +0x80000000 (range 6 - 2^36 alias (driver), user-map 0): 0x00000000, start 0x6200000000
+agxkmd: reserve VA 0x7200000000 +0x80000000 (range 6 kernel windows (driver), user-map 0): 0x00000000, start 0x7200000000
+agxkmd: reserve VA 0x8200000000 +0x80000000 (range 6 + 2^36 alias (driver), user-map 0): 0x00000000, start 0x8200000000
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: DestroyAllocation: FFFFD38AC05D6660 3456x2234 fmt 2 layout 0 aflags 0x41 size 0x1d80000 (display-relevant) irql 0
+agxkmd: DestroyAllocation: FFFFD38AC05D7620 3456x2234 fmt 2 layout 0 aflags 0x41 size 0x1d80000 (display-relevant) irql 0
+agxkmd: display: DestroyAllocation of FFFFD38AC05D7620: the flip machine dropped it (scanned 1, panel 0x4 shown 0x1001eb0000 in flight 0 pending 0)
+agxkmd: display: scan guard: DestroyAllocation (memory leaves) alloc FFFFD38AC05D7620 pa 0x0 +0x0 touches what the panel scans (panel 0x4 shown 0x1001eb0000 slot 0x4 in flight 0 pending 0): the panel leaves it (boot framebuffer)
+agxkmd: display: scan guard: the panel left in 10063 us (panel 0xff, stale unmaps 9)
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: health 2049 ms: irq/s msg 0 0 0 0 +0, outbox 0 gpu 0 unclaimed 0; dpc/s 120 busy 342 us/s max 24 us; poll/s 20 busy 102 us/s; cmo 0 MB/s; dbg cut 11
+agxkmd: health: submits/s 0 (+0: scv 20838 queued 20838 empty 0 failed 0), ctx/s +13 -0, bind/s 0 unbind/s 0, proc/s 0; flips/s 0 vsync/s 120 2B/s 0 2A-route/s 0 2A-copy/s 0 (frames 1506)
+agxkmd: queue: 0 entries in 0 context(s); pushed 20838 ran 20838; stuck 1 (last fence 20838 waits on core) kicks 0; tdr_hold 0
+agxkmd: display: standard allocation type 1 3456x2234 fmt 2 (flags 0x41)
+agxkmd: CreateAllocation[0]: FFFFD38AC0AC6CF0 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41 (PRIMARY) size 0x1d80000 resource 0000000000000000 (display-relevant, DISPLAY.md 19)
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #53314 h=FFFFD38AC0AC6CF0 mp=0 lvl=0 proc=sys mode=2 start=0 num=472 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:1eb0 eN=21:3c20
+agxkmd: PB-disp 9 VIRTUAL_FILL #10499 h=FFFFD38AC0AC6CF0 mp=0 seg 0->0 src=0x0 dst=0x14000000 size=0x1d80000 off=0x0 fill=0x0 xf=0x0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #53317 h=FFFFD38AC0AC6CF0 mp=0 lvl=0 proc=usr mode=2 start=432 num=80 flags=0xa (64k=1 rep=0 init=1 evict=0) va=0x6283b00000 e0=21:1eb0 eN=21:23a0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #53319 h=FFFFD38AC0AC6CF0 mp=0 lvl=0 proc=usr mode=2 start=0 num=392 flags=0xa (64k=1 rep=0 init=1 evict=0) va=0x6284000000 e0=21:23b0 eN=21:3c20
+agxkmd: DescribeAllocation: FFFFD38AC0AC6CF0 3456x2234 fmt 2 (D3DDDIFMT 21) aflags 0x41 refresh 120/1 ms 0/0 pdfa 0 rotation 0 (as passed) flags 0x0
+agxkmd: display: standard allocation type 2 3456x2234 fmt 2 (flags 0x41)
+agxkmd: CreateAllocation[0]: FFFFD38ABF18AE50 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41 (PRIMARY) size 0x1d80000 resource 0000000000000000 (display-relevant, DISPLAY.md 19)
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #53321 h=FFFFD38ABF18AE50 mp=0 lvl=0 proc=sys mode=2 start=0 num=472 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:3c30 eN=21:59a0
+agxkmd: PB-disp 9 VIRTUAL_FILL #10500 h=FFFFD38ABF18AE50 mp=0 seg 0->0 src=0x0 dst=0x14000000 size=0x1d80000 off=0x0 fill=0x0 xf=0x0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #53323 h=FFFFD38ABF18AE50 mp=0 lvl=0 proc=usr mode=2 start=392 num=120 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x6285880000 e0=21:3c30 eN=21:43a0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #53325 h=FFFFD38ABF18AE50 mp=0 lvl=0 proc=usr mode=2 start=0 num=352 flags=0xa (64k=1 rep=0 init=1 evict=0) va=0x6286000000 e0=21:43b0 eN=21:59a0
+agxkmd: display: source visible 1
+agxkmd: display: SVSA #1507 alloc FFFFD38AC0AC6CF0 seg 1 addr 0x1001eb0000 flags 0x1 pa 0x10b064a0000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41 size 0x1d80000 fence 20838 pid 0 -> SHOW (zero copy); latched 1507 null 0 overwritten 0
+agxkmd: 2B full: MAP slot 4 pa 0x10b064a0000 bytes 0x1d74000 -> 0 (ok)
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #53329 h=FFFFD38ABF18AE50 mp=0 lvl=0 proc=sys mode=2 start=0 num=472 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:3c30 eN=21:59a0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #53330 h=FFFFD38ABF18AE50 mp=0 lvl=0 proc=sys mode=2 start=288 num=7552 flags=0x0 (64k=0 rep=0 init=0 evict=0) va=0x2120000 e0=1:1065b729 eN=1:10ac7bb5
+agxkmd: PB-disp 8 VIRTUAL_TRANSFER #12 h=FFFFD38ABF18AE50 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x1d80000 off=0x0 fill=0x0 xf=0x0
+agxkmd: display: Present #1527 ctx kind 2 flags 0x1 src FFFFD38ABF8DEE20 seg 0 addr 0x0 va 0x0 (1: 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41 size 0x1d80000) -> dst FFFFD38ABF8DFEA0 seg 1 addr 0x1001eb0000 (1: 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41) rect 0,0-3456,2234 subrects 1 dma FFFF82866B8B9000: not executed: not resident in segment 1
+agxkmd: reserve VA 0x3000000000 +0x2000000 (low alias window (UMD maps the layout's first 32 MiB here), user-map 1): 0x00000000, start 0x3000000000
+agxkmd: reserve VA 0x10000000000 +0x10000000 (shader heap + render target window (2^40; the layout's pools follow the render target: 256 MiB hold an 8192 x 4096 RGBA8 target), user-map 1): 0x00000000, start 0x10000000000
+agxkmd: reserve VA 0x6200000000 +0x80000000 (range 6 - 2^36 alias (driver), user-map 0): 0x00000000, start 0x6200000000
+agxkmd: reserve VA 0x7200000000 +0x80000000 (range 6 kernel windows (driver), user-map 0): 0x00000000, start 0x7200000000
+agxkmd: reserve VA 0x8200000000 +0x80000000 (range 6 + 2^36 alias (driver), user-map 0): 0x00000000, start 0x8200000000
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: DestroyAllocation: FFFFD38ABF18AE50 3456x2234 fmt 2 layout 0 aflags 0x41 size 0x1d80000 (display-relevant) irql 0
+agxkmd: DestroyAllocation: FFFFD38AC0AC6CF0 3456x2234 fmt 2 layout 0 aflags 0x41 size 0x1d80000 (display-relevant) irql 0
+agxkmd: display: DestroyAllocation of FFFFD38AC0AC6CF0: the flip machine dropped it (scanned 1, panel 0x4 shown 0x1001eb0000 in flight 0 pending 0)
+agxkmd: display: scan guard: DestroyAllocation (memory leaves) alloc FFFFD38AC0AC6CF0 pa 0x0 +0x0 touches what the panel scans (panel 0x4 shown 0x1001eb0000 slot 0x4 in flight 0 pending 0): the panel leaves it (boot framebuffer)
+agxkmd: display: scan guard: the panel left in 10379 us (panel 0xff, stale unmaps 10)
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #53373 h=FFFFD38AC05CCC60 mp=0 lvl=0 proc=sys mode=2 start=0 num=1 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:1eb0 eN=21:1eb0
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: CreateContext refused: the GPU is LOST (a recovery failed); restart the device or reboot
+agxkmd: health 2000 ms: irq/s msg 0 0 0 0 +0, outbox 0 gpu 0 unclaimed 0; dpc/s 120 busy 365 us/s max 36 us; poll/s 20 busy 110 us/s; cmo 0 MB/s; dbg cut 11

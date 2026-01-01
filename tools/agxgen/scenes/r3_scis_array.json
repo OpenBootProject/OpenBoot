@@ -1,0 +1,221 @@
+{
+ "schema": "agxgen-scene/1",
+ "name": "r3_scis_array",
+ "provenance": {
+  "source_file": "tools/agxcap/obcap_render3.h",
+  "source_line": 84,
+  "table": "R3add row in build_r3() (obcap_render3.h:84)",
+  "run_function": "run_r3_geom",
+  "why": "G20: two viewports and two scissor rects (setViewports/setScissorRects count 2), vertex shader writes [[viewport_array_index]] = instance id, 2 instances",
+  "gate": "20",
+  "table_row": {
+   "fmt": 70,
+   "dfmt": 0,
+   "ns": 1,
+   "w": 64,
+   "h": 64,
+   "cstore": 1,
+   "dstore": 1,
+   "sstore": 1,
+   "geom": 101,
+   "ds": 0,
+   "a2c": 0,
+   "clamp": 0,
+   "occl": 0,
+   "ctex": 0,
+   "rt": 0
+  },
+  "captured_pass": "the scene's only armed render pass",
+  "notes": []
+ },
+ "creation_order": ["queue", "targets", "pipelines", "buffers"],
+ "setup": [],
+ "targets": {
+  "width": 64,
+  "height": 64,
+  "layers": 1,
+  "render_target_array_length": null,
+  "color": [
+   {
+    "index": 0,
+    "format": "rgba8_unorm",
+    "width": 64,
+    "height": 64,
+    "samples": 1,
+    "load": "clear",
+    "store": "store",
+    "clear": [0.06666666666666667, 0.13333333333333333, 0.2, 0.26666666666666666],
+    "texture": {
+     "name": "color0",
+     "type": "2d",
+     "format": "rgba8_unorm",
+     "width": 64,
+     "height": 64,
+     "depth": 1,
+     "array_length": 1,
+     "mip_levels": 1,
+     "samples": 1,
+     "storage": "shared",
+     "usage": ["render_target", "shader_read"],
+     "allow_gpu_optimized_contents": true,
+     "compression": "lossless"
+    },
+    "resolve": null,
+    "level": 0,
+    "slice": 0,
+    "depth_plane": 0,
+    "initial": {
+     "kind": "undefined",
+     "value": null
+    }
+   }
+  ],
+  "depth": null,
+  "stencil": null,
+  "visibility_buffer": null
+ },
+ "resources": {
+  "buffers": [],
+  "textures": [],
+  "samplers": [],
+  "acceleration_structures": []
+ },
+ "shaders": {
+  "vs_vparr": {
+   "stage": "vertex",
+   "entry": "vs_vparr",
+   "source": "struct VV { float4 pos [[position]]; float4 col; float2 uv; uint vp [[viewport_array_index]]; };\n    vertex VV vs_vparr(uint vid [[vertex_id]], uint iid [[instance_id]]) { const float2 p[3] = { float2(-0.9f, -0.9f), float2(0.9f, -0.9f), float2(0.0f, 0.9f) };\n      VV o; o.pos = float4(p[vid], 0.5f, 1.0f); o.col = iid == 0u ? float4(1.0f, 0.0f, 0.0f, 1.0f) : float4(0.0f, 1.0f, 0.0f, 1.0f); o.uv = float2(0.0f); o.vp = iid; return o; }",
+   "prelude": "#include <metal_stdlib>\n#include <metal_simdgroup>\n#include <metal_simdgroup_matrix>\nusing namespace metal;\nstruct Vtx { float4 pos; float4 col; float2 uv; float2 pad; };\nstruct VOut { float4 pos [[position]]; float4 col; float2 uv; };\nstruct VOutP { float4 pos [[position]]; float4 col; float2 uv; float psize [[point_size]]; };\nstruct VBig { float4 pos [[position]]; float4 a; float4 b; float4 c; float4 d; float4 e; float4 f; float4 g; float4 h; };\n",
+   "language_version": "default",
+   "fast_math": true
+  },
+  "fs_vary": {
+   "stage": "fragment",
+   "entry": "fs_vary",
+   "source": "fragment float4 fs_vary(VOut in [[stage_in]]) { return in.col; }",
+   "prelude": "#include <metal_stdlib>\nusing namespace metal;\nstruct Vtx { float4 pos; float4 col; float2 uv; float2 pad; };\nstruct VOut { float4 pos [[position]]; float4 col; float2 uv; };\nstruct VOutP { float4 pos [[position]]; float4 col; float2 uv; float psize [[point_size]]; };\nstruct VBig { float4 pos [[position]]; float4 a; float4 b; float4 c; float4 d; float4 e; float4 f; float4 g; float4 h; };\n",
+   "language_version": "default",
+   "fast_math": true
+  }
+ },
+ "raster_states": {
+  "rs0": {
+   "viewports": [
+    {
+     "x": 0.0,
+     "y": 0.0,
+     "w": 32.0,
+     "h": 64.0,
+     "znear": 0.0,
+     "zfar": 1.0
+    },
+    {
+     "x": 32.0,
+     "y": 0.0,
+     "w": 32.0,
+     "h": 64.0,
+     "znear": 0.0,
+     "zfar": 1.0
+    }
+   ],
+   "scissors": [
+    {
+     "x": 0,
+     "y": 0,
+     "w": 32,
+     "h": 48
+    },
+    {
+     "x": 40,
+     "y": 16,
+     "w": 24,
+     "h": 48
+    }
+   ],
+   "cull": "none",
+   "front_face": "cw",
+   "fill": "fill",
+   "depth_clip": "clip",
+   "depth_bias": null,
+   "rasterization_enabled": true
+  }
+ },
+ "depth_stencil_states": {
+  "ds_default": {
+   "depth_compare": "always",
+   "depth_write": false,
+   "front_stencil": {
+    "compare": "always",
+    "fail_op": "keep",
+    "depth_fail_op": "keep",
+    "pass_op": "keep",
+    "read_mask": 4294967295,
+    "write_mask": 4294967295
+   },
+   "back_stencil": {
+    "compare": "always",
+    "fail_op": "keep",
+    "depth_fail_op": "keep",
+    "pass_op": "keep",
+    "read_mask": 4294967295,
+    "write_mask": 4294967295
+   }
+  }
+ },
+ "pipelines": [
+  {
+   "name": "pso0",
+   "kind": "render",
+   "vs": "vs_vparr",
+   "fs": "fs_vary",
+   "tile_function": null,
+   "vertex_layout": null,
+   "color_attachments": [
+    {
+     "index": 0,
+     "format": "rgba8_unorm",
+     "blend": {
+      "enabled": false,
+      "rgb_op": "add",
+      "alpha_op": "add",
+      "src_rgb": "one",
+      "dst_rgb": "zero",
+      "src_alpha": "one",
+      "dst_alpha": "zero"
+     },
+     "write_mask": "rgba"
+    }
+   ],
+   "depth_format": null,
+   "stencil_format": null,
+   "sample_count": 1,
+   "alpha_to_coverage": false,
+   "input_primitive_topology": "triangle",
+   "tessellation": null,
+   "mesh": null,
+   "threadgroup_size_matches_tile_size": null
+  }
+ ],
+ "draws": [
+  {
+   "kind": "draw",
+   "pipeline": "pso0",
+   "raster": "rs0",
+   "depth_stencil": "ds_default",
+   "stencil_ref": 0,
+   "blend_constant": [0.0, 0.0, 0.0, 0.0],
+   "primitive": "triangles",
+   "vertex_count": 3,
+   "first_vertex": 0,
+   "instance_count": 2,
+   "base_instance": 0,
+   "base_vertex": 0,
+   "index": null,
+   "indirect": null,
+   "visibility": null,
+   "bindings": []
+  }
+ ],
+ "after_pass": [],
+ "notes": []
+}

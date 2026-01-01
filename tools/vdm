@@ -1,0 +1,3 @@
+#!/bin/zsh
+# Ask the root helper (hwvdmd) to run an allowed macvdmtool command: nop | serial | "reboot serial" | quit
+printf '%s\n' "$*" | nc -U /private/var/run/hwvdmd/sock

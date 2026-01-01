@@ -1,0 +1,10 @@
+H.264 conformance bitstreams for the B2 host oracle (tests/agxumd_host/test_vdec.c via tools/avd/dxva_pack.py). Public JVT / ITU-T H.264.1 conformance streams
+from the FFmpeg FATE suite (https://fate-suite.ffmpeg.org/h264-conformance/<name>), copied from ./scratch/avd-a4-streams (fetched for A4a). Main profile, CABAC, 176x144, one slice per picture, POC type 0.
+SOURCE-a4.txt is the A4-002 package's note on CABA2_SVA_B / CABA3_SVA_B (the jobs that decoded md5-identically on the M5).
+
+2c1319be664863d68bf22c26ccfff417b7eeca1d8d6360f1862b5b3aa4c24c0a  CABA1_SVA_B.264
+31fbacc6c673226cd8300613cd1826714adf1dc467165870952c3568c2e0a011  CABA2_SVA_B.264
+dd84719d9049ba58dd168c523d9636cc3334268c291a75978630b652b3a3bf30  CABA3_SVA_B.264
+eade82fff74fba464a7fbd89bd455b867877a6dce657f2f438e3a06662582cec  CABA1_Sony_D.jsv
+cc57f355f300338b345631ac828d28bc5423f6b155e198d7cf027547c84d5d22  CABA2_Sony_E.jsv
+79bf1a6779d8e56047956e1d9344e456c01c89e277f22e084f042482ff6116be  CABA3_Sony_C.jsv

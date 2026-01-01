@@ -1,0 +1,300 @@
+agxkmd: health: submits/s 0 (+0: scv 2277 queued 2277 empty 0 failed 0), ctx/s +0 -0, bind/s 0 unbind/s 0, proc/s 0; flips/s 0 vsync/s 119 2B/s 0 2A-route/s 0 2A-copy/s 0 (frames 268)
+agxkmd: queue: 0 entries in 0 context(s); pushed 2277 ran 2277; stuck 0 (last fence 0 waits on none) kicks 0; tdr_hold 0
+irq sources 0x0, ring overflows 0 (1024 identical run(s) since the previous line)
+agxkmd: health 30049 ms: irq/s msg 0 0 0 0 +0, outbox 0 gpu 0 unclaimed 0; dpc/s 140 busy 147 us/s max 9 us; poll/s 20 busy 3088 us/s; cmo 0 MB/s; dbg cut 0
+agxkmd: health: submits/s 0 (+0: scv 2277 queued 2277 empty 0 failed 0), ctx/s +0 -0, bind/s 0 unbind/s 0, proc/s 0; flips/s 0 vsync/s 120 2B/s 0 2A-route/s 0 2A-copy/s 0 (frames 268)
+agxkmd: queue: 0 entries in 0 context(s); pushed 2277 ran 2277; stuck 0 (last fence 0 waits on none) kicks 0; tdr_hold 0
+agxkmd: 2B full (084): off, frames 269 flips 1 done 0 boot 0 2A 268, maps 1 evict 0 refused 0, coalesced 0 busy 0 fence wait 55 late 0, panel 0xff shown 0x1007ea0000, lat n 0 mean 0 max 0 us, vsyncs 23347 (on), ticks 23357 skipped 3; latched 269 null 0 overwritten 0, guard 1237 hit 0 late 0, leave 0 left 0 max 0 us, stale unmaps 0, presents 290
+agxkmd: 2B full MPO3: flips 265 plane 0 off 0 no plane 0 0 refused 0, vsync CRTC_VSYNC_WITH_MULTIPLANE_OVERLAY2 (shown pid 265)
+irq sources 0x110, ring overflows 0 (5309 identical run(s) since the previous line)
+agxkmd: health 13099 ms: irq/s msg 0 0 0 0 +0, outbox 0 gpu 0 unclaimed 0; dpc/s 140 busy 207 us/s max 6 us; poll/s 20 busy 2750 us/s; cmo 2 MB/s; dbg cut 0
+agxkmd: health: submits/s 0 (+1: scv 2278 queued 2278 empty 0 failed 0), ctx/s +0 -0, bind/s 0 unbind/s 0, proc/s 0; flips/s 0 vsync/s 120 2B/s 0 2A-route/s 0 2A-copy/s 0 (frames 269)
+agxkmd: queue: 1 entry in 1 context(s); pushed 2278 ran 2277; stuck 0 (last fence 0 waits on none) kicks 0; tdr_hold 0
+agxkmd: queue ctx FFFF9E0C92D8B590: queued 0 running 1 empty 0, oldest fence 2278 age 4 ms, waits on core (fence 0)
+agxkmd: display: SVSA #270 alloc FFFF9E0C92D994B0 seg 1 addr 0x1002470000 flags 0x5 pa 0x10a82660000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2279 pid 266 -> boot framebuffer + 2A; latched 270 null 0 overwritten 0
+agxkmd: display: SVSA #271 alloc FFFF9E0C92D94900 seg 1 addr 0x1004280000 flags 0x5 pa 0x10a84470000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2283 pid 267 -> boot framebuffer + 2A; latched 271 null 0 overwritten 0
+agxkmd: display: SVSA #272 alloc FFFF9E0C92D94B30 seg 1 addr 0x1007ea0000 flags 0x5 pa 0x10a88090000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2288 pid 268 -> boot framebuffer + 2A; latched 272 null 0 overwritten 0
+agxkmd: display: SVSA #273 alloc FFFF9E0C92D994B0 seg 1 addr 0x1002470000 flags 0x5 pa 0x10a82660000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2293 pid 269 -> boot framebuffer + 2A; latched 273 null 0 overwritten 0
+agxkmd: display: SVSA #274 alloc FFFF9E0C92D94900 seg 1 addr 0x1004280000 flags 0x5 pa 0x10a84470000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2298 pid 270 -> boot framebuffer + 2A; latched 274 null 0 overwritten 0
+agxkmd: display: SVSA #275 alloc FFFF9E0C92D94B30 seg 1 addr 0x1007ea0000 flags 0x5 pa 0x10a88090000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2303 pid 271 -> boot framebuffer + 2A; latched 275 null 0 overwritten 0
+agxkmd: completion word of context FFFF9E0C92D8B590 (fence 2308): 1612 written at va 0x62800c0000 = pa 0x10a82150000 (its own buffer, cookie ok)
+agx: submit: status 0, why 0, 1 of 1 pass(es) done (100 extents staged)
+agxkmd: display: SVSA #276 alloc FFFF9E0C92D994B0 seg 1 addr 0x1002470000 flags 0x5 pa 0x10a82660000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2308 pid 272 -> boot framebuffer + 2A; latched 276 null 0 overwritten 0
+agx: submit: pass 0: UMA page reserve (UmaReserveFixed 0): 3D reg 0xa5a8 = 0x000000ce00400020 (user word2 0x26c), TA reg 0xa5a0 = 0x000000c600400020 (user word2 0x254)
+agxkmd: display: SVSA #277 alloc FFFF9E0C92D94900 seg 1 addr 0x1004280000 flags 0x5 pa 0x10a84470000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2313 pid 273 -> boot framebuffer + 2A; latched 277 null 0 overwritten 0
+agxkmd: display: SVSA #278 alloc FFFF9E0C92D94B30 seg 1 addr 0x1007ea0000 flags 0x5 pa 0x10a88090000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2316 pid 274 -> boot framebuffer + 2A; latched 278 null 0 overwritten 0
+agxkmd: display: SVSA #279 alloc FFFF9E0C92D994B0 seg 1 addr 0x1002470000 flags 0x5 pa 0x10a82660000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2321 pid 275 -> boot framebuffer + 2A; latched 279 null 0 overwritten 0
+agxkmd: display: SVSA #280 alloc FFFF9E0C92D94900 seg 1 addr 0x1004280000 flags 0x5 pa 0x10a84470000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2326 pid 276 -> boot framebuffer + 2A; latched 280 null 0 overwritten 0
+agxkmd: display: SVSA #281 alloc FFFF9E0C92D94B30 seg 1 addr 0x1007ea0000 flags 0x5 pa 0x10a88090000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2331 pid 277 -> boot framebuffer + 2A; latched 281 null 0 overwritten 0
+agxkmd: display: SVSA #282 alloc FFFF9E0C92D994B0 seg 1 addr 0x1002470000 flags 0x5 pa 0x10a82660000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2334 pid 278 -> boot framebuffer + 2A; latched 282 null 0 overwritten 0
+agxkmd: health 2049 ms: irq/s msg 49 0 0 0 +0, outbox 49 gpu 0 unclaimed 0; dpc/s 216 busy 658 us/s max 18 us; poll/s 18 busy 2482 us/s; cmo 864 MB/s; dbg cut 0
+agxkmd: health: submits/s 27 (+56: scv 2334 queued 2334 empty 0 failed 0), ctx/s +0 -0, bind/s 0 unbind/s 0, proc/s 0; flips/s 6 vsync/s 120 2B/s 0 2A-route/s 6 2A-copy/s 1 (frames 282)
+agxkmd: queue: 0 entries in 0 context(s); pushed 2334 ran 2334; stuck 0 (last fence 0 waits on none) kicks 0; tdr_hold 0
+irq sources 0x0, ring overflows 0 (1024 identical run(s) since the previous line)
+agxkmd: 2B full (084): off, frames 282 flips 1 done 0 boot 0 2A 281, maps 1 evict 0 refused 0, coalesced 0 busy 0 fence wait 55 late 0, panel 0xff shown 0x1002470000, lat n 0 mean 0 max 0 us, vsyncs 24548 (on), ticks 24558 skipped 3; latched 282 null 0 overwritten 0, guard 1238 hit 0 late 0, leave 0 left 0 max 0 us, stale unmaps 0, presents 303
+agxkmd: 2B full MPO3: flips 278 plane 0 off 0 no plane 0 0 refused 0, vsync CRTC_VSYNC_WITH_MULTIPLANE_OVERLAY2 (shown pid 278)
+irq sources 0x110, ring overflows 0 (1207 identical run(s) since the previous line)
+agxkmd: display: SVSA #283 alloc FFFF9E0C92D94900 seg 1 addr 0x1004280000 flags 0x5 pa 0x10a84470000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2338 pid 279 -> boot framebuffer + 2A; latched 283 null 0 overwritten 0
+agxkmd: health 12799 ms: irq/s msg 0 0 0 0 +0, outbox 0 gpu 0 unclaimed 0; dpc/s 140 busy 145 us/s max 20 us; poll/s 20 busy 3031 us/s; cmo 5 MB/s; dbg cut 0
+agxkmd: health: submits/s 0 (+4: scv 2338 queued 2338 empty 0 failed 0), ctx/s +0 -0, bind/s 0 unbind/s 0, proc/s 0; flips/s 0 vsync/s 120 2B/s 0 2A-route/s 0 2A-copy/s 0 (frames 283)
+agxkmd: queue: 0 entries in 0 context(s); pushed 2338 ran 2338; stuck 0 (last fence 0 waits on none) kicks 0; tdr_hold 0
+agxkmd: health 2000 ms: irq/s msg 0 0 0 0 +0, outbox 0 gpu 0 unclaimed 0; dpc/s 139 busy 133 us/s max 2 us; poll/s 20 busy 2999 us/s; cmo 0 MB/s; dbg cut 0
+agxkmd: health: submits/s 0 (+0: scv 2338 queued 2338 empty 0 failed 0), ctx/s +0 -0, bind/s 0 unbind/s 0, proc/s 0; flips/s 0 vsync/s 120 2B/s 0 2A-route/s 0 2A-copy/s 0 (frames 283)
+agxkmd: queue: 0 entries in 0 context(s); pushed 2338 ran 2338; stuck 0 (last fence 0 waits on none) kicks 0; tdr_hold 0
+agxkmd: 2B full (084): off, frames 283 flips 1 done 0 boot 0 2A 282, maps 1 evict 0 refused 0, coalesced 0 busy 0 fence wait 55 late 0, panel 0xff shown 0x1004280000, lat n 0 mean 0 max 0 us, vsyncs 25748 (on), ticks 25758 skipped 3; latched 283 null 0 overwritten 0, guard 1239 hit 0 late 0, leave 0 left 0 max 0 us, stale unmaps 0, presents 304
+agxkmd: 2B full MPO3: flips 279 plane 0 off 0 no plane 0 0 refused 0, vsync CRTC_VSYNC_WITH_MULTIPLANE_OVERLAY2 (shown pid 279)
+irq sources 0x0, ring overflows 0 (1024 identical run(s) since the previous line)
+agxkmd: health 30000 ms: irq/s msg 0 0 0 0 +0, outbox 0 gpu 0 unclaimed 0; dpc/s 140 busy 133 us/s max 16 us; poll/s 20 busy 3029 us/s; cmo 0 MB/s; dbg cut 0
+agxkmd: health: submits/s 0 (+0: scv 2338 queued 2338 empty 0 failed 0), ctx/s +0 -0, bind/s 0 unbind/s 0, proc/s 0; flips/s 0 vsync/s 120 2B/s 0 2A-route/s 0 2A-copy/s 0 (frames 283)
+agxkmd: queue: 0 entries in 0 context(s); pushed 2338 ran 2338; stuck 0 (last fence 0 waits on none) kicks 0; tdr_hold 0
+irq sources 0x110, ring overflows 0 (7382 identical run(s) since the previous line)
+agxkmd: display: SVSA #284 alloc FFFF9E0C92D94B30 seg 1 addr 0x1007ea0000 flags 0x5 pa 0x10a88090000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2342 pid 280 -> boot framebuffer + 2A; latched 284 null 0 overwritten 0
+agxkmd: 2B full (084): off, frames 284 flips 1 done 0 boot 0 2A 283, maps 1 evict 0 refused 0, coalesced 0 busy 0 fence wait 55 late 0, panel 0xff shown 0x1007ea0000, lat n 0 mean 0 max 0 us, vsyncs 32329 (on), ticks 32339 skipped 3; latched 284 null 0 overwritten 0, guard 1239 hit 0 late 0, leave 0 left 0 max 0 us, stale unmaps 0, presents 305
+agxkmd: 2B full MPO3: flips 280 plane 0 off 0 no plane 0 0 refused 0, vsync CRTC_VSYNC_WITH_MULTIPLANE_OVERLAY2 (shown pid 280)
+agxkmd: health 28000 ms: irq/s msg 0 0 0 0 +0, outbox 0 gpu 0 unclaimed 0; dpc/s 140 busy 156 us/s max 20 us; poll/s 20 busy 2986 us/s; cmo 2 MB/s; dbg cut 0
+agxkmd: health: submits/s 0 (+4: scv 2342 queued 2342 empty 0 failed 0), ctx/s +0 -0, bind/s 0 unbind/s 0, proc/s 0; flips/s 0 vsync/s 120 2B/s 0 2A-route/s 0 2A-copy/s 0 (frames 284)
+agxkmd: queue: 0 entries in 0 context(s); pushed 2342 ran 2342; stuck 0 (last fence 0 waits on none) kicks 0; tdr_hold 0
+agxkmd: health 2050 ms: irq/s msg 0 0 0 0 +0, outbox 0 gpu 0 unclaimed 0; dpc/s 139 busy 143 us/s max 3 us; poll/s 20 busy 3026 us/s; cmo 0 MB/s; dbg cut 0
+agxkmd: health: submits/s 0 (+0: scv 2342 queued 2342 empty 0 failed 0), ctx/s +0 -0, bind/s 0 unbind/s 0, proc/s 0; flips/s 0 vsync/s 120 2B/s 0 2A-route/s 0 2A-copy/s 0 (frames 284)
+agxkmd: queue: 0 entries in 0 context(s); pushed 2342 ran 2342; stuck 0 (last fence 0 waits on none) kicks 0; tdr_hold 0
+irq sources 0x0, ring overflows 0 (1024 identical run(s) since the previous line)
+agxkmd: display: SetVidPnSourceAddress NULL (addr 0x0 flags 0x0 pid 281, MPO3 plane 0 off 1): panel 0xff shown 0x1007ea0000 slot 0xff in flight 0; the panel leaves the primary (boot framebuffer, black)
+agxkmd: 2B full (084): off, frames 284 flips 1 done 0 boot 0 2A 283, maps 1 evict 0 refused 0, coalesced 0 busy 0 fence wait 55 late 0, panel 0xff shown 0x0, lat n 0 mean 0 max 0 us, vsyncs 34038 (on), ticks 34048 skipped 3; latched 285 null 1 overwritten 0, guard 1239 hit 0 late 0, leave 1 left 1 max 0 us, stale unmaps 0, presents 305
+agxkmd: 2B full MPO3: flips 280 plane 0 off 1 no plane 0 0 refused 0, vsync CRTC_VSYNC_WITH_MULTIPLANE_OVERLAY2 (shown pid 281)
+agxkmd: display: source visible 0
+agxkmd: display: standard allocation type 1 3456x2234 fmt 2 (flags 0x41)
+agxkmd: CreateAllocation[0]: FFFF9E0C96F46A50 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41 (PRIMARY) size 0x1d80000 resource 0000000000000000 (display-relevant, DISPLAY.md 19)
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #8695 h=FFFF9E0C96F46A50 mp=0 lvl=0 proc=sys mode=2 start=0 num=472 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:155a0 eN=21:17310
+agxkmd: PB-disp 9 VIRTUAL_FILL #1809 h=FFFF9E0C96F46A50 mp=0 seg 0->0 src=0x0 dst=0x14000000 size=0x1d80000 off=0x0 fill=0x0 xf=0x0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #8698 h=FFFF9E0C96F46A50 mp=0 lvl=0 proc=usr mode=2 start=0 num=472 flags=0xa (64k=1 rep=0 init=1 evict=0) va=0x7280000000 e0=21:155a0 eN=21:17310
+agxkmd: DescribeAllocation: FFFF9E0C96F46A50 3456x2234 fmt 2 (D3DDDIFMT 21) aflags 0x41 refresh 120/1 ms 0/0 pdfa 0 rotation 0 (as passed) flags 0x0
+agxkmd: display: standard allocation type 2 3456x2234 fmt 2 (flags 0x41)
+agxkmd: CreateAllocation[0]: FFFF9E0C96F477E0 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41 (PRIMARY) size 0x1d80000 resource 0000000000000000 (display-relevant, DISPLAY.md 19)
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #8701 h=FFFF9E0C96F477E0 mp=0 lvl=0 proc=sys mode=2 start=0 num=472 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:19210 eN=21:1af80
+agxkmd: PB-disp 9 VIRTUAL_FILL #1810 h=FFFF9E0C96F477E0 mp=0 seg 0->0 src=0x0 dst=0x14000000 size=0x1d80000 off=0x0 fill=0x0 xf=0x0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #8703 h=FFFF9E0C96F477E0 mp=0 lvl=0 proc=usr mode=2 start=472 num=40 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x7281d80000 e0=21:19210 eN=21:19480
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #8705 h=FFFF9E0C96F477E0 mp=0 lvl=0 proc=usr mode=2 start=0 num=432 flags=0xa (64k=1 rep=0 init=1 evict=0) va=0x7282000000 e0=21:19490 eN=21:1af80
+agxkmd: display: source visible 1
+agxkmd: display: SVSA #285 alloc FFFF9E0C96F46A50 seg 1 addr 0x10155a0000 flags 0x1 pa 0x10a95790000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41 size 0x1d80000 fence 2342 pid 0 -> boot framebuffer + 2A; latched 286 null 1 overwritten 0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #8709 h=FFFF9E0C96F477E0 mp=0 lvl=0 proc=sys mode=2 start=0 num=472 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:19210 eN=21:1af80
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #8710 h=FFFF9E0C96F477E0 mp=0 lvl=0 proc=sys mode=2 start=288 num=7552 flags=0x0 (64k=0 rep=0 init=0 evict=0) va=0x2120000 e0=1:10ac4d5e eN=1:10a6de7a
+agxkmd: PB-disp 8 VIRTUAL_TRANSFER #4 h=FFFF9E0C96F477E0 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x1d80000 off=0x0 fill=0x0 xf=0x0
+agxkmd: health 12199 ms: irq/s msg 0 0 0 0 +0, outbox 0 gpu 0 unclaimed 0; dpc/s 140 busy 160 us/s max 9 us; poll/s 20 busy 2995 us/s; cmo 0 MB/s; dbg cut 0
+agxkmd: health: submits/s 0 (+0: scv 2342 queued 2342 empty 0 failed 0), ctx/s +0 -0, bind/s 0 unbind/s 0, proc/s 0; flips/s 0 vsync/s 120 2B/s 0 2A-route/s 0 2A-copy/s 0 (frames 285)
+agxkmd: queue: 0 entries in 0 context(s); pushed 2342 ran 2342; stuck 0 (last fence 0 waits on none) kicks 0; tdr_hold 0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #5 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #6 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #7 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #8 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #9 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #10 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #11 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x40000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #12 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #13 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x80000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #14 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #15 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #16 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x20000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #17 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x400000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #18 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #19 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #20 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #21 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #22 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #23 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #24 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x40000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #25 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #26 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x80000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #27 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #28 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #29 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x20000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #30 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x400000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #31 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #32 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #33 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #34 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #35 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #36 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #37 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x40000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #38 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #39 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x400000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #40 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x20000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #41 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x70000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #42 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #43 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #44 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #45 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #46 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x20000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #47 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #48 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #49 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #50 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #51 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #52 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #53 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x70000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #54 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #55 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #56 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #57 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #58 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #59 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #60 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #61 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #62 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x20000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #63 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x70000 off=0x0 fill=0x0 xf=0x0
+agxkmd-pb: PB 8 VIRTUAL_TRANSFER #64 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x10000 off=0x0 fill=0x0 xf=0x0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #11175 h=FFFF9E0C92D94B30 mp=0 lvl=0 proc=sys mode=2 start=0 num=481 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:7ea0 eN=21:9ca0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #11176 h=FFFF9E0C92D94B30 mp=0 lvl=0 proc=sys mode=2 start=288 num=7696 flags=0x0 (64k=0 rep=0 init=0 evict=0) va=0x2120000 e0=1:104452d1 eN=1:104915ff
+agxkmd: PB-disp 8 VIRTUAL_TRANSFER #495 h=FFFF9E0C92D94B30 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x1e10000 off=0x0 fill=0x0 xf=0x0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #11180 h=FFFF9E0C92D994B0 mp=0 lvl=0 proc=sys mode=2 start=0 num=481 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:2470 eN=21:4270
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #11181 h=FFFF9E0C92D994B0 mp=0 lvl=0 proc=sys mode=2 start=288 num=7696 flags=0x0 (64k=0 rep=0 init=0 evict=0) va=0x2120000 e0=1:104ca930 eN=1:1084a7ef
+agxkmd: PB-disp 8 VIRTUAL_TRANSFER #496 h=FFFF9E0C92D994B0 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x1e10000 off=0x0 fill=0x0 xf=0x0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #11186 h=FFFF9E0C92D94900 mp=0 lvl=0 proc=sys mode=2 start=0 num=481 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:4280 eN=21:6080
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #11187 h=FFFF9E0C92D94900 mp=0 lvl=0 proc=sys mode=2 start=288 num=7696 flags=0x0 (64k=0 rep=0 init=0 evict=0) va=0x2120000 e0=1:1084a600 eN=1:103ca9df
+agxkmd: PB-disp 8 VIRTUAL_TRANSFER #497 h=FFFF9E0C92D94900 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x1e10000 off=0x0 fill=0x0 xf=0x0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #11263 h=FFFF9E0C96F42840 mp=0 lvl=0 proc=sys mode=2 start=0 num=490 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:9cb0 eN=21:bb40
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #11264 h=FFFF9E0C96F42840 mp=0 lvl=0 proc=sys mode=2 start=288 num=7840 flags=0x0 (64k=0 rep=0 init=0 evict=0) va=0x2120000 e0=1:103cb2ac eN=1:103cd24b
+agxkmd: PB-disp 8 VIRTUAL_TRANSFER #513 h=FFFF9E0C96F42840 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x1ea0000 off=0x0 fill=0x0 xf=0x0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #11276 h=FFFF9E0C96F3D0C0 mp=0 lvl=0 proc=sys mode=2 start=0 num=512 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:bb50 eN=21:db40
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #11277 h=FFFF9E0C96F3D0C0 mp=0 lvl=0 proc=sys mode=2 start=0 num=15 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x16000000 e0=21:db50 eN=21:dc30
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #11278 h=FFFF9E0C96F3D0C0 mp=0 lvl=0 proc=sys mode=2 start=288 num=7904 flags=0x0 (64k=0 rep=0 init=0 evict=0) va=0x2120000 e0=1:103cd24c eN=1:103cf12b
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #11279 h=FFFF9E0C96F3D0C0 mp=0 lvl=0 proc=sys mode=2 start=0 num=528 flags=0x0 (64k=0 rep=0 init=0 evict=0) va=0x4000000 e0=1:103cf12c eN=1:103cf33b
+agxkmd: PB-disp 8 VIRTUAL_TRANSFER #515 h=FFFF9E0C96F3D0C0 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x20f0000 off=0x0 fill=0x0 xf=0x0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #11324 h=FFFF9E0C988B30A0 mp=0 lvl=0 proc=sys mode=2 start=0 num=472 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:17480 eN=21:191f0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #11325 h=FFFF9E0C988B30A0 mp=0 lvl=0 proc=sys mode=2 start=288 num=7552 flags=0x0 (64k=0 rep=0 init=0 evict=0) va=0x2120000 e0=1:103d213e eN=1:103d02bb
+agxkmd: PB-disp 8 VIRTUAL_TRANSFER #522 h=FFFF9E0C988B30A0 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x1d80000 off=0x0 fill=0x0 xf=0x0
+agxkmd: display: Present #306 ctx kind 2 flags 0x1 src FFFF9E0C98767A40 seg 0 addr 0x0 va 0x0 (1: 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41 size 0x1d80000) -> dst FFFF9E0C98768820 seg 1 addr 0x10155a0000 (1: 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41) rect 0,0-3456,2234 subrects 1 dma FFFFFA0E79BD1000: not executed: not resident in segment 1
+agxkmd: DestroyAllocation: FFFF9E0C988B30A0 3456x2234 fmt 2 layout 0 aflags 0x1 size 0x1d80000 (display-relevant) irql 0
+agxkmd: DestroyAllocation: FFFF9E0C96F42840 3488x2240 fmt 2 layout 1 aflags 0x38 size 0x1ea0000 (display-relevant) irql 0
+agxkmd: DestroyAllocation: GPU-only allocation FFFF9E0C96F42840, pre-fill state 1 (0 none, 1 never resident, 2 written, 3 refused)
+agxkmd: DestroyAllocation: GPU-only allocation FFFF9E0C96F39BD0, pre-fill state 1 (0 none, 1 never resident, 2 written, 3 refused)
+agxkmd: DestroyAllocation: GPU-only allocation FFFF9E0C96F3EF60, pre-fill state 1 (0 none, 1 never resident, 2 written, 3 refused)
+agxkmd: DestroyAllocation: FFFF9E0C92D94900 3456x2234 fmt 2 layout 0 aflags 0x49 size 0x1e10000 (display-relevant) irql 0
+agxkmd: DestroyAllocation: FFFF9E0C92D994B0 3456x2234 fmt 2 layout 0 aflags 0x49 size 0x1e10000 (display-relevant) irql 0
+agxkmd: DestroyAllocation: FFFF9E0C92D94B30 3456x2234 fmt 2 layout 0 aflags 0x49 size 0x1e10000 (display-relevant) irql 0
+uat: ctx 1 record removed from GPTBAT 0x10bfffa8000 (it was valid)
+agxkmd: reserve VA 0x3000000000 +0x2000000 (low alias window (UMD maps the layout's first 32 MiB here), user-map 1): 0x00000000, start 0x3000000000
+agxkmd: reserve VA 0x10000000000 +0x10000000 (shader heap + render target window (2^40; the layout's pools follow the render target: 256 MiB hold an 8192 x 4096 RGBA8 target), user-map 1): 0x00000000, start 0x10000000000
+agxkmd: reserve VA 0x6200000000 +0x80000000 (range 6 - 2^36 alias (driver), user-map 0): 0x00000000, start 0x6200000000
+agxkmd: reserve VA 0x7200000000 +0x80000000 (range 6 kernel windows (driver), user-map 0): 0x00000000, start 0x7200000000
+agxkmd: reserve VA 0x8200000000 +0x80000000 (range 6 + 2^36 alias (driver), user-map 0): 0x00000000, start 0x8200000000
+uat: ctx 1 record 0x0001010b5f454001 0x0001010b56c10001 installed in GPTBAT 0x10bfffa8000
+agx: CreateContext: GDI (CDD) context, no render instance
+agxkmd: DestroyAllocation: FFFF9E0C96F477E0 3456x2234 fmt 2 layout 0 aflags 0x41 size 0x1d80000 (display-relevant) irql 0
+agxkmd-pb: PB 2 DISCARD_CONTENT #14 mp=0 seg 0->0 src=0x0 dst=0x0 size=0x0 off=0x0 fill=0x0 xf=0x0
+agxkmd: DestroyAllocation: FFFF9E0C96F46A50 3456x2234 fmt 2 layout 0 aflags 0x41 size 0x1d80000 (display-relevant) irql 0
+agxkmd: display: DestroyAllocation of FFFF9E0C96F46A50: the flip machine dropped it (scanned 0, panel 0xff shown 0x10155a0000 in flight 0 pending 0)
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #11914 h=FFFF9E0C96F3D0C0 mp=0 lvl=0 proc=sys mode=2 start=288 num=7904 flags=0x0 (64k=0 rep=0 init=0 evict=0) va=0x2120000 e0=1:103cd24c eN=1:103cf12b
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #11915 h=FFFF9E0C96F3D0C0 mp=0 lvl=0 proc=sys mode=2 start=0 num=528 flags=0x0 (64k=0 rep=0 init=0 evict=0) va=0x4000000 e0=1:103cf12c eN=1:103cf33b
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #11916 h=FFFF9E0C96F3D0C0 mp=0 lvl=0 proc=sys mode=2 start=0 num=512 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:740 eN=21:2730
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #11917 h=FFFF9E0C96F3D0C0 mp=0 lvl=0 proc=sys mode=2 start=0 num=15 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x16000000 e0=21:2740 eN=21:2820
+agxkmd: PB-disp 8 VIRTUAL_TRANSFER #617 h=FFFF9E0C96F3D0C0 mp=0 seg 1->0 src=0x2120000 dst=0x14000000 size=0x20f0000 off=0x0 fill=0x0 xf=0x0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #11922 h=FFFF9E0C96F3D0C0 mp=0 lvl=0 proc=usr mode=2 start=1568 num=6624 flags=0x0 (64k=0 rep=0 init=0 evict=0) va=0x6280620000 e0=21:740 eN=21:211f
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #11924 h=FFFF9E0C96F3D0C0 mp=0 lvl=0 proc=usr mode=2 start=0 num=113 flags=0xa (64k=1 rep=0 init=1 evict=0) va=0x6282000000 e0=21:2120 eN=21:2820
+agxkmd: CreateAllocation[0]: FFFF9E0C92D9AE10 3456x2234 fmt 2 layout 1 pitch 0 aflags 0x9 (not primary) size 0x1e10000 resource 0000000000000000 (display-relevant, DISPLAY.md 19)
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #11983 h=FFFF9E0C92D9AE10 mp=0 lvl=0 proc=sys mode=2 start=0 num=481 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:4240 eN=21:6040
+agxkmd: PB-disp 9 VIRTUAL_FILL #1832 h=FFFF9E0C92D9AE10 mp=0 seg 0->0 src=0x0 dst=0x14000000 size=0x1e10000 off=0x0 fill=0x0 xf=0x0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #11987 h=FFFF9E0C92D9AE10 mp=0 lvl=0 proc=usr mode=2 start=8 num=481 flags=0xa (64k=1 rep=0 init=1 evict=0) va=0x10000080000 e0=21:4240 eN=21:6040
+agxkmd: CreateAllocation[0]: FFFF9E0C92D8B590 3456x2234 fmt 2 layout 1 pitch 0 aflags 0x9 (not primary) size 0x1e10000 resource 0000000000000000 (display-relevant, DISPLAY.md 19)
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #11990 h=FFFF9E0C92D8B590 mp=0 lvl=0 proc=sys mode=2 start=0 num=481 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:6050 eN=21:7e50
+agxkmd: PB-disp 9 VIRTUAL_FILL #1833 h=FFFF9E0C92D8B590 mp=0 seg 0->0 src=0x0 dst=0x14000000 size=0x1e10000 off=0x0 fill=0x0 xf=0x0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #11993 h=FFFF9E0C92D8B590 mp=0 lvl=0 proc=usr mode=2 start=256 num=256 flags=0xa (64k=1 rep=0 init=1 evict=0) va=0x10009000000 e0=21:6050 eN=21:7040
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #11995 h=FFFF9E0C92D8B590 mp=0 lvl=0 proc=usr mode=2 start=0 num=225 flags=0xa (64k=1 rep=0 init=1 evict=0) va=0x1000a000000 e0=21:7050 eN=21:7e50
+agxkmd: CreateAllocation[0]: FFFF9E0C92D8BE50 3456x2234 fmt 2 layout 1 pitch 0 aflags 0x9 (not primary) size 0x1e10000 resource 0000000000000000 (display-relevant, DISPLAY.md 19)
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #11998 h=FFFF9E0C92D8BE50 mp=0 lvl=0 proc=sys mode=2 start=0 num=481 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:7e60 eN=21:9c60
+agxkmd: PB-disp 9 VIRTUAL_FILL #1834 h=FFFF9E0C92D8BE50 mp=0 seg 0->0 src=0x0 dst=0x14000000 size=0x1e10000 off=0x0 fill=0x0 xf=0x0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #12000 h=FFFF9E0C92D8BE50 mp=0 lvl=0 proc=usr mode=2 start=226 num=286 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x1000ae20000 e0=21:7e60 eN=21:9030
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #12002 h=FFFF9E0C92D8BE50 mp=0 lvl=0 proc=usr mode=2 start=0 num=195 flags=0xa (64k=1 rep=0 init=1 evict=0) va=0x1000c000000 e0=21:9040 eN=21:9c60
+agxkmd: CreateAllocation[0]: FFFF9E0C92D8C710 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 (PRIMARY) size 0x1e10000 resource 0000000000000000 (display-relevant, DISPLAY.md 19)
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #12005 h=FFFF9E0C92D8C710 mp=0 lvl=0 proc=sys mode=2 start=0 num=481 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:9c70 eN=21:ba70
+agxkmd: PB-disp 9 VIRTUAL_FILL #1835 h=FFFF9E0C92D8C710 mp=0 seg 0->0 src=0x0 dst=0x14000000 size=0x1e10000 off=0x0 fill=0x0 xf=0x0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #12007 h=FFFF9E0C92D8C710 mp=0 lvl=0 proc=usr mode=2 start=196 num=316 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x1000cc40000 e0=21:9c70 eN=21:b020
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #12009 h=FFFF9E0C92D8C710 mp=0 lvl=0 proc=usr mode=2 start=0 num=165 flags=0xa (64k=1 rep=0 init=1 evict=0) va=0x1000e000000 e0=21:b030 eN=21:ba70
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #12013 h=FFFF9E0C92D8C710 mp=0 lvl=0 proc=sys mode=2 start=0 num=481 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:9c70 eN=21:ba70
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #12014 h=FFFF9E0C92D8C710 mp=0 lvl=0 proc=sys mode=2 start=288 num=7696 flags=0x0 (64k=0 rep=0 init=0 evict=0) va=0x2120000 e0=1:103d3720 eN=1:10a4552f
+agxkmd: PB-disp 8 VIRTUAL_TRANSFER #627 h=FFFF9E0C92D8C710 mp=0 seg 0->0 src=0x14000000 dst=0x2120000 size=0x1e10000 off=0x0 fill=0x0 xf=0x0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #12017 h=FFFF9E0C92D8C710 mp=0 lvl=0 proc=sys mode=2 start=288 num=7696 flags=0x0 (64k=0 rep=0 init=0 evict=0) va=0x2120000 e0=1:103d3720 eN=1:10a4552f
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #12018 h=FFFF9E0C92D8C710 mp=0 lvl=0 proc=sys mode=2 start=0 num=481 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:9c70 eN=21:ba70
+agxkmd: PB-disp 8 VIRTUAL_TRANSFER #628 h=FFFF9E0C92D8C710 mp=0 seg 1->0 src=0x2120000 dst=0x14000000 size=0x1e10000 off=0x0 fill=0x0 xf=0x0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #12021 h=FFFF9E0C92D8C710 mp=0 lvl=0 proc=usr mode=2 start=196 num=316 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x1000cc40000 e0=21:9c70 eN=21:b020
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #12023 h=FFFF9E0C92D8C710 mp=0 lvl=0 proc=usr mode=2 start=0 num=165 flags=0xa (64k=1 rep=0 init=1 evict=0) va=0x1000e000000 e0=21:b030 eN=21:ba70
+agxkmd: DescribeAllocation: FFFF9E0C92D8C710 3456x2234 fmt 2 (D3DDDIFMT 21) aflags 0x49 refresh 120/1 ms 0/0 pdfa 0 rotation -1 (as passed) flags 0x1
+agxkmd: display: source visible 1
+agxkmd: display: SVSA #286 alloc FFFF9E0C92D8C710 seg 1 addr 0x1009c70000 flags 0x1 pa 0x10a89e60000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2342 pid 0 -> boot framebuffer + 2A; latched 287 null 1 overwritten 0
+agxkmd: DestroyAllocation: FFFF9E0C92D9AE10 3456x2234 fmt 2 layout 1 aflags 0x9 size 0x1e10000 (display-relevant) irql 0
+agxkmd: DestroyAllocation: FFFF9E0C92D8B590 3456x2234 fmt 2 layout 1 aflags 0x9 size 0x1e10000 (display-relevant) irql 0
+agxkmd: DestroyAllocation: FFFF9E0C92D8BE50 3456x2234 fmt 2 layout 1 aflags 0x9 size 0x1e10000 (display-relevant) irql 0
+agxkmd: CreateAllocation[0]: FFFF9E0C9908BAE0 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 (PRIMARY) size 0x1e10000 resource 0000000000000000 (display-relevant, DISPLAY.md 19)
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #12030 h=FFFF9E0C9908BAE0 mp=0 lvl=0 proc=sys mode=2 start=0 num=481 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:4240 eN=21:6040
+agxkmd: PB-disp 9 VIRTUAL_FILL #1836 h=FFFF9E0C9908BAE0 mp=0 seg 0->0 src=0x0 dst=0x14000000 size=0x1e10000 off=0x0 fill=0x0 xf=0x0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #12034 h=FFFF9E0C9908BAE0 mp=0 lvl=0 proc=usr mode=2 start=8 num=481 flags=0xa (64k=1 rep=0 init=1 evict=0) va=0x10000080000 e0=21:4240 eN=21:6040
+agxkmd: CreateAllocation[0]: FFFF9E0C92D8C8D0 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 (PRIMARY) size 0x1e10000 resource 0000000000000000 (display-relevant, DISPLAY.md 19)
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #12036 h=FFFF9E0C92D8C8D0 mp=0 lvl=0 proc=sys mode=2 start=0 num=481 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:6050 eN=21:7e50
+agxkmd: PB-disp 9 VIRTUAL_FILL #1837 h=FFFF9E0C92D8C8D0 mp=0 seg 0->0 src=0x0 dst=0x14000000 size=0x1e10000 off=0x0 fill=0x0 xf=0x0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #12039 h=FFFF9E0C92D8C8D0 mp=0 lvl=0 proc=usr mode=2 start=256 num=256 flags=0xa (64k=1 rep=0 init=1 evict=0) va=0x10009000000 e0=21:6050 eN=21:7040
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #12041 h=FFFF9E0C92D8C8D0 mp=0 lvl=0 proc=usr mode=2 start=0 num=225 flags=0xa (64k=1 rep=0 init=1 evict=0) va=0x1000a000000 e0=21:7050 eN=21:7e50
+agxkmd: display: source visible 1
+agxkmd: CreateAllocation[0]: FFFF9E0C92D8DEB0 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x1 (not primary) size 0x1d80000 resource 0000000000000000 (display-relevant, DISPLAY.md 19)
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #12048 h=FFFF9E0C92D8DEB0 mp=0 lvl=0 proc=sys mode=2 start=0 num=472 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:7ef0 eN=21:9c60
+agxkmd: PB-disp 9 VIRTUAL_FILL #1839 h=FFFF9E0C92D8DEB0 mp=0 seg 0->0 src=0x0 dst=0x14000000 size=0x1d80000 off=0x0 fill=0x0 xf=0x0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #12050 h=FFFF9E0C92D8DEB0 mp=0 lvl=0 proc=usr mode=2 start=18 num=472 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x6284120000 e0=21:7ef0 eN=21:9c60
+agxkmd: CreateAllocation[0]: FFFF9E0C92D8F2D0 0x0 fmt 0 layout 0 pitch 0 aflags 0x5 (not primary) size 0x1d80000 resource 0000000000000000 (display-relevant, DISPLAY.md 19)
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #12052 h=FFFF9E0C92D8F2D0 mp=0 lvl=0 proc=sys mode=2 start=0 num=472 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:ba80 eN=21:d7f0
+agxkmd: PB-disp 9 VIRTUAL_FILL #1840 h=FFFF9E0C92D8F2D0 mp=0 seg 0->0 src=0x0 dst=0x14000000 size=0x1d80000 off=0x0 fill=0x0 xf=0x0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #12054 h=FFFF9E0C92D8F2D0 mp=0 lvl=0 proc=usr mode=2 start=490 num=22 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x6285ea0000 e0=21:ba80 eN=21:bbd0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #12056 h=FFFF9E0C92D8F2D0 mp=0 lvl=0 proc=usr mode=2 start=0 num=450 flags=0xa (64k=1 rep=0 init=1 evict=0) va=0x6286000000 e0=21:bbe0 eN=21:d7f0
+irq sources 0x110, ring overflows 0 (1058 identical run(s) since the previous line)
+agxkmd-pb: PB 2 DISCARD_CONTENT #15 mp=0 seg 0->0 src=0x0 dst=0x0 size=0x0 off=0x0 fill=0x0 xf=0x0
+agx: submit: pass 0: UMA page reserve (UmaReserveFixed 0): 3D reg 0xa5a8 = 0x000000ce00400020 (user word2 0x26c), TA reg 0xa5a0 = 0x000000c600400020 (user word2 0x254)
+agxkmd: DestroyAllocation: FFFF9E0C92D8F2D0 0x0 fmt 0 layout 0 aflags 0x5 size 0x1d80000 (display-relevant) irql 0
+agxkmd-pb: PB 2 DISCARD_CONTENT #16 mp=0 seg 0->0 src=0x0 dst=0x0 size=0x0 off=0x0 fill=0x0 xf=0x0
+agxkmd: DescribeAllocation: FFFF9E0C9908BAE0 3456x2234 fmt 2 (D3DDDIFMT 21) aflags 0x49 refresh 120/1 ms 0/0 pdfa 0 rotation 0 (as passed) flags 0x0
+agxkmd: display: SVSA #288 alloc FFFF9E0C9908BAE0 seg 1 addr 0x1004240000 flags 0x5 pa 0x10a84430000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2427 pid 282 -> boot framebuffer + 2A; latched 289 null 1 overwritten 0
+agxkmd: CreateAllocation[0]: FFFF9E0C98FFE840 0x0 fmt 0 layout 0 pitch 0 aflags 0x5 (not primary) size 0x1d80000 resource 0000000000000000 (display-relevant, DISPLAY.md 19)
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #14070 h=FFFF9E0C98FFE840 mp=0 lvl=0 proc=sys mode=2 start=0 num=472 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:10ff0 eN=21:12d60
+agxkmd: PB-disp 9 VIRTUAL_FILL #2007 h=FFFF9E0C98FFE840 mp=0 seg 0->0 src=0x0 dst=0x14000000 size=0x1d80000 off=0x0 fill=0x0 xf=0x0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #14072 h=FFFF9E0C98FFE840 mp=0 lvl=0 proc=usr mode=2 start=461 num=51 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x6287cd0000 e0=21:10ff0 eN=21:11310
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #14074 h=FFFF9E0C98FFE840 mp=0 lvl=0 proc=usr mode=2 start=0 num=421 flags=0xa (64k=1 rep=0 init=1 evict=0) va=0x6288000000 e0=21:11320 eN=21:12d60
+agxkmd: DestroyAllocation: FFFF9E0C98FFE840 0x0 fmt 0 layout 0 aflags 0x5 size 0x1d80000 (display-relevant) irql 0
+agx: submit: pass 0: UMA page reserve (UmaReserveFixed 0): 3D reg 0xa5a8 = 0x000000e500400020 (user word2 0x2b1), TA reg 0xa5a0 = 0x000000c600400020 (user word2 0x254)
+agxkmd: DescribeAllocation: FFFF9E0C92D8C8D0 3456x2234 fmt 2 (D3DDDIFMT 21) aflags 0x49 refresh 120/1 ms 0/0 pdfa 0 rotation 0 (as passed) flags 0x0
+agxkmd: display: SVSA #289 alloc FFFF9E0C92D8C8D0 seg 1 addr 0x1006050000 flags 0x5 pa 0x10a86240000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2490 pid 283 -> boot framebuffer + 2A; latched 290 null 1 overwritten 0
+agx: submit: pass 0: UMA page reserve (UmaReserveFixed 0): 3D reg 0xa5a8 = 0x000000e500400020 (user word2 0x2b1), TA reg 0xa5a0 = 0x000000c600400020 (user word2 0x254)
+agxkmd: DescribeAllocation: FFFF9E0C92D8C710 3456x2234 fmt 2 (D3DDDIFMT 21) aflags 0x49 refresh 120/1 ms 0/0 pdfa 0 rotation 0 (as passed) flags 0x0
+agxkmd: display: SVSA #290 alloc FFFF9E0C92D8C710 seg 1 addr 0x1009c70000 flags 0x5 pa 0x10a89e60000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2505 pid 284 -> boot framebuffer + 2A; latched 291 null 1 overwritten 0
+map_phys: physical PA 0x1000269c000, 0x8000 bytes (iBoot's GPTBAT page, the GFX handoff region, or the shared L2 page), mapped uncached; not checked against the hand-off memory map (must be reserved there, else this is a mismatched-attribute alias of RAM)
+agxkmd: display: SVSA #291 alloc FFFF9E0C9908BAE0 seg 1 addr 0x1004240000 flags 0x5 pa 0x10a84430000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2514 pid 285 -> boot framebuffer + 2A; latched 292 null 1 overwritten 0
+agxkmd: display: SVSA #292 alloc FFFF9E0C92D8C8D0 seg 1 addr 0x1006050000 flags 0x5 pa 0x10a86240000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2523 pid 286 -> boot framebuffer + 2A; latched 293 null 1 overwritten 0
+agxkmd: display: SVSA #293 alloc FFFF9E0C92D8C710 seg 1 addr 0x1009c70000 flags 0x5 pa 0x10a89e60000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2532 pid 287 -> boot framebuffer + 2A; latched 294 null 1 overwritten 0
+agxkmd: display: SVSA #294 alloc FFFF9E0C9908BAE0 seg 1 addr 0x1004240000 flags 0x5 pa 0x10a84430000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2541 pid 288 -> boot framebuffer + 2A; latched 295 null 1 overwritten 0
+agxkmd: display: SVSA #295 alloc FFFF9E0C92D8C8D0 seg 1 addr 0x1006050000 flags 0x5 pa 0x10a86240000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2550 pid 289 -> boot framebuffer + 2A; latched 296 null 1 overwritten 0
+agxkmd: display: SVSA #296 alloc FFFF9E0C92D8C710 seg 1 addr 0x1009c70000 flags 0x5 pa 0x10a89e60000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2559 pid 290 -> boot framebuffer + 2A; latched 297 null 1 overwritten 0
+agxkmd: completion word of context FFFF9E0C96F43950 (fence 2564): 212 written at va 0x62800c0000 = pa 0x10a803d0000 (its own buffer, cookie ok)
+agx: submit: status 0, why 0, 1 of 1 pass(es) done (74 extents staged)
+agx: submit: pass 0: UMA page reserve (UmaReserveFixed 0): 3D reg 0xa5a8 = 0x000000e500400020 (user word2 0x2b1), TA reg 0xa5a0 = 0x000000c600400020 (user word2 0x254)
+agxkmd: display: SVSA #297 alloc FFFF9E0C9908BAE0 seg 1 addr 0x1004240000 flags 0x5 pa 0x10a84430000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2568 pid 291 -> boot framebuffer + 2A; latched 298 null 1 overwritten 0
+agxkmd: display: SVSA #298 alloc FFFF9E0C92D8C8D0 seg 1 addr 0x1006050000 flags 0x5 pa 0x10a86240000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2577 pid 292 -> boot framebuffer + 2A; latched 299 null 1 overwritten 0
+agxkmd: display: SVSA #299 alloc FFFF9E0C92D8C710 seg 1 addr 0x1009c70000 flags 0x5 pa 0x10a89e60000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2586 pid 293 -> boot framebuffer + 2A; latched 300 null 1 overwritten 0
+agxkmd: display: SVSA #300 alloc FFFF9E0C9908BAE0 seg 1 addr 0x1004240000 flags 0x5 pa 0x10a84430000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2595 pid 294 -> boot framebuffer + 2A; latched 301 null 1 overwritten 0
+agxkmd: display: SVSA #301 alloc FFFF9E0C92D8C8D0 seg 1 addr 0x1006050000 flags 0x5 pa 0x10a86240000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2604 pid 295 -> boot framebuffer + 2A; latched 302 null 1 overwritten 0
+agxkmd: display: SVSA #302 alloc FFFF9E0C92D8C710 seg 1 addr 0x1009c70000 flags 0x5 pa 0x10a89e60000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2613 pid 296 -> boot framebuffer + 2A; latched 303 null 1 overwritten 0
+agxkmd: display: SVSA #303 alloc FFFF9E0C9908BAE0 seg 1 addr 0x1004240000 flags 0x5 pa 0x10a84430000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2622 pid 297 -> boot framebuffer + 2A; latched 304 null 1 overwritten 0
+agx: submit: pass 0: UMA page reserve (UmaReserveFixed 0): 3D reg 0xa5a8 = 0x000000e500400020 (user word2 0x2b1), TA reg 0xa5a0 = 0x000000c600400020 (user word2 0x254)
+agxkmd: display: SVSA #304 alloc FFFF9E0C92D8C8D0 seg 1 addr 0x1006050000 flags 0x5 pa 0x10a86240000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2631 pid 298 -> boot framebuffer + 2A; latched 305 null 1 overwritten 0
+agxkmd: display: SVSA #305 alloc FFFF9E0C92D8C710 seg 1 addr 0x1009c70000 flags 0x5 pa 0x10a89e60000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2640 pid 299 -> boot framebuffer + 2A; latched 306 null 1 overwritten 0
+agxkmd: display: SVSA #306 alloc FFFF9E0C9908BAE0 seg 1 addr 0x1004240000 flags 0x5 pa 0x10a84430000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2649 pid 300 -> boot framebuffer + 2A; latched 307 null 1 overwritten 0
+agxkmd: display: SVSA #307 alloc FFFF9E0C92D8C8D0 seg 1 addr 0x1006050000 flags 0x5 pa 0x10a86240000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2658 pid 301 -> boot framebuffer + 2A; latched 308 null 1 overwritten 0
+agxkmd: display: SVSA #308 alloc FFFF9E0C92D8C710 seg 1 addr 0x1009c70000 flags 0x5 pa 0x10a89e60000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2667 pid 302 -> boot framebuffer + 2A; latched 309 null 1 overwritten 0
+agxkmd: display: SVSA #309 alloc FFFF9E0C9908BAE0 seg 1 addr 0x1004240000 flags 0x5 pa 0x10a84430000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2676 pid 303 -> boot framebuffer + 2A; latched 310 null 1 overwritten 0
+irq sources 0x100, ring overflows 0 (1024 identical run(s) since the previous line)
+agxkmd: display: SVSA #310 alloc FFFF9E0C92D8C8D0 seg 1 addr 0x1006050000 flags 0x5 pa 0x10a86240000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2685 pid 304 -> boot framebuffer + 2A; latched 311 null 1 overwritten 0
+agx: submit: pass 0: UMA page reserve (UmaReserveFixed 0): 3D reg 0xa5a8 = 0x000000e500400020 (user word2 0x2b1), TA reg 0xa5a0 = 0x000000c600400020 (user word2 0x254)
+agxkmd: display: SVSA #311 alloc FFFF9E0C92D8C710 seg 1 addr 0x1009c70000 flags 0x5 pa 0x10a89e60000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2694 pid 305 -> boot framebuffer + 2A; latched 312 null 1 overwritten 0
+agxkmd: display: SVSA #312 alloc FFFF9E0C9908BAE0 seg 1 addr 0x1004240000 flags 0x5 pa 0x10a84430000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2703 pid 306 -> boot framebuffer + 2A; latched 313 null 1 overwritten 0
+agxkmd: display: SVSA #313 alloc FFFF9E0C92D8C8D0 seg 1 addr 0x1006050000 flags 0x5 pa 0x10a86240000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2712 pid 307 -> boot framebuffer + 2A; latched 314 null 1 overwritten 0
+agxkmd: display: SVSA #314 alloc FFFF9E0C92D8C710 seg 1 addr 0x1009c70000 flags 0x5 pa 0x10a89e60000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2721 pid 308 -> boot framebuffer + 2A; latched 315 null 1 overwritten 0
+agxkmd: display: SVSA #315 alloc FFFF9E0C9908BAE0 seg 1 addr 0x1004240000 flags 0x5 pa 0x10a84430000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2730 pid 309 -> boot framebuffer + 2A; latched 316 null 1 overwritten 0
+agxkmd: display: SVSA #316 alloc FFFF9E0C92D8C8D0 seg 1 addr 0x1006050000 flags 0x5 pa 0x10a86240000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2739 pid 310 -> boot framebuffer + 2A; latched 317 null 1 overwritten 0
+agxkmd: display: SVSA #317 alloc FFFF9E0C92D8C710 seg 1 addr 0x1009c70000 flags 0x5 pa 0x10a89e60000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2748 pid 311 -> boot framebuffer + 2A; latched 318 null 1 overwritten 0
+agx: submit: pass 0: UMA page reserve (UmaReserveFixed 0): 3D reg 0xa5a8 = 0x000000ce00400020 (user word2 0x26c), TA reg 0xa5a0 = 0x000000c600400020 (user word2 0x254)
+agxkmd: display: SVSA #318 alloc FFFF9E0C9908BAE0 seg 1 addr 0x1004240000 flags 0x5 pa 0x10a84430000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 2757 pid 312 -> boot framebuffer + 2A; latched 319 null 1 overwritten 0
+agxlog: the extended log was full: 80 lines dropped

@@ -1,0 +1,70 @@
+name: hygiene
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  hygiene:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: Tracked files and commit messages are clean
+        run: |
+          set -u
+          bad=0
+          # AI-assisted contributions are welcome (docs-src/contributing/ai-assisted.md). Forbidden everywhere: attribution trailers for a tool
+          # in tracked files and commit messages. Forbidden outside the AI-policy documents: tool and model names. Forbidden everywhere: a tool's private workspace and process wording.
+          trailer='co-auth''ored-by:.*(cla''ude|copilot|cursor|gemini|codex|chatgpt|openai|anthro''pic|\bai\b|\[bot\])|generated (with|by) \[?(cla''ude|copilot|cursor|gemini|codex|chatgpt|an? ai)'
+          names='cla''ude|anthro''pic|ki''mi|open''code|my''thos'
+          trace='\.super''powers/|\.cla''ude/|sub''agent|agentic wor''ker'
+          aidocs=(':(exclude).gitignore' ':(exclude)AGENTS.md' ':(exclude)CLAUDE.md' ':(exclude)README.md' ':(exclude)RULES.md' ':(exclude)CONTRIBUTING.md' ':(exclude)docs-src/contributing' ':(exclude)site')
+          # private-range addresses: every octet is 0-255, so version numbers such as 10.0.26100.0 do not match
+          oct='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'
+          paths='/home/[a-z][a-z0-9_-]*/|/Users/[A-Za-z][A-Za-z0-9_.-]*/|/tmp/[a-z]+-[0-9]+|(^|[^0-9.])(192\.168|10\.'"$oct"')\.'"$oct"'\.'"$oct"'([^0-9.]|$)'
+          secrets='-----BEGIN [A-Z ]*(PRIVATE KEY|CERTIFICATE)-----|\bgh[pousr]_[A-Za-z0-9]{30,}|\bAKIA[0-9A-Z]{16}\b'
+          # scan <grep flags> <pattern> [pathspec...]: a match fails the check, and so does a scan that itself errors (exit above 1)
+          scan() {
+            flags=$1; pat=$2; shift 2
+            rc=0
+            git grep "$flags" -e "$pat" -- . ':(exclude).github/workflows/hygiene.yml' "$@" || rc=$?
+            [ $rc -eq 0 ] && bad=1
+            [ $rc -gt 1 ] && { echo "scan failed with exit $rc"; bad=1; }
+            return 0
+          }
+          scan -InHiE "$names" "${aidocs[@]}"
+          scan -InHiE "$trace"
+          scan -InHiE "$trailer"
+          # the docs gate tests plant private paths and addresses on purpose
+          scan -InHE "$paths" ':(exclude)tests/docs_host/test_gates.py'
+          scan -InHE "$secrets"
+          # a rewrite that left a placeholder phrase in the middle of a path, a link or a quoted name
+          scan -InHE 'the (working notes|file-carrier tool)[/"`]|[/"`>]the (working notes|file-carrier tool)|(take|plan) the working notes'
+          # private-process wording: work-tree names, the maintainer's data directory, the exporter's own name
+          scan -InHE 'worksub/|(^|[^A-Za-z-])lab-data/|exported tree|tools/oss-export'
+          # the word "agent" (work done by assistants) must not appear in comments; the M1 helper of hw-run, ssh-agent and user agents are legitimate
+          scan -InHiP '(?<![-\w])(?<!user )(?<!ssh)agents?(?![-\w])(?!\.md)' ':(exclude)tools/hw-run' ':(exclude)tests/hwrun_host' ':(exclude)docs/hw-runs-standard.md' ':(exclude)tools/kdbridge' ':(exclude)tests/dbg_host/fixtures' ':(exclude)tools/release/sign.sh' ':(exclude)site' "${aidocs[@]}"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            range="${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+            git log --format='%H%n%B' "$range" | grep -iE "$trailer" && bad=1
+            for c in $(git rev-list --no-merges "$range"); do
+              git log -1 --format=%B "$c" | grep -q '^Signed-off-by: ' || { echo "missing Signed-off-by: $c"; bad=1; }
+            done
+          fi
+          git ls-files | grep -iE '\.(whl|efi|pdb|pem|pfx|key|dll|sys|exe|ipsw|dmg)$' && bad=1
+          exit $bad
+      - name: SPDX headers on sources
+        run: |
+          missing=0
+          for f in $(git ls-files '*.c' '*.h' '*.S' '*.rs' '*.py' '*.sh' '*.ld'); do
+            case "$f" in uefi/edk2/*|tests/*/fixtures/*) continue;; esac   # fixtures are byte-exact copies, covered by .reuse/dep5
+            # REUSE-IgnoreStart
+            head -n 40 "$f" | grep -q 'SPDX-License-Identifier:' || { echo "no SPDX: $f"; missing=1; }
+            # REUSE-IgnoreEnd
+          done
+          exit $missing

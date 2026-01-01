@@ -1,0 +1,31 @@
+## @file
+# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2026 Sasha Kot
+##
+
+[Defines]
+  INF_VERSION       = 0x00010005
+  BASE_NAME         = OpenBootRuntimeDxe
+  FILE_GUID         = 0c7c56ec-7f2d-4dd0-a102-3f96403a0101
+  MODULE_TYPE       = DXE_DRIVER
+  ENTRY_POINT       = OpenBootRuntimeInitialize
+
+[Sources]
+  OpenBootRuntimeDxe.c
+
+[Packages]
+  MdeModulePkg/MdeModulePkg.dec
+  MdePkg/MdePkg.dec
+  OpenBootPkg/OpenBootPkg.dec
+
+[LibraryClasses]
+  DxeServicesTableLib
+  OpenBootHandoffLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+
+[Guids]
+  gEfiEventExitBootServicesGuid
+
+[Depex]
+  TRUE

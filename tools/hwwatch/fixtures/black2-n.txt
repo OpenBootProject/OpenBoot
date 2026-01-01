@@ -1,0 +1,78 @@
+ck 0 crumb: page pa 0x10120783000 in-range 0
+ck 0 DriverEntry image base FFFFF80055F80000 size 3981312 entry FFFFF80055FF7D50
+ck 0 DriverEntry BUILD i188 1.4.235.0 Nov 27 2026 12:40:46, loaded at system time 0x1dd7f0240ee01a5
+ck 0 wdline modules: dxgkrnl FFFFF80051DA0000 stamp 0x45886791 size 0x4f0000
+ck 0 wdline modules: dxgmms2 0000000000000000 stamp 0x00000000 size 0x4f0000
+ck 0 wdline DriverEntry: dxgkrnl 0x116e dxgmms2 0xdeadbeef
+ck 0 DriverEntry params: ddi 0xe003 mode 1 ctl 1 hook 1
+ck 0 DriverEntry: kernel debugger enabled 0, not present 1
+ck 0 T DriverEntry enter: 0x00000000
+ck 0 DriverEntry: DisplayMode 3: display DDIs registered
+ck 0 DriverEntry: SetVidPnSourceAddressWithMultiPlaneOverlay3 registered (one plane) (DisplayMpo3 1, DDI version 0xe003)
+ck 0 T DriverEntry DDI table filled: 0x00000000
+ck 0 DriverEntry: DisableGdiContextGpuVa=1 status 0x00000000
+ck 0 DriverEntry: DisableAutoAcpiPostDeivce=0 status 0x00000000
+ck 0 T DriverEntry POST-device value: 0x00000000
+ck 0 DriverEntry: before DxgkInitialize
+agxkmd: params (registry ok 0x0): ddi 0xe003 mode 1 hybrid 0 compute-only 0 paging seg 0 segments 1 ctl 1 hook 1 render job 0 10000 ms base \??\C:\agx\render\r16\hv2_cnt
+agxkmd: SharedGpuOnly 1 (registry ok 0x0): no longer a switch (D3D11-PATH D.9): GPU-only allocations of the UMD (shared targets) are always reported CpuVisible 0
+agxkmd: TDR budget: TdrGuard 1, dxgkrnl TdrLimitCount 0 TdrLimitTime 0 (0 = default) -> 4 adapter reset(s) per 65000 ms window before requests are held
+agxkmd: TLB.md: TlbiMode 2 asked, 2 in effect (EL2 monitor HVC; monitor GPU TLBI call version 1), TlbInvAll 0 (invalidate on unmap / remap only)
+agxkmd: m1b: MemModel 1 (GpuMmu, levels 3, va bits 42), PtUpdateMode 2, PtePfn 1, TlbiMode 2, MaxRenderCtx 31 (asked 31), MemSegMiB 1024
+agxkmd: segment 1 backing: 1024 MiB contiguous at PA 0x10b005f0000 (requested 1024 MiB)
+window PA 0x2300000000 len 0x3fdc000
+resource type 129 ignored
+resource type 129 ignored
+interrupt index 0 vector 2817 level 11 role 5
+interrupt index 1 vector 2561 level 10 role 2
+interrupt index 2 vector 2305 level 9 role 3
+interrupt index 3 vector 2049 level 8 role 0
+one GPU window: gfx-asc at window + 0x2600000 = 0x2302600000
+agxkmd: display: acquire2 st 0x00000000 FrameBufferState 1
+agxkmd: display: DisplayMode 3 (084): 2B on the full path: PROBE caps 0x3f9 slots 8 refresh 120 Hz, gate 8333 us (gone: the DCP's queue decides), fence on (DisplayFullFence 1), clean 
+agxkmd: display: ON: POST 3456x2234 pitch 13824 fmt 22 pa 0x10b66c00000 mapped, 120 Hz simulated vsync (timer 8 ms), copies at most 10 Hz (DisplayCopyHz 0), EDID 345x223 mm, staging o
+agxkmd: fence order of empty submissions: kept (queued behind render requests) (DisplayMode 1 at load, display on, FenceInOrder 0)
+agxkmd: version i188, reserved range 0x10b56c00000+0x10000000 mapped (descriptor at +0, log at +0x4000, pool at +0x8000)
+agxkmd: attach layout 0x3d65f64554fa5095, descriptor layout 0x0000000000000000
+agxkmd: start: BOOT (no usable descriptor: bad magic), the firmware is not running
+agxkmd: start: BOOT done, boot word 818941774, 9149 us
+agxkmd: first light: queue setup status 0 (done)
+agxkmd: first light: compute kernel 240 status 0 (outcome 0, 0 of the checked words wrong, 0 stray, 1 ms) PASS
+agxkmd: FAILED fence 58858 node 0 engine 0 (core status 7, why 2, new faults 0): reported to dxgkrnl as COMPLETED (a DMA_FAULTED bugchecks 0x119 0xD)
+agxkmd: FAILED fence 58859 node 0 engine 0 (core status 7, why 2, new faults 0): reported to dxgkrnl as COMPLETED (a DMA_FAULTED bugchecks 0x119 0xD)
+agxkmd: FAILED fence 58860 node 0 engine 0 (core status 7, why 2, new faults 0): reported to dxgkrnl as COMPLETED (a DMA_FAULTED bugchecks 0x119 0xD)
+agxkmd: FAILED fence 58861 node 0 engine 0 (core status 7, why 2, new faults 0): reported to dxgkrnl as COMPLETED (a DMA_FAULTED bugchecks 0x119 0xD)
+agxkmd: FAILED fence 58862 node 0 engine 0 (core status 7, why 2, new faults 0): reported to dxgkrnl as COMPLETED (a DMA_FAULTED bugchecks 0x119 0xD)
+agxkmd: display: SVSA #4134 alloc FFFFB285FD0171A0 seg 1 addr 0x100ab40000 flags 0x5 pa 0x10b0b130000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence 
+agxkmd: health 2049 ms: irq/s msg 60 0 0 0 +0, outbox 60 gpu 0 unclaimed 0; dpc/s 250 busy 482 us/s max 8 us; poll/s 11 busy 1790 us/s; cmo 15755 MB/s; dbg cut 119
+agxkmd: health: submits/s 57 (+118: scv 58862 queued 58862 empty 0 failed 0), ctx/s +0 -0, bind/s 0 unbind/s 0, proc/s 0; flips/s 5 vsync/s 120 2B/s 5 2A-route/s 0 2A-copy/s 0 (frames
+agxkmd: queue: 0 entries in 0 context(s); pushed 58862 ran 58862; stuck 0 (last fence 0 waits on none) kicks 0; tdr_hold 0
+agxkmd: CreateAllocation[0]: FFFFB285FC9440F0 3456x2240 fmt 2 layout 1 pitch 0 aflags 0x1 (not primary) size 0x1e10000 resource 0000000000000000 (display-relevant, DISPLAY.md 19)
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #343099 h=FFFFB285FC9440F0 mp=0 lvl=0 proc=sys mode=2 start=0 num=481 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:12b10 eN=21:14910
+agxkmd: PB-disp 9 VIRTUAL_FILL #67470 h=FFFFB285FC9440F0 mp=0 seg 0->0 src=0x0 dst=0x14000000 size=0x1e10000 off=0x0 fill=0x0 xf=0x0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #343101 h=FFFFB285FC9440F0 mp=0 lvl=0 proc=usr mode=2 start=491 num=21 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x628beb0000 e0=21:12b10 eN=21:12
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #343103 h=FFFFB285FC9440F0 mp=0 lvl=0 proc=usr mode=2 start=0 num=460 flags=0xa (64k=1 rep=0 init=1 evict=0) va=0x628c000000 e0=21:12c60 eN=21:149
+agxkmd: CreateAllocation[0]: FFFFB285FB0C8020 0x0 fmt 0 layout 0 pitch 0 aflags 0x3 (not primary) size 0x1e10000 resource 0000000000000000 (display-relevant, DISPLAY.md 19)
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #343106 h=FFFFB285FB0C8020 mp=0 lvl=0 proc=sys mode=2 start=0 num=481 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x14000000 e0=21:14920 eN=21:16720
+agxkmd: PB-disp 9 VIRTUAL_FILL #67471 h=FFFFB285FB0C8020 mp=0 seg 0->0 src=0x0 dst=0x14000000 size=0x1e10000 off=0x0 fill=0x0 xf=0x0
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #343108 h=FFFFB285FB0C8020 mp=0 lvl=0 proc=usr mode=2 start=460 num=52 flags=0x8 (64k=1 rep=0 init=0 evict=0) va=0x628dcc0000 e0=21:14920 eN=21:14
+agxkmd: PB-disp 11 UPDATE_PAGE_TABLE #343110 h=FFFFB285FB0C8020 mp=0 lvl=0 proc=usr mode=2 start=0 num=429 flags=0xa (64k=1 rep=0 init=1 evict=0) va=0x628e000000 e0=21:14c60 eN=21:167
+agxkmd: health 5499 ms: irq/s msg 0 0 0 0 +0, outbox 0 gpu 0 unclaimed 0; dpc/s 140 busy 221 us/s max 12 us; poll/s 20 busy 2806 us/s; cmo 36 MB/s; dbg cut 0
+agxkmd: health: submits/s 0 (+1: scv 58863 queued 58863 empty 0 failed 0), ctx/s +0 -0, bind/s 0 unbind/s 0, proc/s 0; flips/s 0 vsync/s 120 2B/s 0 2A-route/s 0 2A-copy/s 0 (frames 41
+agxkmd: queue: 1 entry in 1 context(s); pushed 58863 ran 58862; stuck 0 (last fence 0 waits on none) kicks 0; tdr_hold 0
+agxkmd: queue ctx FFFFB285FC944C50: queued 0 running 1 empty 0, oldest fence 58863 age 5 ms, waits on core (fence 0)
+agxkmd: FAILED fence 58863 node 0 engine 0 (core status 7, why 2, new faults 0): reported to dxgkrnl as COMPLETED (a DMA_FAULTED bugchecks 0x119 0xD)
+agxkmd: FAILED fence 58864 node 0 engine 0 (core status 7, why 2, new faults 0): reported to dxgkrnl as COMPLETED (a DMA_FAULTED bugchecks 0x119 0xD)
+agxkmd: FAILED fence 58865 node 0 engine 0 (core status 7, why 2, new faults 0): reported to dxgkrnl as COMPLETED (a DMA_FAULTED bugchecks 0x119 0xD)
+agxkmd: FAILED fence 58866 node 0 engine 0 (core status 7, why 2, new faults 0): reported to dxgkrnl as COMPLETED (a DMA_FAULTED bugchecks 0x119 0xD)
+agxkmd: FAILED fence 58867 node 0 engine 0 (core status 7, why 2, new faults 0): reported to dxgkrnl as COMPLETED (a DMA_FAULTED bugchecks 0x119 0xD)
+agxkmd: FAILED fence 58868 node 0 engine 0 (core status 7, why 2, new faults 0): reported to dxgkrnl as COMPLETED (a DMA_FAULTED bugchecks 0x119 0xD)
+agxkmd: FAILED fence 58869 node 0 engine 0 (core status 7, why 2, new faults 0): reported to dxgkrnl as COMPLETED (a DMA_FAULTED bugchecks 0x119 0xD)
+agxkmd: FAILED fence 58870 node 0 engine 0 (core status 7, why 2, new faults 0): reported to dxgkrnl as COMPLETED (a DMA_FAULTED bugchecks 0x119 0xD)
+agxkmd: FAILED fence 58871 node 0 engine 0 (core status 7, why 2, new faults 0): reported to dxgkrnl as COMPLETED (a DMA_FAULTED bugchecks 0x119 0xD)
+agxkmd: DestroyAllocation: FFFFB285FB0C8020 0x0 fmt 0 layout 0 aflags 0x3 size 0x1e10000 (display-relevant) irql 0
+agxkmd: 2B full (084): live, frames 4134 flips 4134 done 4137 boot 3 2A 0, maps 8 evict 0 refused 0, coalesced 0 busy 0 fence wait 471 late 0, panel 0x4 shown 0x100ab40000, lat n 4137
+agxkmd: 2B full MPO3: flips 4127 plane 0 off 1 no plane 0 0 refused 0, vsync CRTC_VSYNC_WITH_MULTIPLANE_OVERLAY2 (shown pid 4128)
+agxkmd: health 2000 ms: irq/s msg 0 0 0 0 +0, outbox 0 gpu 0 unclaimed 0; dpc/s 143 busy 273 us/s max 24 us; poll/s 19 busy 2611 us/s; cmo 1306 MB/s; dbg cut 0
+agxkmd: health: submits/s 4 (+8: scv 58871 queued 58871 empty 0 failed 0), ctx/s +0 -0, bind/s 0 unbind/s 0, proc/s 0; flips/s 0 vsync/s 119 2B/s 0 2A-route/s 0 2A-copy/s 0 (frames 41
+agxkmd: queue: 0 entries in 0 context(s); pushed 58871 ran 58871; stuck 0 (last fence 0 waits on none) kicks 0; tdr_hold 0

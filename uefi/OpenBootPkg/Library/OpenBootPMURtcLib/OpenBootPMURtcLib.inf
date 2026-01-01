@@ -1,0 +1,18 @@
+## @file
+# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2026 Sasha Kot
+##
+
+[Defines]
+  INF_VERSION    = 0x00010005
+  BASE_NAME      = OpenBootPMURtcLib
+  FILE_GUID      = 38ca78af-42b4-46df-9f55-3f96403a0102
+  MODULE_TYPE    = BASE
+  LIBRARY_CLASS  = OpenBootPMURtcLib
+
+[Sources]
+  OpenBootPMURtcLib.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  OpenBootPkg/OpenBootPkg.dec

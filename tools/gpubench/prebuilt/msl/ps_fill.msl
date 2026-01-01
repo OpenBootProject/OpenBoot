@@ -1,0 +1,23 @@
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct ps_fill_out
+{
+    float4 out_var_SV_Target [[color(0)]];
+};
+
+struct ps_fill_in
+{
+    uint in_var_TEXCOORD2 [[user(locn2)]];
+};
+
+fragment ps_fill_out ps_fill(ps_fill_in in [[stage_in]])
+{
+    ps_fill_out out = {};
+    float _19 = float(in.in_var_TEXCOORD2);
+    out.out_var_SV_Target = float4(fract(_19 * 0.1369999945163726806640625) * 0.0599999986588954925537109375, fract(_19 * 0.29100000858306884765625) * 0.0599999986588954925537109375, fract(_19 * 0.53100001811981201171875) * 0.0599999986588954925537109375, 0.0);
+    return out;
+}
+

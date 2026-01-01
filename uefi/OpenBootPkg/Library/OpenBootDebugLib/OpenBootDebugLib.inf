@@ -1,0 +1,38 @@
+## @file
+#  OpenBoot DebugLib: BaseDebugLibSerialPort with level routing. Warnings,
+#  errors and ASSERTs reach the frame buffer console and the lifeline ring;
+#  every other level reaches the ring only.
+#
+#  Copyright (c) 2006 - 2018, Intel Corporation. All rights reserved.<BR>
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = OpenBootDebugLib
+  FILE_GUID                      = 575AAABA-042E-492F-ADBA-7C1C0F781D1A
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = DebugLib
+  CONSTRUCTOR                    = OpenBootDebugLibConstructor
+
+[Sources]
+  OpenBootDebugLib.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  OpenBootPkg/OpenBootPkg.dec
+
+[LibraryClasses]
+  SerialPortLib
+  BaseMemoryLib
+  PcdLib
+  PrintLib
+  BaseLib
+  DebugPrintErrorLevelLib
+  OpenBootLogLib
+
+[Pcd]
+  gEfiMdePkgTokenSpaceGuid.PcdDebugClearMemoryValue  ## SOMETIMES_CONSUMES
+  gEfiMdePkgTokenSpaceGuid.PcdDebugPropertyMask      ## CONSUMES
+  gEfiMdePkgTokenSpaceGuid.PcdFixedDebugPrintErrorLevel ## CONSUMES

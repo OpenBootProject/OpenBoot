@@ -1,0 +1,4 @@
+WINETESTS-ADAPTER: Apple M5 Pro (AGX) vid=106b did=0001 warp=0 strict=1
+d3d11.c:900: Test failed: Got hr 0x887a0005.
+d3d11.c:910: this is the last test seen before the exception
+1a2d:d3d11:0.1 unhandled exception c0000005 at 00007FF6AAAA0000

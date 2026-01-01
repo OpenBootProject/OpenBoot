@@ -1,0 +1,206 @@
+## @file
+# OpenBoot firmware device: entry header, SEC and compressed DXE FV.
+#
+# SPDX-License-Identifier: BSD-2-Clause-Patent
+# SPDX-FileCopyrightText: 2026 Sasha Kot
+# SPDX-FileCopyrightText: 2006-2019, Intel Corporation
+# SPDX-FileCopyrightText: 2016, Hewlett Packard Enterprise Development LP
+# SPDX-FileCopyrightText: 2019, Citrix Systems, Inc.
+##
+
+[FD.OPENBOOT]
+BaseAddress   = $(FD_BASE)|gArmTokenSpaceGuid.PcdFdBaseAddress
+Size          = $(FD_SIZE)|gArmTokenSpaceGuid.PcdFdSize
+ErasePolarity = 1
+BlockSize     = 0x1000
+NumBlocks     = $(FD_NUM_BLOCKS)
+
+0x00000000|0x00010000
+DATA = {
+  0x01, 0x00, 0x00, 0x10,                         # adr x1, .
+  0x05, 0x00, 0x00, 0x14,                         # b 0x10000
+  0x4f, 0x42, 0x55, 0x45, 0x46, 0x49, 0x30, 0x31, # "OBUEFI01"
+  0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00  # SEC FV offset
+}
+
+0x00010000|0x00010000
+FV = SECFV
+
+0x00020000|0x007e0000
+gArmTokenSpaceGuid.PcdFvBaseAddress|gArmTokenSpaceGuid.PcdFvSize
+FV = FVMAIN_COMPACT
+
+[FV.SECFV]
+FvNameGuid      = 4a7a3d52-eb06-4f00-947f-2a72d4b81001
+FvAlignment     = 16
+ERASE_POLARITY  = 1
+MEMORY_MAPPED   = TRUE
+STICKY_WRITE    = TRUE
+LOCK_CAP        = TRUE
+LOCK_STATUS     = TRUE
+WRITE_DISABLED_CAP = TRUE
+WRITE_ENABLED_CAP  = TRUE
+WRITE_STATUS       = TRUE
+WRITE_LOCK_CAP     = TRUE
+WRITE_LOCK_STATUS  = TRUE
+READ_DISABLED_CAP  = TRUE
+READ_ENABLED_CAP   = TRUE
+READ_STATUS        = TRUE
+READ_LOCK_CAP      = TRUE
+READ_LOCK_STATUS   = TRUE
+
+  INF RuleOverride = SELF_RELOC OpenBootPkg/Sec/OpenBootSec.inf
+
+[FV.FvMain]
+# NumBlocks = 0: GenFv sizes this FV to its contents, so Fv.txt always shows TAKEN = TOTAL - 8 whatever is in it.
+# It is not the limit. The room is FVMAIN_COMPACT (0x7e0000, the compressed image, about 0xd6000 used) in the 8 MiB FD.
+FvNameGuid      = 0a8f3413-3eb2-4f1b-a679-64ec64c41001
+BlockSize       = 0x40
+NumBlocks       = 0
+FvAlignment     = 16
+ERASE_POLARITY  = 1
+MEMORY_MAPPED   = TRUE
+STICKY_WRITE    = TRUE
+LOCK_CAP        = TRUE
+LOCK_STATUS     = TRUE
+WRITE_DISABLED_CAP = TRUE
+WRITE_ENABLED_CAP  = TRUE
+WRITE_STATUS       = TRUE
+WRITE_LOCK_CAP     = TRUE
+WRITE_LOCK_STATUS  = TRUE
+READ_DISABLED_CAP  = TRUE
+READ_ENABLED_CAP   = TRUE
+READ_STATUS        = TRUE
+READ_LOCK_CAP      = TRUE
+READ_LOCK_STATUS   = TRUE
+
+  # DxeCore skips the depex of these. DevicePathDxe goes first: PcdDxe and
+  # CpuDxe link UefiDevicePathLibDevicePathProtocol, whose constructor needs
+  # DevicePathUtilities. DevicePathDxe uses UefiDevicePathLib and no PCD protocol.
+  APRIORI DXE {
+    INF MdeModulePkg/Universal/DevicePathDxe/DevicePathDxe.inf
+    INF MdeModulePkg/Universal/PCD/Dxe/Pcd.inf
+    INF ArmPkg/Drivers/CpuDxe/CpuDxe.inf
+    INF OpenBootPkg/Drivers/OpenBootAicDxe/OpenBootAicDxe.inf
+  }
+
+  INF MdeModulePkg/Core/Dxe/DxeMain.inf
+  INF MdeModulePkg/Universal/PCD/Dxe/Pcd.inf
+  INF ArmPkg/Drivers/CpuDxe/CpuDxe.inf
+  INF MdeModulePkg/Core/RuntimeDxe/RuntimeDxe.inf
+  INF MdeModulePkg/Universal/SecurityStubDxe/SecurityStubDxe.inf
+  INF MdeModulePkg/Universal/Acpi/AcpiTableDxe/AcpiTableDxe.inf
+  INF OpenBootPkg/Drivers/OpenBootAcpiDxe/OpenBootAcpiDxe.inf
+  INF MdeModulePkg/Universal/SmbiosDxe/SmbiosDxe.inf
+  INF OpenBootPkg/Drivers/OpenBootSmbiosDxe/OpenBootSmbiosDxe.inf
+  INF OpenBootPkg/Drivers/OpenBootRuntimeDxe/OpenBootRuntimeDxe.inf
+  INF OpenBootPkg/Drivers/OpenBootEfiTraceDxe/OpenBootEfiTraceDxe.inf
+  # No OpenBootNvStoreDxe or FaultTolerantWriteDxe: UEFI never touches the SPI NOR,
+  # and variables are emulated (uefi/notes/volatile-variables.md).
+  INF MdeModulePkg/Universal/Variable/RuntimeDxe/VariableRuntimeDxe.inf
+  INF EmbeddedPkg/RealTimeClockRuntimeDxe/RealTimeClockRuntimeDxe.inf
+  INF MdeModulePkg/Universal/MonotonicCounterRuntimeDxe/MonotonicCounterRuntimeDxe.inf
+  # Capsule is one of the arch protocols DxeCore needs before BDS and UEFI drivers.
+  INF MdeModulePkg/Universal/CapsuleRuntimeDxe/CapsuleRuntimeDxe.inf
+  INF MdeModulePkg/Universal/ResetSystemRuntimeDxe/ResetSystemRuntimeDxe.inf
+  INF MdeModulePkg/Universal/WatchdogTimerDxe/WatchdogTimer.inf
+  INF MdeModulePkg/Universal/Metronome/Metronome.inf
+  INF MdeModulePkg/Universal/MemoryTest/NullMemoryTestDxe/NullMemoryTestDxe.inf
+  INF OpenBootPkg/Drivers/OpenBootAicDxe/OpenBootAicDxe.inf
+  INF OpenBootPkg/Drivers/OpenBootPmuEmuDxe/OpenBootPmuEmuDxe.inf
+  INF ArmPkg/Drivers/TimerDxe/TimerDxe.inf
+  INF OpenBootPkg/Drivers/OpenBootXhciPciDxe/OpenBootXhciPciDxe.inf
+  INF MdeModulePkg/Bus/Pci/XhciDxe/XhciDxe.inf
+  INF MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBusDxe.inf
+  INF MdeModulePkg/Bus/Usb/UsbMassStorageDxe/UsbMassStorageDxe.inf
+  INF MdeModulePkg/Bus/Usb/UsbKbDxe/UsbKbDxe.inf
+  INF OpenBootPkg/Drivers/OpenBootNvmeDxe/OpenBootNvmeDxe.inf
+  INF OpenBootPkg/Drivers/OpenBootAnsDxe/OpenBootAnsDxe.inf
+  INF OpenBootPkg/Drivers/OpenBootStorageDxe/OpenBootStorageDxe.inf
+  INF OpenBootPkg/Drivers/OpenBootGopDxe/OpenBootGopDxe.inf
+  INF OpenBootPkg/Drivers/OpenBootBootLogoDxe/OpenBootBootLogoDxe.inf
+  INF MdeModulePkg/Universal/Disk/DiskIoDxe/DiskIoDxe.inf
+  INF MdeModulePkg/Universal/Disk/PartitionDxe/PartitionDxe.inf
+  INF MdeModulePkg/Universal/Disk/UnicodeCollation/EnglishDxe/EnglishDxe.inf
+  INF FatPkg/EnhancedFatDxe/Fat.inf
+  INF MdeModulePkg/Universal/Disk/UdfDxe/UdfDxe.inf
+  INF MdeModulePkg/Universal/DevicePathDxe/DevicePathDxe.inf
+  INF MdeModulePkg/Universal/Console/ConPlatformDxe/ConPlatformDxe.inf
+  INF MdeModulePkg/Universal/Console/ConSplitterDxe/ConSplitterDxe.inf
+  INF MdeModulePkg/Universal/Console/GraphicsConsoleDxe/GraphicsConsoleDxe.inf
+  INF MdeModulePkg/Universal/HiiDatabaseDxe/HiiDatabaseDxe.inf
+  INF MdeModulePkg/Universal/SetupBrowserDxe/SetupBrowserDxe.inf
+  INF MdeModulePkg/Universal/DisplayEngineDxe/DisplayEngineDxe.inf
+  INF MdeModulePkg/Universal/BdsDxe/BdsDxe.inf
+  INF MdeModulePkg/Application/UiApp/UiApp.inf
+  INF MdeModulePkg/Application/BootManagerMenuApp/BootManagerMenuApp.inf
+!if $(SECURE_BOOT_ENABLE) == TRUE
+  INF OpenBootPkg/Drivers/OpenBootSecureBootDxe/OpenBootSecureBootDxe.inf
+!endif
+
+[FV.FVMAIN_COMPACT]
+FvAlignment     = 16
+ERASE_POLARITY  = 1
+MEMORY_MAPPED   = TRUE
+STICKY_WRITE    = TRUE
+LOCK_CAP        = TRUE
+LOCK_STATUS     = TRUE
+WRITE_DISABLED_CAP = TRUE
+WRITE_ENABLED_CAP  = TRUE
+WRITE_STATUS       = TRUE
+WRITE_LOCK_CAP     = TRUE
+WRITE_LOCK_STATUS  = TRUE
+READ_DISABLED_CAP  = TRUE
+READ_ENABLED_CAP   = TRUE
+READ_STATUS        = TRUE
+READ_LOCK_CAP      = TRUE
+READ_LOCK_STATUS   = TRUE
+
+  FILE FV_IMAGE = 9E21FD93-9C72-4c15-8C4B-E77F1DB2D792 {
+    SECTION COMPRESS PI_STD {
+      SECTION FV_IMAGE = FvMain
+    }
+  }
+
+[Rule.Common.SEC]
+  FILE SEC = $(NAMED_GUID) {
+    TE TE Align = Auto $(INF_OUTPUT)/$(MODULE_NAME).efi
+  }
+
+[Rule.Common.SEC.SELF_RELOC]
+  FILE SEC = $(NAMED_GUID) {
+    TE TE Align = Auto $(INF_OUTPUT)/$(MODULE_NAME).efi
+  }
+
+[Rule.Common.DXE_CORE]
+  FILE DXE_CORE = $(NAMED_GUID) {
+    PE32 PE32 $(INF_OUTPUT)/$(MODULE_NAME).efi
+    UI STRING="$(MODULE_NAME)" Optional
+  }
+
+[Rule.Common.DXE_DRIVER]
+  FILE DRIVER = $(NAMED_GUID) {
+    DXE_DEPEX DXE_DEPEX Optional $(INF_OUTPUT)/$(MODULE_NAME).depex
+    PE32 PE32 $(INF_OUTPUT)/$(MODULE_NAME).efi
+    UI STRING="$(MODULE_NAME)" Optional
+  }
+
+[Rule.Common.UEFI_DRIVER]
+  FILE DRIVER = $(NAMED_GUID) {
+    DXE_DEPEX DXE_DEPEX Optional $(INF_OUTPUT)/$(MODULE_NAME).depex
+    PE32 PE32 $(INF_OUTPUT)/$(MODULE_NAME).efi
+    UI STRING="$(MODULE_NAME)" Optional
+  }
+
+[Rule.Common.DXE_RUNTIME_DRIVER]
+  FILE DRIVER = $(NAMED_GUID) {
+    DXE_DEPEX DXE_DEPEX Optional $(INF_OUTPUT)/$(MODULE_NAME).depex
+    PE32 PE32 $(INF_OUTPUT)/$(MODULE_NAME).efi
+    UI STRING="$(MODULE_NAME)" Optional
+  }
+
+[Rule.Common.UEFI_APPLICATION]
+  FILE APPLICATION = $(NAMED_GUID) {
+    UI STRING="$(MODULE_NAME)" Optional
+    PE32 PE32 $(INF_OUTPUT)/$(MODULE_NAME).efi
+  }

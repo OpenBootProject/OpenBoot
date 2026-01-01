@@ -1,0 +1,76 @@
+## @file
+# Raw EL2 OpenBoot SEC entry and direct DXE Core handoff.
+#
+# SPDX-License-Identifier: BSD-2-Clause-Patent
+# SPDX-FileCopyrightText: 2026 Sasha Kot
+# SPDX-FileCopyrightText: 2011-2017, ARM Limited
+# SPDX-FileCopyrightText: 2020, Arm Limited
+# SPDX-FileCopyrightText: 2015, Hewlett-Packard Development Company, L.P.
+##
+
+[Defines]
+  INF_VERSION       = 1.30
+  BASE_NAME         = OpenBootSec
+  FILE_GUID         = 1d102b26-f7a5-4a83-a47f-f8f3e5b2a001
+  MODULE_TYPE       = SEC
+  VERSION_STRING    = 1.0
+
+[Sources]
+  OpenBootSec.c
+  AArch64/ArchOpenBootSec.c
+  AArch64/ModuleEntryPoint.S
+
+[Packages]
+  ArmPkg/ArmPkg.dec
+  ArmPlatformPkg/ArmPlatformPkg.dec
+  EmbeddedPkg/EmbeddedPkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  MdePkg/MdePkg.dec
+  OpenBootPkg/OpenBootPkg.dec
+  SecurityPkg/SecurityPkg.dec
+  UefiCpuPkg/UefiCpuPkg.dec
+
+[LibraryClasses]
+  ArmLib
+  ArmPlatformLib
+  ArmTransferListLib
+  BaseMemoryLib
+  CacheMaintenanceLib
+  CpuExceptionHandlerLib
+  DebugAgentLib
+  DebugLib
+  HobLib
+  MemoryInitPeiLib
+  OpenBootHandoffLib
+  PeilessSecMeasureLib
+  PerformanceLib
+  PlatformPeiLib
+  PrePiHobListPointerLib
+  PrePiLib
+  PrintLib
+  SerialPortLib
+  StackCheckLib
+  TimerLib
+
+[Guids]
+  gArmMpCoreInfoGuid
+  gEfiFirmwarePerformanceGuid
+  gArmTransferListHobGuid
+  gOpenBootHandoffHobGuid
+
+[Ppis]
+  gArmMpCoreInfoPpiGuid
+
+[FeaturePcd]
+  gEmbeddedTokenSpaceGuid.PcdPrePiProduceMemoryTypeInformationHob
+
+[FixedPcd]
+  gArmPlatformTokenSpaceGuid.PcdCPUCorePrimaryStackSize
+  gArmTokenSpaceGuid.PcdFdBaseAddress
+  gArmTokenSpaceGuid.PcdFdSize
+  gArmTokenSpaceGuid.PcdFvBaseAddress
+  gArmTokenSpaceGuid.PcdFvSize
+  gEmbeddedTokenSpaceGuid.PcdPrePiCpuIoSize
+
+[Pcd]
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString

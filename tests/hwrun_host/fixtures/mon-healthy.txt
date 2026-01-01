@@ -1,0 +1,283 @@
+=== monitor nvme
+nvme: build NO_WRITE=1
+nvme-probe: boot9=0xde71ce55 boot3=0xde71ce55 cpuctl=0x10 cc=0x474000 csts=0x0 lsq=0x1 r13c8=0x0
+nvme-probe: sart[0]=0x286700 0x1ff
+nvme-probe: sart[1]=0x28cdc0 0x3f
+nvme-probe: sart[2]=0x28c614 0x3
+nvme-probe: sart[3]=0x28c634 0x33
+nvme-probe: sart[4]=0x288374 0x3
+nvme-probe: sart[5]=0x10bff260 0x33
+nvme-probe: sart[6]=0x0 0x0
+nvme-probe: sart[7]=0x10000028 0x24f
+nvme-probe: sart[8]=0x0 0x0
+nvme-probe: sart[9]=0x0 0x0
+nvme-probe: sart[10]=0x0 0x0
+nvme-probe: sart[11]=0x0 0x0
+nvme-probe: sart[12]=0x0 0x0
+nvme-probe: sart[13]=0x0 0x0
+nvme-probe: sart[14]=0x0 0x0
+nvme-probe: sart[15]=0x0 0x0
+nvme: idns nsze=0xe8f5c29 ncap=0xe8f5c29 lbads=12 nlbaf=0 flbas=0 nguid=00000000000000000000000000000000 eui64=0000000000000000 noiob=0
+gpt: primary crc=ok backup crc=ok match=1 alt=e8f5c28 last_usable=e8f5c23 entries=8
+gpt: part 0 first=0x6 last=0x22605 type=69646961-6700-11aa-aa11-00306543ecac uniq=00000000-0000-4000-8000-000000000001 name=iBootSystemContainer
+gpt: part 1 first=0x22606 last=0xa1052f8 type=7c3457ef-0000-11aa-aa11-00306543ecac uniq=00000000-0000-4000-8000-000000000002 name=Container
+gpt: part 2 first=0xa1052f9 last=0xa1252f8 type=c12a7328-f81f-11d2-ba4b-00a0c93ec93b uniq=184deb02-559c-4ff4-9451-dc8e645cad76 name=
+gpt: part 3 first=0xa1252f9 last=0xa1262f8 type=e3c9e316-0b5c-4db8-817d-f92df00215ae uniq=00000000-0000-4000-8000-000000000003 name=
+gpt: part 4 first=0xa126300 last=0xe69e5ff type=ebd0a0a2-b9e5-4433-87c0-68b6b72699c7 uniq=00000000-0000-4000-8000-000000000004 name=
+gpt: part 5 first=0xe69e600 last=0xe6de5ff type=de94bba4-06d1-4d40-a16a-bfd50179d6ac uniq=00000000-0000-4000-8000-000000000005 name=
+gpt: part 6 first=0xe779900 last=0xe788bff type=ebd0a0a2-b9e5-4433-87c0-68b6b72699c7 uniq=00000000-0000-4000-8000-000000000006 name=OBLLLOG
+gpt: part 7 first=0xe7b5c2f last=0xe8f5c23 type=52637672-7900-11aa-aa11-00306543ecac uniq=00000000-0000-4000-8000-000000000007 name=RecoveryOSContainer
+nvme: s1 state=up
+nvme-med: rd=761 bytes=294277120 wr=0 refused=0 adm=6 bad_dma=0 bad_op=0 bad_tag=0 resets=1 late=0 ignored=0 real-ans-touch=0 maxlat=17284us bounce=0
+nvme-dxe: write refused=0
+nvme-med: pause=0 resume=0
+nvme-med: irq up=565 down=565 cqes=761 inflight-max=6 head-low=92 wdog=0
+nvme-med: qd doorbells=761 inflight-avg-x100=228 hist 1=371 2=84 3-4=297 5-8=9 9-16=0 17+=0
+nvme-med: db gap-min=6us gap-avg=336984us db-to-cqe-avg=1592us (hw time plus the reaping poll; n=761)
+nvme-med: guest mmio rd=21281 wr=1469 info-rd=50 last-rd off=0x1c val=0x1
+nvme-hw: refused=0
+nvme-med: guest qcreate sq=1 cq=1 depth=28
+--- done=True
+=== monitor el2
+el2: magic ok, version 1, policy 0x2
+ticks: 36135
+fiq_inject: 1864
+fiq_done: 3728
+fiq_spurious: 0
+fiq_cntv: 2773
+fiq_other: 21265
+hvc_psci: 28
+hvc_denied: 0
+hvc_unknown: 0
+pmu_traps: 0
+irq_ignored: 2
+pmu_emulated: 2804
+pmu_fast: 436632
+sync_fast: 202463
+fast_forced: 7883
+eret_fast: 236653
+s2_passthrough: 2998
+s2_other: 0
+vbar_tracked: 0xfffff802f9a36800
+last_esr: 0x5600000a
+last_elr: 0x7fff965110a4
+last_far: 0x1c9b4ac6000
+pcs_addr: 0x10006ba10f0
+s2_entry: 0x10110011800
+s2_at_par: 0x10110011b00
+s2_hcr: 0x32480002039
+s2_vtcr: 0x80033557
+s2_vttbr: 0x1000674c000
+s2_l1_desc: 0x10006b54003
+last_hpfar: 0x0
+s2_undef_calls: 5802
+s2_undef_reject: 1
+s2_undef_insn: 0xd53b9d0a
+s2_eret: 4180
+s2_rearm: 0
+proxy_displaced: 2998
+proxy_restore_fallback: 0
+s2_splits: 0
+s2_split_retry: 0
+s2_pool_tables: 21269
+s2_pool_used: 8
+s2_fatal_kind: 0
+s2_fatal_ipa: 0x0
+vcpu0: splits=0 ipa=0x0 esr=0x0
+vcpu1: splits=0 ipa=0x0 esr=0x0
+vcpu2: splits=0 ipa=0x0 esr=0x0
+vcpu3: splits=0 ipa=0x0 esr=0x0
+vcpu4: splits=0 ipa=0x0 esr=0x0
+vcpu5: splits=0 ipa=0x0 esr=0x0
+vcpu6: splits=0 ipa=0x0 esr=0x0
+vcpu7: splits=0 ipa=0x0 esr=0x0
+vcpu8: splits=0 ipa=0x0 esr=0x0
+vcpu9: splits=0 ipa=0x0 esr=0x0
+vcpu10: splits=0 ipa=0x0 esr=0x0
+vcpu11: splits=0 ipa=0x0 esr=0x0
+vcpu12: splits=0 ipa=0x0 esr=0x0
+vcpu13: splits=0 ipa=0x0 esr=0x0
+vcpu14: splits=0 ipa=0x0 esr=0x0
+vcpu15: splits=0 ipa=0x0 esr=0x0
+pmu_all: emulated=22150 fast=2790743
+sync_all: fast=1728927 forced=79800 eret=1913762
+s2_open_vbar: 0x0
+s2_open_el1_elr: 0x0
+s2_vbar_history_pos: 408068
+s2_vbar_history[0]: 0x10137faa800
+s2_vbar_history[1]: 0x10b6620e800
+s2_vbar_history[2]: 0x10137faa800
+s2_vbar_history[3]: 0xfffff802f9a36800
+s2_vbar_history[4]: 0x10137faa800
+s2_vbar_history[5]: 0x10b6620e800
+s2_vbar_history[6]: 0x10137faa800
+s2_vbar_history[7]: 0x10b6620e800
+vgic_mmio_read: 10
+vgic_mmio_write: 1072
+vgic_mmio_reject: 0
+vgic_mmio_last: 0x10100
+vgic_icc_trap: 0
+vgic_icc_first: 1
+vgic_icc_first_esr: 0x623e3118
+vgic_maint_eoi: 12563
+vgic_maint_eoicount: 0
+vgic_maint_npie: 0
+vgic_maint_lrenpie: 0
+vgic_maint_uie: 0
+vgic_maint_unknown: 0
+vgic_maint_unknown_misr: 0x0
+irq_unknown_streak_max: 1
+vgic_icc_unexp_esr: 0x0
+fiq_cntp: 0
+vgic_ppi_inject_cntp: 0
+vgic_ppi_inject_cntv: 8920
+vgic_isenabler0: 0x8000000
+vgic_sgi_trap: 19794
+vgic_sgi_self: 1451
+vgic_sgi_remote_reject: 0
+wfi_traps: 24320
+wfi_waiting_now: 1
+vgic_lr_fill: 39339
+vgic_lr_fold: 24552
+vgic_lr_refill: 13173
+vgic_vmcr: 0xf04c000a
+cntfrq: 1000000000
+exit_sync: 490205
+exit_irq: 14380
+exit_fiq: 13054
+exit_serr: 0
+exit_ec_0x1: 24320
+exit_ec_0x16: 9558
+exit_ec_0x18: 427865
+exit_ec_0x1a: 4180
+exit_ec_0x24: 24282
+exit_ticks_sync: 1946299783
+exit_ticks_irq: 99073902
+exit_ticks_fiq: 75048945
+exit_ticks_serr: 0
+exit_ticks_max_sync: 184915
+exit_ticks_max_irq: 119737
+exit_ticks_max_fiq: 97345
+exit_ticks_max_serr: 0
+wfi_ticks: 319657650610
+guest_seq: 36135
+guest_esr_el12: 0x2000000
+guest_elr_el12: 0xfffff802f96c5e0c
+guest_far_el12: 0x1c9b4ac6000
+guest_spsr_el12: 0x220001c4
+guest_vbar_el12: 0xfffff802f9a36800
+guest_sctlr_el12: 0x30d059dd
+guest_tcr_el12: 0x615b5513511
+guest_ttbr0_el12: 0x400101108aa000
+guest_ttbr1_el12: 0x400101108aa800
+guest_x0: 0xfffff802f1521d80
+guest_x1: 0x0
+guest_x2: 0x0
+guest_x3: 0xffffffff
+guest_insn: 0xd53b9d0a
+guest_insn_m4: 0x53001c48
+guest_last_insn: 0x0
+guest_pc: 0xfffff802f987fe48
+guest_pc_insn: 0xd503207f
+guest_pc_insn_m4: 0xd5033fdf
+--- done=True
+=== monitor el2vgic
+el2vgic: read=10 write=1072 reject=0 icc_trap=0 recorded=1082
+vmcr: 0xf04c000a veoim=0
+cntfrq: 1000000000
+[1074] off=0x10c04 val=0x0 size=4 read elr=0xfffff802f98ab15c
+[1075] off=0x10c04 val=0x0 size=4 write elr=0xfffff802f98ab190
+[1076] off=0x1041b val=0xffffff20 size=1 write elr=0xfffff802f98ab1b8
+[1077] off=0x10100 val=0x8000000 size=4 write elr=0xfffff802f98ab1f4
+[1078] off=0x10c04 val=0x0 size=4 read elr=0xfffff802f98ab15c
+[1079] off=0x10c04 val=0x0 size=4 write elr=0xfffff802f98ab190
+[1080] off=0x1041b val=0xffffff20 size=1 write elr=0xfffff802f98ab1b8
+[1081] off=0x10100 val=0x8000000 size=4 write elr=0xfffff802f98ab1f4
+exits recorded: 504718
+exit[504702] t=398381535261 sync ec=0x1 esr=0x7e00000 elr=0xfffff802f987fe48
+exit[504703] t=398383534779 sync ec=0x18 esr=0x623a3156 elr=0xfffff802f98ab008
+exit[504704] t=398383539321 irq ec=0x0 esr=0x0 elr=0xfffff802f98ab6cc
+exit[504705] t=398383561380 sync ec=0x1 esr=0x7e00000 elr=0xfffff802f987fe48
+exit[504706] t=398397153369 irq ec=0x0 esr=0x0 elr=0xfffff802f98ab6cc
+exit[504707] t=398397159053 sync ec=0x1 esr=0x7e00000 elr=0xfffff802f987fe48
+exit[504708] t=398399666245 irq ec=0x0 esr=0x0 elr=0xfffff802f98ab6cc
+exit[504709] t=398399672287 sync ec=0x18 esr=0x623a3156 elr=0xfffff802f98ab008
+exit[504710] t=398399679828 sync ec=0x18 esr=0x623a3156 elr=0xfffff802f98ab008
+exit[504711] t=398399697220 sync ec=0x1 esr=0x7e00000 elr=0xfffff802f987fe48
+exit[504712] t=398399718345 sync ec=0x1 esr=0x7e00000 elr=0xfffff802f987fe48
+exit[504713] t=398412778786 irq ec=0x0 esr=0x0 elr=0xfffff802f98ab6cc
+exit[504714] t=398412784345 sync ec=0x1 esr=0x7e00000 elr=0xfffff802f987fe48
+exit[504715] t=398415789484 sync ec=0x18 esr=0x623a3156 elr=0xfffff802f98ab008
+exit[504716] t=398415794484 irq ec=0x0 esr=0x0 elr=0xfffff802f98ab6cc
+exit[504717] t=398415813876 sync ec=0x1 esr=0x7e00000 elr=0xfffff802f987fe48
+seconds recorded: 360
+sec[352] t=391266711865 dt=1010000224 fiq=0 inject=31 maint=35 fill=83 refill=21 ignored=0 icc=0 exits=166 ticks=836031
+sec[353] t=392276711339 dt=1009999474 fiq=0 inject=36 maint=41 fill=86 refill=22 ignored=0 icc=0 exits=177 ticks=888932
+sec[354] t=393276711380 dt=1000000041 fiq=0 inject=22 maint=26 fill=75 refill=22 ignored=0 icc=0 exits=145 ticks=713027
+sec[355] t=394276711380 dt=1000000000 fiq=0 inject=20 maint=23 fill=69 refill=13 ignored=0 icc=0 exits=134 ticks=717579
+sec[356] t=395276711755 dt=1000000375 fiq=0 inject=29 maint=33 fill=80 refill=21 ignored=0 icc=0 exits=152 ticks=783560
+sec[357] t=396286711670 dt=1009999915 fiq=0 inject=32 maint=36 fill=86 refill=20 ignored=0 icc=0 exits=158 ticks=814230
+sec[358] t=397296712228 dt=1010000558 fiq=0 inject=41 maint=45 fill=91 refill=20 ignored=0 icc=0 exits=175 ticks=872921
+sec[359] t=398306711994 dt=1009999766 fiq=0 inject=24 maint=28 fill=78 refill=20 ignored=0 icc=0 exits=143 ticks=746089
+--- done=True
+=== monitor el2cpus
+vcpu0 cpu=0 mpidr=0x80040000 state=WFI ticks=36307 exits=517901 wfi=24437 sgi_tx=19874 sgi_rx=19578 splits=0 psci_on=0 last_esr=0x5600000a split_ipa=0x0 split_esr=0x0 sgi_lr=24256 sgi_taken=21038 ppi_cntv=8970 maint=12618 mmio_w=1072 isenabler0=0x8000000 gpc=0xfffff802f987fe48 gelr=0xfffff802f96c5e0c hint_wakes=19192 pend_wakes=24436
+vcpu1 cpu=1 mpidr=0x80040001 state=WFI ticks=32494 exits=31629 wfi=8819 sgi_tx=5332 sgi_rx=12051 splits=0 psci_on=1 last_esr=0x56000170 split_ipa=0x0 split_esr=0x0 sgi_lr=14560 sgi_taken=12060 ppi_cntv=1757 maint=1670 mmio_w=26 isenabler0=0x8000000 gpc=0xfffff802f987fe48 gelr=0xfffff802f96c5e0c hint_wakes=11618 pend_wakes=8818
+vcpu2 cpu=2 mpidr=0x80040002 state=WFI ticks=32494 exits=21726 wfi=7942 sgi_tx=5235 sgi_rx=8785 splits=0 psci_on=1 last_esr=0x2000000 split_ipa=0x0 split_esr=0x0 sgi_lr=9225 sgi_taken=8881 ppi_cntv=1235 maint=1126 mmio_w=26 isenabler0=0x8000000 gpc=0xfffff802f987fe48 gelr=0xfffff802f96c5e0c hint_wakes=9280 pend_wakes=7941
+vcpu3 cpu=3 mpidr=0x80040003 state=WFI ticks=32494 exits=30474 wfi=6422 sgi_tx=2193 sgi_rx=8584 splits=0 psci_on=1 last_esr=0x5600001e split_ipa=0x0 split_esr=0x0 sgi_lr=9519 sgi_taken=8585 ppi_cntv=1508 maint=1502 mmio_w=26 isenabler0=0x8000000 gpc=0xfffff802f987fe48 gelr=0xfffff802f96c5e0c hint_wakes=9128 pend_wakes=6421
+vcpu4 cpu=4 mpidr=0x80040004 state=WFI ticks=32494 exits=23672 wfi=3585 sgi_tx=7690 sgi_rx=5393 splits=0 psci_on=1 last_esr=0x96000047 split_ipa=0x0 split_esr=0x0 sgi_lr=5603 sgi_taken=5398 ppi_cntv=1410 maint=1396 mmio_w=26 isenabler0=0x8000000 gpc=0xfffff802f987fe48 gelr=0xfffff802f96c5e0c hint_wakes=4935 pend_wakes=3584
+vcpu5 cpu=5 mpidr=0x80040005 state=WFI ticks=32493 exits=15898 wfi=5280 sgi_tx=2149 sgi_rx=7097 splits=0 psci_on=1 last_esr=0x56000019 split_ipa=0x0 split_esr=0x0 sgi_lr=8045 sgi_taken=7097 ppi_cntv=877 maint=858 mmio_w=26 isenabler0=0x8000000 gpc=0xfffff802f987fe48 gelr=0xfffff802f96c5e0c hint_wakes=7773 pend_wakes=5279
+vcpu6 cpu=6 mpidr=0x80040100 state=WFI ticks=32493 exits=56783 wfi=20611 sgi_tx=12506 sgi_rx=15604 splits=0 psci_on=1 last_esr=0x2000000 split_ipa=0x0 split_esr=0x0 sgi_lr=18863 sgi_taken=16170 ppi_cntv=10253 maint=9783 mmio_w=26 isenabler0=0x8000000 gpc=0xfffff802f987fe48 gelr=0xfffff802f96c5e0c hint_wakes=16118 pend_wakes=20610
+vcpu7 cpu=7 mpidr=0x80040101 state=WFI ticks=32493 exits=13926 wfi=5880 sgi_tx=1577 sgi_rx=6255 splits=0 psci_on=1 last_esr=0x82000007 split_ipa=0x0 split_esr=0x0 sgi_lr=8638 sgi_taken=6300 ppi_cntv=973 maint=910 mmio_w=26 isenabler0=0x8000000 gpc=0xfffff802f987fe48 gelr=0xfffff802f96c5e0c hint_wakes=6749 pend_wakes=5879
+vcpu8 cpu=8 mpidr=0x80040102 state=WFI ticks=32493 exits=20029 wfi=5676 sgi_tx=2409 sgi_rx=7481 splits=0 psci_on=1 last_esr=0x56000078 split_ipa=0x0 split_esr=0x0 sgi_lr=9877 sgi_taken=7494 ppi_cntv=1357 maint=1281 mmio_w=26 isenabler0=0x8000000 gpc=0xfffff802f987fe48 gelr=0xfffff802f96c5e0c hint_wakes=7167 pend_wakes=5675
+vcpu9 cpu=9 mpidr=0x80040103 state=WFI ticks=32493 exits=18902 wfi=6259 sgi_tx=2648 sgi_rx=6727 splits=0 psci_on=1 last_esr=0x2000000 split_ipa=0x0 split_esr=0x0 sgi_lr=8997 sgi_taken=6790 ppi_cntv=1548 maint=1483 mmio_w=30 isenabler0=0x8000000 gpc=0xfffff802f987fe48 gelr=0xfffff802f96c5e0c hint_wakes=7101 pend_wakes=6258
+vcpu10 cpu=10 mpidr=0x80040104 state=WFI ticks=32493 exits=13576 wfi=4928 sgi_tx=1222 sgi_rx=5890 splits=0 psci_on=1 last_esr=0x2000000 split_ipa=0x0 split_esr=0x0 sgi_lr=8032 sgi_taken=5890 ppi_cntv=810 maint=802 mmio_w=26 isenabler0=0x8000000 gpc=0xfffff802f987fe48 gelr=0xfffff802f96c5e0c hint_wakes=5992 pend_wakes=4927
+vcpu11 cpu=11 mpidr=0x80040105 state=WFI ticks=32493 exits=21019 wfi=5912 sgi_tx=2311 sgi_rx=7173 splits=0 psci_on=1 last_esr=0x560001c0 split_ipa=0x0 split_esr=0x0 sgi_lr=9426 sgi_taken=7178 ppi_cntv=1355 maint=1338 mmio_w=26 isenabler0=0x8000000 gpc=0xfffff802f987fe48 gelr=0xfffff802f96c5e0c hint_wakes=7047 pend_wakes=5911
+vcpu12 cpu=12 mpidr=0x80010200 state=WFI ticks=32493 exits=12013 wfi=2463 sgi_tx=384 sgi_rx=5955 splits=0 psci_on=1 last_esr=0x2000000 split_ipa=0x0 split_esr=0x0 sgi_lr=7531 sgi_taken=5955 ppi_cntv=1843 maint=1650 mmio_w=26 isenabler0=0x8000000 gpc=0xfffff802f987fe48 gelr=0xfffff802f96c5e0c hint_wakes=3816 pend_wakes=2462
+vcpu13 cpu=13 mpidr=0x80010201 state=WFI ticks=32493 exits=7570 wfi=4300 sgi_tx=120 sgi_rx=4248 splits=0 psci_on=1 last_esr=0x2000000 split_ipa=0x0 split_esr=0x0 sgi_lr=5997 sgi_taken=4248 ppi_cntv=514 maint=512 mmio_w=26 isenabler0=0x8000000 gpc=0xfffff802f987fe48 gelr=0xfffff802f96c5e0c hint_wakes=5480 pend_wakes=4299
+vcpu14 cpu=14 mpidr=0x80010202 state=WFI ticks=32492 exits=8487 wfi=4252 sgi_tx=88 sgi_rx=4716 splits=0 psci_on=1 last_esr=0x2000000 split_ipa=0x0 split_esr=0x0 sgi_lr=6757 sgi_taken=4716 ppi_cntv=518 maint=517 mmio_w=26 isenabler0=0x8000000 gpc=0xfffff802f987fe48 gelr=0xfffff802f96c5e0c hint_wakes=5858 pend_wakes=4251
+vcpu15 cpu=15 mpidr=0x80010203 state=WFI ticks=32492 exits=9062 wfi=4163 sgi_tx=147 sgi_rx=4950 splits=0 psci_on=1 last_esr=0x2000000 split_ipa=0x0 split_esr=0x0 sgi_lr=7137 sgi_taken=4950 ppi_cntv=524 maint=522 mmio_w=42 isenabler0=0x8000000 gpc=0xfffff802f987fe48 gelr=0xfffff802f96c5e0c hint_wakes=6032 pend_wakes=4162
+--- done=True
+=== monitor info
+build: 6adf4c4
+chip: 0x6050
+debug cpu: 17 mpidr 0x205
+main: IN_UEFI hb age 0 ms
+ctx: checkpoint age 365617 ms
+uptime: 400 s
+usb: configured=1 resets=1 restarts=0 cmd_timeouts=0 unhandled=0
+kis: frames=3653 par=1752 paw=1780 pcr=58 pcw=63 bad_hdr=0 bad_len=0
+crashes: 0
+serror: clear
+--- done=True
+=== monitor vxhci
+vxhci: base 0x1f001000000 size 0x10000 intid 96 mmio r 363 w 663 unknown 0 doorbells 239 events 251
+vxhci: usbcmd 00000005 usbsts 00000018 portsc 00000603 iman 00000002 irq up 187 down 187 pumps 526766 busy 3
+vxhci: slot state 3 addr 1 config 1 cmds 10 errors 0 xfers 225 errors 2 stalls 2 full 0 bad_dma 0
+vxhci: slot2 state=0 ep3=disabled ep4=disabled
+vmsc: none
+vxhci: hid protocol 1 idle 0 leds 00 led_reports 2 in_trbs 213 reports 212 done 212 coalesced 0 dropped 0 lost 0 rawbad 0 rollover 0
+vxhci: inject head 212 tail 212 taken 212 bad 0 dropped 0
+vxhci: milestone mmio t=39645 ms
+vxhci: milestone hcrst t=39645 ms
+vxhci: milestone run t=39647 ms
+vxhci: milestone port_reset t=39869 ms
+vxhci: milestone slot t=39870 ms
+vxhci: milestone addressed t=39935 ms
+vxhci: milestone dev_desc t=39902 ms
+vxhci: milestone configured t=41500 ms
+vxhci: milestone report_desc t=41500 ms
+vxhci: milestone ep_running t=41500 ms
+vxhci: milestone first_in t=41501 ms
+vxhci: milestone first_report t=137685 ms
+vxhci: milestone leds t=43974 ms
+vxhci: milestone irq_enable t=39647 ms
+--- done=True
+=== monitor usbpt
+usbpt: ports=0x6 l1=0x1000f200000 l2=1324 holes=0 ranges=8
+usbpt: drd1 intid 101 vec 0x5ab hid PNP0D10 cca 0 fwd=1629 eoi=1629 enabled=1
+usbpt: drd2 intid 102 vec 0x5cb hid PNP0D10 cca 0 fwd=1333 eoi=1333 enabled=1
+usbpt: fwd_by_vcpu 0=1828 1=87 2=108 3=6 4=14 5=19 6=473 7=63 8=76 9=65 10=8 11=17 12=193 13=2 14=1 15=2
+usbpt: foreign=0 dart_touch=0
+usbpt: phykick drd1=0 (dropped 0) drd2=0 (dropped 0)
+--- done=True

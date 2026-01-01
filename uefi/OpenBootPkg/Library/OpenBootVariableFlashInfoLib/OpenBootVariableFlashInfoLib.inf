@@ -1,0 +1,26 @@
+## @file
+# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2026 Sasha Kot
+##
+
+[Defines]
+  INF_VERSION    = 0x00010005
+  BASE_NAME      = OpenBootVariableFlashInfoLib
+  FILE_GUID      = 6fd2a6e8-b859-4a0e-a61c-3f96403a0101
+  MODULE_TYPE    = BASE
+  LIBRARY_CLASS  = VariableFlashInfoLib|DXE_DRIVER DXE_RUNTIME_DRIVER
+
+[Sources]
+  OpenBootVariableFlashInfoLib.c
+
+[Packages]
+  MdeModulePkg/MdeModulePkg.dec
+  MdePkg/MdePkg.dec
+  OpenBootPkg/OpenBootPkg.dec
+
+[LibraryClasses]
+  OpenBootHandoffLib
+  PcdLib
+
+[Pcd]
+  gOpenBootPkgTokenSpaceGuid.PcdNvStoreCacheBase

@@ -1,0 +1,84 @@
+// dxbc/vs_cbuffer.dxbc: DXIL 1104 bytes -> SPIR-V 2464 bytes, stage 1, entry main
+shader: MESA_SHADER_VERTEX
+source_blake3: {0x50be5872, 0x8d857fdc, 0xa9f254bc, 0x7612aaa6, 0x565fe647, 0x292d8e7e, 0xff0678e8, 0x7220fbb9}
+num_ubos: 1
+max_subgroup_size: 128
+min_subgroup_size: 1
+decl_var shader_in INTERP_MODE_NONE none vec3 POSITION (VERT_ATTRIB_GENERIC0.xyz, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none vec2 TEXCOORD (VERT_ATTRIB_GENERIC1.xy, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 SV_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none vec2 TEXCOORD#0 (VARYING_SLOT_VAR1.xy, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 COLOR (VARYING_SLOT_VAR2.xyzw, 0, 0)
+decl_var ubo INTERP_MODE_NONE none type#2 #1 (~0, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    decl_var  INTERP_MODE_NONE none vec4 out@SV_Position-temp
+    decl_var  INTERP_MODE_NONE none vec2 out@TEXCOORD-temp
+    decl_var  INTERP_MODE_NONE none vec4 out@COLOR-temp
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000)
+    32     %1 = @load_input (%0 (0x0)) (base=0, range=0, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // POSITION
+    32     %2 = @load_input (%0 (0x0)) (base=0, range=0, component=1, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // POSITION
+    32     %3 = @load_input (%0 (0x0)) (base=0, range=0, component=2, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // POSITION
+    32     %4 = load_const (0x00000010 = 16)
+    32x4   %5 = @load_ubo (%0 (0x0), %4 (0x10)) (access=none, align_mul=4, align_offset=0, range_base=16, range=16)
+    32     %6 = fmul %2, %5.x // preserve:sz,inf,nan
+    32     %7 = fmul %2, %5.y // preserve:sz,inf,nan
+    32     %8 = fmul %2, %5.z // preserve:sz,inf,nan
+    32     %9 = fmul %2, %5.w // preserve:sz,inf,nan
+    32x4  %10 = @load_ubo (%0 (0x0), %0 (0x0)) (access=none, align_mul=4, align_offset=0, range_base=0, range=16)
+    32    %11 = fmul %10.x, %1 // preserve:sz,inf,nan
+    32    %12 = fadd %11, %6 // preserve:sz,inf,nan
+    32    %13 = fmul %10.y, %1 // preserve:sz,inf,nan
+    32    %14 = fadd %13, %7 // preserve:sz,inf,nan
+    32    %15 = fmul %10.z, %1 // preserve:sz,inf,nan
+    32    %16 = fadd %15, %8 // preserve:sz,inf,nan
+    32    %17 = fmul %10.w, %1 // preserve:sz,inf,nan
+    32    %18 = fadd %17, %9 // preserve:sz,inf,nan
+    32    %19 = load_const (0x00000020 = 32)
+    32x4  %20 = @load_ubo (%0 (0x0), %19 (0x20)) (access=none, align_mul=4, align_offset=0, range_base=32, range=16)
+    32    %21 = fmul %20.x, %3 // preserve:sz,inf,nan
+    32    %22 = fadd %21, %12 // preserve:sz,inf,nan
+    32    %23 = fmul %20.y, %3 // preserve:sz,inf,nan
+    32    %24 = fadd %23, %14 // preserve:sz,inf,nan
+    32    %25 = fmul %20.z, %3 // preserve:sz,inf,nan
+    32    %26 = fadd %25, %16 // preserve:sz,inf,nan
+    32    %27 = fmul %20.w, %3 // preserve:sz,inf,nan
+    32    %28 = fadd %27, %18 // preserve:sz,inf,nan
+    32    %29 = load_const (0x00000030 = 48)
+    32x4  %30 = @load_ubo (%0 (0x0), %29 (0x30)) (access=none, align_mul=4, align_offset=0, range_base=48, range=16)
+    32    %31 = fadd %22, %30.x // preserve:sz,inf,nan
+    32    %32 = fadd %24, %30.y // preserve:sz,inf,nan
+    32    %33 = fadd %26, %30.z // preserve:sz,inf,nan
+    32    %34 = fadd %28, %30.w // preserve:sz,inf,nan
+    32    %35 = load_const (0x00000040 = 64)
+    32x4  %36 = @load_ubo (%0 (0x0), %35 (0x40)) (access=none, align_mul=4, align_offset=0, range_base=64, range=16)
+    32    %37 = @load_input (%0 (0x0)) (base=0, range=0, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC1 slots=1)  // TEXCOORD
+    32    %38 = @load_input (%0 (0x0)) (base=0, range=0, component=1, dest_type=float32, io location=VERT_ATTRIB_GENERIC1 slots=1)  // TEXCOORD
+                @store_output (%31, %0 (0x0)) (base=0, range=0, wrmask=x, component=0, src_type=float32, io location=VARYING_SLOT_POS slots=1, xfb())  // SV_Position
+                @store_output (%32, %0 (0x0)) (base=0, range=0, wrmask=x, component=1, src_type=float32, io location=VARYING_SLOT_POS slots=1, xfb())  // SV_Position
+                @store_output (%33, %0 (0x0)) (base=0, range=0, wrmask=x, component=2, src_type=float32, io location=VARYING_SLOT_POS slots=1, xfb())  // SV_Position
+                @store_output (%34, %0 (0x0)) (base=0, range=0, wrmask=x, component=3, src_type=float32, io location=VARYING_SLOT_POS slots=1, xfb())  // SV_Position
+                @store_output (%37, %0 (0x0)) (base=0, range=0, wrmask=x, component=0, src_type=float32, io location=VARYING_SLOT_VAR1 slots=1, xfb())  // TEXCOORD
+                @store_output (%38, %0 (0x0)) (base=0, range=0, wrmask=x, component=1, src_type=float32, io location=VARYING_SLOT_VAR1 slots=1, xfb())  // TEXCOORD
+    32    %39 = mov %36.x
+                @store_output (%39, %0 (0x0)) (base=0, range=0, wrmask=x, component=0, src_type=float32, io location=VARYING_SLOT_VAR2 slots=1, xfb())  // COLOR
+    32    %40 = mov %36.y
+                @store_output (%40, %0 (0x0)) (base=0, range=0, wrmask=x, component=1, src_type=float32, io location=VARYING_SLOT_VAR2 slots=1, xfb())  // COLOR
+    32    %41 = mov %36.z
+                @store_output (%41, %0 (0x0)) (base=0, range=0, wrmask=x, component=2, src_type=float32, io location=VARYING_SLOT_VAR2 slots=1, xfb())  // COLOR
+    32    %42 = mov %36.w
+                @store_output (%42, %0 (0x0)) (base=0, range=0, wrmask=x, component=3, src_type=float32, io location=VARYING_SLOT_VAR2 slots=1, xfb())  // COLOR
+                // succs: b1
+    block b1:
+}
+
+// ---- instruction kinds ----
+// alu fadd                                 12
+// alu fmul                                 12
+// alu mov                                  4
+// intrinsic load_input                     5
+// intrinsic load_ubo                       5
+// intrinsic store_output                   10
+// other load_const                         5

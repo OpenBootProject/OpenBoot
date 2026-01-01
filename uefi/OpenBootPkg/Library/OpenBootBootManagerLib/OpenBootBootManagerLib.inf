@@ -1,0 +1,52 @@
+## @file
+# SPDX-License-Identifier: BSD-2-Clause-Patent
+# SPDX-FileCopyrightText: 2026 Sasha Kot
+# SPDX-FileCopyrightText: 2015-2016, Red Hat, Inc.
+# SPDX-FileCopyrightText: 2014-2023, Arm Ltd
+# SPDX-FileCopyrightText: 2007-2014, Intel Corporation
+# SPDX-FileCopyrightText: 2016, Linaro Ltd
+##
+
+[Defines]
+  INF_VERSION    = 0x00010005
+  BASE_NAME      = OpenBootBootManagerLib
+  FILE_GUID      = 319e44a1-73d0-466e-a70c-91a556c8c001
+  MODULE_TYPE    = DXE_DRIVER
+  LIBRARY_CLASS  = PlatformBootManagerLib|DXE_DRIVER
+
+[Sources]
+  OpenBootBootManagerLib.c
+
+[Packages]
+  ArmPkg/ArmPkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  MdePkg/MdePkg.dec
+  OpenBootPkg/OpenBootPkg.dec
+
+[LibraryClasses]
+  ArmHvcLib
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  DevicePathLib
+  MemoryAllocationLib
+  OpenBootHandoffLib
+  PcdLib
+  UefiBootManagerLib
+  UefiBootServicesTableLib
+  UefiLib
+  UefiRuntimeServicesTableLib
+
+[Guids]
+  gEfiEndOfDxeEventGroupGuid
+  gEfiPartTypeSystemPartGuid
+
+[Protocols]
+  gEfiBlockIoProtocolGuid
+  gEfiGraphicsOutputProtocolGuid
+  gEfiSimpleFileSystemProtocolGuid
+
+[Pcd]
+  gOpenBootPkgTokenSpaceGuid.PcdOpenBootWindowsEspGuid  ## CONSUMES
+  gOpenBootPkgTokenSpaceGuid.PcdOpenBootVansWinFirst    ## CONSUMES
+  gOpenBootPkgTokenSpaceGuid.PcdOpenBootVansWinLast     ## CONSUMES

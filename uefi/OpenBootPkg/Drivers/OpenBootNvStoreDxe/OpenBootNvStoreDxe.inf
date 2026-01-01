@@ -1,0 +1,46 @@
+## @file
+# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2026 Sasha Kot
+##
+
+[Defines]
+  INF_VERSION       = 0x00010005
+  BASE_NAME         = OpenBootNvStoreDxe
+  FILE_GUID         = 64b2f3a5-cb17-4b8f-a86f-3f96403a0101
+  MODULE_TYPE       = DXE_RUNTIME_DRIVER
+  ENTRY_POINT       = OpenBootNvStoreInitialize
+
+[Sources]
+  OpenBootNvStoreDxe.c
+
+[Packages]
+  EmbeddedPkg/EmbeddedPkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  MdePkg/MdePkg.dec
+  OpenBootPkg/OpenBootPkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  MemoryAllocationLib
+  OpenBootHandoffLib
+  OpenBootQspiLib
+  PcdLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+  UefiRuntimeLib
+
+[Protocols]
+  gEfiFirmwareVolumeBlockProtocolGuid ## PRODUCES
+
+[Guids]
+  gEfiEventVirtualAddressChangeGuid
+  gEfiSystemNvDataFvGuid
+  gEfiAuthenticatedVariableGuid
+
+[Pcd]
+  gOpenBootPkgTokenSpaceGuid.PcdNvStoreCacheBase
+  gEfiMdeModulePkgTokenSpaceGuid.PcdVariableStoreSize
+
+[Depex]
+  TRUE

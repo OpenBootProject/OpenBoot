@@ -1,0 +1,52 @@
+# Documentation site: builds docs-src/ with the public builder, runs the gates, and (on main only) deploys to GitHub Pages.
+# Pull requests and manual runs build and gate without deploying. Draft pages build with a visible draft banner
+# (a dev build); the refusal of drafts applies only to release builds (`build.py --release vX.Y.Z`). All links in the
+# site are relative, so it works under https://openbootproject.github.io/openboot/. The workflow uses no secrets and no
+# signing keys. Pages must be enabled for the repository (Settings, Pages, source: GitHub Actions) once it is public.
+name: docs
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install the pinned builder requirements (hashes required)
+        run: |
+          python3 -m venv .venv-docs
+          .venv-docs/bin/pip install --only-binary :all: --require-hashes -r tools/docs/requirements.txt
+      - name: Build the site
+        run: .venv-docs/bin/python3 -I tools/docs/build.py --src docs-src --out site
+      - name: Gates (facts root = the tree without docs-src and site)
+        run: |
+          mkdir ../facts
+          tar --exclude=./docs-src --exclude=./site --exclude=./.venv-docs --exclude=./.git -cf - . | tar -xf - -C ../facts
+          .venv-docs/bin/python3 -I tools/docs/gates.py --site site --facts-root ../facts
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        with:
+          path: site
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

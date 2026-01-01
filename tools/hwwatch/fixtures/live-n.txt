@@ -1,0 +1,73 @@
+ck 0 crumb: page pa 0x104236fb000 in-range 0
+ck 0 DriverEntry image base FFFFF8013D520000 size 3985408 entry FFFFF8013D597E88
+ck 0 DriverEntry BUILD i189 1.4.236.0 Nov 28 2026 00:03:51, loaded at system time 0x1dd7eccb9c92c77
+ck 0 wdline modules: dxgkrnl FFFFF801398C0000 stamp 0x45886791 size 0x4f0000
+ck 0 wdline modules: dxgmms2 FFFFF8013EAA0000 stamp 0xaff5c000 size 0x135000
+ck 0 wdline DriverEntry: dxgkrnl 0xbff dxgmms2 0x8d0
+ck 0 DriverEntry params: ddi 0xe003 mode 1 ctl 1 hook 1
+ck 0 DriverEntry: kernel debugger enabled 0, not present 1
+ck 0 T DriverEntry enter: 0x00000000
+ck 0 DriverEntry: DisplayMode 3: display DDIs registered
+ck 0 DriverEntry: SetVidPnSourceAddressWithMultiPlaneOverlay3 registered (one plane) (DisplayMpo3 1, DDI version 0xe003)
+ck 0 T DriverEntry DDI table filled: 0x00000000
+ck 0 DriverEntry: DisableGdiContextGpuVa=1 status 0x00000000
+ck 0 DriverEntry: DisableAutoAcpiPostDeivce=0 status 0x00000000
+ck 0 T DriverEntry POST-device value: 0x00000000
+ck 0 DriverEntry: before DxgkInitialize
+agxkmd: params (registry ok 0x0): ddi 0xe003 mode 1 hybrid 0 compute-only 0 paging seg 0 segments 1 ctl 1 hook 1 render job 0 10000 ms base \??\C:\agx\render\r16\hv2_cnt
+agxkmd: SharedGpuOnly 1 (registry ok 0x0): no longer a switch (D3D11-PATH D.9): GPU-only allocations of the UMD (shared targets) are always reported CpuVisible 0
+agxkmd: TDR budget: TdrGuard 1, dxgkrnl TdrLimitCount 0 TdrLimitTime 0 (0 = default) -> 4 adapter reset(s) per 65000 ms window before requests are held
+agxkmd: TLB.md: TlbiMode 2 asked, 2 in effect (EL2 monitor HVC; monitor GPU TLBI call version 1), TlbInvAll 0 (invalidate on unmap / remap only)
+agxkmd: m1b: MemModel 1 (GpuMmu, levels 3, va bits 42), PtUpdateMode 2, PtePfn 1, TlbiMode 2, MaxRenderCtx 31 (asked 31), MemSegMiB 1024
+agxkmd: segment 1 backing: 1024 MiB contiguous at PA 0x109ffff0000 (requested 1024 MiB)
+window PA 0x2300000000 len 0x3fdc000
+resource type 129 ignored
+resource type 129 ignored
+interrupt index 0 vector 2817 level 11 role 5
+interrupt index 1 vector 2561 level 10 role 2
+interrupt index 2 vector 2305 level 9 role 3
+interrupt index 3 vector 2049 level 8 role 0
+one GPU window: gfx-asc at window + 0x2600000 = 0x2302600000
+agxkmd: display: acquire2 st 0x00000000 FrameBufferState 2
+agxkmd: display: DisplayMode 3 (084): 2B on the full path: PROBE caps 0x3f9 slots 8 refresh 120 Hz, gate 8333 us (gone: the DCP's queue decides), fence on (DisplayFullFence 1), clean 
+agxkmd: display: ON: POST 3456x2234 pitch 13824 fmt 22 pa 0x10b66c00000 mapped, 120 Hz simulated vsync (timer 8 ms), copies at most 10 Hz (DisplayCopyHz 0), EDID 345x223 mm, staging o
+agxkmd: fence order of empty submissions: kept (queued behind render requests) (DisplayMode 1 at load, display on, FenceInOrder 0)
+agxkmd: version i189, reserved range 0x10b56c00000+0x10000000 mapped (descriptor at +0, log at +0x4000, pool at +0x8000)
+agxkmd: attach layout 0x3d65f64554fa5095, descriptor layout 0x3d65f64554fa5095
+agxkmd: start: ATTACH adopted 14 of 14 parked render context(s) from the descriptor: status 0, 0 dropped
+agxkmd: start: ATTACH render slots: 14 adopted, 0 quarantined now (made by an earlier instance of this boot, not carried over), 0 lost in all, 17 free
+agxkmd: start: ATTACH rebuilt 6 init buffers, 45 extents, 4 uat mirrors, 23 ksm buffers, render none, stamps nops 21 job_n 0; re-captured descriptor == the stored one
+agxkmd: start: ATTACH: pool record of detach 3: 55 extent(s) 3174 KiB, 0 KiB cut (named by the descriptor), 55 extent(s) 3174 KiB back in the free list; pool used now 0xeee8000
+agxkmd: display: SVSA #24816 alloc FFFF9C8F1B9738D0 seg 1 addr 0x1006680000 flags 0x5 pa 0x10a06670000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence
+agxkmd: display: SVSA #24817 alloc FFFF9C8F1B9739B0 seg 1 addr 0x100a2a0000 flags 0x5 pa 0x10a0a290000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41 size 0x1e10000 fence
+agxkmd: display: SVSA #24818 alloc FFFF9C8F1B024F30 seg 1 addr 0x1004870000 flags 0x5 pa 0x10a04860000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence
+agxkmd: display: SVSA #24819 alloc FFFF9C8F1B9738D0 seg 1 addr 0x1006680000 flags 0x5 pa 0x10a06670000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence
+agxkmd: display: SVSA #24820 alloc FFFF9C8F1B9739B0 seg 1 addr 0x100a2a0000 flags 0x5 pa 0x10a0a290000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41 size 0x1e10000 fence
+agxkmd: display: SVSA #24821 alloc FFFF9C8F1B024F30 seg 1 addr 0x1004870000 flags 0x5 pa 0x10a04860000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence
+agxkmd: display: SVSA #24822 alloc FFFF9C8F1B9738D0 seg 1 addr 0x1006680000 flags 0x5 pa 0x10a06670000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence
+agxkmd: display: SVSA #24823 alloc FFFF9C8F1B9739B0 seg 1 addr 0x100a2a0000 flags 0x5 pa 0x10a0a290000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41 size 0x1e10000 fence
+agxkmd: display: SVSA #24824 alloc FFFF9C8F1B024F30 seg 1 addr 0x1004870000 flags 0x5 pa 0x10a04860000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence
+agxkmd: display: SVSA #24825 alloc FFFF9C8F1B9738D0 seg 1 addr 0x1006680000 flags 0x5 pa 0x10a06670000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence
+agxkmd: display: SVSA #24826 alloc FFFF9C8F1B9739B0 seg 1 addr 0x100a2a0000 flags 0x5 pa 0x10a0a290000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41 size 0x1e10000 fence
+agxkmd: display: SVSA #24827 alloc FFFF9C8F1B024F30 seg 1 addr 0x1004870000 flags 0x5 pa 0x10a04860000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence
+agxkmd: display: SVSA #24828 alloc FFFF9C8F1B9738D0 seg 1 addr 0x1006680000 flags 0x5 pa 0x10a06670000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence
+agxkmd: display: SVSA #24829 alloc FFFF9C8F1B9739B0 seg 1 addr 0x100a2a0000 flags 0x5 pa 0x10a0a290000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41 size 0x1e10000 fence
+agxkmd: display: SVSA #24830 alloc FFFF9C8F1B024F30 seg 1 addr 0x1004870000 flags 0x5 pa 0x10a04860000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence
+agxkmd: display: SVSA #24831 alloc FFFF9C8F1B9738D0 seg 1 addr 0x1006680000 flags 0x5 pa 0x10a06670000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence
+agxkmd: display: SVSA #24832 alloc FFFF9C8F1B9739B0 seg 1 addr 0x100a2a0000 flags 0x5 pa 0x10a0a290000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41 size 0x1e10000 fence
+agxkmd: display: SVSA #24833 alloc FFFF9C8F1B024F30 seg 1 addr 0x1004870000 flags 0x5 pa 0x10a04860000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence
+agxkmd: display: SVSA #24834 alloc FFFF9C8F1B9738D0 seg 1 addr 0x1006680000 flags 0x5 pa 0x10a06670000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence
+agxkmd: display: SVSA #24835 alloc FFFF9C8F1B9739B0 seg 1 addr 0x100a2a0000 flags 0x5 pa 0x10a0a290000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41 size 0x1e10000 fence
+agxkmd: display: SVSA #24836 alloc FFFF9C8F1B024F30 seg 1 addr 0x1004870000 flags 0x5 pa 0x10a04860000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence
+agxkmd: display: SVSA #24837 alloc FFFF9C8F1B9738D0 seg 1 addr 0x1006680000 flags 0x5 pa 0x10a06670000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence
+agxkmd: display: SVSA #24838 alloc FFFF9C8F1B9739B0 seg 1 addr 0x100a2a0000 flags 0x5 pa 0x10a0a290000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41 size 0x1e10000 fence
+agxkmd: display: SVSA #24839 alloc FFFF9C8F1B024F30 seg 1 addr 0x1004870000 flags 0x5 pa 0x10a04860000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence
+agxkmd: display: SVSA #24840 alloc FFFF9C8F1B9738D0 seg 1 addr 0x1006680000 flags 0x5 pa 0x10a06670000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence
+agxkmd: display: SVSA #24841 alloc FFFF9C8F1B9739B0 seg 1 addr 0x100a2a0000 flags 0x5 pa 0x10a0a290000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41 size 0x1e10000 fence
+agxkmd: display: SVSA #24842 alloc FFFF9C8F1B024F30 seg 1 addr 0x1004870000 flags 0x5 pa 0x10a04860000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence
+agxkmd: display: SVSA #24843 alloc FFFF9C8F1B9738D0 seg 1 addr 0x1006680000 flags 0x5 pa 0x10a06670000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence
+agxkmd: health 2048 ms: irq/s msg 608 0 0 0 +0, outbox 608 gpu 0 unclaimed 0; dpc/s 1148 busy 5481 us/s max 27 us; poll/s 14 busy 609 us/s; cmo 8554 MB/s; dbg cut 130
+agxkmd: health: submits/s 352 (+722: scv 238373 queued 238373 empty 0 failed 0), ctx/s +0 -0, bind/s 0 unbind/s 0, proc/s 0; flips/s 51 vsync/s 120 2B/s 51 2A-route/s 0 2A-copy/s 0 (f
+agxkmd: queue: 0 entries in 0 context(s); pushed 238373 ran 238373; stuck 0 (last fence 0 waits on none) kicks 0; tdr_hold 0
+agxkmd: display: SVSA #24844 alloc FFFF9C8F1B9739B0 seg 1 addr 0x100a2a0000 flags 0x5 pa 0x10a0a290000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x41 size 0x1e10000 fence
+agxkmd: display: SVSA #24845 alloc FFFF9C8F1B024F30 seg 1 addr 0x1004870000 flags 0x5 pa 0x10a04860000 (1) desc 1 3456x2234 fmt 2 layout 0 pitch 13824 aflags 0x49 size 0x1e10000 fence

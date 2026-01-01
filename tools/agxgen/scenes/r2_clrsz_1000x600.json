@@ -1,0 +1,129 @@
+{
+ "schema": "agxgen-scene/1",
+ "name": "r2_clrsz_1000x600",
+ "provenance": {
+  "source_file": "tools/agxcap/obcap_render2.h",
+  "source_line": 122,
+  "table": "RS2 row added by R2add in build_r2() (obcap_render2.h:122)",
+  "run_function": "run_render2",
+  "why": "R7.7: clear at a target size (tile count, non multiples of the tile)",
+  "gate": null,
+  "table_row": {
+   "prog": 1,
+   "fmt": 70,
+   "dfmt": 0,
+   "ns": 1,
+   "w": 1000,
+   "h": 600,
+   "cload": 2,
+   "dload": 2,
+   "cstore": 1,
+   "dstore": 1,
+   "sload": 2,
+   "sstore": 1,
+   "prefill": 0
+  },
+  "captured_pass": "the scene's only armed render pass",
+  "notes": ["P_CLEAR: no pipeline is built and nothing is drawn; the pass only performs the load/store actions"]
+ },
+ "creation_order": ["queue", "targets", "pipelines", "buffers"],
+ "setup": [],
+ "targets": {
+  "width": 1000,
+  "height": 600,
+  "layers": 1,
+  "render_target_array_length": null,
+  "color": [
+   {
+    "index": 0,
+    "format": "rgba8_unorm",
+    "width": 1000,
+    "height": 600,
+    "samples": 1,
+    "load": "clear",
+    "store": "store",
+    "clear": [0.06666666666666667, 0.13333333333333333, 0.2, 0.26666666666666666],
+    "texture": {
+     "name": "color0",
+     "type": "2d",
+     "format": "rgba8_unorm",
+     "width": 1000,
+     "height": 600,
+     "depth": 1,
+     "array_length": 1,
+     "mip_levels": 1,
+     "samples": 1,
+     "storage": "shared",
+     "usage": ["render_target", "shader_read"],
+     "allow_gpu_optimized_contents": true,
+     "compression": "lossless"
+    },
+    "resolve": null,
+    "level": 0,
+    "slice": 0,
+    "depth_plane": 0,
+    "initial": {
+     "kind": "undefined",
+     "value": null
+    }
+   }
+  ],
+  "depth": null,
+  "stencil": null,
+  "visibility_buffer": null
+ },
+ "resources": {
+  "buffers": [],
+  "textures": [],
+  "samplers": [],
+  "acceleration_structures": []
+ },
+ "shaders": {},
+ "raster_states": {
+  "rs0": {
+   "viewports": [
+    {
+     "x": 0.0,
+     "y": 0.0,
+     "w": 1000.0,
+     "h": 600.0,
+     "znear": 0.0,
+     "zfar": 1.0
+    }
+   ],
+   "scissors": null,
+   "cull": "none",
+   "front_face": "cw",
+   "fill": "fill",
+   "depth_clip": "clip",
+   "depth_bias": null,
+   "rasterization_enabled": true
+  }
+ },
+ "depth_stencil_states": {
+  "ds_default": {
+   "depth_compare": "always",
+   "depth_write": false,
+   "front_stencil": {
+    "compare": "always",
+    "fail_op": "keep",
+    "depth_fail_op": "keep",
+    "pass_op": "keep",
+    "read_mask": 4294967295,
+    "write_mask": 4294967295
+   },
+   "back_stencil": {
+    "compare": "always",
+    "fail_op": "keep",
+    "depth_fail_op": "keep",
+    "pass_op": "keep",
+    "read_mask": 4294967295,
+    "write_mask": 4294967295
+   }
+  }
+ },
+ "pipelines": [],
+ "draws": [],
+ "after_pass": [],
+ "notes": []
+}

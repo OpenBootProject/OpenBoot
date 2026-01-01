@@ -1,0 +1,20 @@
+# WDK build file for the Samsung UART kdcom-class transport DLL.
+# UNTESTED SKELETON: built only after the transport-selection decision
+# (see README.md) and a prototype sync with the WDK kdcom.h of the target
+# Windows build.
+#
+# From an EWDK/WDK command prompt:
+#   pushd win\kdcom-samsung
+#   set OPENBOOT_KDCOM_BASE=\path\to\checked-out-kdcom   # optional reference
+#   build -cZ
+
+TARGETNAME=kdcom_samsung
+TARGETTYPE=DYNLINK
+TARGETPATH=obj
+
+SOURCES=kdcom_samsung.c
+
+# kdcom-class transports link against the kernel debugger contract, not WDF.
+# The final DLL name/placement depends on the unresolved selection mechanism
+# (replacement kdcom.dll vs side-by-side transport); adjust TARGETNAME then.
+LINKER_FLAGS=

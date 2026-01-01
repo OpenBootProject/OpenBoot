@@ -1,0 +1,271 @@
+<?xml version="1.0"?>
+<!-- agx3 submit command of one render pass: header, user block, trailer.  Sources: render-user-side-report.md, render-state-report.md, gpudb render_state / registers rows, win/agxkmd/core/agx_render*.{c,h}.
+     Language: GENPACK.md.  Status (mandatory on every field): P = proven (a registers / render_state DB row of confidence P, a reference statement, an ANSWER of the RE
+     session, or a named one-change scene pair; the source is in evidence="..."), H = marked inference, U = unknown (unk_*) or zero in every captured scene (zero_*).
+     rs:<text> = render_state row, reg 0x.. = registers row (tools/gpudb/data/registers.tsv, confidence in brackets), Qn = answer block of the open-questions list.
+     Regenerate: see the module docstring of userblock.py (genpack.py with the py and h output options)  -->
+<agx3_user>
+  <enum name="ZlsFormat">
+    <value name="D32F" value="0"/>
+    <value name="D16" value="2"/>
+  </enum>
+  <!-- IOGPU kernel command header: u32 0x10000, u32 S, then 0xc0 bytes (words at +0x88..+0xb4 set by beginRenderPass, meaning U) -->
+  <struct name="SubmitHeader" size="200">
+    <field name="magic" start="0" size="32" type="hex" default="0x10000" status="P" evidence="agx_render.c submit command tag; 271/271"/>  <!-- command tag 0x10000 -->
+    <field name="cmd_size" start="32" size="32" type="uint" status="P" evidence="S == 8 + 0xc0 + user block + trailer in 271/271 (userblock.py)"/>  <!-- S = 8 + 0xc0 + user block + trailer -->
+    <field name="zero_008" start="64" size="32" type="hex" count="32" status="U"/>
+    <field name="unk_088" start="1088" size="32" type="hex" status="U"/>
+    <field name="zero_08c" start="1120" size="32" type="hex" count="3" status="U"/>
+    <field name="trailer_bytes" start="1216" size="32" type="uint" status="H"/>  <!-- 24 * render-target count in every scene -->
+    <field name="zero_09c" start="1248" size="32" type="hex" count="2" status="U"/>
+    <field name="user_block_size" start="1312" size="32" type="uint" default="2512" status="P" evidence="agx_render.c; cmd+0xa4 = 0x9d0 in 271/271"/>  <!-- u32 at cmd+0xa4 = 0x9d0 for a render pass -->
+    <field name="unk_0a8" start="1344" size="32" type="hex" default="0x1" status="U"/>
+    <field name="zero_0ac" start="1376" size="32" type="hex" count="4" status="U"/>
+    <field name="stage_mask" start="1504" size="32" type="hex" status="H"/>  <!-- cmd+0xbc: Q9 (kext, passed to generateMTLBarriers; software barrier tracking, the firmware does not read it): stage mask of the pass, 0x8 draw, 0x10 clear through TA kernels, 0x28 tile function, 0xc0 mesh / object, 0 colour-only clear without kernels; any value passes the kext checks -->
+    <field name="stage_mask_2" start="1536" size="32" type="hex" status="H"/>  <!-- cmd+0xc0: 0x10, 0x30 only in r2_tile_fn (Q9, second argument of generateMTLBarriers) -->
+    <field name="zero_0c4" start="1568" size="32" type="hex" status="U"/>
+  </struct>
+  <!-- render-target list header: {0, count, 1, 0} -->
+  <struct name="TrailerHeader" size="16">
+    <field name="zero_000" start="0" size="32" type="hex" status="U"/>
+    <field name="count" start="32" size="32" type="uint" status="P" evidence="number of 24-byte entries: len(trailer) == 16 + 24 * count in 271/271 (userblock.py)"/>  <!-- number of 24-byte entries -->
+    <field name="unk_008" start="64" size="32" type="hex" default="0x1" status="U"/>
+    <field name="zero_00c" start="96" size="32" type="hex" status="U"/>
+  </struct>
+  <!-- render-target list entry {VA lo, VA hi, slot id, size in 128-byte units, 0xc, 0x01000000 | share in percent}.
+       size_128b is the surface size in 128-byte units (r8 64x64 = 32, rgba32f 64x64 = 512, 256x256 = 2048, 1x1 = 1, bgra8 1920x1080 = 65280 = 1920*1088*4/128 with the padded
+       height, D32 64x64 = 128, visibility buffer 256 bytes = 2).  share_pct (low byte of the last word) is the entry's share of the total size of the pass in percent: the
+       entries add up to about 100; a single target is 0x64 whatever its format (also D32-only, S8-only); colour + D32 = 0x32 + 0x32; 4x MSAA 0x14 + 0x50; 2x 0x21 + 0x43; 8x 0x0b + 0x59
+       (m1-review finding 1: the old "bytes per pixel * 32" and "format code" readings are refuted).  The meaning of the share is H. -->
+  <struct name="TrailerEntry" size="24">
+    <field name="va" start="0" size="64" type="va64" status="P" evidence="rs: depth attachment in trailer / MSAA attachment (the VA of the surface); verified against the render targets of the scenes"/>  <!-- render target / attachment base address; the trailer can also list the visibility buffer (r3_occl_*, unk_010 = 15) -->
+    <field name="slot_id" start="64" size="32" type="uint" status="H"/>
+    <field name="size_128b" start="96" size="32" type="uint" status="P" evidence="sizes verified in corpus 3: r8 64x64 = 32, rgba32f 64x64 = 512, 256x256 = 2048, 1x1 = 1, bgra8 1920x1080 = 65280, D32-only 64x64 = 128"/>
+    <field name="unk_010" start="128" size="32" type="hex" status="U"/>
+    <field name="share_pct" start="160" size="8" type="uint" status="H"/>
+    <field name="unk_a8" start="168" size="16" type="hex" status="U"/>
+    <field name="unk_flag_24" start="184" size="1" type="bool" default="true" status="U"/>
+    <field name="unk_a25" start="185" size="7" type="hex" status="U"/>
+  </struct>
+  <struct name="SamplePos" size="8">
+    <field name="x" start="0" size="32" type="uint" status="P" evidence="rs: MSAA sample positions (2 x u32 per sample)"/>
+    <field name="y" start="32" size="32" type="uint" status="P" evidence="rs: MSAA sample positions (2 x u32 per sample)"/>
+  </struct>
+  <!-- user block, user[n] = rec + 8n; the 3D common record starts at rec + 0x2d0 -->
+  <struct name="UserBlock" size="2512">
+    <field name="stream_va" start="0" size="64" type="va64" status="P" evidence="user[0] points at the VDM stream: walk.py reaches the terminator in 271/271; reg 0x1c880 [H]"/>  <!-- user[0], VDM control stream start (reg 0x1c880) -->
+    <field name="zero_008" start="64" size="32" type="hex" count="2" status="U"/>
+    <field name="zero_u2" start="128" size="64" type="hex" status="U"/>  <!-- UB+0x10 (kernel list word U2): kernel-consumed (agx_render.c), zero in every captured scene -->
+    <field name="zero_u3" start="192" size="64" type="hex" status="U"/>  <!-- UB+0x18 (U3): kernel-consumed (agx_render.c), zero in every captured scene -->
+    <field name="zero_020" start="256" size="32" type="hex" count="16" status="U"/>
+    <field name="ctxsw_state_va" start="768" size="64" type="va64" status="H"/>  <!-- user[0xc] context-switch/resume state VA (regs 0x10110, 0x1c9b0) -->
+    <field name="ctxsw_second_va" start="832" size="64" type="va64" status="H"/>  <!-- user[0xd] (regs 0x10118, 0x1c9b8) -->
+    <field name="zero_070" start="896" size="32" type="hex" count="12" status="U"/>
+    <field name="zero_u14" start="1280" size="64" type="hex" status="U"/>  <!-- UB+0xa0 (U14): kernel-consumed (agx_render.c), zero in every captured scene -->
+    <field name="zero_0a8" start="1344" size="32" type="hex" count="4" status="U"/>
+    <field name="u17_w0" start="1472" size="16" type="uint" default="3" status="H"/>  <!-- user[0x17] four u16 (reg 0x1c050) -->
+    <field name="u17_w1" start="1488" size="16" type="uint" default="107" status="H"/>  <!-- user[0x17] four u16 (reg 0x1c050) -->
+    <field name="u17_w2" start="1504" size="16" type="uint" default="18" status="H"/>  <!-- user[0x17] four u16 (reg 0x1c050) -->
+    <field name="u17_w3" start="1520" size="16" type="uint" default="58" status="H"/>  <!-- user[0x17] four u16 (reg 0x1c050) -->
+    <field name="u18_value" start="1536" size="16" type="uint" default="1" status="H"/>  <!-- user[0x18] u16 (reg 0x1c060) -->
+    <field name="zero_0c0_b16" start="1552" size="16" type="hex" status="U"/>
+    <field name="zero_0c4" start="1568" size="32" type="hex" count="31" status="U"/>
+    <field name="ta_uma_min_pool" start="2560" size="32" type="hex" status="P" evidence="Q5 / hardware fact (kext getMinPoolSize)"/>  <!-- user[0x28]: USC private-memory pool request (Q5, hardware fact: copied 1:1 into the TA UMA descriptor; getMinPoolSize word 0; the kext reads it, the firmware and our driver do not); the value follows the program class (classtables.py) -->
+    <field name="zero_144" start="2592" size="32" type="hex" status="U"/>
+    <field name="ta_uma_ideal_pool" start="2624" size="32" type="hex" status="P" evidence="Q5 / hardware fact (getIdealPoolSize)"/>  <!-- user[0x29]: pool request word 1 (getIdealPoolSize) -->
+    <field name="zero_14c" start="2656" size="32" type="hex" status="U"/>
+    <field name="ta_uma_word2" start="2688" size="32" type="hex" status="P" evidence="Q5 / hardware fact (copied 1:1 into the TA UMA descriptor)"/>  <!-- user[0x2a]: pool request word (getDesiredPoolSize reads words 0, 1, 4; which descriptor word this is is not stated) -->
+    <field name="zero_154" start="2720" size="32" type="hex" count="5" status="U"/>
+    <field name="ptc_gtp_reload" start="2880" size="32" type="hex" status="H"/>  <!-- user[0x2d] (reg 0xd498) -->
+    <field name="zero_16c" start="2912" size="32" type="hex" count="5" status="U"/>
+    <field name="ta_uma_self_reserve" start="3072" size="32" type="hex" status="P" evidence="Q5 / hardware fact (getSelfReserveSize)"/>  <!-- user[0x30]: self-reserve pages (getSelfReserveSize: low u32 << 12) -->
+    <field name="zero_184" start="3104" size="32" type="hex" count="41" status="U"/>  <!-- contains kernel-consumed words U3E..U56 at UB+0x1f0..+0x2b0 (agx_render.c, destinations not named), zero in every captured scene -->
+    <field name="ctxsw_base_va" start="4416" size="64" type="va64" status="H"/>  <!-- user[0x45] 64-aligned base of the context-switch allocation (reg 0x1c950) -->
+    <field name="u46_flag" start="4480" size="32" type="uint" default="1" status="H"/>  <!-- user[0x46] low u32 = 1 (&lt;&lt; 50 into reg 0x1c950) -->
+    <field name="zero_234" start="4512" size="32" type="hex" status="U"/>
+    <field name="user_byte_101e0" start="4544" size="32" type="hex" default="0x1c" status="U"/>  <!-- user[0x47] &amp; 0x7f (reg 0x101e0) -->
+    <field name="zero_23c" start="4576" size="32" type="hex" status="U"/>
+    <field name="unk_240" start="4608" size="16" type="hex" status="U"/>  <!-- bytes 0x240/0x241; the parser requires byte 0x240 bit 0 == byte 0x7e0 bit 0 (Q9, kext) -->
+    <field name="flag_242" start="4624" size="8" type="hex" status="H"/>  <!-- byte 0x242 -> R+0x1177: 1 only in the two mesh scenes (r_mesh, r3_mesh_object) (Q9) -->
+    <field name="unk_243" start="4632" size="8" type="hex" status="U"/>
+    <field name="zero_244_b0" start="4640" size="8" type="hex" status="U"/>
+    <field name="ta_clear_flag_245" start="4648" size="1" type="hex" status="U"/>  <!-- byte 0x245 -> R+0x12a5 (kext, Q9): 1 together with byte 0x249 exactly in the 38 TA-clear scenes (tile_program_flag 0 there) -->
+    <field name="zero_244_b9" start="4649" size="15" type="hex" status="U"/>
+    <field name="f247_flag" start="4664" size="8" type="hex" status="P" evidence="hardware fact (user-mode driver: byte = work counter &lt; 63 ? flag : 0), #1739 (capture, 271 scenes: one exception, r2_clrfmt_rgba32f)"/>  <!-- byte 0x247 -> seg+0x1c0: 1 iff the direct draws total fewer than 63 primitives and no mesh / tessellation / indirect draw; clear-only passes: 0 from 255x255 on (H) -->
+    <field name="object_payload_flag" start="4672" size="1" type="bool" status="P" evidence="hardware fact..#1609: object-shader pass payload buffer register 0x1ca48"/>  <!-- +0x248 bit 0 -> seg+0x282 / R+0x15f0 -> TA reg 0x1ca48 (object-shader pass payload buffer, hardware fact..#1609) -->
+    <field name="zero_248_b1" start="4673" size="7" type="hex" status="U"/>
+    <field name="ta_clear_flag_249" start="4680" size="1" type="hex" status="U"/>  <!-- byte 0x249 -> R+0x117a (kext, Q9): see ta_clear_flag_245 -->
+    <field name="zero_248_b9" start="4681" size="23" type="hex" status="U"/>
+    <field name="slot_id_0" start="4704" size="32" type="hex" default="0xffffffff" status="H"/>  <!-- counter / visibility sample slot, -1 unused -->
+    <field name="slot_id_1" start="4736" size="32" type="hex" default="0xffffffff" status="H"/>  <!-- counter / visibility sample slot, -1 unused -->
+    <field name="slot_id_2" start="4768" size="32" type="hex" default="0xffffffff" status="H"/>  <!-- counter / visibility sample slot, -1 unused -->
+    <field name="user4b_a738_flag" start="4800" size="32" type="uint" status="U"/>  <!-- user[0x4b] (reg 0xa738 flag) -->
+    <field name="zero_25c" start="4832" size="32" type="hex" count="24" status="U"/>  <!-- contains kernel-consumed words U3E..U56 at UB+0x1f0..+0x2b0 (agx_render.c, destinations not named), zero in every captured scene -->
+    <field name="unk_2bc" start="5600" size="32" type="hex" default="0x8" status="U"/>
+    <field name="zero_2c0" start="5632" size="32" type="hex" count="44" status="U"/>
+    <field name="background_program_word" start="7040" size="64" type="hex" status="P" evidence="reg 0x15368 [P]"/>  <!-- common+0xa0 (reg 0x15368): 0xffff800000000040 with a tile background program -->
+    <field name="background_args_va" start="7104" size="64" type="va64" status="P" evidence="reg 0x15370 [P]"/>  <!-- common+0xa8 (reg 0x15370): D3 background block -->
+    <field name="zero_380" start="7168" size="32" type="hex" count="4" status="U"/>
+    <field name="eot_a_word1" start="7296" size="64" type="hex" status="U"/>  <!-- common+0xc0 end-of-tile args A word 1 (zero in all scenes) -->
+    <field name="eot_a_va" start="7360" size="64" type="va64" status="H"/>  <!-- common+0xc8 end-of-tile ESL block A (reg 0x15380) -->
+    <field name="eot_b_word1" start="7424" size="64" type="hex" status="U"/>  <!-- common+0xd0 -->
+    <field name="eot_b_va" start="7488" size="64" type="va64" status="H"/>  <!-- common+0xd8 end-of-tile ESL block B (reg 0x153b8) -->
+    <field name="scissor_array_va" start="7552" size="64" type="va64" status="P" evidence="Q3 / hardware fact: IPF record word 4 = low 32 bits of this VA + offset"/>  <!-- common+0xe0 = UB+0x3b0: the scissor array (D4); the IPF record word 4 holds its low 32 bits plus an offset (Q3). Register attribution omitted: agx_render.c writes 0x1a078 from UB+0x680, not from here (finding 35) -->
+    <field name="depth_bias_array_va" start="7616" size="64" type="va64" status="P" evidence="Q3 / hardware fact: IPF record word 2 = low 32 bits of this VA + offset"/>  <!-- common+0xe8 = UB+0x3b8: the depth-bias array (D10); IPF record word 2 (Q3). Register attribution omitted (finding 35) -->
+    <field name="zero_reg16060" start="7680" size="64" type="hex" status="U"/>  <!-- common+0xf0 -> reg 0x16060, list 3: kernel-consumed (agx_render.c), zero in every captured scene -->
+    <field name="zls_no_colour_with_depth" start="7744" size="1" type="bool" status="H"/>  <!-- ZLS control bit 0, H: no colour target and a depth plane (r3_d16_only, r3_d32_only, r3_d32s8_only, r2_t_depthonly, r2_clrd_* = 1); r3_s8_only (no colour, S8 only) = 0 -->
+    <field name="zero_3c8_b1" start="7745" size="1" type="hex" status="U"/>
+    <field name="unk_3c8_b2" start="7746" size="1" type="bool" status="U"/>  <!-- ZLS bit 2: equals bit 6 in every scene of the corpus (b2, b6, b4, b8) in {0000, 1100, 1111, 0011}; the load / store split cannot be proved -->
+    <field name="zero_3c8_b3" start="7747" size="1" type="hex" status="U"/>
+    <field name="unk_3c8_b4" start="7748" size="1" type="bool" status="U"/>  <!-- ZLS bit 4: equals bit 8 in every scene -->
+    <field name="zero_3c8_b5" start="7749" size="1" type="hex" status="U"/>
+    <field name="z_tag_plane" start="7750" size="1" type="bool" status="H"/>  <!-- ZLS bit 6, H: depth tag plane present (kext SPM code, reg 0x15318 note); never differs from bit 2 -->
+    <field name="zero_3c8_b7" start="7751" size="1" type="hex" status="U"/>
+    <field name="s_tag_plane" start="7752" size="1" type="bool" status="H"/>  <!-- ZLS bit 8, H: stencil tag plane present (kext, reg 0x15318 note); never differs from bit 4 -->
+    <field name="zero_3c8_b9" start="7753" size="9" type="hex" status="U"/>
+    <field name="s_store" start="7762" size="1" type="bool" status="P" evidence="pair r_st_inc_eq (stencil DontCare) vs r3_st_inc_store (Store): ZLS bit 18 F-&gt;T (the scenes also differ in clear colour and vertex-buffer offset); r_dep_s8 vs r3_st_s8_store; kext: 0x40000 = stencil copy present"/>  <!-- ZLS bit 18: stencil store (pair r_st_inc_eq DontCare 0 vs r3_st_inc_store Store 1; r_dep_s8 vs r3_st_s8_store); the kext reads 0x40000 as "stencil copy present" -->
+    <field name="z_store" start="7763" size="1" type="bool" status="P" evidence="ref 5.6 (bit 19, #1304); pair r_ms4_depth vs r3_ms4_depth"/>
+    <field name="zero_3c8_b20" start="7764" size="5" type="hex" status="U"/>
+    <field name="z_format" start="7769" size="2" type="ZlsFormat" status="P" evidence="ref 5.6 (bits 26:25, #1304); pair r_dep_d16 vs r_dep_d32s8"/>  <!-- bits 26:25: 0 D32F, 2 D16 -->
+    <field name="zero_3c8_b27" start="7771" size="5" type="hex" status="U"/>
+    <field name="zero_3cc" start="7776" size="32" type="hex" status="U"/>
+    <field name="tile_bg_marker" start="7808" size="32" type="hex" status="H"/>  <!-- 0x04040404 when the user block names a tile background program -->
+    <field name="zero_3d4" start="7840" size="32" type="hex" status="U"/>
+    <field name="zero_reg15350" start="7872" size="64" type="hex" status="U"/>  <!-- reg 0x15350: kernel-consumed (agx_render.c), zero in every captured scene -->
+    <field name="zls_width_m1" start="7936" size="16" type="uint" status="P" evidence="reg 0x15320 [P]"/>  <!-- (W-1) of the depth/stencil attachment (reg 0x15320) -->
+    <field name="zls_height_m1" start="7952" size="16" type="uint" status="P" evidence="reg 0x15320 [P]"/>  <!-- (H-1) -->
+    <field name="zero_3e4" start="7968" size="32" type="hex" status="U"/>
+    <field name="depth_load_va" start="8000" size="64" type="va64" status="H"/>  <!-- REC+0x3e8, reg 0x15328 [P] (depth plane base A); "load" naming H (finding 9) -->
+    <field name="zero_reg15230" start="8064" size="64" type="hex" status="U"/>  <!-- reg 0x15230: kernel-consumed (agx_render.c), zero in every captured scene -->
+    <field name="zero_reg15400" start="8128" size="64" type="hex" status="U"/>  <!-- reg 0x15400: kernel-consumed (agx_render.c), zero in every captured scene -->
+    <field name="depth_load_tag_va" start="8192" size="64" type="va64" status="H"/>  <!-- reg 0x153c0 [P]; "load" H -->
+    <field name="zero_reg15410" start="8256" size="64" type="hex" status="U"/>  <!-- reg 0x15410: kernel-consumed (agx_render.c), zero in every captured scene -->
+    <field name="depth_store_va" start="8320" size="64" type="va64" status="H"/>  <!-- REC+0x410, reg 0x15330 [P] (depth plane base B); "store" naming H -->
+    <field name="zero_reg15220" start="8384" size="64" type="hex" status="U"/>  <!-- reg 0x15220: kernel-consumed (agx_render.c), zero in every captured scene -->
+    <field name="zero_reg15420" start="8448" size="64" type="hex" status="U"/>  <!-- reg 0x15420: kernel-consumed (agx_render.c), zero in every captured scene -->
+    <field name="depth_store_tag_va" start="8512" size="64" type="va64" status="H"/>  <!-- reg 0x153c8 [P]; "store" H -->
+    <field name="zero_reg15430" start="8576" size="64" type="hex" status="U"/>  <!-- reg 0x15430: kernel-consumed (agx_render.c), zero in every captured scene -->
+    <field name="stencil_load_va" start="8640" size="64" type="va64" status="H"/>  <!-- reg 0x15338 [P]; "load" H -->
+    <field name="zero_reg15238" start="8704" size="64" type="hex" status="U"/>  <!-- reg 0x15238: kernel-consumed (agx_render.c), zero in every captured scene -->
+    <field name="zero_reg15408" start="8768" size="64" type="hex" status="U"/>  <!-- reg 0x15408: kernel-consumed (agx_render.c), zero in every captured scene -->
+    <field name="stencil_load_tag_va" start="8832" size="64" type="va64" status="H"/>  <!-- reg 0x153d0 [P]; "load" H -->
+    <field name="zero_reg15418" start="8896" size="64" type="hex" status="U"/>  <!-- reg 0x15418: kernel-consumed (agx_render.c), zero in every captured scene -->
+    <field name="stencil_store_va" start="8960" size="64" type="va64" status="H"/>  <!-- reg 0x15340 [P]; "store" H -->
+    <field name="zero_reg15228" start="9024" size="64" type="hex" status="U"/>  <!-- reg 0x15228: kernel-consumed (agx_render.c), zero in every captured scene -->
+    <field name="zero_reg15428" start="9088" size="64" type="hex" status="U"/>  <!-- reg 0x15428: kernel-consumed (agx_render.c), zero in every captured scene -->
+    <field name="stencil_store_tag_va" start="9152" size="64" type="va64" status="P" evidence="hardware fact (hw_proven): UB+0x478 -> register 0x153d8, the stencil tag-plane store address"/>  <!-- REC+0x478 = common+0x1a8: the stencil tag-plane STORE address, register 0x153d8 (hardware fact, hw_proven; agx_render.c r3_list). Not 0x15458 (refuted) -->
+    <field name="zero_reg15438" start="9216" size="64" type="hex" status="U"/>  <!-- reg 0x15438: kernel-consumed (agx_render.c), zero in every captured scene -->
+    <field name="msaa_mode" start="9280" size="32" type="hex" status="P" evidence="reg 0x10050 [P]: 0x20000 2x, 0x40000 4x / 8x (r_ms2, r_ms4)"/>  <!-- common+0x1b8 (reg 0x10050): 0x20000 2x, 0x40000 4x/8x -->
+    <field name="zero_48c" start="9312" size="32" type="hex" status="U"/>
+    <field name="tile_bg_program_flag" start="9344" size="1" type="bool" status="P" evidence="ANSWER Q13 C (static analysis 2, 2026-11-21T03:41Z), hardware fact: bit 0 of common+0x1c0 is set iff the pass primitive count (sum of primitives x instances over the draws and end-of-pass fast clears) is below 5 and the count is known (no indirect / mesh draw); predicts 233 of the 234 scenes with a draw (exception r2_tile_fn), the 37 no-draw clear passes are False"/>  <!-- common+0x1c0 bit 0 (reg 0x15020): 1 with a tile background program -->
+    <field name="unk_490_b1" start="9345" size="17" type="hex" default="0x6000" status="U"/>
+    <field name="device_flag_133c" start="9362" size="1" type="bool" status="H"/>  <!-- common+0x1c0 bit 18: +0x40000 if device+0x133c != 0 -->
+    <field name="unk_490_b19" start="9363" size="13" type="hex" default="0x2" status="U"/>
+    <field name="zero_494" start="9376" size="32" type="hex" status="U"/>
+    <field name="render_width" start="9408" size="32" type="uint" status="H"/>  <!-- common+0x1c8 {width, height} (reg 0x15210) -->
+    <field name="render_height" start="9440" size="32" type="uint" status="H"/>
+    <field name="tile_program_flag" start="9472" size="32" type="hex" status="H"/>  <!-- common+0x1d0 (reg 0x15048): 0x100000 unless the pass uses the two fast-clear launches -->
+    <field name="zero_4a4" start="9504" size="32" type="hex" status="U"/>
+    <field name="d5_fragment_data_va" start="9536" size="64" type="va64" status="H"/>  <!-- common+0x1d8 (reg 0x16460 [H]), 128-aligned: points at D5, the fragment data pool (binding table at +0xb80, blend constants); desc.locate reads D5 through it. Not "context switch data" -->
+    <field name="zero_4b0" start="9600" size="32" type="hex" count="40" status="U"/>
+    <field name="uma3d_min_pool" start="10880" size="32" type="hex" status="P" evidence="Q5 / hardware fact"/>  <!-- common+0x280: 3D pool request word 0 (Q5 / hardware fact / classtables.py) -->
+    <field name="zero_554" start="10912" size="32" type="hex" status="U"/>
+    <field name="uma3d_ideal_pool" start="10944" size="32" type="hex" status="P" evidence="Q5 / hardware fact"/>  <!-- common+0x288: 3D pool request word 1 -->
+    <field name="zero_55c" start="10976" size="32" type="hex" status="U"/>
+    <field name="uma3d_word2" start="11008" size="32" type="hex" status="P" evidence="Q5 / hardware fact"/>  <!-- common+0x290: 3D pool request word -->
+    <field name="zero_564" start="11040" size="32" type="hex" count="5" status="U"/>
+    <field name="ptc_frg_reload" start="11200" size="32" type="hex" status="H"/>  <!-- common+0x2a8 (reg 0xd490), low 12 bits equal ptc_gtp_reload -->
+    <field name="unk_57c" start="11232" size="32" type="hex" status="U"/>
+    <field name="unk_580" start="11264" size="32" type="hex" status="U"/>
+    <field name="unk_584" start="11296" size="32" type="hex" status="U"/>
+    <field name="unk_588" start="11328" size="32" type="hex" status="U"/>
+    <field name="unk_58c" start="11360" size="32" type="hex" status="U"/>
+    <field name="uma3d_self_reserve" start="11392" size="32" type="hex" status="P" evidence="Q5 / hardware fact"/>  <!-- common+0x2c0: 3D self-reserve pages -->
+    <field name="zero_594" start="11424" size="32" type="hex" count="41" status="U"/>
+    <field name="depth_clear_value" start="12736" size="32" type="hex" status="P" evidence="rs: depth clear value; reg 0x15300 [P]"/>  <!-- common+0x368 (reg 0x15300): f32 bits, D16 unorm 0xffff -->
+    <field name="stencil_clear_value" start="12768" size="8" type="uint" status="P" evidence="rs: stencil clear value"/>  <!-- bits 7:0 -->
+    <field name="flag_63c_b8" start="12776" size="1" type="bool" status="H"/>  <!-- always set when the word is present -->
+    <field name="flag_63c_b9" start="12777" size="1" type="bool" status="H"/>  <!-- at least one attachment is not DontCare-loaded -->
+    <field name="zero_63c_b10" start="12778" size="22" type="hex" status="U"/>
+    <field name="zero_640" start="12800" size="32" type="hex" status="U"/>
+    <field name="zero_644" start="12832" size="8" type="hex" status="U"/>
+    <field name="load_store_flag_645" start="12840" size="8" type="hex" status="P" evidence="ANSWER Q14 B / Q15 (static analysis, 2026-11-21T03:13Z, corrected to 5 scenes): P as a corpus rule, bit 0 = every attachment is Load + Store, driver condition read (endRenderPassCommon); hardware fact (kext copy3DCommonPassthroughData: +0x645 &amp; 1 -> desc +0x8c4 -> 3D record flag +0x83f), #1741 (capture: 1 in the 5 scenes with a Load + Store attachment after a prefill pass; r2_clrds_CL / r2_clrds_LC observed 0)"/>  <!-- user byte +0x645 -->
+    <field name="ta_kernel_clear_646" start="12848" size="8" type="hex" status="H" evidence="hardware fact (capture: 1 in the 38 scenes whose clear runs as TA kernels; r2_clrsz_1x1 0); not read by copy3DCommonPassthroughData (#1740)"/>  <!-- user byte +0x646 -->
+    <field name="zero_647" start="12856" size="8" type="hex" status="U"/>
+    <field name="zero_648" start="12864" size="32" type="hex" status="U"/>
+    <field name="zero_64c" start="12896" size="8" type="hex" status="U"/>
+    <field name="integer_colour_64d" start="12904" size="8" type="hex" status="H" evidence="hardware fact (+0x64d &amp; 1 -> desc +0x983, fast-blit register bit 0x80), #1741 (capture: 1 for the 3 integer-format scenes)"/>  <!-- user byte +0x64d -->
+    <field name="d16_64e" start="12912" size="8" type="hex" status="H" evidence="hardware fact (+0x64e &amp; 1 -> desc +0x8d1), #1741 (capture: 1 for the 2 D16 scenes)"/>  <!-- user byte +0x64e -->
+    <field name="zero_64f" start="12920" size="8" type="hex" status="U"/>
+    <field name="zero_650" start="12928" size="32" type="hex" status="U"/>
+    <field name="zls_pass_654" start="12960" size="32" type="uint" status="H"/>  <!-- REC+0x654, H: 0 in no-draw passes, 1 in draw passes, 2 when a depth or stencil STORE happens (r_ms4_depth DontCare 1 vs r3_ms4_depth Store 2; r_dep_s8 1 vs r3_st_s8_store 2; r3_st_inc_store z + s store = 2, not 3). NOT a count of attachments -->
+    <field name="slot_id_3d_0" start="12992" size="32" type="hex" default="0xffffffff" status="H"/>  <!-- 3D copy of slot_id_0 -->
+    <field name="slot_id_3d_1" start="13024" size="32" type="hex" default="0xffffffff" status="H"/>  <!-- 3D copy of slot_id_1 -->
+    <field name="slot_id_3d_2" start="13056" size="32" type="hex" default="0xffffffff" status="H"/>  <!-- 3D copy of slot_id_2 -->
+    <field name="zero_664" start="13088" size="32" type="hex" count="3" status="U"/>
+    <field name="unk_670" start="13184" size="32" type="hex" status="U"/>
+    <field name="unk_674" start="13216" size="32" type="hex" status="U"/>
+    <field name="unk_678" start="13248" size="32" type="hex" status="U"/>
+    <field name="zero_67c" start="13280" size="32" type="hex" status="U"/>
+    <field name="unk_680" start="13312" size="64" type="va64" status="U"/>  <!-- common+0x3b0 = UB+0x680, an address in r3_rt_frag (kernel: agx_render.c writes it to reg 0x1a078, finding 35); 0 elsewhere -->
+    <field name="unk_688" start="13376" size="64" type="va64" status="U"/>  <!-- UB+0x688 -> reg 0x1a080; an address in r3_rt_frag -->
+    <field name="unk_690" start="13440" size="32" type="hex" status="U"/>
+    <field name="unk_694" start="13472" size="32" type="hex" status="U"/>
+    <field name="zero_698" start="13504" size="32" type="hex" status="U"/>
+    <field name="unk_69c" start="13536" size="32" type="hex" status="U"/>
+    <field name="unk_6a0" start="13568" size="32" type="hex" status="U"/>
+    <field name="zero_6a4" start="13600" size="32" type="hex" status="U"/>
+    <field name="unk_6a8" start="13632" size="32" type="hex" status="U"/>
+    <field name="unk_6ac" start="13664" size="32" type="hex" status="U"/>
+    <field name="zero_6b0" start="13696" size="32" type="hex" count="4" status="U"/>
+    <field name="visibility_buffer_va" start="13824" size="64" type="va64" status="P" evidence="reg 0x15310 [P]; rs: occlusion query buffer; pair r3_occl_count vs r2_t0"/>  <!-- R3+0x4f0 (reg 0x15310) -->
+    <field name="zero_6c8" start="13888" size="32" type="hex" count="8" status="U"/>
+    <field name="partial_background_word" start="14144" size="64" type="hex" status="H"/>  <!-- partial-render copy of background_program_word -->
+    <field name="partial_background_va" start="14208" size="64" type="va64" status="H"/>  <!-- partial-render list: background args block start -->
+    <field name="zero_6f8" start="14272" size="32" type="hex" count="4" status="U"/>
+    <field name="partial_eot_a_word1" start="14400" size="64" type="hex" status="U"/>
+    <field name="partial_eot_a_va" start="14464" size="64" type="va64" status="H"/>
+    <field name="partial_eot_b_word1" start="14528" size="64" type="hex" status="U"/>
+    <field name="partial_eot_b_va" start="14592" size="64" type="va64" status="H"/>
+    <field name="zero_728" start="14656" size="32" type="hex" count="32" status="U"/>
+    <field name="depth_copy_va" start="15680" size="64" type="va64" status="H"/>  <!-- partial-render copy of depth_a -->
+    <field name="depth_copy_tag_va" start="15744" size="64" type="va64" status="H"/>  <!-- copy of depth_a_tag -->
+    <field name="stencil_copy_va" start="15808" size="64" type="va64" status="H"/>  <!-- copy of stencil_a -->
+    <field name="stencil_copy_tag_va" start="15872" size="64" type="va64" status="H"/>  <!-- copy of stencil_a_tag -->
+    <field name="zero_reg15220_copy" start="15936" size="64" type="hex" status="U"/>  <!-- reg 0x15220 in the partial-render lists 1-3 (#1551): kernel-consumed (agx_render.c), zero in every captured scene -->
+    <field name="zero_reg15228_copy" start="16000" size="64" type="hex" status="U"/>  <!-- reg 0x15228 in lists 1-3 (#1551): kernel-consumed (agx_render.c), zero in every captured scene -->
+    <field name="pass_flag_7d8_b0" start="16064" size="8" type="uint" status="H"/>  <!-- pass load flags byte 0 (kernel: UB+0x7d8 byte 0 bit 0 = R3+0x8c6); 1 in 222 scenes -->
+    <field name="pass_flag_7d8_b1" start="16072" size="8" type="uint" status="H"/>  <!-- pass load flags byte 1 (kernel: byte 1 bit 0 = R3+0x8c7), H: "resolve": r3_ms4_store (4x, Store only) 0, r3_ms4_resolve 1; not "MSAA" -->
+    <field name="pass_flag_7d8_b2" start="16080" size="8" type="uint" status="H"/>  <!-- pass load flags byte 2, H: 1 in 18 scenes (r2_clr_C_D, r2_clr_D_D, r2_clr_D_S, r2_clr_L_D, ...), no rule found -->
+    <field name="pass_flag_7d8_b3" start="16088" size="8" type="uint" status="H"/>  <!-- pass load flags byte 3, H: same pattern as unk_7dc (load = Load or store = DontCare): r_ms4_depth (DontCare) 1, r3_ms4_depth (Store) 0, r2_clrd_C_D 1, r2_clrd_L_S 1, r2_clrd_D_S 0; not "depth loaded" -->
+    <field name="pass_flag_7dc" start="16096" size="32" type="uint" status="H"/>  <!-- REC+0x7dc, H: 0 in every scene that stores stencil (r_st_inc_eq DontCare 1 vs r3_st_inc_store Store 0; r3_s8_only, r3_d32s8_only 0); pattern: stencil attached and (load = Load or store = DontCare) -->
+    <field name="zero_7e0" start="16128" size="32" type="hex" count="2" status="U"/>
+    <field name="zero_reg15068" start="16192" size="64" type="hex" status="U"/>  <!-- reg 0x15068: kernel-consumed (agx_render.c), zero in every captured scene -->
+    <field name="zero_reg15070" start="16256" size="64" type="hex" status="U"/>  <!-- reg 0x15070: kernel-consumed (agx_render.c), zero in every captured scene -->
+    <field name="zero_reg16058" start="16320" size="64" type="hex" status="U"/>  <!-- reg 0x16058: kernel-consumed (agx_render.c), zero in every captured scene -->
+    <field name="zero_800" start="16384" size="32" type="hex" count="2" status="U"/>
+    <field name="user_byte_101e8" start="16448" size="32" type="hex" default="0x1c" status="U"/>  <!-- user+0x808 &amp; 0x7f (reg 0x101e8) -->
+    <field name="zero_80c" start="16480" size="32" type="hex" status="U"/>
+    <field name="pass_id" start="16512" size="32" type="hex" status="U"/>  <!-- IOGPU resource id word + flags: differs in every scene, comes from the submitter; U, left out of diff by default (decode.DEFAULT_IGNORE) -->
+    <field name="zero_814" start="16544" size="32" type="hex" status="U"/>
+    <field name="zero_u818" start="16576" size="32" type="hex" status="U"/>  <!-- UB+0x818: kernel-consumed (agx_render.c), zero in every captured scene -->
+    <field name="unk_81c" start="16608" size="32" type="hex" default="0xffffffff" status="U"/>
+    <field name="process_tiles" start="16640" size="1" type="bool" status="H"/>  <!-- reg 0x10038 bit 16 -->
+    <field name="zero_820_b1" start="16641" size="31" type="hex" status="U"/>
+    <field name="zero_824" start="16672" size="32" type="hex" count="3" status="U"/>
+    <field name="vertex_buffer_va" start="16768" size="64" type="va64" status="H"/>  <!-- vertex buffer + 0x500 (recipe report section 3) -->
+    <field name="pipeline_class_838" start="16832" size="32" type="hex" status="U"/>  <!-- REC+0x838 -> R3+0x978 (kext, Q9): 0 no draw, 2 draws, 3 in the program class with 3D UMA word 0xb10000 (texturing / sint outputs / a2c_1x, 34 scenes); classtables.py -->
+    <field name="zero_83c" start="16864" size="32" type="hex" status="U"/>
+    <field name="target_width" start="16896" size="32" type="uint" status="P" evidence="scene render size == target_width in 271/271 (tests/test_classtables.py scene-description check); rs: MSAA tile size"/>
+    <field name="target_height" start="16928" size="32" type="uint" status="P" evidence="as target_width"/>
+    <field name="sample_count" start="16960" size="32" type="uint" status="P" evidence="rs: MSAA sample count"/>
+    <field name="sample_pos" start="16992" size="64" type="SamplePos" count="8" status="P" evidence="rs: MSAA sample positions"/>  <!-- x, y in 1/16 pixel per sample -->
+    <field name="tile_bytes_per_pixel" start="17504" size="32" type="hex" status="U"/>  <!-- REC+0x88c (Q9), H rule (271/271): max(8, sum of colour-attachment bytes per pixel): rgba8 / rgba16f / r32f 8, rgba32f and 4 x rgba8 16, 4 x rgba16f 32 (tile-memory footprint); classtables.py. r_mrt4 (4 x rgba8 = 16) is 16 -->
+    <field name="tile_width" start="17536" size="32" type="uint" status="P" evidence="rs: MSAA tile size"/>
+    <field name="tile_height" start="17568" size="32" type="uint" status="P" evidence="rs: MSAA tile size"/>
+    <field name="layer_count" start="17600" size="32" type="uint" status="P" evidence="hardware fact (hw_proven); r2_f_layered = 4"/>  <!-- hardware run note -->
+    <field name="zero_89c" start="17632" size="32" type="hex" count="5" status="U"/>
+    <field name="unk_8b0" start="17792" size="32" type="hex" default="0x1" status="U"/>
+    <field name="zero_8b4" start="17824" size="32" type="hex" count="71" status="U"/>
+  </struct>
+</agx3_user>

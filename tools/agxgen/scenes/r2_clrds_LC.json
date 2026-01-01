@@ -1,0 +1,168 @@
+{
+ "schema": "agxgen-scene/1",
+ "name": "r2_clrds_LC",
+ "provenance": {
+  "source_file": "tools/agxcap/obcap_render2.h",
+  "source_line": 118,
+  "table": "RS2 row added by R2add in build_r2() (obcap_render2.h:118)",
+  "run_function": "run_render2",
+  "why": "R7.7 depth Load, stencil Clear (D32S8)",
+  "gate": null,
+  "table_row": {
+   "prog": 1,
+   "fmt": 0,
+   "dfmt": 260,
+   "ns": 1,
+   "w": 64,
+   "h": 64,
+   "cload": 2,
+   "dload": 1,
+   "cstore": 1,
+   "dstore": 1,
+   "sload": 2,
+   "sstore": 1,
+   "prefill": 1
+  },
+  "captured_pass": "the scene's only armed render pass (a prefill pass ran before it, see setup)",
+  "notes": ["P_CLEAR: no pipeline is built and nothing is drawn; the pass only performs the load/store actions"]
+ },
+ "creation_order": ["queue", "targets", "pipelines", "buffers"],
+ "setup": [
+  {
+   "kind": "prefill_pass",
+   "description": "unarmed fill pass before the captured pass (empty render encoder, load Clear + store Store on every attachment): colour (0.9, 0.1, 0.3, 0.7), depth 0.25, stencil 0x33 where the scene has them",
+   "detail": {
+    "attachments": [
+     {
+      "attachment": "depth",
+      "clear": 0.25,
+      "store": "store"
+     },
+     {
+      "attachment": "stencil",
+      "clear": 51,
+      "store": "store"
+     }
+    ]
+   }
+  }
+ ],
+ "targets": {
+  "width": 64,
+  "height": 64,
+  "layers": 1,
+  "render_target_array_length": null,
+  "color": [],
+  "depth": {
+   "format": "depth32_float_stencil8",
+   "width": 64,
+   "height": 64,
+   "samples": 1,
+   "load": "load",
+   "store": "store",
+   "clear": 0.75,
+   "texture": {
+    "name": "depth",
+    "type": "2d",
+    "format": "depth32_float_stencil8",
+    "width": 64,
+    "height": 64,
+    "depth": 1,
+    "array_length": 1,
+    "mip_levels": 1,
+    "samples": 1,
+    "storage": "shared",
+    "usage": ["render_target"],
+    "allow_gpu_optimized_contents": true,
+    "compression": "lossless"
+   },
+   "initial": {
+    "kind": "prefill_pass",
+    "value": [0.25]
+   }
+  },
+  "stencil": {
+   "format": "depth32_float_stencil8",
+   "width": 64,
+   "height": 64,
+   "samples": 1,
+   "load": "clear",
+   "store": "store",
+   "clear": 85,
+   "texture": {
+    "name": "depth",
+    "type": "2d",
+    "format": "depth32_float_stencil8",
+    "width": 64,
+    "height": 64,
+    "depth": 1,
+    "array_length": 1,
+    "mip_levels": 1,
+    "samples": 1,
+    "storage": "shared",
+    "usage": ["render_target"],
+    "allow_gpu_optimized_contents": true,
+    "compression": "lossless"
+   },
+   "initial": {
+    "kind": "prefill_pass",
+    "value": [51]
+   }
+  },
+  "visibility_buffer": null
+ },
+ "resources": {
+  "buffers": [],
+  "textures": [],
+  "samplers": [],
+  "acceleration_structures": []
+ },
+ "shaders": {},
+ "raster_states": {
+  "rs0": {
+   "viewports": [
+    {
+     "x": 0.0,
+     "y": 0.0,
+     "w": 64.0,
+     "h": 64.0,
+     "znear": 0.0,
+     "zfar": 1.0
+    }
+   ],
+   "scissors": null,
+   "cull": "none",
+   "front_face": "cw",
+   "fill": "fill",
+   "depth_clip": "clip",
+   "depth_bias": null,
+   "rasterization_enabled": true
+  }
+ },
+ "depth_stencil_states": {
+  "ds_default": {
+   "depth_compare": "always",
+   "depth_write": false,
+   "front_stencil": {
+    "compare": "always",
+    "fail_op": "keep",
+    "depth_fail_op": "keep",
+    "pass_op": "keep",
+    "read_mask": 4294967295,
+    "write_mask": 4294967295
+   },
+   "back_stencil": {
+    "compare": "always",
+    "fail_op": "keep",
+    "depth_fail_op": "keep",
+    "pass_op": "keep",
+    "read_mask": 4294967295,
+    "write_mask": 4294967295
+   }
+  }
+ },
+ "pipelines": [],
+ "draws": [],
+ "after_pass": [],
+ "notes": []
+}

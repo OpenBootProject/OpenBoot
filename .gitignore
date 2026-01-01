@@ -1,0 +1,37 @@
+# Build products and packaged images
+/Build/
+*.fd
+openboot/data/bootlogo_*.png
+tools/ui/renders/*@1x.png
+openboot/build/
+efi/build/
+tests/ui_host/build/
+*.macho
+*.elf
+*.map
+*.bin
+!openboot/data/bootlogo_*.bin
+!openboot/font/font*.bin
+*.img
+*.iso
+*.orig
+*.rej
+out/
+scratch/
+analysis/
+.venv/
+.venv-*/
+.pytest_cache/
+**/__pycache__/
+*.py[cod]
+
+# Generated device firmware
+openboot/src/ui_mtfw_blob.c
+openboot/src/ui_assets.c
+
+# Generated from the public certificates you supply (docs/secure-boot-certs.md)
+uefi/OpenBootPkg/Drivers/OpenBootSecureBootDxe/SecureBootCerts.inc
+
+# Built documentation site (python3 tools/docs/build.py)
+site/
+CLAUDE.local.md

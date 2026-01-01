@@ -1,0 +1,2 @@
+WINETESTS-ADAPTER: Microsoft Basic Render Driver vid=1414 did=008c warp=1 strict=1
+1b00:d3d11:2.5 340 tests executed (0 marked as todo, 0 as flaky, 0 failures), 0 skipped.

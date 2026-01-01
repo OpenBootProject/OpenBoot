@@ -1,0 +1,592 @@
+<?xml version="1.0"?>
+<!-- agx3 command words.
+     Language: see GENPACK.md.  Regenerate: python3 -m tools.agxgen genpack (option all)
+     Status (mandatory on every field): P = proven (a render_state DB row of confidence P, a reference statement, an ANSWER of the analysis, or a
+     named one-change scene pair; the source is in evidence="..."), H = inference, U = unknown.  rs:<text> in evidence names the render_state row
+     (tools/gpudb/data/render_state.tsv), Qn the answer block of the open-questions list, fact #n a gpudb fact, ref x.y a section of
+     agx3-render-and-firmware-reference.md, "pair A vs B" two corpus-3 scenes that differ in the one property (checked with `python3 -m tools.agxgen diff`). -->
+<agx3>
+  <enum name="StencilOp">
+    <value name="Keep" value="0"/>
+    <value name="Zero" value="1" status="H"/>
+    <value name="Replace" value="2"/>
+    <value name="IncrClamp" value="3"/>
+    <value name="DecrClamp" value="4" status="H"/>
+    <value name="Invert" value="5"/>
+    <value name="IncrWrap" value="6"/>
+    <value name="DecrWrap" value="7"/>
+  </enum>
+  <!-- StencilOp: Zero (1) and DecrClamp (4) are H (Mesa table, no scene uses them); the other values are seen in the corpus -->
+  <!-- same 3-bit table for depth and stencil compare. Seen: Less Equal Greater Always (depth), Equal NotEqual Always (stencil).
+       Never, LessEqual, GreaterEqual are H (Mesa table, no scene) -->
+  <enum name="ZFunc">
+    <value name="Never" value="0" status="H"/>
+    <value name="Less" value="1"/>
+    <value name="Equal" value="2"/>
+    <value name="LessEqual" value="3" status="H"/>
+    <value name="Greater" value="4"/>
+    <value name="NotEqual" value="5"/>
+    <value name="GreaterEqual" value="6" status="H"/>
+    <value name="Always" value="7"/>
+  </enum>
+  <enum name="Filter">
+    <value name="Nearest" value="0"/>
+    <value name="Linear" value="1"/>
+  </enum>
+  <enum name="MipFilter">
+    <value name="None" value="0"/>
+    <value name="Nearest" value="1" status="H"/>
+    <value name="Linear" value="2"/>
+  </enum>
+  <enum name="WrapMode">
+    <value name="ClampToEdge" value="0"/>
+    <value name="Repeat" value="1"/>
+    <value name="Mirror" value="2"/>
+    <value name="Border" value="3"/>
+  </enum>
+
+  <struct name="ScissorEntry" size="16">
+    <field name="max_x" start="0:0"  size="16" type="uint" status="P" evidence="rs: scissor rectangle (D4 entry 16 B); ref 5.5"/>
+    <field name="min_x" start="0:16" size="16" type="uint" status="P" evidence="rs: scissor rectangle (D4 entry 16 B); ref 5.5"/>
+    <field name="max_y" start="1:0"  size="16" type="uint" status="P" evidence="rs: scissor rectangle (D4 entry 16 B); ref 5.5"/>
+    <field name="min_y" start="1:16" size="16" type="uint" status="P" evidence="rs: scissor rectangle (D4 entry 16 B); ref 5.5"/>
+    <field name="min_z" start="2:0"  size="32" type="float" status="P" evidence="rs: scissor rectangle (D4 entry 16 B); ref 5.5"/>
+    <field name="max_z" start="3:0"  size="32" type="float" default="1.0" status="P" evidence="rs: scissor rectangle (D4 entry 16 B); ref 5.5"/>
+  </struct>
+
+  <struct name="DepthBiasEntry" size="12">
+    <field name="constant" start="0:0" size="32" type="float" status="P" evidence="rs: depth bias values (D10 entry 12 B); ref 5.5"/>
+    <field name="slope"    start="1:0" size="32" type="float" status="P" evidence="rs: depth bias values (D10 entry 12 B); ref 5.5"/>
+    <field name="clamp"    start="2:0" size="32" type="float" status="P" evidence="rs: depth bias values (D10 entry 12 B); ref 5.5"/>
+  </struct>
+
+  <struct name="StencilFace" size="4">
+    <field name="write_mask"      start="0"  size="8" type="uint" status="P" evidence="rs: stencil write mask"/>
+    <field name="read_mask"       start="8"  size="8" type="uint" status="P" evidence="rs: stencil read mask"/>  <!-- builder rule: with the stencil test off the hardware words carry 0, not the Metal default 0xFFFFFFFF (finding 33) -->
+    <field name="depth_pass_op"   start="16" size="3" type="StencilOp" status="P" evidence="rs: stencil depth-pass op"/>
+    <field name="depth_fail_op"   start="19" size="3" type="StencilOp" status="H"/>
+    <field name="stencil_fail_op" start="22" size="3" type="StencilOp" status="H"/>
+    <field name="compare"         start="25" size="3" type="ZFunc" status="P" evidence="rs: stencil compare function"/>
+    <field name="unk_28"          start="28" size="4" type="hex" status="U"/>
+  </struct>
+
+  <struct name="Sampler" size="8">
+    <field name="min_lod"     start="0"  size="10" type="ufixed" frac="6" status="P" evidence="rs: sampler min / max LOD"/>
+    <field name="max_lod"     start="10" size="10" type="ufixed" frac="6" status="P" evidence="rs: sampler min / max LOD"/>
+    <field name="log2_aniso"  start="20" size="3"  type="uint" status="P" evidence="rs: sampler max anisotropy"/>
+    <field name="mag_filter"  start="23" size="2"  type="Filter" status="P" evidence="rs: sampler mag / min filter (mag always equals min in the corpus: the split rests on Mesa)"/>
+    <field name="min_filter"  start="25" size="2"  type="Filter" status="P" evidence="rs: sampler mag / min filter (see mag_filter)"/>
+    <field name="mip_filter"  start="27" size="2"  type="MipFilter" status="P" evidence="rs: sampler mip filter"/>
+    <field name="wrap_s"      start="29" size="3"  type="WrapMode" status="P" evidence="rs: sampler address S / T / R"/>
+    <field name="wrap_t"      start="32" size="3"  type="WrapMode" status="P" evidence="rs: sampler address S / T / R"/>
+    <field name="wrap_r"      start="35" size="3"  type="WrapMode" status="P" evidence="rs: sampler address S / T / R"/>
+    <field name="pixel_coords" start="38" size="1"  type="bool" status="H"/>   <!-- bit 38; Mesa: "pixel coordinates". 1 in the driver samplers (D1, D5 default), 0 in user samplers: r_tex_nearest (finding 22) -->
+    <field name="compare_unk" start="39" size="4"  type="hex" status="U"/>
+    <field name="unk_43"      start="43" size="18" type="hex" status="U"/>
+    <field name="border_colour" start="61" size="2" type="uint" status="P" evidence="rs: sampler border colour"/>
+    <field name="unk_63"      start="63" size="1"  type="hex" status="U"/>
+  </struct>
+  <!-- ================= VDM control stream blocks (T4) =================
+       Block type = bits 31:29 of the first word (0 PPP pair, 1 barrier, 2 VDM state, 3 index list / mesh launch, 5 tessellate, 6 end).
+       Status of the presence bits: the corpus fixes only the SUMS of words of some bit groups (walk.py docstring), so a group that always
+       occurs together is one payload struct and its presence bits are H.  Every payload word is a declared field. -->
+  <enum name="Primitive">
+    <value name="Points" value="0"/>
+    <value name="Lines" value="1"/>
+    <value name="LineStrip" value="3"/>
+    <value name="Triangles" value="6"/>
+    <value name="TriangleStrip" value="9"/>
+  </enum>
+  <enum name="IndexSize">
+    <value name="U16" value="1"/>
+    <value name="U32" value="2"/>
+  </enum>
+  <!-- partition: 0 seen in r_tess / r3_tess_quad / r3_tess_gpu_factors (pow2), 2 in r3_tess_frac_odd, 3 in r3_tess_frac_even (Metal source of the scenes) -->
+  <enum name="TessPartition">
+    <value name="Pow2" value="0"/>
+    <value name="Integer" value="1" status="H"/>
+    <value name="FractionalOdd" value="2"/>
+    <value name="FractionalEven" value="3"/>
+  </enum>
+  <enum name="PolygonMode">
+    <value name="Fill" value="0"/>
+    <value name="Line" value="1"/>
+  </enum>
+  <enum name="VisibilityMode">
+    <value name="None" value="0"/>
+    <value name="Counting" value="2"/>
+    <value name="Boolean" value="3"/>
+  </enum>
+  <enum name="PassType">
+    <value name="Opaque" value="0"/>
+    <value name="Translucent" value="1"/>
+    <value name="PunchThrough" value="2"/>
+  </enum>
+  <!-- header token of the viewport record: a presence mask owned by the viewport token of the PPP encoder (Q8: bit 12 region clip, bit 13 viewport
+       block, plus a count bit); it follows the number of viewports -->
+  <enum name="ViewportToken">
+    <value name="OneViewport" value="0x3000"/>
+    <value name="TwoViewports" value="0x7000"/>
+  </enum>
+  <!-- the two zero-initialised full-state records of beginRenderPass (Q6, hardware fact): the first of the pass carries bit 1 -->
+  <enum name="FullStateToken">
+    <value name="First" value="0x13d03762"/>
+    <value name="Second" value="0x13d03760"/>
+  </enum>
+  <enum name="ObjectType">
+    <value name="Triangle" value="0"/>
+    <value name="Line" value="1"/>
+    <value name="PointSprite" value="4"/>
+    <value name="LineFilledTriangle" value="5"/>
+  </enum>
+
+  <struct name="PppPair" size="8">
+    <field name="addr_hi"    start="0:0"  size="8"  type="uint" status="P" evidence="rs: stream format (PPP pair {size words, VA}); ref 5.2"/>
+    <field name="size_words" start="0:8"  size="21" type="uint" status="P" evidence="rs: stream format (PPP pair {size words, VA}); ref 5.2"/>
+    <field name="block_type" start="0:29" size="3"  type="uint" default="0" status="P" evidence="rs: stream format (PPP pair {size words, VA}); ref 5.2"/>
+    <field name="addr_lo"    start="1:0"  size="32" type="uint" status="P" evidence="rs: stream format (PPP pair {size words, VA}); ref 5.2"/>
+    <address name="record" hi="addr_hi" lo="addr_lo" status="P" evidence="rs: stream format (PPP pair {size words, VA}); ref 5.2"/>
+  </struct>
+
+  <struct name="Barrier" size="4">
+    <field name="unk_0"      start="0:0"  size="29" type="hex" default="0x182" status="U"/>
+    <field name="block_type" start="0:29" size="3"  type="uint" default="1" status="P" evidence="rs: stream format"/>
+  </struct>
+
+  <struct name="Terminator" size="4">
+    <field name="unk_0"      start="0:0"  size="29" type="hex" status="U"/>
+    <field name="block_type" start="0:29" size="3"  type="uint" default="6" status="P" evidence="rs: stream format"/>
+  </struct>
+
+  <!-- VDM state header (0x4000002e vertex launch, 0x40000001 restart index, 0x40000090 tessellation, 0x40000d2c mesh) -->
+  <struct name="VdmStateHeader" size="4">
+    <field name="restart_index"  start="0"  size="1"  type="bool" status="P" evidence="rs: primitive restart (VDM state 0x40000001)"/>
+    <field name="vs_b1"          start="1"  size="1"  type="bool" status="H"/>
+    <field name="vs_b2"          start="2"  size="1"  type="bool" status="H"/>
+    <field name="vs_b3"          start="3"  size="1"  type="bool" status="H"/>
+    <field name="tess_b4"        start="4"  size="1"  type="bool" status="H"/>
+    <field name="vs_b5"          start="5"  size="1"  type="bool" status="H"/>
+    <field name="unk_6"          start="6"  size="1"  type="bool" status="U"/>
+    <field name="tess_b7"        start="7"  size="1"  type="bool" status="H"/>
+    <field name="mesh_b8"        start="8"  size="1"  type="bool" status="H"/>
+    <field name="unk_9"          start="9"  size="1"  type="bool" status="U"/>
+    <field name="mesh_b10"       start="10" size="1"  type="bool" status="H"/>
+    <field name="mesh_b11"       start="11" size="1"  type="bool" status="H"/>
+    <field name="unk_12"         start="12" size="17" type="hex" status="U"/>
+    <field name="block_type"     start="29" size="3"  type="uint" default="2" status="P" evidence="rs: stream format"/>
+  </struct>
+
+  <!-- bit 0: the index that restarts a strip (0xffff u16, 0xffffffff u32), emitted before indexed draws -->
+  <struct name="VdmRestartIndex" size="4">
+    <field name="index" start="0" size="32" type="hex" status="P" evidence="rs: primitive restart; ref 5.3"/>
+  </struct>
+
+  <!-- bits 1,2,3,5 together (6 words): the corpus fixes only that these four bits carry 6 words; the split per bit is not provable -->
+  <struct name="VdmVertexShader" size="24">
+    <field name="unk_1"         start="0:0"  size="32" type="hex" status="U"/>
+    <field name="unk_flags_0"   start="1:0"  size="6"  type="hex" status="U"/>
+    <field name="loads_via_buffer_6" start="1:6"  size="1"  type="bool" status="H"/>   <!-- Q7 (hardware fact): 1 in the driver kernel launches of clear passes and in vertex shaders that read memory through a bound buffer (r2_geo_*, r3_tess_*); 0 in plain vertex shaders. Not Mesa's "generate primitive ID". Emit 0 for ordinary draws -->
+    <field name="unk_flags_7"   start="1:7"  size="17" type="hex" status="U"/>
+    <field name="flag_24"       start="1:24" size="1"  type="bool" default="1" status="H"/>
+    <field name="unk_flags_25"  start="1:25" size="7"  type="hex" status="U"/>
+    <field name="shader"        start="2:0"  size="28" type="va_vdm6" status="P" evidence="rs: vertex shader launch; ref 5.2 (#1224): (VA - 2^40) >> 6"/>
+    <field name="unk_shader_28" start="2:28" size="4"  type="hex" status="U"/>
+    <field name="outputs_count1" start="3:0" size="8"  type="uint" status="H"/>
+    <field name="outputs_count2" start="3:8" size="8"  type="uint" status="H"/>
+    <field name="unk_outputs_16" start="3:16" size="16" type="hex" status="U"/>
+    <field name="driver_kernel_tag" start="4:0"  size="32" type="hex" status="H"/>   <!-- Q7 (hardware fact): 0x24 in the driver kernel launches of clear passes (90 launches; 3 more with bit 6 clear), 0 otherwise. Emit (bit 6, tag) = (1, 0x24) for the clear kernel launches, (1, 0) for buffer-reading vertex shaders (U until a one-change pair exists), (0, 0) for ordinary draws -->
+    <field name="unk_6"         start="5:0"  size="32" type="hex" status="U"/>
+  </struct>
+
+  <!-- bits 4 and 7 together (2 words): hardware tessellator state (DB row "tessellation") -->
+  <struct name="VdmTessellation" size="8">
+    <field name="unk_0"          start="0:0"  size="17" type="hex" status="U"/>
+    <field name="step_mode"      start="0:17" size="2"  type="uint" status="H"/>   <!-- only 0 is ever seen: names rest on Mesa -->
+    <field name="fp32_factors"   start="0:19" size="1"  type="bool" status="H"/>   <!-- only 0 is ever seen (every source sets half factors) -->
+    <field name="quad_patch"     start="0:20" size="1"  type="bool" status="P" evidence="pair r_tess vs r3_tess_quad (Metal source)"/>
+    <field name="unk_21"         start="0:21" size="1"  type="bool" default="1" status="U"/>
+    <field name="max_factor"     start="0:23" size="6"  type="uint" modifier="minus(1)" default="16" status="P" evidence="pair r3_tess_frac_odd vs r3_tess_frac_even (effective factor)"/>   <!-- the EFFECTIVE factor: 15 for fractionalOdd although the source sets maxTessellationFactor 16 (r3_tess_frac_odd vs r3_tess_frac_even); the builder must apply that rule -->
+    <field name="unk_22"         start="0:22" size="1"  type="bool" status="U"/>
+    <field name="ccw"            start="0:29" size="1"  type="bool" status="H"/>   <!-- only 1 is ever seen (every source sets CCW) -->
+    <field name="partition"      start="0:30" size="2"  type="TessPartition" status="P" evidence="pairs r_tess (Pow2), r3_tess_frac_odd, r3_tess_frac_even (Metal source of the scenes)"/>
+    <field name="scale_f16"      start="1:0"  size="16" type="hex" default="0x3c00" status="H"/>
+    <field name="unk_scale_16"   start="1:16" size="16" type="hex" status="U"/>
+  </struct>
+
+  <!-- bits 2,3,5,8,10,11 together (13 words, 0x40000d2c): mesh pipeline state; only the sum is fixed by the data -->
+  <struct name="VdmMeshState" size="52">
+    <field name="outputs_count1" start="0:0"  size="8"  type="uint" status="H"/>
+    <field name="outputs_count2" start="0:8"  size="8"  type="uint" status="H"/>
+    <field name="unk_outputs_16" start="0:16" size="16" type="hex" status="U"/>
+    <field name="unk_2"         start="1:0"  size="32" type="hex" status="U"/>
+    <field name="unk_3"         start="2:0"  size="32" type="hex" status="U"/>
+    <field name="unk_4"         start="3:0"  size="32" type="hex" status="U"/>
+    <field name="flags_a"       start="4:0"  size="32" type="hex" default="0x1000000" status="U"/>
+    <field name="shader_a"      start="5:0"  size="28" type="va_vdm6" status="H"/>
+    <field name="unk_shader_a_28" start="5:28" size="4" type="hex" status="U"/>
+    <field name="flags_b"       start="6:0"  size="32" type="hex" default="0x1000000" status="U"/>
+    <field name="shader_b"      start="7:0"  size="28" type="va_vdm6" status="H"/>
+    <field name="unk_shader_b_28" start="7:28" size="4" type="hex" status="U"/>
+    <field name="unk_9"         start="8:0"  size="32" type="hex" status="U"/>
+    <field name="unk_10"        start="9:0"  size="32" type="hex" status="U"/>
+    <field name="unk_11"        start="10:0" size="32" type="hex" status="U"/>
+    <field name="unk_12"        start="11:0" size="32" type="hex" status="U"/>
+    <field name="unk_13"        start="12:0" size="32" type="hex" status="U"/>
+  </struct>
+
+  <!-- index list / draw header (0x69c4PP00 non-indexed, 0x69f2.. indexed, 0x6c04.. 0x6c32.. indirect).
+       index_size: non-indexed draws carry U32 too (0x69c4.. has index size 2), hence that default.
+       restart_enable (bit 16): set for indexed strips (and the occlusion driver draw), never for indexed lists: a builder maps "indexed && strip topology", NOT the scene flag primitive_restart (finding 32).
+       has_count / has_instances / has_start always occur together in the corpus and are P only under the Mesa rule; so do the mag / min filter bits of the sampler. -->
+  <struct name="IndexListHeader" size="4">
+    <field name="index_buffer_hi8"  start="0"  size="8"  type="uint" status="H"/>
+    <field name="primitive"         start="8"  size="8"  type="Primitive" status="P" evidence="rs: primitive topology"/>
+    <field name="restart_enable"    start="16" size="1"  type="bool" status="P" evidence="rs: primitive restart enable; pair r3_restart16 vs r_idx16"/>
+    <field name="index_size"        start="17" size="3"  type="IndexSize" default="U32" status="P" evidence="rs: index type"/>
+    <field name="has_index_trailer" start="20" size="1"  type="bool" status="H"/>
+    <field name="has_index_buffer"  start="21" size="1"  type="bool" status="H"/>
+    <field name="has_count"         start="22" size="1"  type="bool" status="P" evidence="rs: draw (non-indexed); Mesa rule, see comment"/>
+    <field name="has_instances"     start="23" size="1"  type="bool" status="P" evidence="rs: instancing; Mesa rule"/>
+    <field name="has_start"         start="24" size="1"  type="bool" status="P" evidence="rs: draw (non-indexed); Mesa rule"/>
+    <field name="unk_25"            start="25" size="1"  type="bool" status="U"/>
+    <field name="has_indirect"      start="26" size="1"  type="bool" status="P" evidence="rs: indirect draw"/>
+    <field name="has_extra"         start="27" size="1"  type="bool" default="true" status="H"/>
+    <field name="mesh"              start="28" size="1"  type="bool" status="H"/>
+    <field name="block_type"        start="29" size="3"  type="uint" default="3" status="P" evidence="rs: stream format"/>
+  </struct>
+
+  <!-- payload words, in this order (bit -> word): 21 index buffer, 22 count, 23 instances, 24 start, 26 indirect (2 words), 27 extra, 20 trailer (2 words).
+       Index buffer and indirect buffer VAs are in the data heap (2^40 + offset); the header carries VA[39:32] of the index buffer (always 0 in the corpus). -->
+  <struct name="IndexBuffer" size="4">
+    <field name="lo" start="0" size="32" type="address" bias="0x10000000000" trunc="true" status="H"/>
+  </struct>
+  <struct name="IndexCount" size="4">
+    <field name="count" start="0" size="32" type="uint" status="P" evidence="rs: draw (non-indexed)"/>
+  </struct>
+  <struct name="IndexInstances" size="4">
+    <field name="instances" start="0" size="32" type="uint" status="P" evidence="rs: instancing"/>
+  </struct>
+  <!-- for indexed draws `start` holds the BASE VERTEX (r3_basevertex: baseVertex 3 -> start 3); the base instance is not in the stream (r3_baseinst: no field changes);
+       the first index goes through the index buffer address -->
+  <struct name="IndexStart" size="4">
+    <field name="start" start="0" size="32" type="uint" status="P" evidence="rs: draw (non-indexed)"/>
+  </struct>
+  <struct name="IndexIndirect" size="8">
+    <field name="addr_hi" start="0:0" size="32" type="uint" status="P" evidence="rs: indirect draw; ref 5.3 (#1312)"/>
+    <field name="addr_lo" start="1:0" size="32" type="uint" status="P" evidence="rs: indirect draw; ref 5.3 (#1312)"/>
+    <address name="buffer" hi="addr_hi" lo="addr_lo" status="P" evidence="rs: indirect draw; ref 5.3 (#1312)"/>
+  </struct>
+  <!-- Q7 (hardware fact), H: a small function of the vertex-output count (shared-memory sizing), per pipeline: 7 for <= 9 outputs (243 scenes), 6 for 10 outputs
+       (r2_f_half, r_mrt4, r_mrt4_f16), 0 for 36 (r2_geo8_*); 11..35 outputs are not covered by any scene (U) -->
+  <struct name="IndexExtra" size="4">
+    <field name="output_class" start="0" size="32" type="hex" default="7" status="H"/>
+  </struct>
+  <struct name="IndexTrailer" size="8">
+    <field name="buffer_words_m1" start="0:0" size="32" type="uint" status="H"/>
+    <field name="unk_1"           start="1:0" size="32" type="hex" default="1" status="U"/>
+  </struct>
+
+  <!-- mesh launch 0x70000600 (header bit 28 set) -->
+  <struct name="MeshLaunch" size="28">
+    <field name="unk_hdr_0"    start="0:0"  size="8"  type="hex" status="U"/>
+    <field name="primitive"    start="0:8"  size="8"  type="Primitive" status="H"/>
+    <field name="unk_hdr_16"   start="0:16" size="12" type="hex" status="U"/>
+    <field name="mesh"         start="0:28" size="1"  type="bool" default="1" status="H"/>
+    <field name="block_type"   start="0:29" size="3"  type="uint" default="3" status="P" evidence="rs: stream format"/>
+    <field name="unk_1"        start="1:0"  size="32" type="hex" status="U"/>
+    <field name="unk_2"        start="2:0"  size="32" type="hex" status="U"/>
+    <field name="unk_3"        start="3:0"  size="32" type="hex" status="U"/>
+    <field name="unk_4"        start="4:0"  size="32" type="hex" status="U"/>
+    <field name="unk_5"        start="5:0"  size="32" type="hex" status="U"/>
+    <field name="unk_6"        start="6:0"  size="32" type="hex" status="U"/>
+  </struct>
+
+  <!-- tessellate block 0xb2f00c00 -->
+  <struct name="Tessellate" size="36">
+    <field name="unk_hdr_0"     start="0:0"  size="29" type="hex" default="0x12f00c00" status="U"/>
+    <field name="block_type"    start="0:29" size="3"  type="uint" default="5" status="P" evidence="rs: stream format"/>
+    <field name="factor_buffer" start="1:0"  size="32" type="address" bias="0x10000000000" trunc="true" status="P" evidence="rs: tessellation; pair r_tess vs r3_tess_gpu_factors"/>
+    <field name="patch_count"   start="2:0"  size="32" type="uint" status="H"/>
+    <field name="instances"     start="3:0"  size="32" type="uint" status="H"/>
+    <field name="unk_4"         start="4:0"  size="32" type="hex" status="U"/>
+    <field name="unk_5"         start="5:0"  size="32" type="hex" status="U"/>
+    <field name="unk_6"         start="6:0"  size="32" type="hex" status="U"/>
+    <field name="factor_buffer_words_m1" start="7:0"  size="32" type="uint" status="H"/>   <!-- factor buffer size in words - 1 (1 for the 8-byte buffer of r_tess, 3 for the 16-byte one of r3_tess_*); the form of IndexTrailer.buffer_words_m1 -->
+    <field name="unk_8"         start="8:0"  size="32" type="hex" default="1" status="U"/>
+  </struct>
+
+  <!-- ================= PPP state records (T4) =================
+       A record is found through its stream pair {size words, VA}. Word 0 is the record header. The header looks like a presence mask
+       (see ppp.py: the linear fit of word counts is consistent but not over-determined, and one record contradicts it), so each
+       observed header value is one struct. -->
+  <struct name="FragmentControl" size="4">
+    <field name="unk_0"                start="0"  size="9"  type="hex" status="U"/>
+    <field name="always_1"             start="9"  size="1"  type="bool" default="1" status="P" evidence="rs: fragment control (FR w1)"/>
+    <field name="unk_10"               start="10" size="4"  type="hex" status="U"/>
+    <field name="visibility_mode"      start="14" size="2"  type="VisibilityMode" status="P" evidence="rs: visibility mode; pair r3_occl_bool vs r3_occl_count"/>
+    <field name="scissor_enable"       start="16" size="1"  type="bool" status="P" evidence="rs: scissor enable"/>
+    <field name="depth_bias_enable"    start="17" size="1"  type="bool" status="P" evidence="rs: depth bias enable"/>
+    <field name="stencil_test_enable"  start="18" size="1"  type="bool" status="H"/>  <!-- H; builder rule: stencil test off -> the stencil read / write masks are 0 in the words (scene JSON default 0xFFFFFFFF, r2_t0 and r_dep_d32s8 carry 0) and stencil_test_enable follows the render_state row (it is 1 also without a depth attachment in r2_t0) -->
+    <field name="two_sided_stencil"    start="19" size="1"  type="bool" status="P" evidence="rs: two-sided stencil"/>
+    <field name="unk_20"               start="20" size="6"  type="hex" status="U"/>
+    <field name="disable_tri_merging"  start="26" size="1"  type="bool" status="P" evidence="rs: disable tri merging"/>
+    <field name="unk_27"               start="27" size="5"  type="hex" status="U"/>
+  </struct>
+
+  <struct name="FragmentFace" size="4">
+    <field name="stencil_ref"         start="0"  size="8" type="uint" status="P" evidence="rs: stencil reference"/>
+    <field name="line_width"          start="8"  size="8" type="uint" default="15" status="P" evidence="rs: line width"/>
+    <field name="unk_16"              start="16" size="2" type="hex" status="U"/>
+    <field name="polygon_mode"        start="18" size="2" type="PolygonMode" status="P" evidence="rs: polygon mode"/>
+    <field name="unk_20"              start="20" size="1" type="bool" status="U"/>
+    <field name="depth_write_disable" start="21" size="1" type="bool" status="P" evidence="rs: depth write disable"/>
+    <field name="unk_22"              start="22" size="2" type="hex" status="U"/>
+    <field name="depth_function"      start="24" size="3" type="ZFunc" status="P" evidence="rs: depth compare function"/>
+    <field name="unk_27"              start="27" size="5" type="hex" status="U"/>
+  </struct>
+
+  <struct name="OcclusionWord" size="4">
+    <field name="unk_0"       start="0"  size="17" type="hex" status="U"/>
+    <field name="query_index" start="17" size="15" type="uint" status="P" evidence="rs: occlusion query index"/>
+  </struct>
+
+  <struct name="FragmentControl2" size="4">
+    <field name="unk_0"             start="0"  size="9"  type="hex" status="U"/>
+    <field name="always_1"          start="9"  size="1"  type="bool" default="1" status="P" evidence="rs: fragment control 2"/>
+    <field name="unk_10"            start="10" size="11" type="hex" status="U"/>
+    <field name="tag_write_disable" start="21" size="1"  type="bool" status="H"/>
+    <field name="unk_22"            start="22" size="4"  type="hex" status="U"/>
+    <field name="flag_26"            start="26" size="1"  type="bool" status="H" evidence="ANSWER Q14 F / Q13 K (hardware fact, r_depth_out pair): set with PunchThrough, depth output, lines / points, wire, barycentric; H reading: the fragment result cannot be resolved by the fixed early path; the driver bit writer was not located"/>
+    <field name="unk_27"            start="27" size="2"  type="hex" status="U"/>
+    <field name="pass_type"         start="29" size="3"  type="PassType" status="P" evidence="rs: pass type"/>
+  </struct>
+
+  <struct name="FragmentFace2" size="4">
+    <field name="unk_0"                 start="0"  size="18" type="hex" status="U"/>
+    <field name="polygon_mode_2"        start="18" size="1"  type="bool" status="H"/>   <!-- set only with wireframe fill (r_wire, r_tess_wire) -->
+    <field name="unk_19"                start="19" size="2"  type="hex" status="U"/>
+    <field name="depth_write_disable_2" start="21" size="1"  type="bool" default="1" status="P" evidence="rs: depth function 2 / write 2"/>
+    <field name="conservative_depth"    start="22" size="2"  type="uint" default="3" status="P" evidence="rs: conservative depth; ANSWER Q14 F, hardware fact (pair r_depth_out vs r_dep_d32): 0 instead of 3 in both faces with depth(any); codes for greater / less U"/>
+    <field name="depth_function_2"      start="24" size="3"  type="ZFunc" default="Always" status="P" evidence="rs: depth function 2 / write 2"/>
+    <field name="unk_27"                start="27" size="1"  type="bool" status="U"/>
+    <field name="object_type"           start="28" size="4"  type="ObjectType" status="P" evidence="rs: object type"/>
+  </struct>
+
+  <!-- FR2 colour-mask word.  rt0_mask is the RT0 channel mask.  Bits 16:4 are NOT per-RT masks: they are 0x1fff whenever any RT0 channel is written and 0 when the
+       mask is none (r2_t0 vs r2_t_wmask0: only rt0_mask 0xf -> 0 and rt0_written_ext 0x1fff -> 0 differ; r_bl_mask 0x1fff9, r_mrt4 0x1fff). The per-RT layout is U.
+       No default on purpose: a builder sets rt0_mask and, when it is not 0, rt0_written_ext = 0x1fff. -->
+  <struct name="ColourMask" size="4">
+    <field name="rt0_mask"  start="0"  size="4"  type="hex" status="P" evidence="rs: colour write mask (RT0 3:0); pair r2_t0 vs r2_t_wmask0"/>
+    <field name="rt0_written_ext" start="4"  size="13" type="hex" status="H"/>
+    <field name="unk_17"    start="17" size="15" type="hex" status="U"/>
+  </struct>
+
+  <struct name="CullWord" size="4">
+    <field name="cull_front"          start="0"  size="1" type="bool" status="P" evidence="rs: cull front / back"/>
+    <field name="cull_back"           start="1"  size="1" type="bool" status="P" evidence="rs: cull front / back"/>
+    <field name="unk_2"               start="2"  size="5" type="hex" status="U"/>
+    <field name="flat_shading_vertex" start="7"  size="2" type="uint" default="1" status="P" evidence="rs: flat shading vertex"/>
+    <field name="unk_9"               start="9"  size="1" type="bool" status="U"/>
+    <field name="depth_clip"          start="10" size="1" type="bool" default="1" status="P" evidence="rs: depth clip"/>
+    <field name="depth_clamp"         start="11" size="1" type="bool" status="P" evidence="rs: depth clamp; pair r3_depthclamp vs r3_depthclip"/>
+    <field name="unk_12"              start="12" size="3" type="hex" status="U"/>
+    <field name="unk_15"              start="15" size="1" type="bool" status="U"/>
+    <field name="front_face_ccw"      start="16" size="1" type="bool" status="P" evidence="rs: front face CCW"/>
+    <field name="unk_17"              start="17" size="1" type="bool" status="U"/>
+    <field name="unk_18"              start="18" size="14" type="hex" status="U"/>
+  </struct>
+
+  <struct name="OutputSelect" size="4">
+    <field name="unk_0"           start="0"  size="16" type="hex" status="U"/>
+    <field name="varyings"        start="16" size="1"  type="bool" status="P" evidence="rs: output select"/>
+    <field name="unk_17"          start="17" size="1"  type="bool" status="U"/>
+    <field name="point_size"      start="18" size="1"  type="bool" status="P" evidence="rs: point size source"/>
+    <field name="unk_19"          start="19" size="3"  type="hex" status="U"/>  <!-- 3 bits, H correlation: 1 in r3_scis_array ([[viewport_array_index]]), 3 in r2_f_layered ([[render_target_array_index]]) and the internal draw of r2_tile_fn; named after one more pair (layer without viewport index) -->
+    <field name="barycentric"     start="22" size="1"  type="bool" status="P" evidence="rs: output select"/>
+    <field name="unk_23"          start="23" size="9"  type="hex" status="U"/>
+  </struct>
+
+  <struct name="RegionClip" size="8">
+    <field name="max_x"  start="0:0"  size="9"  type="uint" status="P" evidence="rs: region clip (tile scissor); ANSWER Q13 E, hardware fact: ceil(x1 / 32) - 1 of the viewport / scissor / render-area intersection, r2_t_scis16..256 (max 0 0 1 1 3 7)"/>
+    <field name="unk_x9" start="0:9"  size="7"  type="hex" status="U"/>
+    <field name="min_x"  start="0:16" size="9"  type="uint" status="H" evidence="ANSWER Q13 E, hardware fact: floor(x0 / 32); min != 0 only in r3_scis_array (min_x 1, three viewports agree): viewport or scissor origin is U"/>
+    <field name="unk_x25" start="0:25" size="6" type="hex" status="U"/>
+    <field name="enable" start="0:31" size="1"  type="bool" default="true" status="P" evidence="rs: region clip (tile scissor); ANSWER Q17 item 1, hardware fact (driver code ClipRectContextGen3::updateClipRegions): 32-pixel tile range of the viewport rectangle intersected with the scissor and the render area, word0 = 0x80000000 | ((x0 &amp; 0x7fe0) &lt;&lt; 11) | ((x1 - 1) &gt;&gt; 5 &amp; 0x3ff), word1 the same for y; an empty rectangle is {0x80000000, 0} (not captured)"/>
+    <field name="max_y"  start="1:0"  size="9"  type="uint" status="P" evidence="rs: region clip (tile scissor); ANSWER Q13 E, hardware fact: ceil(y1 / 32) - 1, as max_x"/>
+    <field name="unk_y9" start="1:9"  size="7"  type="hex" status="U"/>
+    <field name="min_y"  start="1:16" size="9"  type="uint" status="H" evidence="ANSWER Q13 E, hardware fact: floor(y0 / 32); as min_x"/>
+    <field name="unk_y25" start="1:25" size="7" type="hex" status="U"/>
+  </struct>
+
+  <struct name="Viewport" size="24">
+    <field name="translate_x" start="0:0" size="32" type="float" status="P" evidence="rs: viewport transform; ref 5.5"/>
+    <field name="scale_x"     start="1:0" size="32" type="float" status="P" evidence="rs: viewport transform; ref 5.5"/>
+    <field name="translate_y" start="2:0" size="32" type="float" status="P" evidence="rs: viewport transform; ref 5.5"/>
+    <field name="scale_y"     start="3:0" size="32" type="float" status="P" evidence="rs: viewport transform; ref 5.5"/>
+    <field name="translate_z" start="4:0" size="32" type="float" status="P" evidence="rs: viewport transform; ref 5.5"/>
+    <field name="scale_z"     start="5:0" size="32" type="float" status="P" evidence="rs: viewport transform; ref 5.5"/>
+  </struct>
+
+  <!-- 0x00000001: PppPassInit.  Six words, the first record of every stream and again before the draw state.  Q2 (hardware fact): one constant block that
+       beginRenderPass copies from its const data; no input (format, samples, target count) is read; identical in 271 of 271 scenes.  The meanings are U
+       (0x1ffff looks like a 17-bit mask); the words are the DEFAULTS and a generator emits them unchanged.  Stream order of a pass: 0x00000001,
+       0x13d03762, 0x13d03760 (ppp.PASS_STATE_RECORD_ORDER). -->
+  <struct name="PppPassInit" size="24">
+    <field name="header" start="0:0" size="32" type="hex" default="1" status="P" evidence="Q2 / hardware fact; rs: PPP constant record 0x00000001"/>
+    <field name="unk_1"  start="1:0" size="32" type="hex" default="0x7aa" status="U" evidence="hardware fact"/>
+    <field name="unk_2"  start="2:0" size="32" type="hex" default="0xe2e00000" status="U" evidence="hardware fact"/>
+    <field name="unk_3"  start="3:0" size="32" type="hex" default="0xf0c00000" status="U" evidence="hardware fact"/>
+    <field name="unk_4"  start="4:0" size="32" type="hex" default="0x23020" status="U" evidence="hardware fact"/>
+    <field name="unk_5"  start="5:0" size="32" type="hex" default="0x1ffff" status="U" evidence="hardware fact"/>
+  </struct>
+
+  <!-- 0x02000062 FR2 -->
+  <struct name="PppFr2" size="20">
+    <field name="header"           start="0:0" size="32" type="hex" default="0x2000062" status="P" evidence="Q8: fixed token per record kind (271/271)"/>
+    <field name="fragment_control" start="1:0" size="32" type="FragmentControl2" status="P" evidence="rs: fragment control 2 / colour write mask (FR2 record)"/>
+    <field name="front_face"       start="2:0" size="32" type="FragmentFace2" status="P" evidence="rs: fragment control 2 / colour write mask (FR2 record)"/>
+    <field name="back_face"        start="3:0" size="32" type="FragmentFace2" status="P" evidence="rs: fragment control 2 / colour write mask (FR2 record)"/>
+    <field name="colour_mask"      start="4:0" size="32" type="ColourMask" status="P" evidence="rs: fragment control 2 / colour write mask (FR2 record)"/>
+  </struct>
+
+  <!-- 0x020000e0 FR: one per draw -->
+  <struct name="PppFr" size="28">
+    <field name="header"           start="0:0" size="32" type="hex" default="0x20000e0" status="P" evidence="Q8: fixed token per record kind (271/271)"/>
+    <field name="fragment_control" start="1:0" size="32" type="FragmentControl" status="P" evidence="rs: fragment control (FR w1) ... occlusion query index (FR record)"/>
+    <field name="front_face"       start="2:0" size="32" type="FragmentFace" status="P" evidence="rs: fragment control (FR w1) ... occlusion query index (FR record)"/>
+    <field name="back_face"        start="3:0" size="32" type="FragmentFace" status="P" evidence="rs: fragment control (FR w1) ... occlusion query index (FR record)"/>
+    <field name="front_stencil"    start="4:0" size="32" type="StencilFace" status="P" evidence="rs: fragment control (FR w1) ... occlusion query index (FR record)"/>
+    <field name="back_stencil"     start="5:0" size="32" type="StencilFace" status="P" evidence="rs: fragment control (FR w1) ... occlusion query index (FR record)"/>
+    <field name="occlusion"        start="6:0" size="32" type="OcclusionWord" status="P" evidence="rs: fragment control (FR w1) ... occlusion query index (FR record)"/>
+  </struct>
+
+  <!-- 0x13d03762 / 0x13d03760: two zero-initialised "full PPP state" records, 33 words each (Q6, hardware fact): beginRenderPass writes header 0x13d03760
+       (the first one | 2) + 32 zero words.  One struct, the header takes the two named values (FullStateToken).  Stream order: PppPassInit, First, Second
+       (271/271).  The per-bit header meaning is not needed (Q8). -->
+  <struct name="PppFullState" size="132">
+    <field name="header" start="0:0" size="32" type="FullStateToken" default="Second" status="P" evidence="Q6 / hardware fact"/>
+    <field name="zero_words" start="1:0" size="32" type="hex" count="32" status="U" evidence="hardware fact: 32 zero words"/>
+  </struct>
+
+  <!-- 0x0c280000 OS -->
+  <struct name="PppOs" size="20">
+    <field name="header"         start="0:0" size="32" type="hex" default="0xc280000" status="P" evidence="Q8: fixed token per record kind"/>
+    <field name="output_select"  start="1:0" size="32" type="OutputSelect" status="P" evidence="rs: output select"/>
+    <field name="unk_2"          start="2:0" size="32" type="hex" status="U"/>
+    <field name="unk_3"          start="3:0" size="32" type="hex" status="U"/>
+    <field name="vertex_outputs" start="4:0" size="32" type="uint" status="P" evidence="rs: vertex output count"/>
+  </struct>
+
+  <!-- 0x00800000 CULL -->
+  <struct name="PppCull" size="8">
+    <field name="header" start="0:0" size="32" type="hex" default="0x800000" status="P" evidence="Q8: fixed token per record kind"/>
+    <field name="cull"   start="1:0" size="32" type="CullWord" status="P" evidence="rs: cull front / back (CULL record)"/>
+  </struct>
+
+  <!-- 0x00840002: per-draw record, meaning unknown.  It is NOT the varying counts (that is PppVaryingCounts): it does not change with the varyings (m1-review finding 10).
+       unk_2 = 0x80 in draws, 0x20080 in 41 clear passes. -->
+  <struct name="PppRec00840002" size="12">
+    <field name="header" start="0:0" size="32" type="hex" default="0x840002" status="P" evidence="Q8: fixed token per record kind"/>
+    <field name="unk_1"  start="1:0" size="32" type="hex" status="U"/>
+    <field name="unk_2"  start="2:0" size="32" type="hex" default="0x80" status="U"/>
+  </struct>
+
+  <!-- 0x00840001: one scene (r2_tile_fn) -->
+  <struct name="PppRec00840001" size="20">
+    <field name="header" start="0:0" size="32" type="hex" default="0x840001" status="P" evidence="Q8: fixed token per record kind"/>
+    <field name="unk_1"  start="1:0" size="32" type="hex" status="U"/>
+    <field name="unk_2"  start="2:0" size="32" type="hex" status="U"/>
+    <field name="unk_3"  start="3:0" size="32" type="hex" status="U"/>
+    <field name="unk_4"  start="4:0" size="32" type="hex" status="U"/>
+  </struct>
+
+  <!-- 0x10100000: PppVaryingCounts, lives in the allocation at GPU VA 0 (the VA-0 table; stream pair {0x500, 0x1c0}).  Word 1 = the interpolated varying
+       components of the fragment shader (Q6, hardware fact): bits 7:0 smooth, 15:8 flat, 23:16 noperspective.  It equals PppOs.vertex_outputs - 4 in 210 of 217
+       draw scenes; the 7 exceptions have one extra output (point size, layer: r_points, r2_f_layered, r2_f_pointcoord) or a depth-only vertex output count
+       (r3_occl_*: outputs 1, record 4).  A second pipeline uses a second record ({0x500, 0x240} in r2_t_2pso_fs).  Words 2..4 are 0 in 222/222. -->
+  <struct name="PppVaryingCounts" size="20">
+    <field name="header"       start="0:0"  size="32" type="hex" default="0x10100000" status="P" evidence="Q8; hardware fact"/>
+    <field name="smooth"       start="1:0"  size="8"  type="uint" status="P" evidence="hardware fact; rs: varying counts record (VA-0 table)"/>
+    <field name="flat"         start="1:8"  size="8"  type="uint" status="P" evidence="hardware fact; pair r2_f_interp_flat (flat 4 = 0x400)"/>
+    <field name="noperspective" start="1:16" size="8" type="uint" status="P" evidence="hardware fact; pair r2_f_interp_noperspective (4 = 0x40000)"/>
+    <field name="unk_1_24"     start="1:24" size="8"  type="hex" status="U"/>
+    <field name="zero_2"       start="2:0"  size="32" type="hex" status="U"/>
+    <field name="zero_3"       start="3:0"  size="32" type="hex" status="U"/>
+    <field name="zero_4"       start="4:0"  size="32" type="hex" status="U"/>
+  </struct>
+
+  <!-- 0x01000000 FS (Q4).  The count (bits 22:16), bit 8 and the address of word 2 belong to the compiled pipeline (the shader blob side), not to the state:
+       a generator takes them with the pipeline.  Word 1 bit 8 = has_cf_bindings: 1 exactly when cf_binding_count > 0 (271/271).  cf_binding_count (H derivation:
+       sum over smooth / flat / noperspective of ceil(components / 4), plus 1 if any smooth component; 215 of 217 scenes, the misses r2_f_bary and
+       r2_f_pointcoord add one binding).  Word 2 = low 32 bits of the VA of the pipeline's CF-binding table in the USC heap (VA = 2^40 + word 2), 0 = none (60+ scenes
+       without varyings); the 3-word entries there are the Mesa "CF binding" layout (H).  Word 4: 0x1000000 in 268 scenes, 0x1000040 in r_bl_const and r_depth_out,
+       0x1000060 in r3_rt_frag (U).  Word 6: 0 / 1 / 3, copy from the pipeline class (U). -->
+  <struct name="PppFs" size="28">
+    <field name="header"           start="0:0"  size="32" type="hex" default="0x1000000" status="P" evidence="Q8: fixed token per record kind"/>
+    <field name="unk_w1_0"         start="1:0"  size="8"  type="hex" status="U"/>
+    <field name="has_cf_bindings"  start="1:8"  size="1"  type="bool" status="P" evidence="Q4 / hardware fact: bit 8 = 1 exactly when cf_binding_count > 0 (271/271)"/>
+    <field name="unk_w1_9"         start="1:9"  size="7"  type="hex" status="U"/>
+    <field name="cf_binding_count" start="1:16" size="7"  type="uint" status="P" evidence="rs: fragment coefficient bindings; Q4 / hardware fact (271/271)"/>
+    <field name="unk_w1_23"        start="1:23" size="9"  type="hex" status="U"/>
+    <field name="cf_bindings"      start="2:0"  size="32" type="address" bias="0x10000000000" trunc="true" nullable="true" status="P" evidence="Q4 / hardware fact: word 2 = low 32 bits of the CF-binding table VA in the USC heap (r2_f_bary 0x2800, r2_f_dfdx 0x2840, r3_rt_cube3 0xe2c0)"/>
+    <field name="unk_3"            start="3:0"  size="32" type="hex" status="U"/>
+    <field name="unk_4"            start="4:0"  size="32" type="hex" default="0x1000000" status="U"/>
+    <field name="shader"           start="5:0"  size="28" type="va_vdm6" status="P" evidence="rs: fragment shader pointer"/>
+    <field name="unk_shader_28"    start="5:28" size="4"  type="hex" status="U"/>
+    <field name="unk_6"            start="6:0"  size="32" type="hex" status="U"/>
+  </struct>
+
+  <!-- 0x00000300 IPF per-draw record (Q3, hardware fact, 222 of 222 draw scenes).  Word 2 = low 32 bits of (depth-bias array VA + byte offset of the selected entry);
+       word 4 = the same for the scissor array when scissor_valid, else 0.  The arrays are 32 KiB aligned, so bits 14:0 of each word are the offset inside the array
+       and bits 31:15 are bits 31:15 of the array VA: pool placement, NOT a function of target size / samples / attachments.  Each word is ONE address field (form:
+       low 32 bits of a data-heap VA, VA = 2^40 + word): decoded as (D10 role + offset) / (D4 role + offset), and a generator emits a relocation.  0 = none (the no-draw
+       r2_tile_fn record has word 2 = 0).  The offset width is 14:0 (the arrays are 32 KiB aligned; one definition, desc.py reads the same fields). -->
+  <struct name="PppIpf" size="20">
+    <field name="header"            start="0:0"  size="32" type="hex" default="0x300" status="P" evidence="Q8: fixed token per record kind"/>
+    <field name="unk_w1_0"          start="1:0"  size="24" type="hex" status="U"/>
+    <field name="depth_bias_valid"  start="1:24" size="1"  type="bool" status="H"/>
+    <field name="unk_w1_25"         start="1:25" size="7"  type="hex" status="U"/>
+    <field name="depth_bias_entry"  start="2:0"  size="32" type="address" bias="0x10000000000" trunc="true" nullable="true" status="P" evidence="Q3 / hardware fact: low 32 bits of (depth-bias array VA + offset), 222 of 222 draw scenes; rs: depth bias selection"/>
+    <field name="unk_w3_0"          start="3:0"  size="24" type="hex" status="U"/>
+    <field name="scissor_valid"     start="3:24" size="1"  type="bool" status="P" evidence="rs: scissor selection; pair r2_t0 vs r2_t_scissor (scissor_valid, scissor_enable and scissor_entry change, D4 entry 1 selected)"/>
+    <field name="unk_w3_25"         start="3:25" size="7"  type="hex" status="U"/>
+    <field name="scissor_entry"     start="4:0"  size="32" type="address" bias="0x10000000000" trunc="true" nullable="true" status="P" evidence="Q3 / hardware fact: low 32 bits of (scissor array VA + offset) when scissor_valid, else 0"/>
+  </struct>
+
+  <!-- 0x00000400: 3 words, zero in the corpus -->
+  <struct name="PppRec00000400" size="12">
+    <field name="header" start="0:0" size="32" type="hex" default="0x400" status="P" evidence="Q8: fixed token per record kind"/>
+    <field name="unk_1"  start="1:0" size="32" type="hex" status="U"/>
+    <field name="unk_2"  start="2:0" size="32" type="hex" status="U"/>
+  </struct>
+
+  <!-- 0x00003000 VP viewport: region clip, one unknown word, one viewport.  The header is a count-dependent token (Q8): ViewportToken, see ppp.viewport_header(n). -->
+  <struct name="PppViewport" size="40">
+    <field name="header"      start="0:0" size="32" type="ViewportToken" default="OneViewport" status="P" evidence="Q8: token follows the viewport count (0x3000 one viewport; r2_t0)"/>
+    <field name="region_clip" start="1:0" size="64" type="RegionClip" status="P" evidence="rs: region clip (tile scissor)"/>
+    <field name="unk_3"       start="3:0" size="32" type="hex" status="U"/>
+    <field name="viewport"    start="4:0" size="192" type="Viewport" status="P" evidence="rs: viewport transform"/>
+  </struct>
+
+  <!-- 0x00007000: two region clips, one unknown word, two viewports (r3_scis_array only; layout H) -->
+  <struct name="PppViewportArray2" size="72">
+    <field name="header"       start="0:0" size="32" type="ViewportToken" default="TwoViewports" status="P" evidence="Q8: token follows the viewport count (0x7000, two viewports; r3_scis_array)"/>
+    <field name="region_clip"  start="1:0" size="64" type="RegionClip" count="2" status="P" evidence="ANSWER Q13 E, hardware fact (r3_scis_array, 1 scene): one pair per viewport {0x80000000 | min_x &lt;&lt; 16 | max_x, min_y &lt;&lt; 16 | max_y}: viewport 0 (0x80000000, 1), viewport 1 (0x80010001, 1)"/>
+    <field name="unk_5"        start="5:0" size="32" type="hex" status="U"/>
+    <field name="viewport"     start="6:0" size="192" type="Viewport" count="2" status="H"/>
+  </struct>
+
+  <!-- 0x000000e1: one scene (r2_tile_fn); the face and stencil words resemble the FR record (H) -->
+  <struct name="PppRec000000e1" size="40">
+    <field name="header"        start="0:0" size="32" type="hex" default="0xe1" status="P" evidence="Q8: fixed token per record kind"/>
+    <field name="unk_1"         start="1:0" size="32" type="hex" status="U"/>
+    <field name="unk_2"         start="2:0" size="32" type="hex" status="U"/>
+    <field name="front_face"    start="3:0" size="32" type="FragmentFace" status="H"/>
+    <field name="back_face"     start="4:0" size="32" type="FragmentFace" status="H"/>
+    <field name="front_stencil" start="5:0" size="32" type="StencilFace" status="H"/>
+    <field name="back_stencil"  start="6:0" size="32" type="StencilFace" status="H"/>
+    <field name="unk_7"         start="7:0" size="32" type="hex" status="U"/>
+    <field name="unk_8"         start="8:0" size="32" type="hex" status="U"/>
+    <field name="unk_9"         start="9:0" size="32" type="hex" status="U"/>
+  </struct>
+</agx3>

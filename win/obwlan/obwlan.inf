@@ -1,0 +1,101 @@
+; SPDX-License-Identifier: GPL-2.0-or-later
+; SPDX-FileCopyrightText: 2026 Sasha Kot
+;; obwlan.inf: the WiFiCx driver for the Wi-Fi function of the Apple N1, PCI\VEN_106B&DEV_1902 (KMDF + NetAdapterCx + WiFiCx). Stage 2: a WLAN adapter whose
+;; scans list the networks and that joins open and WPA2-Personal networks. One MSI message (EL2 shows a one-message capability).
+;; obwlanihv.dll is the driver's IHV extension (Ndi\IHVExtensions: wlansvc starts wlanext.exe, which loads it): the firmware runs the WPA2 / SAE handshake itself
+;; and needs the PMK or the passphrase, which the extension gets through Windows' own IHV profile mechanism and passes to the driver (ihv/obwlanihv.c).
+;; AdapterOUI is the <OUIHeader><OUI> of the profiles Windows makes for it. The key helper service of 0.3 .. 0.5 (obwlansvc) is gone; an update from
+;; one of those leaves the service registered (infverif refuses DelService): `sc stop obwlansvc` and `sc delete obwlansvc` once, by hand.
+
+[Version]
+Signature   = "$Windows NT$"
+Class       = Net
+ClassGuid   = {4d36e972-e325-11ce-bfc1-08002be10318}
+Provider    = %Provider%
+DriverVer   = 11/17/2026,0.6.4.1
+CatalogFile = obwlan.cat
+PnpLockdown = 1
+
+[DestinationDirs]
+obwlan.Files = 13
+
+[SourceDisksNames]
+1 = %DiskName%
+
+[SourceDisksFiles]
+obwlan.sys = 1
+obwlanihv.dll = 1
+
+[Manufacturer]
+%Manufacturer% = obwlan,NTarm64.10.0...22000
+
+[obwlan.NTarm64.10.0...22000]
+%DeviceName% = obwlan_Install, PCI\VEN_106B&DEV_1902
+
+[obwlan_Install.NTarm64]
+CopyFiles          = obwlan.Files
+Characteristics    = 0x84 ; NCF_HAS_UI, NCF_PHYSICAL
+BusType            = 5    ; PCI
+AddReg             = obwlan_Ndi_AddReg
+*IfType            = 71   ; IF_TYPE_IEEE80211
+*MediaType         = 16   ; NdisMediumNative802_11
+*PhysicalMediaType = 9    ; NdisPhysicalMediumNative802_11
+
+[obwlan.Files]
+obwlan.sys
+obwlanihv.dll
+
+[obwlan_Ndi_AddReg]
+HKR, Ndi,            Service,    0, "obwlan"
+HKR, Ndi\Interfaces, UpperRange, 0, "ndis5"
+HKR, Ndi\Interfaces, LowerRange, 0, "wlan,ethernet"
+HKR, NetworkInterface, *IfConnectorPresent, 0x00010001, 1
+HKR, NetworkInterface, *ConnectionType,     0x00010001, 1
+HKR, NetworkInterface, *DirectionType,      0x00010001, 0
+HKR, NetworkInterface, *AccessType,         0x00010001, 2
+HKR, NetworkInterface, *HardwareLoopback,   0x00010001, 0
+HKR, , NumberOfNetworkInterfaces, 0x00010001, 5
+HKR, Ndi\IHVExtensions, ExtensibilityDLL, 0, "%13%\obwlanihv.dll"
+HKR, Ndi\IHVExtensions, AdapterOUI, 0x00010001, 0x4f4257
+;; "Preferred Band" on the Advanced page (the value names and numbers are Intel's RoamingPreferredBandType): REG_SZ PreferredBand of the driver key
+HKR, Ndi\Params\PreferredBand,      ParamDesc, 0, %PreferredBand%
+HKR, Ndi\Params\PreferredBand,      Type,      0, "enum"
+HKR, Ndi\Params\PreferredBand,      Default,   0, "3"
+HKR, Ndi\Params\PreferredBand,      Optional,  0, "0"
+HKR, Ndi\Params\PreferredBand\enum, "0",       0, %PrefNone%
+HKR, Ndi\Params\PreferredBand\enum, "1",       0, %Pref24%
+HKR, Ndi\Params\PreferredBand\enum, "2",       0, %Pref5%
+HKR, Ndi\Params\PreferredBand\enum, "3",       0, %Pref6%
+
+[obwlan_Install.NTarm64.HW]
+AddReg = obwlan_HW_AddReg
+
+[obwlan_HW_AddReg]
+HKR,"Interrupt Management\MessageSignaledInterruptProperties",MSISupported,0x00010001,1
+HKR,"Interrupt Management\MessageSignaledInterruptProperties",MessageNumberLimit,0x00010001,16
+
+[obwlan_Install.NTarm64.Services]
+AddService = obwlan,0x00000002,obwlan_Service
+
+[obwlan_Service]
+ServiceType   = 1
+StartType     = 3
+ErrorControl  = 1
+ServiceBinary = %13%\obwlan.sys
+
+[obwlan_Install.NTarm64.Wdf]
+KmdfService = obwlan, obwlan_wdfsect
+
+[obwlan_wdfsect]
+KmdfLibraryVersion = 1.33
+
+[Strings]
+Provider     = "OpenBoot"
+Manufacturer = "OpenBoot"
+DiskName     = "obwlan driver package"
+DeviceName   = "OpenBoot Apple N1 Wi-Fi"
+PreferredBand = "Preferred Band"
+PrefNone     = "1. No preference"
+Pref24       = "2. Prefer 2.4 GHz band"
+Pref5        = "3. Prefer 5 GHz band"
+Pref6        = "4. Prefer 6 GHz band"

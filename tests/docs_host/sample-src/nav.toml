@@ -1,0 +1,10 @@
+site = "Sample"
+tagline = "A tiny site used by the builder tests."
+
+[[section]]
+title = "Home"
+pages = ["index.md"]
+
+[[section]]
+title = "Legal"
+pages = ["legal/licences.md", "stub.md"]

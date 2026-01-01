@@ -1,0 +1,33 @@
+## @file
+# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2026 Sasha Kot
+##
+
+[Defines]
+  INF_VERSION       = 0x00010005
+  BASE_NAME         = OpenBootPmuEmuDxe
+  FILE_GUID         = e4325175-9993-4fbe-909e-ef424ec396c1
+  MODULE_TYPE       = DXE_DRIVER
+  ENTRY_POINT       = OpenBootPmuEmuInitialize
+
+[Sources]
+  OpenBootPmuEmuDxe.c
+
+[Packages]
+  MdeModulePkg/MdeModulePkg.dec
+  MdePkg/MdePkg.dec
+  OpenBootPkg/OpenBootPkg.dec
+
+[LibraryClasses]
+  ArmLib
+  CpuExceptionHandlerLib
+  DebugLib
+  OpenBootHandoffLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+
+[Protocols]
+  gEfiCpuArchProtocolGuid
+
+[Depex]
+  gEfiCpuArchProtocolGuid

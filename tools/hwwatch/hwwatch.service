@@ -1,0 +1,8 @@
+[Unit]
+Description=M5 desktop watchdog sample (read-only)
+
+[Service]
+Type=oneshot
+ExecStart=%h/openboot/tools/hwwatch/hwwatch.sh
+# exit 1 / 2 = DEGRADED / BROKEN is a verdict, not a unit failure
+SuccessExitStatus=1 2

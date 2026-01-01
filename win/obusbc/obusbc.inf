@@ -1,0 +1,56 @@
+; SPDX-License-Identifier: GPL-2.0-or-later
+; SPDX-FileCopyrightText: 2026 Sasha Kot
+;; obusbc.inf: KMDF function driver for the OpenBoot USB-C port node (ACPI\OBUC0001, ACPI\OBUC0002).
+;; It replugs the dwc3 and ATC glue of one USB-C port; USBXHCI owns the xHCI registers below it. Test-signed.
+
+[Version]
+Signature   = "$Windows NT$"
+Class       = System
+ClassGuid   = {4d36e97d-e325-11ce-bfc1-08002be10318}
+Provider    = %Provider%
+DriverVer   = 11/11/2026,0.0.0.0
+CatalogFile = obusbc.cat
+PnpLockdown = 1
+
+[DestinationDirs]
+obusbc.Files = 13                  ; DIRID 13: run from the driver store (PnpLockdown)
+
+[SourceDisksNames]
+1 = %DiskName%
+
+[SourceDisksFiles]
+obusbc.sys = 1
+
+[Manufacturer]
+%Manufacturer% = obusbc,NTarm64.10.0...16299
+
+[obusbc.NTarm64.10.0...16299]
+%DeviceName% = obusbc_Install, ACPI\OBUC0001
+%DeviceName% = obusbc_Install, ACPI\OBUC0002
+
+[obusbc_Install.NTarm64]
+CopyFiles = obusbc.Files
+
+[obusbc.Files]
+obusbc.sys
+
+[obusbc_Install.NTarm64.Services]
+AddService = obusbc,0x00000002,obusbc_Service   ; SPSVCINST_ASSOCSERVICE
+
+[obusbc_Service]
+ServiceType   = 1                  ; SERVICE_KERNEL_DRIVER
+StartType     = 3                  ; SERVICE_DEMAND_START
+ErrorControl  = 1
+ServiceBinary = %13%\obusbc.sys
+
+[obusbc_Install.NTarm64.Wdf]
+KmdfService = obusbc, obusbc_wdfsect
+
+[obusbc_wdfsect]
+KmdfLibraryVersion = 1.33
+
+[Strings]
+Provider     = "OpenBoot"
+Manufacturer = "OpenBoot"
+DiskName     = "obusbc driver package"
+DeviceName   = "OpenBoot USB-C port"

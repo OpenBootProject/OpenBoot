@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and bring-up chat
+    url: https://discord.gg/UFf2WC3HTv
+    about: Ask questions and talk to other people bringing up devices. Do not share firmware, keys or other vendor files.
+  - name: Documentation
+    url: https://github.com/OpenBootProject/openboot/blob/main/docs-src/index.md
+    about: Read the documentation and the list of supported devices before you open an issue.
+  - name: Security vulnerability
+    url: https://github.com/OpenBootProject/openboot/security/advisories/new
+    about: Report vulnerabilities privately, never in a public issue. See SECURITY.md.

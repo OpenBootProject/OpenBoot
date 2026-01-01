@@ -1,0 +1,2 @@
+# F6V3.md Q4: scenes whose views may legally be NULL views in the scene gate (build-gate-vm.sh counts the "CreateShaderResourceView: NULL view" lines of agxumd-gate.log).
+# One line per scene: <scene> <count of NULL view lines it prints> <reason>. The gate fails when the log has more lines than the sum of the counts. Empty since LINFIX (1bb8e32c): 0 in agx-int-116.

@@ -1,0 +1,2586 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "agxgen-scene.schema.json",
+ "title": "agxgen scene description (one render pass)",
+ "$ref": "#/$defs/SceneDesc",
+ "$defs": {
+  "AccelStruct": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "description": {
+     "type": "string"
+    },
+    "geometry": {
+     "type": "object",
+     "additionalProperties": {}
+    },
+    "size": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "unknown": {
+     "type": "boolean"
+    },
+    "note": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "name",
+    "description",
+    "geometry",
+    "size",
+    "unknown"
+   ],
+   "additionalProperties": false
+  },
+  "Binding": {
+   "type": "object",
+   "properties": {
+    "stage": {
+     "enum": [
+      "vertex",
+      "fragment",
+      "object",
+      "mesh",
+      "tile"
+     ]
+    },
+    "kind": {
+     "enum": [
+      "buffer",
+      "bytes",
+      "texture",
+      "sampler",
+      "acceleration_structure"
+     ]
+    },
+    "slot": {
+     "type": "integer"
+    },
+    "resource": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "offset": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "data": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/Segment"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "unknown": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "note": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "stage",
+    "kind",
+    "slot",
+    "resource",
+    "offset",
+    "data"
+   ],
+   "additionalProperties": false
+  },
+  "Blend": {
+   "type": "object",
+   "properties": {
+    "enabled": {
+     "type": "boolean"
+    },
+    "rgb_op": {
+     "type": "string",
+     "enum": [
+      "add",
+      "subtract",
+      "reverse_subtract",
+      "min",
+      "max"
+     ]
+    },
+    "alpha_op": {
+     "type": "string",
+     "enum": [
+      "add",
+      "subtract",
+      "reverse_subtract",
+      "min",
+      "max"
+     ]
+    },
+    "src_rgb": {
+     "type": "string",
+     "enum": [
+      "zero",
+      "one",
+      "src_color",
+      "one_minus_src_color",
+      "src_alpha",
+      "one_minus_src_alpha",
+      "dst_color",
+      "one_minus_dst_color",
+      "dst_alpha",
+      "one_minus_dst_alpha",
+      "src_alpha_saturated",
+      "blend_color",
+      "one_minus_blend_color",
+      "blend_alpha",
+      "one_minus_blend_alpha",
+      "src1_color",
+      "one_minus_src1_color",
+      "src1_alpha",
+      "one_minus_src1_alpha"
+     ]
+    },
+    "dst_rgb": {
+     "type": "string",
+     "enum": [
+      "zero",
+      "one",
+      "src_color",
+      "one_minus_src_color",
+      "src_alpha",
+      "one_minus_src_alpha",
+      "dst_color",
+      "one_minus_dst_color",
+      "dst_alpha",
+      "one_minus_dst_alpha",
+      "src_alpha_saturated",
+      "blend_color",
+      "one_minus_blend_color",
+      "blend_alpha",
+      "one_minus_blend_alpha",
+      "src1_color",
+      "one_minus_src1_color",
+      "src1_alpha",
+      "one_minus_src1_alpha"
+     ]
+    },
+    "src_alpha": {
+     "type": "string",
+     "enum": [
+      "zero",
+      "one",
+      "src_color",
+      "one_minus_src_color",
+      "src_alpha",
+      "one_minus_src_alpha",
+      "dst_color",
+      "one_minus_dst_color",
+      "dst_alpha",
+      "one_minus_dst_alpha",
+      "src_alpha_saturated",
+      "blend_color",
+      "one_minus_blend_color",
+      "blend_alpha",
+      "one_minus_blend_alpha",
+      "src1_color",
+      "one_minus_src1_color",
+      "src1_alpha",
+      "one_minus_src1_alpha"
+     ]
+    },
+    "dst_alpha": {
+     "type": "string",
+     "enum": [
+      "zero",
+      "one",
+      "src_color",
+      "one_minus_src_color",
+      "src_alpha",
+      "one_minus_src_alpha",
+      "dst_color",
+      "one_minus_dst_color",
+      "dst_alpha",
+      "one_minus_dst_alpha",
+      "src_alpha_saturated",
+      "blend_color",
+      "one_minus_blend_color",
+      "blend_alpha",
+      "one_minus_blend_alpha",
+      "src1_color",
+      "one_minus_src1_color",
+      "src1_alpha",
+      "one_minus_src1_alpha"
+     ]
+    }
+   },
+   "required": [
+    "enabled",
+    "rgb_op",
+    "alpha_op",
+    "src_rgb",
+    "dst_rgb",
+    "src_alpha",
+    "dst_alpha"
+   ],
+   "additionalProperties": false
+  },
+  "Buffer": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "size": {
+     "type": "integer"
+    },
+    "storage": {
+     "enum": [
+      "shared",
+      "private"
+     ]
+    },
+    "contents": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/Segment"
+     }
+    },
+    "note": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "name",
+    "size",
+    "storage",
+    "contents"
+   ],
+   "additionalProperties": false
+  },
+  "ColorAttachment": {
+   "type": "object",
+   "properties": {
+    "index": {
+     "type": "integer"
+    },
+    "format": {
+     "type": "string",
+     "enum": [
+      "r8_unorm",
+      "r16_unorm",
+      "r16_float",
+      "rg8_unorm",
+      "r32_uint",
+      "r32_float",
+      "rg16_unorm",
+      "rg16_float",
+      "rgba8_unorm",
+      "rgba8_unorm_srgb",
+      "rgba8_snorm",
+      "rgba8_uint",
+      "bgra8_unorm",
+      "rgb10a2_unorm",
+      "rg11b10_float",
+      "rgba16_unorm",
+      "rgba16_float",
+      "rgba32_sint",
+      "rgba32_float",
+      "bc1_rgba",
+      "bc3_rgba",
+      "bc4_r_unorm",
+      "bc5_rg_unorm",
+      "bc6h_rgb_ufloat",
+      "bc7_rgba_unorm",
+      "eac_r11_unorm",
+      "eac_rg11_unorm",
+      "eac_rgba8",
+      "etc2_rgb8",
+      "astc_4x4_ldr",
+      "astc_8x8_ldr",
+      "astc_8x8_hdr",
+      "depth16_unorm",
+      "depth32_float",
+      "stencil8",
+      "depth24_unorm_stencil8",
+      "depth32_float_stencil8"
+     ]
+    },
+    "width": {
+     "type": "integer"
+    },
+    "height": {
+     "type": "integer"
+    },
+    "samples": {
+     "type": "integer"
+    },
+    "load": {
+     "type": "string",
+     "enum": [
+      "clear",
+      "load",
+      "dontcare"
+     ]
+    },
+    "store": {
+     "type": "string",
+     "enum": [
+      "store",
+      "dontcare",
+      "resolve",
+      "store_and_resolve"
+     ]
+    },
+    "clear": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     }
+    },
+    "texture": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/TextureInfo"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "resolve": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/TextureInfo"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "spare_resolve": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/TextureInfo"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "level": {
+     "type": "integer"
+    },
+    "slice": {
+     "type": "integer"
+    },
+    "depth_plane": {
+     "type": "integer"
+    },
+    "initial": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/Initial"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "index",
+    "format",
+    "width",
+    "height",
+    "samples",
+    "load",
+    "store",
+    "clear",
+    "texture",
+    "resolve",
+    "level",
+    "slice",
+    "depth_plane",
+    "initial"
+   ],
+   "additionalProperties": false
+  },
+  "DepthAttachment": {
+   "type": "object",
+   "properties": {
+    "format": {
+     "type": "string",
+     "enum": [
+      "r8_unorm",
+      "r16_unorm",
+      "r16_float",
+      "rg8_unorm",
+      "r32_uint",
+      "r32_float",
+      "rg16_unorm",
+      "rg16_float",
+      "rgba8_unorm",
+      "rgba8_unorm_srgb",
+      "rgba8_snorm",
+      "rgba8_uint",
+      "bgra8_unorm",
+      "rgb10a2_unorm",
+      "rg11b10_float",
+      "rgba16_unorm",
+      "rgba16_float",
+      "rgba32_sint",
+      "rgba32_float",
+      "bc1_rgba",
+      "bc3_rgba",
+      "bc4_r_unorm",
+      "bc5_rg_unorm",
+      "bc6h_rgb_ufloat",
+      "bc7_rgba_unorm",
+      "eac_r11_unorm",
+      "eac_rg11_unorm",
+      "eac_rgba8",
+      "etc2_rgb8",
+      "astc_4x4_ldr",
+      "astc_8x8_ldr",
+      "astc_8x8_hdr",
+      "depth16_unorm",
+      "depth32_float",
+      "stencil8",
+      "depth24_unorm_stencil8",
+      "depth32_float_stencil8"
+     ]
+    },
+    "width": {
+     "type": "integer"
+    },
+    "height": {
+     "type": "integer"
+    },
+    "samples": {
+     "type": "integer"
+    },
+    "load": {
+     "type": "string",
+     "enum": [
+      "clear",
+      "load",
+      "dontcare"
+     ]
+    },
+    "store": {
+     "type": "string",
+     "enum": [
+      "store",
+      "dontcare",
+      "resolve",
+      "store_and_resolve"
+     ]
+    },
+    "clear": {
+     "type": "number"
+    },
+    "texture": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/TextureInfo"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "initial": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/Initial"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "format",
+    "width",
+    "height",
+    "samples",
+    "load",
+    "store",
+    "clear",
+    "texture",
+    "initial"
+   ],
+   "additionalProperties": false
+  },
+  "DepthBias": {
+   "type": "object",
+   "properties": {
+    "constant": {
+     "type": "number"
+    },
+    "slope": {
+     "type": "number"
+    },
+    "clamp": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "constant",
+    "slope",
+    "clamp"
+   ],
+   "additionalProperties": false
+  },
+  "DepthStencilState": {
+   "type": "object",
+   "properties": {
+    "depth_compare": {
+     "type": "string",
+     "enum": [
+      "never",
+      "less",
+      "equal",
+      "less_equal",
+      "greater",
+      "not_equal",
+      "greater_equal",
+      "always"
+     ]
+    },
+    "depth_write": {
+     "type": "boolean"
+    },
+    "front_stencil": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/StencilFace"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "back_stencil": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/StencilFace"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "depth_compare",
+    "depth_write",
+    "front_stencil",
+    "back_stencil"
+   ],
+   "additionalProperties": false
+  },
+  "Draw": {
+   "type": "object",
+   "properties": {
+    "kind": {
+     "enum": [
+      "draw",
+      "draw_indexed",
+      "draw_patches",
+      "draw_mesh",
+      "dispatch_tile"
+     ]
+    },
+    "pipeline": {
+     "type": "string"
+    },
+    "raster": {
+     "type": "string"
+    },
+    "depth_stencil": {
+     "type": "string"
+    },
+    "stencil_ref": {
+     "type": "integer"
+    },
+    "blend_constant": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     }
+    },
+    "primitive": {
+     "anyOf": [
+      {
+       "enum": [
+        "points",
+        "lines",
+        "line_strip",
+        "triangles",
+        "triangle_strip"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "vertex_count": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "first_vertex": {
+     "type": "integer"
+    },
+    "instance_count": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "base_instance": {
+     "type": "integer"
+    },
+    "base_vertex": {
+     "type": "integer"
+    },
+    "index": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/Index"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "indirect": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/Indirect"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "visibility": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/Visibility"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "bindings": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/Binding"
+     }
+    },
+    "patches": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/PatchDraw"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "mesh_draw": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/MeshDraw"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "tile_dispatch": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/TileDispatch"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "note": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "kind",
+    "pipeline",
+    "raster",
+    "depth_stencil",
+    "stencil_ref",
+    "blend_constant",
+    "primitive",
+    "vertex_count",
+    "first_vertex",
+    "instance_count",
+    "base_instance",
+    "base_vertex",
+    "index",
+    "indirect",
+    "visibility",
+    "bindings"
+   ],
+   "additionalProperties": false
+  },
+  "Fill": {
+   "type": "object",
+   "properties": {
+    "byte": {
+     "type": "integer"
+    },
+    "count": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "byte",
+    "count"
+   ],
+   "additionalProperties": false
+  },
+  "Index": {
+   "type": "object",
+   "properties": {
+    "type": {
+     "enum": [
+      "u16",
+      "u32"
+     ]
+    },
+    "buffer": {
+     "type": "string"
+    },
+    "offset": {
+     "type": "integer"
+    },
+    "count": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "primitive_restart": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "type",
+    "buffer",
+    "offset",
+    "count",
+    "primitive_restart"
+   ],
+   "additionalProperties": false
+  },
+  "Indirect": {
+   "type": "object",
+   "properties": {
+    "buffer": {
+     "type": "string"
+    },
+    "offset": {
+     "type": "integer"
+    },
+    "arguments": {
+     "type": "object",
+     "additionalProperties": {}
+    }
+   },
+   "required": [
+    "buffer",
+    "offset",
+    "arguments"
+   ],
+   "additionalProperties": false
+  },
+  "Initial": {
+   "type": "object",
+   "properties": {
+    "kind": {
+     "enum": [
+      "undefined",
+      "prefill_pass"
+     ]
+    },
+    "value": {
+     "anyOf": [
+      {
+       "type": "array",
+       "items": {
+        "type": "number"
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "kind",
+    "value"
+   ],
+   "additionalProperties": false
+  },
+  "MeshDraw": {
+   "type": "object",
+   "properties": {
+    "threadgroups_per_grid": {
+     "type": "array",
+     "items": {
+      "type": "integer"
+     }
+    },
+    "threads_per_object_threadgroup": {
+     "type": "array",
+     "items": {
+      "type": "integer"
+     }
+    },
+    "threads_per_mesh_threadgroup": {
+     "type": "array",
+     "items": {
+      "type": "integer"
+     }
+    }
+   },
+   "required": [
+    "threadgroups_per_grid",
+    "threads_per_object_threadgroup",
+    "threads_per_mesh_threadgroup"
+   ],
+   "additionalProperties": false
+  },
+  "MeshParams": {
+   "type": "object",
+   "properties": {
+    "object_function": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "mesh_function": {
+     "type": "string"
+    },
+    "max_vertices": {
+     "type": "integer"
+    },
+    "max_primitives": {
+     "type": "integer"
+    },
+    "topology": {
+     "enum": [
+      "point",
+      "line",
+      "triangle"
+     ]
+    },
+    "payload": {
+     "anyOf": [
+      {
+       "type": "object",
+       "additionalProperties": {}
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "object_function",
+    "mesh_function",
+    "max_vertices",
+    "max_primitives",
+    "topology",
+    "payload"
+   ],
+   "additionalProperties": false
+  },
+  "PatchDraw": {
+   "type": "object",
+   "properties": {
+    "control_points": {
+     "type": "integer"
+    },
+    "patch_start": {
+     "type": "integer"
+    },
+    "patch_count": {
+     "type": "integer"
+    },
+    "patch_index_buffer": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "instance_count": {
+     "type": "integer"
+    },
+    "base_instance": {
+     "type": "integer"
+    },
+    "tess_factor_buffer": {
+     "type": "string"
+    },
+    "tess_factor_offset": {
+     "type": "integer"
+    },
+    "tess_factor_instance_stride": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "control_points",
+    "patch_start",
+    "patch_count",
+    "patch_index_buffer",
+    "instance_count",
+    "base_instance",
+    "tess_factor_buffer",
+    "tess_factor_offset",
+    "tess_factor_instance_stride"
+   ],
+   "additionalProperties": false
+  },
+  "Pipeline": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "kind": {
+     "enum": [
+      "render",
+      "mesh",
+      "tile"
+     ]
+    },
+    "vs": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "fs": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "tile_function": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "vertex_layout": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/VertexLayout"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "color_attachments": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/PipelineColor"
+     }
+    },
+    "depth_format": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "stencil_format": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "sample_count": {
+     "type": "integer"
+    },
+    "alpha_to_coverage": {
+     "type": "boolean"
+    },
+    "input_primitive_topology": {
+     "enum": [
+      "unspecified",
+      "point",
+      "line",
+      "triangle"
+     ]
+    },
+    "tessellation": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/Tessellation"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "mesh": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/MeshParams"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "threadgroup_size_matches_tile_size": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "name",
+    "kind",
+    "vs",
+    "fs",
+    "tile_function",
+    "vertex_layout",
+    "color_attachments",
+    "depth_format",
+    "stencil_format",
+    "sample_count",
+    "alpha_to_coverage",
+    "input_primitive_topology",
+    "tessellation",
+    "mesh",
+    "threadgroup_size_matches_tile_size"
+   ],
+   "additionalProperties": false
+  },
+  "PipelineColor": {
+   "type": "object",
+   "properties": {
+    "index": {
+     "type": "integer"
+    },
+    "format": {
+     "type": "string",
+     "enum": [
+      "r8_unorm",
+      "r16_unorm",
+      "r16_float",
+      "rg8_unorm",
+      "r32_uint",
+      "r32_float",
+      "rg16_unorm",
+      "rg16_float",
+      "rgba8_unorm",
+      "rgba8_unorm_srgb",
+      "rgba8_snorm",
+      "rgba8_uint",
+      "bgra8_unorm",
+      "rgb10a2_unorm",
+      "rg11b10_float",
+      "rgba16_unorm",
+      "rgba16_float",
+      "rgba32_sint",
+      "rgba32_float",
+      "bc1_rgba",
+      "bc3_rgba",
+      "bc4_r_unorm",
+      "bc5_rg_unorm",
+      "bc6h_rgb_ufloat",
+      "bc7_rgba_unorm",
+      "eac_r11_unorm",
+      "eac_rg11_unorm",
+      "eac_rgba8",
+      "etc2_rgb8",
+      "astc_4x4_ldr",
+      "astc_8x8_ldr",
+      "astc_8x8_hdr",
+      "depth16_unorm",
+      "depth32_float",
+      "stencil8",
+      "depth24_unorm_stencil8",
+      "depth32_float_stencil8"
+     ]
+    },
+    "blend": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/Blend"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "write_mask": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "index",
+    "format",
+    "blend",
+    "write_mask"
+   ],
+   "additionalProperties": false
+  },
+  "Provenance": {
+   "type": "object",
+   "properties": {
+    "source_file": {
+     "type": "string"
+    },
+    "source_line": {
+     "type": "integer"
+    },
+    "table": {
+     "type": "string"
+    },
+    "run_function": {
+     "type": "string"
+    },
+    "why": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "gate": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "table_row": {
+     "type": "object",
+     "additionalProperties": {}
+    },
+    "captured_pass": {
+     "type": "string"
+    },
+    "notes": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   },
+   "required": [
+    "source_file",
+    "source_line",
+    "table",
+    "run_function",
+    "why",
+    "gate",
+    "table_row",
+    "captured_pass",
+    "notes"
+   ],
+   "additionalProperties": false
+  },
+  "RasterState": {
+   "type": "object",
+   "properties": {
+    "viewports": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/Viewport"
+     }
+    },
+    "scissors": {
+     "anyOf": [
+      {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/Rect"
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "cull": {
+     "enum": [
+      "none",
+      "front",
+      "back"
+     ]
+    },
+    "front_face": {
+     "enum": [
+      "cw",
+      "ccw"
+     ]
+    },
+    "fill": {
+     "enum": [
+      "fill",
+      "lines"
+     ]
+    },
+    "depth_clip": {
+     "enum": [
+      "clip",
+      "clamp"
+     ]
+    },
+    "depth_bias": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/DepthBias"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "rasterization_enabled": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "viewports",
+    "scissors",
+    "cull",
+    "front_face",
+    "fill",
+    "depth_clip",
+    "depth_bias",
+    "rasterization_enabled"
+   ],
+   "additionalProperties": false
+  },
+  "Rect": {
+   "type": "object",
+   "properties": {
+    "x": {
+     "type": "integer"
+    },
+    "y": {
+     "type": "integer"
+    },
+    "w": {
+     "type": "integer"
+    },
+    "h": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "x",
+    "y",
+    "w",
+    "h"
+   ],
+   "additionalProperties": false
+  },
+  "Resources": {
+   "type": "object",
+   "properties": {
+    "buffers": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/Buffer"
+     }
+    },
+    "textures": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/Texture"
+     }
+    },
+    "samplers": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/Sampler"
+     }
+    },
+    "acceleration_structures": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/AccelStruct"
+     }
+    }
+   },
+   "required": [
+    "buffers",
+    "textures",
+    "samplers",
+    "acceleration_structures"
+   ],
+   "additionalProperties": false
+  },
+  "Sampler": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "min_filter": {
+     "enum": [
+      "nearest",
+      "linear"
+     ]
+    },
+    "mag_filter": {
+     "enum": [
+      "nearest",
+      "linear"
+     ]
+    },
+    "mip_filter": {
+     "enum": [
+      "none",
+      "nearest",
+      "linear"
+     ]
+    },
+    "address_s": {
+     "type": "string",
+     "enum": [
+      "clamp_to_edge",
+      "repeat",
+      "mirror_repeat",
+      "clamp_to_border",
+      "mirror_clamp_to_edge",
+      "clamp_to_zero"
+     ]
+    },
+    "address_t": {
+     "type": "string",
+     "enum": [
+      "clamp_to_edge",
+      "repeat",
+      "mirror_repeat",
+      "clamp_to_border",
+      "mirror_clamp_to_edge",
+      "clamp_to_zero"
+     ]
+    },
+    "address_r": {
+     "type": "string",
+     "enum": [
+      "clamp_to_edge",
+      "repeat",
+      "mirror_repeat",
+      "clamp_to_border",
+      "mirror_clamp_to_edge",
+      "clamp_to_zero"
+     ]
+    },
+    "max_anisotropy": {
+     "type": "integer"
+    },
+    "lod_min_clamp": {
+     "type": "number"
+    },
+    "lod_max_clamp": {
+     "type": "number"
+    },
+    "compare": {
+     "type": "string",
+     "enum": [
+      "never",
+      "less",
+      "equal",
+      "less_equal",
+      "greater",
+      "not_equal",
+      "greater_equal",
+      "always"
+     ]
+    },
+    "border_color": {
+     "enum": [
+      "transparent_black",
+      "opaque_black",
+      "opaque_white"
+     ]
+    },
+    "normalized_coordinates": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "name",
+    "min_filter",
+    "mag_filter",
+    "mip_filter",
+    "address_s",
+    "address_t",
+    "address_r",
+    "max_anisotropy",
+    "lod_min_clamp",
+    "lod_max_clamp",
+    "compare",
+    "border_color",
+    "normalized_coordinates"
+   ],
+   "additionalProperties": false
+  },
+  "SceneDesc": {
+   "type": "object",
+   "properties": {
+    "schema": {
+     "enum": [
+      "agxgen-scene/1"
+     ]
+    },
+    "name": {
+     "type": "string"
+    },
+    "provenance": {
+     "$ref": "#/$defs/Provenance"
+    },
+    "creation_order": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "setup": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/SetupStep"
+     }
+    },
+    "targets": {
+     "$ref": "#/$defs/Targets"
+    },
+    "resources": {
+     "$ref": "#/$defs/Resources"
+    },
+    "shaders": {
+     "type": "object",
+     "additionalProperties": {
+      "$ref": "#/$defs/Shader"
+     }
+    },
+    "raster_states": {
+     "type": "object",
+     "additionalProperties": {
+      "$ref": "#/$defs/RasterState"
+     }
+    },
+    "depth_stencil_states": {
+     "type": "object",
+     "additionalProperties": {
+      "$ref": "#/$defs/DepthStencilState"
+     }
+    },
+    "pipelines": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/Pipeline"
+     }
+    },
+    "draws": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/Draw"
+     }
+    },
+    "after_pass": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/SetupStep"
+     }
+    },
+    "notes": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   },
+   "required": [
+    "schema",
+    "name",
+    "provenance",
+    "creation_order",
+    "setup",
+    "targets",
+    "resources",
+    "shaders",
+    "raster_states",
+    "depth_stencil_states",
+    "pipelines",
+    "draws",
+    "after_pass",
+    "notes"
+   ],
+   "additionalProperties": false
+  },
+  "Segment": {
+   "type": "object",
+   "properties": {
+    "f32": {
+     "anyOf": [
+      {
+       "type": "array",
+       "items": {
+        "type": "number"
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "f16": {
+     "anyOf": [
+      {
+       "type": "array",
+       "items": {
+        "type": "number"
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "u32": {
+     "anyOf": [
+      {
+       "type": "array",
+       "items": {
+        "type": "integer"
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "u16": {
+     "anyOf": [
+      {
+       "type": "array",
+       "items": {
+        "type": "integer"
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "u8": {
+     "anyOf": [
+      {
+       "type": "array",
+       "items": {
+        "type": "integer"
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "i32": {
+     "anyOf": [
+      {
+       "type": "array",
+       "items": {
+        "type": "integer"
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "i16": {
+     "anyOf": [
+      {
+       "type": "array",
+       "items": {
+        "type": "integer"
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "i8": {
+     "anyOf": [
+      {
+       "type": "array",
+       "items": {
+        "type": "integer"
+       }
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "zero": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "fill": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/Fill"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [],
+   "additionalProperties": false,
+   "minProperties": 1,
+   "maxProperties": 1,
+   "description": "One run of buffer bytes.  Exactly one key is present.  Values are little endian."
+  },
+  "SetupStep": {
+   "type": "object",
+   "properties": {
+    "kind": {
+     "enum": [
+      "prefill_pass",
+      "compute_pass",
+      "acceleration_structure_build",
+      "readback"
+     ]
+    },
+    "description": {
+     "type": "string"
+    },
+    "detail": {
+     "type": "object",
+     "additionalProperties": {}
+    }
+   },
+   "required": [
+    "kind",
+    "description",
+    "detail"
+   ],
+   "additionalProperties": false
+  },
+  "Shader": {
+   "type": "object",
+   "properties": {
+    "stage": {
+     "type": "string",
+     "enum": [
+      "vertex",
+      "fragment",
+      "object",
+      "mesh",
+      "tile",
+      "kernel"
+     ]
+    },
+    "entry": {
+     "type": "string"
+    },
+    "source": {
+     "type": "string"
+    },
+    "prelude": {
+     "type": "string"
+    },
+    "language_version": {
+     "enum": [
+      "default",
+      "3.0"
+     ]
+    },
+    "fast_math": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "stage",
+    "entry",
+    "source",
+    "prelude",
+    "language_version",
+    "fast_math"
+   ],
+   "additionalProperties": false
+  },
+  "StencilAttachment": {
+   "type": "object",
+   "properties": {
+    "format": {
+     "type": "string",
+     "enum": [
+      "r8_unorm",
+      "r16_unorm",
+      "r16_float",
+      "rg8_unorm",
+      "r32_uint",
+      "r32_float",
+      "rg16_unorm",
+      "rg16_float",
+      "rgba8_unorm",
+      "rgba8_unorm_srgb",
+      "rgba8_snorm",
+      "rgba8_uint",
+      "bgra8_unorm",
+      "rgb10a2_unorm",
+      "rg11b10_float",
+      "rgba16_unorm",
+      "rgba16_float",
+      "rgba32_sint",
+      "rgba32_float",
+      "bc1_rgba",
+      "bc3_rgba",
+      "bc4_r_unorm",
+      "bc5_rg_unorm",
+      "bc6h_rgb_ufloat",
+      "bc7_rgba_unorm",
+      "eac_r11_unorm",
+      "eac_rg11_unorm",
+      "eac_rgba8",
+      "etc2_rgb8",
+      "astc_4x4_ldr",
+      "astc_8x8_ldr",
+      "astc_8x8_hdr",
+      "depth16_unorm",
+      "depth32_float",
+      "stencil8",
+      "depth24_unorm_stencil8",
+      "depth32_float_stencil8"
+     ]
+    },
+    "width": {
+     "type": "integer"
+    },
+    "height": {
+     "type": "integer"
+    },
+    "samples": {
+     "type": "integer"
+    },
+    "load": {
+     "type": "string",
+     "enum": [
+      "clear",
+      "load",
+      "dontcare"
+     ]
+    },
+    "store": {
+     "type": "string",
+     "enum": [
+      "store",
+      "dontcare",
+      "resolve",
+      "store_and_resolve"
+     ]
+    },
+    "clear": {
+     "type": "integer"
+    },
+    "texture": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/TextureInfo"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "initial": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/Initial"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "format",
+    "width",
+    "height",
+    "samples",
+    "load",
+    "store",
+    "clear",
+    "texture",
+    "initial"
+   ],
+   "additionalProperties": false
+  },
+  "StencilFace": {
+   "type": "object",
+   "properties": {
+    "compare": {
+     "type": "string",
+     "enum": [
+      "never",
+      "less",
+      "equal",
+      "less_equal",
+      "greater",
+      "not_equal",
+      "greater_equal",
+      "always"
+     ]
+    },
+    "fail_op": {
+     "type": "string",
+     "enum": [
+      "keep",
+      "zero",
+      "replace",
+      "increment_clamp",
+      "decrement_clamp",
+      "invert",
+      "increment_wrap",
+      "decrement_wrap"
+     ]
+    },
+    "depth_fail_op": {
+     "type": "string",
+     "enum": [
+      "keep",
+      "zero",
+      "replace",
+      "increment_clamp",
+      "decrement_clamp",
+      "invert",
+      "increment_wrap",
+      "decrement_wrap"
+     ]
+    },
+    "pass_op": {
+     "type": "string",
+     "enum": [
+      "keep",
+      "zero",
+      "replace",
+      "increment_clamp",
+      "decrement_clamp",
+      "invert",
+      "increment_wrap",
+      "decrement_wrap"
+     ]
+    },
+    "read_mask": {
+     "type": "integer"
+    },
+    "write_mask": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "compare",
+    "fail_op",
+    "depth_fail_op",
+    "pass_op",
+    "read_mask",
+    "write_mask"
+   ],
+   "additionalProperties": false
+  },
+  "Targets": {
+   "type": "object",
+   "properties": {
+    "width": {
+     "type": "integer"
+    },
+    "height": {
+     "type": "integer"
+    },
+    "layers": {
+     "type": "integer"
+    },
+    "render_target_array_length": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "color": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/ColorAttachment"
+     }
+    },
+    "depth": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/DepthAttachment"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "stencil": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/StencilAttachment"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "visibility_buffer": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/VisibilityBuffer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "width",
+    "height",
+    "layers",
+    "render_target_array_length",
+    "color",
+    "depth",
+    "stencil",
+    "visibility_buffer"
+   ],
+   "additionalProperties": false
+  },
+  "Tessellation": {
+   "type": "object",
+   "properties": {
+    "patch_type": {
+     "enum": [
+      "triangle",
+      "quad"
+     ]
+    },
+    "control_points": {
+     "type": "integer"
+    },
+    "partition": {
+     "enum": [
+      "pow2",
+      "integer",
+      "fractional_odd",
+      "fractional_even"
+     ]
+    },
+    "max_factor": {
+     "type": "integer"
+    },
+    "factor_step_function": {
+     "enum": [
+      "constant",
+      "per_patch",
+      "per_instance",
+      "per_patch_and_per_instance"
+     ]
+    },
+    "output_winding": {
+     "enum": [
+      "cw",
+      "ccw"
+     ]
+    },
+    "control_point_index_type": {
+     "enum": [
+      "none",
+      "uint16",
+      "uint32"
+     ]
+    }
+   },
+   "required": [
+    "patch_type",
+    "control_points",
+    "partition",
+    "max_factor",
+    "factor_step_function",
+    "output_winding",
+    "control_point_index_type"
+   ],
+   "additionalProperties": false
+  },
+  "TexContents": {
+   "type": "object",
+   "properties": {
+    "generator": {
+     "type": "string"
+    },
+    "params": {
+     "type": "object",
+     "additionalProperties": {}
+    },
+    "description": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "generator",
+    "params",
+    "description"
+   ],
+   "additionalProperties": false
+  },
+  "Texture": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "type": {
+     "enum": [
+      "2d",
+      "2d_array",
+      "3d",
+      "cube"
+     ]
+    },
+    "format": {
+     "type": "string",
+     "enum": [
+      "r8_unorm",
+      "r16_unorm",
+      "r16_float",
+      "rg8_unorm",
+      "r32_uint",
+      "r32_float",
+      "rg16_unorm",
+      "rg16_float",
+      "rgba8_unorm",
+      "rgba8_unorm_srgb",
+      "rgba8_snorm",
+      "rgba8_uint",
+      "bgra8_unorm",
+      "rgb10a2_unorm",
+      "rg11b10_float",
+      "rgba16_unorm",
+      "rgba16_float",
+      "rgba32_sint",
+      "rgba32_float",
+      "bc1_rgba",
+      "bc3_rgba",
+      "bc4_r_unorm",
+      "bc5_rg_unorm",
+      "bc6h_rgb_ufloat",
+      "bc7_rgba_unorm",
+      "eac_r11_unorm",
+      "eac_rg11_unorm",
+      "eac_rgba8",
+      "etc2_rgb8",
+      "astc_4x4_ldr",
+      "astc_8x8_ldr",
+      "astc_8x8_hdr",
+      "depth16_unorm",
+      "depth32_float",
+      "stencil8",
+      "depth24_unorm_stencil8",
+      "depth32_float_stencil8"
+     ]
+    },
+    "width": {
+     "type": "integer"
+    },
+    "height": {
+     "type": "integer"
+    },
+    "depth": {
+     "type": "integer"
+    },
+    "array_length": {
+     "type": "integer"
+    },
+    "mip_levels": {
+     "type": "integer"
+    },
+    "usage": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "storage": {
+     "enum": [
+      "shared",
+      "private"
+     ]
+    },
+    "contents": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/TexContents"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "name",
+    "type",
+    "format",
+    "width",
+    "height",
+    "depth",
+    "array_length",
+    "mip_levels",
+    "usage",
+    "storage",
+    "contents"
+   ],
+   "additionalProperties": false
+  },
+  "TextureInfo": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "type": {
+     "enum": [
+      "2d",
+      "2d_multisample",
+      "2d_array",
+      "cube",
+      "3d"
+     ]
+    },
+    "format": {
+     "type": "string",
+     "enum": [
+      "r8_unorm",
+      "r16_unorm",
+      "r16_float",
+      "rg8_unorm",
+      "r32_uint",
+      "r32_float",
+      "rg16_unorm",
+      "rg16_float",
+      "rgba8_unorm",
+      "rgba8_unorm_srgb",
+      "rgba8_snorm",
+      "rgba8_uint",
+      "bgra8_unorm",
+      "rgb10a2_unorm",
+      "rg11b10_float",
+      "rgba16_unorm",
+      "rgba16_float",
+      "rgba32_sint",
+      "rgba32_float",
+      "bc1_rgba",
+      "bc3_rgba",
+      "bc4_r_unorm",
+      "bc5_rg_unorm",
+      "bc6h_rgb_ufloat",
+      "bc7_rgba_unorm",
+      "eac_r11_unorm",
+      "eac_rg11_unorm",
+      "eac_rgba8",
+      "etc2_rgb8",
+      "astc_4x4_ldr",
+      "astc_8x8_ldr",
+      "astc_8x8_hdr",
+      "depth16_unorm",
+      "depth32_float",
+      "stencil8",
+      "depth24_unorm_stencil8",
+      "depth32_float_stencil8"
+     ]
+    },
+    "width": {
+     "type": "integer"
+    },
+    "height": {
+     "type": "integer"
+    },
+    "depth": {
+     "type": "integer"
+    },
+    "array_length": {
+     "type": "integer"
+    },
+    "mip_levels": {
+     "type": "integer"
+    },
+    "samples": {
+     "type": "integer"
+    },
+    "storage": {
+     "enum": [
+      "shared",
+      "private"
+     ]
+    },
+    "usage": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "allow_gpu_optimized_contents": {
+     "type": "boolean"
+    },
+    "compression": {
+     "enum": [
+      "lossless",
+      "lossy"
+     ]
+    }
+   },
+   "required": [
+    "name",
+    "type",
+    "format",
+    "width",
+    "height",
+    "depth",
+    "array_length",
+    "mip_levels",
+    "samples",
+    "storage",
+    "usage",
+    "allow_gpu_optimized_contents",
+    "compression"
+   ],
+   "additionalProperties": false
+  },
+  "TileDispatch": {
+   "type": "object",
+   "properties": {
+    "threads_per_tile": {
+     "type": "array",
+     "items": {
+      "type": "integer"
+     }
+    }
+   },
+   "required": [
+    "threads_per_tile"
+   ],
+   "additionalProperties": false
+  },
+  "VertexAttribute": {
+   "type": "object",
+   "properties": {
+    "index": {
+     "type": "integer"
+    },
+    "format": {
+     "type": "string",
+     "enum": [
+      "float",
+      "float2",
+      "float3",
+      "float4",
+      "half2",
+      "half4",
+      "uchar4_norm",
+      "char4_norm",
+      "ushort2_norm",
+      "short2",
+      "int",
+      "uint",
+      "uint1010102_norm",
+      "uchar4",
+      "short4_norm"
+     ]
+    },
+    "offset": {
+     "type": "integer"
+    },
+    "buffer": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "index",
+    "format",
+    "offset",
+    "buffer"
+   ],
+   "additionalProperties": false
+  },
+  "VertexBufferLayout": {
+   "type": "object",
+   "properties": {
+    "buffer": {
+     "type": "integer"
+    },
+    "stride": {
+     "type": "integer"
+    },
+    "step_function": {
+     "enum": [
+      "per_vertex",
+      "per_instance",
+      "per_patch",
+      "per_patch_control_point",
+      "constant"
+     ]
+    },
+    "step_rate": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "buffer",
+    "stride",
+    "step_function",
+    "step_rate"
+   ],
+   "additionalProperties": false
+  },
+  "VertexLayout": {
+   "type": "object",
+   "properties": {
+    "attributes": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/VertexAttribute"
+     }
+    },
+    "layouts": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/VertexBufferLayout"
+     }
+    }
+   },
+   "required": [
+    "attributes",
+    "layouts"
+   ],
+   "additionalProperties": false
+  },
+  "Viewport": {
+   "type": "object",
+   "properties": {
+    "x": {
+     "type": "number"
+    },
+    "y": {
+     "type": "number"
+    },
+    "w": {
+     "type": "number"
+    },
+    "h": {
+     "type": "number"
+    },
+    "znear": {
+     "type": "number"
+    },
+    "zfar": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "x",
+    "y",
+    "w",
+    "h",
+    "znear",
+    "zfar"
+   ],
+   "additionalProperties": false
+  },
+  "Visibility": {
+   "type": "object",
+   "properties": {
+    "mode": {
+     "enum": [
+      "boolean",
+      "counting"
+     ]
+    },
+    "offset": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "mode",
+    "offset"
+   ],
+   "additionalProperties": false
+  },
+  "VisibilityBuffer": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "size": {
+     "type": "integer"
+    },
+    "fill_byte": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "name",
+    "size",
+    "fill_byte"
+   ],
+   "additionalProperties": false
+  }
+ }
+}

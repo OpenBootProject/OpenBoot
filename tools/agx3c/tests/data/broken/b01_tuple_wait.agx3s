@@ -1,0 +1,8 @@
+; WRONG: R7 (4th word of a pending quad load) is read without the token-8 wait; the first waited read comes later and reads R4
+op14980 R1, #0x100000, SR_TP_IN_GRID_X, #0x0
+op13582 R4_R5_R6_R7, #0x2001800000, #0x200008f2, U0/8, #0x0, R1, #0x0, #0x0, #0x10
+op11082 R8, #0x0, R7, #0x10, R6, #0x10
+op11082 R9, #0x80000000, R4, #0x10, R5, #0x10
+op11082 R8, #0x0, R8, #0x10, R9, #0x10
+op17333 R8, #0x10, #0x20000812, U2/8, #0x0, R1, #0x10, #0x0, #0x4
+op706 #0x0

@@ -1,0 +1,43 @@
+## @file
+# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2026 Sasha Kot
+##
+
+[Defines]
+  INF_VERSION       = 0x00010005
+  BASE_NAME         = OpenBootXhciPciDxe
+  FILE_GUID         = 9c5f7e12-0d65-4ef0-a5c0-663c283b1001
+  MODULE_TYPE       = DXE_DRIVER
+  ENTRY_POINT       = OpenBootXhciPciInitialize
+
+[Sources]
+  OpenBootXhciPciDxe.c
+
+[Packages]
+  ArmPkg/ArmPkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  MdePkg/MdePkg.dec
+  OpenBootPkg/OpenBootPkg.dec
+
+[LibraryClasses]
+  CacheMaintenanceLib
+  ArmLib
+  BaseMemoryLib
+  DebugLib
+  DevicePathLib
+  IoLib
+  MemoryAllocationLib
+  OpenBootDmaLib
+  OpenBootHandoffLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+
+[Guids]
+  gOpenBootStorageDevicePathGuid
+
+[Protocols]
+  gEfiDevicePathProtocolGuid
+  gEfiPciIoProtocolGuid
+
+[Depex]
+  TRUE

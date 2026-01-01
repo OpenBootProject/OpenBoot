@@ -1,0 +1,431 @@
+<?xml version="1.0"?>
+<!-- agx3 descriptor and array objects of a render pass (D0 descriptor pool, D1 attachment descriptors, D5 fragment data) and texture state.
+     Sources: agx3-render-and-firmware-reference.md 5.5-5.11, render-recipe-report.md, render-state-report.md, tools/agx3asm/texfmt.py (build_state, 44 captured states byte for byte).
+     Status (mandatory on every field): P = proven (a render_state DB row of confidence P, a reference statement, an ANSWER of the analysis, or a named one-change scene
+     pair; the source is in evidence="..."), H = marked inference, U = unknown (unk_*) or zero in every captured object (zero_*).  rs:<text> = render_state row, ref x.y = section of
+     agx3-render-and-firmware-reference.md.
+     ScissorEntry, DepthBiasEntry and Sampler are defined in agx3_cmd.xml and are not repeated here.  Regenerate: see the module docstring of desc.py -->
+<agx3_desc>
+  <import file="agx3_cmd.xml"/>
+  <enum name="TexType">
+    <value name="Tex1D" value="32"/>
+    <value name="Tex2D" value="34"/>
+    <value name="Tex2DArray" value="35"/>
+    <value name="Tex2DMS" value="36"/>   <!-- 2-D multisample: r_ms2 / r_ms4 / r_ms8, r3_ms*, r_clear_ms4, r2_clrsz_ms4: pair r_tri (34) vs r_ms4 (36) -->
+    <value name="Tex3D" value="37"/>
+    <value name="TexCube" value="38"/>
+  </enum>
+  <enum name="Swizzle3">
+    <value name="R" value="0"/>
+    <value name="G" value="1"/>
+    <value name="B" value="2"/>
+    <value name="A" value="3"/>
+    <value name="One" value="4"/>
+    <value name="Zero" value="5"/>
+  </enum>
+  <enum name="Swizzle2">
+    <value name="R" value="0"/>
+    <value name="G" value="1"/>
+    <value name="B" value="2"/>
+    <value name="A" value="3"/>
+  </enum>
+  <!-- 32-byte texture state, read form (same words for compute, fragment sampling and render-target reads) -->
+  <struct name="TexStateRead" size="32">
+    <field name="type" start="0" size="6" type="TexType" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327); tools/agx3asm/texfmt.py build_state reproduces 44 captured states byte for byte"/>  <!-- bits 5:0: 0x20 1-D, 0x22 2-D, 0x23 array, 0x25 3-D, 0x26 cube (0x24 2-D multisample, TexType.Tex2DMS) -->
+    <field name="format_hi" start="6" size="2" type="uint" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327); tools/agx3asm/texfmt.py build_state reproduces 44 captured states byte for byte"/>  <!-- format code = format_lo | format_hi &lt;&lt; 8 (byte1 | (byte0 >> 6) &lt;&lt; 8); see desc.format_code -->
+    <field name="format_lo" start="8" size="8" type="uint" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327); tools/agx3asm/texfmt.py build_state reproduces 44 captured states byte for byte"/>
+    <field name="swz_r" start="16" size="3" type="Swizzle3" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327); tools/agx3asm/texfmt.py build_state reproduces 44 captured states byte for byte"/>  <!-- read swizzle bits 27:16 (0x688 RGBA, 0x968 R): 3 bits per channel -->
+    <field name="swz_g" start="19" size="3" type="Swizzle3" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327); tools/agx3asm/texfmt.py build_state reproduces 44 captured states byte for byte"/>
+    <field name="swz_b" start="22" size="3" type="Swizzle3" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327); tools/agx3asm/texfmt.py build_state reproduces 44 captured states byte for byte"/>
+    <field name="swz_a" start="25" size="3" type="Swizzle3" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327); tools/agx3asm/texfmt.py build_state reproduces 44 captured states byte for byte"/>
+    <field name="width_m1" start="28" size="15" type="uint" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327); tools/agx3asm/texfmt.py build_state reproduces 44 captured states byte for byte"/>  <!-- W-1, one 15-bit value across words 0 and 1 -->
+    <field name="height_m1" start="43" size="15" type="uint" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327); tools/agx3asm/texfmt.py build_state reproduces 44 captured states byte for byte"/>  <!-- H-1 -->
+    <field name="sample_code" start="58" size="2" type="uint" status="H"/>  <!-- bits 58..59: 0 at 1x and 2x, 1 at 4x (16 scenes), 2 at 8x (r_ms8, r3_ms8_sr); follows the sample count (matches Mesa's sample-count encoding) -->
+    <field name="multi_level" start="60" size="1" type="bool" status="H"/>  <!-- w1 bit 28: more than one mip level -->
+    <field name="compressed_w1" start="61" size="1" type="bool" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327); tools/agx3asm/texfmt.py build_state reproduces 44 captured states byte for byte"/>  <!-- w1 bit 29: lossless compression mark -->
+    <field name="zero_004_b30" start="62" size="2" type="hex" status="U"/>
+    <field name="base_lo" start="64" size="32" type="uint" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327); tools/agx3asm/texfmt.py build_state reproduces 44 captured states byte for byte"/>
+    <field name="base_hi" start="96" size="12" type="uint" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327); tools/agx3asm/texfmt.py build_state reproduces 44 captured states byte for byte"/>
+    <field name="unk_00c_b12" start="108" size="2" type="hex" status="U"/>
+    <field name="depth_m1" start="110" size="14" type="uint" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327); tools/agx3asm/texfmt.py build_state reproduces 44 captured states byte for byte"/>  <!-- array / 3-D depth - 1 -->
+    <field name="zero_00c_b28" start="124" size="1" type="hex" status="U"/>
+    <field name="srgb" start="125" size="1" type="bool" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327); tools/agx3asm/texfmt.py build_state reproduces 44 captured states byte for byte"/>  <!-- w3 bit 29 -->
+    <field name="unk_00c_b30" start="126" size="1" type="hex" status="U"/>
+    <field name="compressed_w3" start="127" size="1" type="bool" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327); tools/agx3asm/texfmt.py build_state reproduces 44 captured states byte for byte"/>  <!-- w3 bit 31: compression mark -->
+    <field name="tag_lo" start="128" size="32" type="uint" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327); tools/agx3asm/texfmt.py build_state reproduces 44 captured states byte for byte"/>
+    <field name="tag_hi" start="160" size="12" type="uint" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327); tools/agx3asm/texfmt.py build_state reproduces 44 captured states byte for byte"/>
+    <field name="unk_014_b12" start="172" size="4" type="hex" status="U"/>  <!-- 1 in the compact texture state of r3_rt_mip1 (a mip-level view), zero in every other state -->
+    <field name="levels_m1" start="176" size="8" type="uint" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327); tools/agx3asm/texfmt.py build_state reproduces 44 captured states byte for byte"/>  <!-- mip level count - 1 -->
+    <field name="unk_014_b24" start="184" size="8" type="hex" status="U" evidence="proven by the analysis result (status P) but kept U: unk_* names must be status U, a rename is a name change. ANSWER Q14 C, hardware fact (pair r3_fbc_lossy vs r_tri, one change): lossy compression = texture state and PBE write state qword 2 bits 56-61 (state bits 184..189) = 0x30, lossless 0; only the 0x30 (2:1) value is known, other ratios / formats U"/>
+    <field name="unk_018" start="192" size="32" type="hex" status="U"/>
+    <field name="zero_01c" start="224" size="32" type="hex" status="U"/>
+    <address name="base" hi="base_hi" lo="base_lo" shift="4" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327); tools/agx3asm/texfmt.py build_state reproduces 44 captured states byte for byte"/>
+    <address name="tag" hi="tag_hi" lo="tag_lo" shift="4" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327); tools/agx3asm/texfmt.py build_state reproduces 44 captured states byte for byte"/>
+  </struct>
+  <!-- 32-byte texture state, write / PBE store form (same words for compute, fragment sampling and render-target reads) -->
+  <struct name="TexStateWrite" size="32">
+    <field name="type" start="0" size="6" type="TexType" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327, PBE store form #1386, #1405)"/>  <!-- bits 5:0: 0x20 1-D, 0x22 2-D, 0x23 array, 0x25 3-D, 0x26 cube (0x24 2-D multisample, TexType.Tex2DMS) -->
+    <field name="format_hi" start="6" size="2" type="uint" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327, PBE store form #1386, #1405)"/>  <!-- format code = format_lo | format_hi &lt;&lt; 8 (byte1 | (byte0 >> 6) &lt;&lt; 8); see desc.format_code -->
+    <field name="format_lo" start="8" size="8" type="uint" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327, PBE store form #1386, #1405)"/>
+    <field name="swz_r" start="16" size="2" type="Swizzle2" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327, PBE store form #1386, #1405)"/>  <!-- write swizzle bits 23:16 (0xe4 RGBA, 0xc6 BGRA): 2 bits per channel -->
+    <field name="swz_g" start="18" size="2" type="Swizzle2" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327, PBE store form #1386, #1405)"/>
+    <field name="swz_b" start="20" size="2" type="Swizzle2" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327, PBE store form #1386, #1405)"/>
+    <field name="swz_a" start="22" size="2" type="Swizzle2" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327, PBE store form #1386, #1405)"/>
+    <field name="width_m1" start="24" size="15" type="uint" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327, PBE store form #1386, #1405)"/>  <!-- W-1, one 15-bit value across words 0 and 1 -->
+    <field name="height_m1" start="39" size="15" type="uint" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327, PBE store form #1386, #1405)"/>  <!-- H-1 -->
+    <field name="unk_004_b22" start="54" size="4" type="hex" status="U"/>
+    <field name="sample_code" start="58" size="2" type="uint" status="H"/>  <!-- bits 58..59, as in the read state: 1 at 4x (14 scenes), 2 at 8x (r_ms8, r3_ms8_sr) -->
+    <field name="multi_level" start="60" size="1" type="bool" status="H"/>  <!-- w1 bit 28: more than one mip level -->
+    <field name="compressed_w1" start="61" size="1" type="bool" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327, PBE store form #1386, #1405)"/>  <!-- w1 bit 29: lossless compression mark -->
+    <field name="zero_004_b30" start="62" size="2" type="hex" status="U"/>
+    <field name="base_lo" start="64" size="32" type="uint" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327, PBE store form #1386, #1405)"/>
+    <field name="base_hi" start="96" size="12" type="uint" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327, PBE store form #1386, #1405)"/>
+    <field name="depth_m1" start="108" size="14" type="uint" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327, PBE store form #1386, #1405)"/>  <!-- array / 3-D depth - 1 -->
+    <field name="unk_00c_b26" start="122" size="3" type="hex" status="U"/>
+    <field name="srgb" start="125" size="1" type="bool" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327, PBE store form #1386, #1405)"/>  <!-- w3 bit 29 -->
+    <field name="zero_00c_b30" start="126" size="1" type="hex" status="U"/>
+    <field name="compressed_w3" start="127" size="1" type="bool" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327, PBE store form #1386, #1405)"/>  <!-- w3 bit 31: compression mark -->
+    <field name="tag_lo" start="128" size="32" type="uint" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327, PBE store form #1386, #1405)"/>
+    <field name="tag_hi" start="160" size="12" type="uint" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327, PBE store form #1386, #1405)"/>
+    <field name="zero_014_b12" start="172" size="4" type="hex" status="U"/>
+    <field name="levels_m1" start="176" size="8" type="uint" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327, PBE store form #1386, #1405)"/>  <!-- mip level count - 1 -->
+    <field name="unk_014_b24" start="184" size="8" type="hex" status="U" evidence="proven by the analysis result (status P) but kept U: unk_* names must be status U, a rename is a name change. ANSWER Q14 C, hardware fact (pair r3_fbc_lossy vs r_tri, one change): lossy compression = texture state and PBE write state qword 2 bits 56-61 (state bits 184..189) = 0x30, lossless 0; only the 0x30 (2:1) value is known, other ratios / formats U"/>
+    <field name="zero_018" start="192" size="32" type="hex" count="2" status="U"/>
+    <address name="base" hi="base_hi" lo="base_lo" shift="4" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327, PBE store form #1386, #1405)"/>
+    <address name="tag" hi="tag_hi" lo="tag_lo" shift="4" status="P" evidence="ref 5.9 (#1016, #1201, #1202, #1327, PBE store form #1386, #1405)"/>
+  </struct>
+  <!-- per-target tile-buffer format word (D1 set +0x2d0 + 4 * i) -->
+  <struct name="TileFormat" size="4">
+    <field name="tile_format" start="0" size="8" type="hex" status="P" evidence="rs: MRT tile-buffer layout (D1+0x2d0+4i, 7:0); ref 5.7"/>  <!-- tile format: 0x83 RGBA8, 0x8c RGBA16F -->
+    <field name="unk_000_b8" start="8" size="6" type="hex" status="U"/>
+    <field name="tile_slot" start="14" size="18" type="uint" status="H"/>  <!-- offset of the target in the tile buffer in 4-byte units (bits 31:14); 0x40 + the tile offset in 4-byte units (r_mrt4_f16: 64, 66, 68, 70), NOT 0x40 + target index -->
+  </struct>
+  <!-- D1 set +0x2f0: active-target mask and per-pixel size class -->
+  <struct name="TargetMaskWord" size="4">
+    <field name="target_mask" start="0" size="8" type="hex" status="H"/>  <!-- one bit per active colour target; 8 bits (G3DEC 2.a: 0xff for 8 targets) -->
+    <field name="msaa_code" start="8" size="4" type="hex" status="H"/>  <!-- 5 * log2(samples) (0xa at 4x; was unk_000_b4 = this value << 4) -->
+    <field name="unk_000_b12" start="12" size="3" type="hex" status="U"/>
+    <field name="size_class" start="15" size="4" type="hex" status="H"/>  <!-- bits 18:15 = tile bytes per pixel / 8 (3 at 24 B, 4 at 32 B, 8 at 64 B: a 4-bit field, G3DEC 2.a) -->
+    <field name="unk_000_b19" start="19" size="13" type="hex" default="0x8" status="U"/>  <!-- was unk_000_b18 = 0x10: the same bit 22 -->
+  </struct>
+  <!-- Blocks shared by the AttachSetN / StoreSetN structs.  Struct names and member lists are what desc.py selects by render-target count
+       (AttachSet<n> / StoreSet<n>); only the middle of an attachment set (the texture-state array and the words after it) differs per n. -->
+  <fragment name="attach_head">
+    <field name="tex_list_va" start="0" size="64" type="va64" status="P" evidence="rs: MRT per-target state (D1+0x20+0x20*i)"/>  <!-- pointer to the per-target texture states (set + 0x20) -->
+    <field name="second_list_va" start="64" size="64" type="va64" status="H"/>  <!-- pointer to the second list (set + 0x120): samplers in the common layout -->
+    <field name="zero_010" start="128" size="32" type="hex" count="4" status="U"/>
+  </fragment>
+  <fragment name="attach_samplers">
+    <field name="sampler_0" start="2304" type="Sampler" status="H"/>  <!-- 8-byte sampler, the Sampler struct of agx3_cmd.xml; the slot is a sampler in all 874 sets of the three corpora -->
+    <field name="zero_128" start="2368" size="32" type="hex" count="6" status="U"/>
+    <field name="sampler_1" start="2560" type="Sampler" status="H"/>  <!-- default sampler -->
+    <field name="zero_148" start="2624" size="32" type="hex" count="6" status="U"/>
+    <field name="unk_160" start="2816" size="64" type="va64" status="U"/>  <!-- pointer to +0x168 -->
+  </fragment>
+  <fragment name="attach_tail">
+    <field name="target_mask_copy" start="2912" size="32" type="hex" status="H"/>  <!-- same bits as target_mask_word -->
+    <field name="clear_colour" start="2944" size="32" type="float" count="16" status="P" evidence="ref 5.8: clear colour of target i at +0x170 + 0x10 * i, floats k / 255"/>  <!-- clear colour of target i at +0x170 + 0x10 * i, floats k / 255 -->
+    <field name="zero_1b0" start="3456" size="32" type="hex" count="16" status="U"/>
+    <field name="unk_1f0" start="3968" size="32" type="float" count="24" status="U"/>  <!-- per-target 1.0 / 0.0 pattern, 6 floats per target -->
+    <field name="zero_250" start="4736" size="32" type="hex" count="32" status="U"/>
+    <field name="tile_format" start="5760" size="32" type="TileFormat" count="4" status="P" evidence="rs: MRT tile-buffer layout"/>
+    <field name="zero_2e0" start="5888" size="32" type="hex" count="4" status="U"/>
+    <field name="target_mask_word" start="6016" size="32" type="TargetMaskWord" status="H"/>
+    <field name="zero_2f4" start="6048" size="32" type="hex" count="3" status="U"/>
+  </fragment>
+  <fragment name="store_head">
+    <field name="write_list_va" start="0" size="64" type="va64" status="P" evidence="ref 5.9: pointer to the PBE store states (set + 0x20); StoreSet1 in 208 scenes"/>  <!-- pointer to the write (PBE) states, set + 0x20 -->
+    <field name="unk_008" start="64" size="32" type="hex" default="0xffffffff" status="U"/>
+    <field name="unk_00c" start="96" size="32" type="hex" default="0xffffffff" status="U"/>
+    <field name="unk_010" start="128" size="32" type="hex" default="0xffffffff" status="U"/>
+    <field name="unk_014" start="160" size="32" type="hex" default="0xffffffff" status="U"/>
+    <field name="unk_018" start="192" size="32" type="hex" default="0xffffffff" status="U"/>
+  </fragment>
+  <!-- D1 attachment descriptor set (two per pass at +0 and +0x300): 0 colour target texture state(s) -->
+  <struct name="AttachSet0" size="768">
+    <include fragment="attach_head"/>
+    <field name="unk_020" start="256" size="32" type="hex" status="U"/>
+    <field name="unk_024" start="288" size="32" type="hex" status="U"/>
+    <field name="zero_028" start="320" size="32" type="hex" count="16" status="U"/>
+    <field name="l5_base_068" start="832" size="32" type="va_lo32" status="H"/>  <!-- 0x68000 = L5 base, as in D0Draw (finding 17) -->
+    <field name="l5_base_06c" start="864" size="32" type="va_lo32" status="H"/>
+    <field name="unk_070" start="896" size="32" type="hex" status="U"/>
+    <field name="zero_074" start="928" size="32" type="hex" status="U"/>
+    <field name="l5_base_078" start="960" size="32" type="va_lo32" status="H"/>
+    <field name="zero_07c" start="992" size="32" type="hex" count="41" status="U"/>
+    <include fragment="attach_samplers"/>
+    <field name="zero_168" start="2880" size="32" type="hex" status="U"/>
+    <include fragment="attach_tail"/>
+  </struct>
+  <!-- D1 attachment descriptor set (two per pass at +0 and +0x300): 1 colour target texture state(s) -->
+  <struct name="AttachSet1" size="768">
+    <include fragment="attach_head"/>
+    <field name="tex" start="256" size="256" type="TexStateRead" count="1" status="P" evidence="rs: MRT per-target state; ref 5.9"/>  <!-- per-target texture state -->
+    <field name="zero_040" start="512" size="32" type="hex" count="56" status="U"/>
+    <include fragment="attach_samplers"/>
+    <field name="unk_168" start="2880" size="32" type="hex" status="U"/>
+    <include fragment="attach_tail"/>
+  </struct>
+  <!-- D1 attachment descriptor set (two per pass at +0 and +0x300): 2 colour target texture state(s).  NEVER INSTANTIATED in any corpus (AttachSet0 15, AttachSet1 478, AttachSet4 4 decoded):
+       the unk_ layout below is not observed; every named field is H -->
+  <struct name="AttachSet2" size="768">
+    <include fragment="attach_head"/>
+    <field name="tex" start="256" size="256" type="TexStateRead" count="2" status="H"/>  <!-- per-target texture state; the ORDER is H: r_mrt4 has D1 tex[0..3] = RT3..RT0 against trailer slots 24, 23, 22, 21 (allocation order suggests tex[0] = colour attachment 0 and a reversed trailer), the render_state row says last-to-first: unresolved -->
+    <field name="unk_060" start="768" size="32" type="hex" status="U"/>
+    <field name="unk_064" start="800" size="32" type="hex" status="U"/>
+    <field name="unk_068" start="832" size="32" type="hex" status="U"/>
+    <field name="unk_06c" start="864" size="32" type="hex" status="U"/>
+    <field name="unk_070" start="896" size="32" type="hex" status="U"/>
+    <field name="unk_074" start="928" size="32" type="hex" status="U"/>
+    <field name="unk_078" start="960" size="32" type="hex" status="U"/>
+    <field name="unk_07c" start="992" size="32" type="hex" status="U"/>
+    <field name="unk_080" start="1024" size="32" type="hex" status="U"/>
+    <field name="unk_084" start="1056" size="32" type="hex" status="U"/>
+    <field name="unk_088" start="1088" size="32" type="hex" status="U"/>
+    <field name="unk_08c" start="1120" size="32" type="hex" status="U"/>
+    <field name="unk_090" start="1152" size="32" type="hex" status="U"/>
+    <field name="unk_094" start="1184" size="32" type="hex" status="U"/>
+    <field name="unk_098" start="1216" size="32" type="hex" count="34" status="U"/>
+    <include fragment="attach_samplers"/>
+    <field name="unk_168" start="2880" size="32" type="hex" status="U"/>
+    <include fragment="attach_tail"/>
+  </struct>
+  <!-- D1 attachment descriptor set (two per pass at +0 and +0x300): 3 colour target texture state(s).  NEVER INSTANTIATED in any corpus: untested layout, named fields H -->
+  <struct name="AttachSet3" size="768">
+    <include fragment="attach_head"/>
+    <field name="tex" start="256" size="256" type="TexStateRead" count="3" status="H"/>  <!-- per-target texture state; the ORDER is H: r_mrt4 has D1 tex[0..3] = RT3..RT0 against trailer slots 24, 23, 22, 21 (allocation order suggests tex[0] = colour attachment 0 and a reversed trailer), the render_state row says last-to-first: unresolved -->
+    <field name="unk_080" start="1024" size="32" type="hex" status="U"/>
+    <field name="unk_084" start="1056" size="32" type="hex" status="U"/>
+    <field name="unk_088" start="1088" size="32" type="hex" status="U"/>
+    <field name="unk_08c" start="1120" size="32" type="hex" status="U"/>
+    <field name="unk_090" start="1152" size="32" type="hex" status="U"/>
+    <field name="unk_094" start="1184" size="32" type="hex" status="U"/>
+    <field name="unk_098" start="1216" size="32" type="hex" count="34" status="U"/>
+    <include fragment="attach_samplers"/>
+    <field name="unk_168" start="2880" size="32" type="hex" status="U"/>
+    <include fragment="attach_tail"/>
+  </struct>
+  <!-- D1 attachment descriptor set (two per pass at +0 and +0x300): 4 colour target texture state(s) -->
+  <struct name="AttachSet4" size="768">
+    <include fragment="attach_head"/>
+    <field name="tex" start="256" size="256" type="TexStateRead" count="4" status="H"/>  <!-- per-target texture state; the ORDER is H: r_mrt4 has D1 tex[0..3] = RT3..RT0 against trailer slots 24, 23, 22, 21 (allocation order suggests tex[0] = colour attachment 0 and a reversed trailer), the render_state row says last-to-first: unresolved -->
+    <field name="zero_0a0" start="1280" size="32" type="hex" count="32" status="U"/>
+    <include fragment="attach_samplers"/>
+    <field name="unk_168" start="2880" size="32" type="hex" status="U"/>
+    <include fragment="attach_tail"/>
+  </struct>
+  <!-- D1 store set at +0x600: pointer to the PBE store states, 0 target(s).  NEVER INSTANTIATED in any corpus (StoreSet1 208, StoreSet4 2 decoded): untested layout, named fields H -->
+  <struct name="StoreSet0" size="32">
+    <include fragment="store_head"/>
+    <field name="unk_01c" start="224" size="32" type="hex" default="0xffffffff" status="U"/>
+  </struct>
+  <!-- D1 store set at +0x600: pointer to the PBE store states, 1 target(s) -->
+  <struct name="StoreSet1" size="64">
+    <include fragment="store_head"/>
+    <field name="unk_01c" start="224" size="32" type="hex" default="0xffffffff" status="U"/>
+    <field name="write_state" start="256" size="256" type="TexStateWrite" count="1" status="P" evidence="ref 5.9: PBE store state (StoreSet1 in 208 scenes)"/>  <!-- PBE store state of target i -->
+  </struct>
+  <!-- D1 store set at +0x600: pointer to the PBE store states, 2 target(s).  NEVER INSTANTIATED in any corpus (StoreSet1 208, StoreSet4 2 decoded): untested layout, named fields H -->
+  <struct name="StoreSet2" size="96">
+    <include fragment="store_head"/>
+    <field name="unk_01c" start="224" size="32" type="hex" default="0xffffffff" status="U"/>
+    <field name="write_state" start="256" size="256" type="TexStateWrite" count="2" status="H"/>  <!-- PBE store state of target i -->
+  </struct>
+  <!-- D1 store set at +0x600: pointer to the PBE store states, 3 target(s).  NEVER INSTANTIATED in any corpus (StoreSet1 208, StoreSet4 2 decoded): untested layout, named fields H -->
+  <struct name="StoreSet3" size="128">
+    <include fragment="store_head"/>
+    <field name="unk_01c" start="224" size="32" type="hex" default="0xffffffff" status="U"/>
+    <field name="write_state" start="256" size="256" type="TexStateWrite" count="3" status="H"/>  <!-- PBE store state of target i -->
+  </struct>
+  <!-- D1 store set at +0x600: pointer to the PBE store states, 4 target(s) -->
+  <struct name="StoreSet4" size="160">
+    <include fragment="store_head"/>
+    <field name="unk_01c" start="224" size="32" type="hex" default="0xffffffff" status="U"/>
+    <field name="write_state" start="256" size="256" type="TexStateWrite" count="4" status="H"/>  <!-- PBE store state of target i -->
+  </struct>
+  <!-- COMPACT D1 layout (finding of M3d, README / m3d-report 2): a pass that follows an earlier render pass on the same target (setup step "prefill") reuses the pools of the earlier pass,
+       so the pool still holds the earlier pass's objects (plain layout: sets at +0 / +0x300, store set +0x600, tail blocks) and the later pass writes ITS objects from offset 0 on,
+       sized to what they hold, over them.  Its two TA-kernel argument sets at the start of D1:
+       set A (0xa0 bytes): head {texture list = +0x20, sampler list = +0x40}, one texture state, a sampler slot, the default sampler slot, the 1 / 0 / 0 / 1 float pattern
+       set B (0x60 bytes), clear colour kernel: head {+0x20, 0}, the default sampler slot, the clear colour as four floats (k / 255).
+       Other shapes of set B (a StoreSet1 for Load, an AttachSet1 at +0xa0 for DontCare) decode as those structs at their offset.  Sources: r2_clr_C_S, r2_clr_C_D, r2_clrdraw_C_S -->
+  <struct name="CompactSetA" size="160">
+    <field name="tex_list_va" start="0" size="64" type="va64" status="H" evidence="r2_clr_C_S: +0x20 of the set"/>
+    <field name="second_list_va" start="64" size="64" type="va64" status="H" evidence="r2_clr_C_S: +0x40 of the set (samplers); the plain set has +0x120"/>
+    <field name="unk_010" start="128" size="32" type="hex" count="4" status="U"/>
+    <field name="tex" start="256" size="256" type="TexStateRead" count="1" status="H" evidence="r2_clr_C_S: the target's texture state (32 bytes, the read state of AttachSet1.tex[0] of the earlier pass); typed (M3e) so that the base / tag addresses are relocation sites; r3_rt_mip1 sets reserved bits of it that stay the earlier pass's"/>
+    <field name="sampler_0" start="512" type="Sampler" status="H" evidence="r2_clr_C_S: the 8-byte sampler of AttachSet1.sampler_0 at +0x40"/>
+    <field name="unk_048" start="576" size="32" type="hex" count="6" status="U"/>
+    <field name="sampler_1" start="768" type="Sampler" status="H" evidence="r2_clr_C_S: the default sampler at +0x60"/>
+    <field name="unk_068" start="832" size="32" type="hex" count="6" status="U"/>
+    <field name="unit_pattern" start="1024" size="32" type="float" count="4" status="H" evidence="r2_clr_C_S: 1.0 0 0 1.0 at +0x80, as AttachSet1.unk_1f0"/>
+    <field name="unk_090" start="1152" size="32" type="hex" count="4" status="U"/>
+  </struct>
+  <struct name="CompactSetB" size="96">
+    <field name="tex_list_va" start="0" size="64" type="va64" status="H" evidence="r2_clr_C_S: +0x20 of the set"/>
+    <field name="unk_008" start="64" size="32" type="hex" count="6" status="U"/>
+    <field name="sampler_0" start="256" type="Sampler" status="H" evidence="r2_clr_C_S: the default sampler at +0x20"/>
+    <field name="unk_028" start="320" size="32" type="hex" count="6" status="U"/>
+    <field name="clear_colour" start="512" size="32" type="float" count="4" status="P" evidence="r2_clr_C_S: the clear colour 0x11 / 0x22 / 0x33 / 0x44 over 255 at +0x40 of the set (+0xe0 of D1)"/>
+    <field name="unk_050" start="640" size="32" type="hex" count="4" status="U"/>
+  </struct>
+  <!-- D0 descriptor pool (first 0x100 bytes), draw pass -->
+  <struct name="D0Draw" size="256">
+    <field name="visibility_buffer_va" start="0" size="64" type="va64" status="P" evidence="rs: occlusion query buffer (D0+0x0)"/>  <!-- visibility result buffer (occlusion query) -->
+    <field name="l5_base_008" start="64" size="32" type="va_lo32" status="H"/>  <!-- 0x68000 = the L5 base VA (context-switch allocation) in 229 scenes (finding 17): an address, so the symbol L5+0 survives a layout change -->
+    <field name="l5_base_00c" start="96" size="32" type="va_lo32" status="H"/>
+    <field name="unk_010" start="128" size="32" type="hex" default="0x60000000" status="U"/>
+    <field name="zero_014" start="160" size="32" type="hex" status="U"/>
+    <field name="l5_base_018" start="192" size="32" type="va_lo32" status="H"/>
+    <field name="zero_01c" start="224" size="32" type="hex" count="5" status="U"/>
+    <field name="unk_030_a" start="384" size="64" type="va64" status="U"/>
+    <field name="unk_038_b" start="448" size="64" type="va64" status="U"/>
+    <field name="sample_pos_f" start="512" size="32" type="float" count="16" status="P" evidence="ref 5.8: D0+0x40 sample positions as floats; equals user.sample_pos / 16 (desc.find_d0)"/>  <!-- sample positions as floats (x, y per sample, 1/16 pixel units / 16) -->
+    <field name="zero_080" start="1024" size="32" type="hex" count="2" status="U"/>
+    <field name="unk_088" start="1088" size="32" type="hex" status="U"/>
+    <field name="unk_08c" start="1120" size="32" type="hex" status="U" evidence="proven by the analysis result (status P) but kept U: unk_* names must be status U, a rename is a layout-name change. ANSWER Q13 F (static analysis 2, 2026-11-21T03:41Z), hardware fact: D0+0x8c is the u32 baseInstance (r_inst 0, r3_baseinst 2, r3_vattr16 0); the vertex ESL ldimm D0 + 0x8000 + 0x8c with lddev offset -0x8000 reads it"/>
+    <field name="unk_090" start="1152" size="32" type="hex" status="U"/>
+    <field name="zero_094" start="1184" size="32" type="hex" status="U"/>
+    <field name="unk_098" start="1216" size="32" type="hex" status="U"/>
+    <field name="unk_09c" start="1248" size="32" type="hex" status="U"/>
+    <field name="vertex_buffer_va" start="1280" size="64" type="va64" status="P" evidence="rs: vertex buffers (D0+0xa0); pairs r2_t_vsbuf, r2_t_vbo16..4096"/>  <!-- vertex buffer VA + bind offset -->
+    <field name="unk_0a8" start="1344" size="64" type="va64" status="U"/>  <!-- an address in r3_tess_* (X10000018000) and r3_vattr16 (the USC heap), small data words elsewhere (1 / 1 in r_mesh) -->
+    <field name="unk_0b0" start="1408" size="32" type="hex" status="U"/>
+    <field name="unk_0b4" start="1440" size="32" type="hex" status="U"/>
+    <field name="unk_0b8" start="1472" size="32" type="hex" status="U"/>
+    <field name="unk_0bc" start="1504" size="32" type="hex" status="U"/>
+    <field name="unk_0c0" start="1536" size="64" type="va64" status="U"/>  <!-- a heap VA in the 18 scenes whose D0 pool holds fast-clear leftovers (D0+0x88), r_mesh (D0+0xa0): typed as an address -->
+    <field name="unk_0c8" start="1600" size="64" type="va64" status="U"/>
+    <field name="unk_0d0" start="1664" size="32" type="hex" status="U"/>
+    <field name="zero_0d4" start="1696" size="32" type="hex" count="3" status="U"/>
+    <field name="unk_0e0" start="1792" size="64" type="va64" status="U"/>
+    <field name="unk_0e8" start="1856" size="64" type="va64" status="U"/>
+    <field name="zero_0f0" start="1920" size="32" type="hex" count="4" status="U"/>
+  </struct>
+  <!-- D0 pool of the ray-tracing fragment scene (r3_rt_frag, 1x): D0Draw whose words +0x50 / +0x58 are addresses -->
+  <struct name="D0DrawRt" size="256">
+    <field name="visibility_buffer_va" start="0" size="64" type="va64" status="P" evidence="rs: occlusion query buffer (D0+0x0)"/>  <!-- visibility result buffer (occlusion query) -->
+    <field name="l5_base_008" start="64" size="32" type="va_lo32" status="H"/>  <!-- 0x68000 = the L5 base VA (context-switch allocation) in 229 scenes (finding 17): an address, so the symbol L5+0 survives a layout change -->
+    <field name="l5_base_00c" start="96" size="32" type="va_lo32" status="H"/>
+    <field name="unk_010" start="128" size="32" type="hex" default="0x60000000" status="U"/>
+    <field name="zero_014" start="160" size="32" type="hex" status="U"/>
+    <field name="l5_base_018" start="192" size="32" type="va_lo32" status="H"/>
+    <field name="zero_01c" start="224" size="32" type="hex" count="5" status="U"/>
+    <field name="unk_030_a" start="384" size="64" type="va64" status="U"/>
+    <field name="unk_038_b" start="448" size="64" type="va64" status="U"/>
+    <field name="sample_pos_f" start="512" size="32" type="float" count="4" status="P" evidence="ref 5.8: D0+0x40 sample positions as floats (1x: one sample)"/>
+    <field name="unk_050" start="640" size="64" type="va64" status="U"/>  <!-- copies of unk_030_a / unk_038_b (r3_rt_frag): the words that hold floats for 4x / 8x MSAA hold addresses here -->
+    <field name="unk_058" start="704" size="64" type="va64" status="U"/>
+    <field name="zero_060" start="768" size="32" type="hex" count="8" status="U"/>
+    <field name="zero_080" start="1024" size="32" type="hex" count="2" status="U"/>
+    <field name="unk_088" start="1088" size="32" type="hex" status="U"/>
+    <field name="unk_08c" start="1120" size="32" type="hex" status="U"/>
+    <field name="unk_090" start="1152" size="32" type="hex" status="U"/>
+    <field name="zero_094" start="1184" size="32" type="hex" status="U"/>
+    <field name="unk_098" start="1216" size="32" type="hex" status="U"/>
+    <field name="unk_09c" start="1248" size="32" type="hex" status="U"/>
+    <field name="vertex_buffer_va" start="1280" size="64" type="va64" status="P" evidence="rs: vertex buffers (D0+0xa0); pairs r2_t_vsbuf, r2_t_vbo16..4096"/>  <!-- vertex buffer VA + bind offset -->
+    <field name="unk_0a8" start="1344" size="64" type="va64" status="U"/>  <!-- an address in r3_tess_* (X10000018000) and r3_vattr16 (the USC heap), small data words elsewhere (1 / 1 in r_mesh) -->
+    <field name="unk_0b0" start="1408" size="32" type="hex" status="U"/>
+    <field name="unk_0b4" start="1440" size="32" type="hex" status="U"/>
+    <field name="unk_0b8" start="1472" size="32" type="hex" status="U"/>
+    <field name="unk_0bc" start="1504" size="32" type="hex" status="U"/>
+    <field name="unk_0c0" start="1536" size="64" type="va64" status="U"/>  <!-- a heap VA in the 18 scenes whose D0 pool holds fast-clear leftovers (D0+0x88), r_mesh (D0+0xa0): typed as an address -->
+    <field name="unk_0c8" start="1600" size="64" type="va64" status="U"/>
+    <field name="unk_0d0" start="1664" size="32" type="hex" status="U"/>
+    <field name="zero_0d4" start="1696" size="32" type="hex" count="3" status="U"/>
+    <field name="unk_0e0" start="1792" size="64" type="va64" status="U"/>
+    <field name="unk_0e8" start="1856" size="64" type="va64" status="U"/>
+    <field name="zero_0f0" start="1920" size="32" type="hex" count="4" status="U"/>
+  </struct>
+  <!-- D0 descriptor pool (first 0x100 bytes), draw pass -->
+  <struct name="D0DrawVis" size="256">
+    <field name="visibility_buffer_va" start="0" size="64" type="va64" status="P" evidence="rs: occlusion query buffer (D0+0x0)"/>  <!-- visibility result buffer (occlusion query) -->
+    <field name="zero_008" start="64" size="32" type="hex" count="2" status="U"/>
+    <field name="l5_base_010" start="128" size="32" type="va_lo32" status="H"/>  <!-- 0x68000 = L5 base (finding 17) -->
+    <field name="l5_base_014" start="160" size="32" type="va_lo32" status="H"/>
+    <field name="unk_018" start="192" size="32" type="hex" status="U"/>
+    <field name="zero_01c" start="224" size="32" type="hex" status="U"/>
+    <field name="l5_base_020" start="256" size="32" type="va_lo32" status="H"/>
+    <field name="zero_024" start="288" size="32" type="hex" count="7" status="U"/>
+    <field name="unk_040_a" start="512" size="64" type="va64" status="U"/>
+    <field name="unk_048_b" start="576" size="64" type="va64" status="U"/>
+    <field name="sample_pos_f" start="640" size="32" type="float" count="16" status="P" evidence="ref 5.8; shifted by 0x10 by the visibility pointer"/>  <!-- sample positions as floats (x, y per sample, 1/16 pixel units / 16); the pool holds a visibility pointer first, which shifts the block by 0x10 -->
+    <field name="zero_090" start="1152" size="32" type="hex" count="4" status="U"/>
+    <field name="vertex_buffer_va" start="1280" size="64" type="va64" status="P" evidence="rs: vertex buffers; pair r3_occl_count"/>  <!-- vertex buffer VA + bind offset -->
+    <field name="zero_0a8" start="1344" size="32" type="hex" count="22" status="U"/>
+  </struct>
+  <!-- Fast clear (TA kernels, tile_program_flag 0): the D0 pool holds one 0x30-byte ClearEntry per fast-cleared attachment at D0+0x88 + 0x30 * i (colour, depth, stencil in the
+       order of the clear launches; two for 4x MSAA colour), then, 32-byte aligned, N "tag" pointer pairs (entry VA, tag plane VA) in entry order and N "storage" pairs (entry VA,
+       storage VA) in REVERSE entry order, each 0x20 apart.  The real extent of the object is align32(0x88 + 0x30 N) + 0x40 N = 0x100 / 0x180 / 0x1e0 bytes for N = 1 / 2 / 3.
+       r2_clrcds (colour, depth, stencil): entries at +0x88 / +0xb8 / +0xe8, depth value 0x3f400000 in entry 1, stencil 0x55555555 in entry 2.  desc.py picks D0Clear / D0Clear2 / D0Clear3
+       by the number of entries.  Reference 5.8 table (RGBA8 recipe) and the corpus-3 census (finding 11). -->
+  <struct name="ClearEntry" size="48">
+    <field name="value" start="0" size="32" type="hex" count="4" status="P" evidence="ref 5.8 fast-clear table: +0x88 packed colour / depth / stencil value; 16-byte formats use four words; r2_clrd_C_S 0x3f400000, r2_clrs_C_S 0x55555555"/>
+    <field name="tag_fill" start="128" size="32" type="hex" status="P" evidence="ref 5.8: tag byte replicated (0x03030303 RGBA8)"/>
+    <field name="blocks_x" start="160" size="32" type="uint" status="P" evidence="ref 5.8: ceil(W/16), rebuilt byte-exact for 11 sizes"/>
+    <field name="blocks_y" start="192" size="32" type="uint" status="P" evidence="ref 5.8: ceil(H/16)"/>
+    <field name="zero_01c" start="224" size="32" type="hex" count="2" status="U"/>
+    <field name="groups_x64" start="288" size="32" type="hex" status="P" evidence="ref 5.8: ceil(W/64) &lt;&lt; 12"/>
+    <field name="samples" start="320" size="32" type="uint" default="1" status="H"/>  <!-- 1 at 1x (ref 5.8 table, constant 1), 4 in the 4x MSAA entries (r_clear_ms4, r2_clrsz_ms4_1920x1080) -->
+    <field name="flags" start="352" size="32" type="hex" default="0x01000008" status="U"/>  <!-- 0x01000008 (ref 5.8 table, constant); 0x01020008 for rgba32f (r2_clrfmt_rgba32f) -->
+  </struct>
+  <struct name="ClearPtrPair" size="32">
+    <field name="entry_va" start="0" size="64" type="va64" status="P" evidence="ref 5.8: {D0+0x88, tag plane} / {D0+0x88, storage}; r2_clr_C_S, r2_clrcds"/>
+    <field name="plane_va" start="64" size="64" type="va64" status="P" evidence="ref 5.8: tag plane / storage; r2_clrcds"/>
+    <field name="unk_010" start="128" size="32" type="hex" count="4" status="U"/>   <!-- stale bytes of an earlier pass in r2_clrds_CL / r2_clrds_LC -->
+  </struct>
+  <fragment name="d0clear_head">
+    <field name="visibility_buffer_va" start="0" size="64" type="va64" status="P" evidence="rs: occlusion query buffer"/>  <!-- visibility result buffer (occlusion query) -->
+    <field name="zero_008" start="64" size="32" type="hex" count="14" status="U"/>
+    <field name="sample_pos_f" start="512" size="32" type="float" count="16" status="P" evidence="ref 5.8: D0+0x40 / +0x44 0.5f; equals user.sample_pos / 16"/>  <!-- sample positions as floats (x, y per sample, 1/16 pixel units / 16) -->
+    <field name="zero_080" start="1024" size="32" type="hex" count="2" status="U"/>
+  </fragment>
+  <!-- D0 pool, fast clear of one attachment (0x100 bytes) -->
+  <struct name="D0Clear" size="256">
+    <include fragment="d0clear_head"/>
+    <field name="entries" start="1088" size="384" type="ClearEntry" count="1" status="P" evidence="ref 5.8"/>
+    <field name="unk_0b8" start="1472" size="32" type="hex" count="2" status="U"/>   <!-- stale bytes of an earlier pass in some scenes (r2_clrds_CL, r2_clrds_LC: 0x33333333): not zero -->
+    <field name="tag_pairs" start="1536" size="256" type="ClearPtrPair" count="1" status="P" evidence="ref 5.8"/>
+    <field name="storage_pairs" start="1792" size="256" type="ClearPtrPair" count="1" status="P" evidence="ref 5.8"/>
+  </struct>
+  <!-- two attachments (r2_clrds_CC; 4x MSAA colour): 0x180 bytes -->
+  <struct name="D0Clear2" size="384">
+    <include fragment="d0clear_head"/>
+    <field name="entries" start="1088" size="384" type="ClearEntry" count="2" status="P" evidence="r2_clrds_CC: entries at +0x88 / +0xb8, depth 0x3f400000 and stencil 0x55555555"/>
+    <field name="unk_0e8" start="1856" size="32" type="hex" count="6" status="U"/>
+    <field name="tag_pairs" start="2048" size="256" type="ClearPtrPair" count="2" status="P" evidence="r2_clrds_CC"/>
+    <field name="storage_pairs" start="2560" size="256" type="ClearPtrPair" count="2" status="P" evidence="r2_clrds_CC: reverse order"/>
+  </struct>
+  <!-- three attachments (r2_clrcds, r2_clrsz_dcs_1920x1080): 0x1e0 bytes -->
+  <struct name="D0Clear3" size="480">
+    <include fragment="d0clear_head"/>
+    <field name="entries" start="1088" size="384" type="ClearEntry" count="3" status="P" evidence="r2_clrcds: entries at +0x88 / +0xb8 / +0xe8"/>
+    <field name="unk_118" start="2240" size="32" type="hex" count="2" status="U"/>
+    <field name="tag_pairs" start="2304" size="256" type="ClearPtrPair" count="3" status="P" evidence="r2_clrcds"/>
+    <field name="storage_pairs" start="3072" size="256" type="ClearPtrPair" count="3" status="P" evidence="r2_clrcds: reverse order"/>
+  </struct>
+  <!-- D5+0xb80: fragment binding table {texture-state array VA, sampler array VA} -->
+  <struct name="D5BindTable" size="16">
+    <field name="tex_array_va" start="0" size="64" type="va64" status="P" evidence="rs: fragment texture binding (D5+0xb80)"/>
+    <field name="sampler_array_va" start="64" size="64" type="va64" status="P" evidence="rs: fragment texture binding (D5+0xb80)"/>
+  </struct>
+  <!-- D5+0xb80: a pointer word instead of the binding table (r_depth_out: points into D2), when the pass has no sampler / blend constants there -->
+  <struct name="D5Pointer" size="8">
+    <field name="target_va" start="0" size="64" type="va64" status="P" evidence="ANSWER Q14 F / Q13 K, hardware fact (pair r_depth_out vs r_dep_d32): D5+0xb80 holds a pointer to the DepthOutBlock at D1+0xbb0 (not into D2 / D3) instead of the binding table"/>
+  </struct>
+  <!-- Depth output of the fragment program ([[depth(any)]]): the D5 word at +0xb80 points at this 0x90-byte block (r_depth_out: D5+0xb80 = D1+0xbb0, after the L5-base template words the
+       colour class already has at D1+0xb89): a count (1), then a 32-entry table of 0xffffffff.  Only one scene has it (H) -->
+  <struct name="DepthOutBlock" size="144">
+    <field name="slot_count" start="0" size="32" type="hex" default="1" status="H" evidence="r_depth_out"/>
+    <field name="slots" start="32" size="32" type="hex" count="32" default="0xffffffff" status="H" evidence="r_depth_out: 32 words of 0xffffffff"/>
+    <field name="zero_084" start="1056" size="32" type="hex" count="3" status="U"/>
+  </struct>
+  <!-- D5+0xba0..0xbac: RGBA of setBlendColor -->
+  <struct name="BlendConstants" size="16">
+    <field name="red" start="0" size="32" type="float" status="P" evidence="rs: blend constants (D5+0xba0..0xbac); pair r_bl_const"/>
+    <field name="green" start="32" size="32" type="float" status="P" evidence="rs: blend constants (D5+0xba0..0xbac); pair r_bl_const"/>
+    <field name="blue" start="64" size="32" type="float" status="P" evidence="rs: blend constants (D5+0xba0..0xbac); pair r_bl_const"/>
+    <field name="alpha" start="96" size="32" type="float" status="P" evidence="rs: blend constants (D5+0xba0..0xbac); pair r_bl_const"/>
+  </struct>
+</agx3_desc>

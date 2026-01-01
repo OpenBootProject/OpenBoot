@@ -1,0 +1,16 @@
+=== monitor cpuperf
+cpuperf: build flags=0x1df owner=svc smc=init-ok:afe
+guard mode=NORMAL t_eff=90687 bad=0x0 hard=0 latched=0 bias=0 trip=none
+c0 cap=14 target=4 psc=0x000000000040010e idx=12 mhz=4284 writes=107 busy=0 reassert=0 fault=0
+c0 cppc req=14(4380MHz) want=13 applied=13(4308MHz) cap=- taken=105 refused=0 hwlim=2 stores=107(up 77 down 8 park 22 noop 0) state=hwlim status=0x1f0
+c1 cap=14 target=0 psc=0x000000000040010e idx=12 mhz=4284 writes=65 busy=0 reassert=0 fault=0
+c1 cppc req=14(4380MHz) want=13 applied=13(4308MHz) cap=- taken=63 refused=0 hwlim=2 stores=65(up 52 down 7 park 6 noop 0) state=hwlim status=0x1f0
+c2 cap=18 target=0 psc=0x0000000000400112 idx=16 mhz=4332 writes=21 busy=0 reassert=0 fault=0
+c2 cppc req=18(4512MHz) want=13 applied=13(4236MHz) cap=13 taken=16 refused=0 hwlim=5 stores=21(up 17 down 4 park 0 noop 0) state=hwlim status=0x1f3
+would_write=0 convention=ok 2651 deadman=0 hb=234871
+launch=launch-0 shmem=0x000000028de90000
+smc sent=948 done=948 err=0 timeouts=0 late=0 stray=0 notif=0 full=0 crashed=0 perm=0 other_ep=0
+sensors s0=90265/971ms s1=90015/971ms s2=90687/971ms
+fans mode=auto f0=0/0 f1=0/0 md=0/0 t=90 state=auto st=run why=none polls=302122 max=0 want=-1/-1 mn=1350/1350 mx=5349/5777 w=0 r=948 err=0 rb=0
+cpuperf gts state=idle rounds=179 fresh=0x7 mc=90265,90015,90687 why=none dead_pa=0x0000000000000000
+--- done=True

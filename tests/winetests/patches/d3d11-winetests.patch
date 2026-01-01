@@ -1,0 +1,263 @@
+SPDX-License-Identifier: LGPL-2.1-or-later
+SPDX-FileCopyrightText: the Wine project contributors (context lines)
+SPDX-FileCopyrightText: 2026 Sasha Kot (added lines)
+
+This patch is a derivative of Wine's dlls/d3d11/tests/d3d11.c (Wine 11.0, Copyright the Wine project contributors, GNU Lesser
+General Public License version 2.1 or, at your option, any later version; the text is in LICENSES/LGPL-2.1-or-later.txt).
+The lines it adds (test selection, strict adapter, adapter line) are offered under the same licence. build.sh applies it to a
+COPY of the test file taken from a Wine release tarball; nothing of Wine is linked into any driver or packaged with one.
+
+--- d3d11.c.orig	2026-11-28 05:08:53.304664699 +0000
++++ d3d11.c	2026-11-28 05:25:04.528369885 +0000
+@@ -56,7 +56,46 @@
+         void (*test_fl)(D3D_FEATURE_LEVEL fl);
+     } u;
+     D3D_FEATURE_LEVEL fl;
++    const char *name;
+ } *mt_tests;
++static const char *wt_only; /* winetests: comma list for --only */
++static BOOL wt_list, wt_strict;
++
++static const char *wt_from, *wt_to; /* winetests: --from / --to (first / last test of the range, in suite order) */
++static BOOL wt_from_seen, wt_to_seen, wt_tail_instanced, wt_tail_mips;
++
++/* BATCHRUN: the range is a state machine over the names in suite order (the queue calls it in order) */
++static BOOL wt_in_range(const char *name)
++{
++    if (!wt_from_seen)
++    {
++        if (wt_from && strcmp(wt_from, name)) return FALSE;
++        wt_from_seen = TRUE;
++    }
++    if (wt_to)
++    {
++        if (wt_to_seen && strcmp(wt_to, name)) return FALSE;
++        if (!strcmp(wt_to, name)) wt_to_seen = TRUE;
++    }
++    return TRUE;
++}
++
++static BOOL wt_want(const char *name)
++{
++    size_t n = strlen(name);
++    const char *p = wt_only;
++    if (!wt_in_range(name)) return FALSE;
++    if (!p) return TRUE;
++    while (*p)
++    {
++        const char *e = strchr(p, ',');
++        size_t l = e ? (size_t)(e - p) : strlen(p);
++        if (l == n && !strncmp(p, name, n)) return TRUE;
++        if (!e) break;
++        p = e + 1;
++    }
++    return FALSE;
++}
+ size_t mt_tests_size, mt_test_count;
+ 
+ struct format_support
+@@ -152,6 +191,7 @@
+ 
+ static void queue_test_entry(const struct test_entry *t)
+ {
++    if (!wt_want(t->name)) return;
+     if (mt_test_count >= mt_tests_size)
+     {
+         mt_tests_size = max(16, mt_tests_size * 2);
+@@ -160,24 +200,35 @@
+     mt_tests[mt_test_count++] = *t;
+ }
+ 
+-static void queue_test_fl(void (*test)(const D3D_FEATURE_LEVEL fl), D3D_FEATURE_LEVEL fl)
++static void queue_test_fl_(void (*test)(const D3D_FEATURE_LEVEL fl), D3D_FEATURE_LEVEL fl, const char *name)
+ {
+     struct test_entry t;
+ 
++    t.name = name;
+     t.u.test_fl = test;
+     t.fl = fl;
+     queue_test_entry(&t);
+ }
+ 
+-static void queue_test(void (*test)(void))
++static void queue_test_(void (*test)(void), const char *name)
+ {
+     struct test_entry t;
+ 
++    t.name = name;
+     t.u.test = test;
+     t.fl = 0;
+     queue_test_entry(&t);
+ }
+ 
++#define queue_test(t) queue_test_(t, #t)
++
++/* BATCHRUN: --from / --to must name a test of the suite (checked after the whole list was queued, tail tests included) */
++static void wt_check_range(void)
++{
++    if (wt_from && !wt_from_seen) { printf("AGXTEST error --from %s: no such test\n", wt_from); fflush(stdout); exit(2); }
++    if (wt_to && !wt_to_seen) { printf("AGXTEST error --to %s: no such test (or before --from)\n", wt_to); fflush(stdout); exit(2); }
++}
++
+ static void run_mt_test(const struct test_entry *t)
+ {
+     if (t->fl)
+@@ -206,6 +257,29 @@
+     return 0;
+ }
+ 
++/* BATCHRUN: "AGXTEST start <name>" / "AGXTEST end <name> <fail> <todo> <skip> <run> <ms>" around each test (sequential mode only); the counters are deltas of this test */
++static LONG wt_c0[5];
++static DWORD wt_t0;
++static void wt_counters(LONG *c)
++{
++    c[0] = winetest_failures; c[1] = winetest_todo_failures; c[2] = winetest_skipped;
++    c[3] = winetest_successes + winetest_failures + winetest_todo_successes + winetest_todo_failures; c[4] = winetest_flaky_failures;
++}
++static void wt_mark_start(const char *name)
++{
++    wt_counters(wt_c0);
++    wt_t0 = GetTickCount();
++    printf("AGXTEST start %s\n", name);
++    fflush(stdout);
++}
++static void wt_mark_end(const char *name)
++{
++    LONG c[5];
++    wt_counters(c);
++    printf("AGXTEST end %s %ld %ld %ld %ld %lu\n", name, (long)(c[0] - wt_c0[0]), (long)(c[1] - wt_c0[1]), (long)(c[2] - wt_c0[2]), (long)(c[3] - wt_c0[3]), (unsigned long)(GetTickCount() - wt_t0));
++    fflush(stdout);
++}
++
+ static void run_queued_tests(void)
+ {
+     unsigned int thread_count, i;
+@@ -217,7 +291,11 @@
+     {
+         for (i = 0; i < mt_test_count; ++i)
+         {
++            BOOL first = !i || strcmp(mt_tests[i - 1].name, mt_tests[i].name);
++            BOOL last = i + 1 == mt_test_count || strcmp(mt_tests[i + 1].name, mt_tests[i].name);
++            if (first) wt_mark_start(mt_tests[i].name);
+             run_mt_test(&mt_tests[i]);
++            if (last) wt_mark_end(mt_tests[i].name);
+         }
+ 
+         return;
+@@ -1600,6 +1678,7 @@
+     if (SUCCEEDED(D3D11CreateDevice(NULL, D3D_DRIVER_TYPE_HARDWARE, NULL, flags,
+             feature_level, feature_level_count, D3D11_SDK_VERSION, &device, NULL, NULL)))
+         return device;
++    if (wt_strict) return NULL; /* winetests: never fall back to WARP / REF silently */
+     if (SUCCEEDED(D3D11CreateDevice(NULL, D3D_DRIVER_TYPE_WARP, NULL, flags,
+             feature_level, feature_level_count, D3D11_SDK_VERSION, &device, NULL, NULL)))
+         return device;
+@@ -1626,15 +1705,21 @@
+     IDXGIAdapter_Release(adapter);
+ }
+ 
++static BOOL is_warp_device(ID3D11Device *device);
+ static void print_adapter_info(void)
+ {
+     DXGI_ADAPTER_DESC adapter_desc;
+     ID3D11Device *device;
+ 
+     if (!(device = create_device(NULL)))
++    {
++        printf("WINETESTS-ADAPTER: none\n");
+         return;
++    }
+ 
+     get_device_adapter_desc(device, &adapter_desc);
++    printf("WINETESTS-ADAPTER: %ls vid=%04x did=%04x warp=%d strict=%d\n", adapter_desc.Description,
++            adapter_desc.VendorId, adapter_desc.DeviceId, (int)is_warp_device(device), (int)wt_strict);
+     trace("Adapter: %s, %04x:%04x.\n", wine_dbgstr_w(adapter_desc.Description),
+             adapter_desc.VendorId, adapter_desc.DeviceId);
+     ID3D11Device_Release(device);
+@@ -21616,8 +21701,8 @@
+     release_test_context(&test_context);
+ }
+ 
+-static void queue_for_each_feature_level_in_range(D3D_FEATURE_LEVEL begin,
+-        D3D_FEATURE_LEVEL end, void (*test_func)(const D3D_FEATURE_LEVEL fl))
++static void queue_for_each_feature_level_in_range_(D3D_FEATURE_LEVEL begin,
++        D3D_FEATURE_LEVEL end, void (*test_func)(const D3D_FEATURE_LEVEL fl), const char *name)
+ {
+     static const D3D_FEATURE_LEVEL feature_levels[] =
+     {
+@@ -21635,21 +21720,14 @@
+     for (i = 0; i < ARRAY_SIZE(feature_levels); ++i)
+     {
+         if (begin <= feature_levels[i] && feature_levels[i] <= end)
+-            queue_test_fl(test_func, feature_levels[i]);
++            queue_test_fl_(test_func, feature_levels[i], name);
+     }
+ }
+ 
+-static void queue_for_each_feature_level(void (*test_func)(const D3D_FEATURE_LEVEL fl))
+-{
+-    queue_for_each_feature_level_in_range(D3D_FEATURE_LEVEL_9_1,
+-            D3D_FEATURE_LEVEL_11_1, test_func);
+-}
++#define queue_for_each_feature_level_in_range(b, e, f) queue_for_each_feature_level_in_range_(b, e, f, #f)
++#define queue_for_each_feature_level(f) queue_for_each_feature_level_in_range_(D3D_FEATURE_LEVEL_9_1, D3D_FEATURE_LEVEL_11_1, f, #f)
++#define queue_for_each_9_x_feature_level(f) queue_for_each_feature_level_in_range_(D3D_FEATURE_LEVEL_9_1, D3D_FEATURE_LEVEL_9_3, f, #f)
+ 
+-static void queue_for_each_9_x_feature_level(void (*test_func)(const D3D_FEATURE_LEVEL fl))
+-{
+-    queue_for_each_feature_level_in_range(D3D_FEATURE_LEVEL_9_1,
+-            D3D_FEATURE_LEVEL_9_3, test_func);
+-}
+ 
+ static void test_ddy(void)
+ {
+@@ -37563,9 +37641,19 @@
+             use_adapter_idx = atoi(argv[++i]);
+         else if (!strcmp(argv[i], "--single"))
+             use_mt = FALSE;
++        else if (!strcmp(argv[i], "--strict"))
++            wt_strict = TRUE;
++        else if (!strcmp(argv[i], "--list"))
++            wt_list = TRUE;
++        else if (!strcmp(argv[i], "--only") && i + 1 < argc)
++            wt_only = argv[++i];
++        else if (!strcmp(argv[i], "--from") && i + 1 < argc)
++            wt_from = argv[++i];
++        else if (!strcmp(argv[i], "--to") && i + 1 < argc)
++            wt_to = argv[++i];
+     }
+ 
+-    print_adapter_info();
++    if (!wt_list) print_adapter_info();
+ 
+     queue_test(test_create_device);
+     queue_for_each_feature_level(test_device_interfaces);
+@@ -37733,11 +37821,26 @@
+     queue_test(test_h264_decoder);
+     queue_test(test_filter_minmax);
+ 
++    if (wt_list)
++    {
++        const char *last = NULL;
++        for (i = 0; i < mt_test_count; ++i)
++            if (!last || strcmp(last, mt_tests[i].name)) printf("TEST %s\n", last = mt_tests[i].name);
++        wt_tail_instanced = wt_want("test_instanced_draw"); wt_tail_mips = wt_want("test_generate_mips");
++        wt_check_range();
++        if (wt_tail_instanced) printf("TEST test_instanced_draw\n");
++        if (wt_tail_mips) printf("TEST test_generate_mips\n");
++        return;
++    }
++
++    /* the tail tests are part of the range; the state machine answers once per name, so keep the answers */
++    wt_tail_instanced = wt_want("test_instanced_draw"); wt_tail_mips = wt_want("test_generate_mips");
++    wt_check_range();
+     run_queued_tests();
+ 
+     /* There should be no reason these tests can't be run in parallel with the
+      * others, yet they randomly fail or crash when doing so.
+      * (Radeon 560, Windows 10) */
+-    test_instanced_draw();
+-    test_generate_mips();
++    if (wt_tail_instanced) { wt_mark_start("test_instanced_draw"); test_instanced_draw(); wt_mark_end("test_instanced_draw"); }
++    if (wt_tail_mips) { wt_mark_start("test_generate_mips"); test_generate_mips(); wt_mark_end("test_generate_mips"); }
+ }

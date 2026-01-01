@@ -1,0 +1,67 @@
+; SPDX-License-Identifier: GPL-2.0-or-later
+; SPDX-FileCopyrightText: 2026 Sasha Kot
+;; obbt.inf: KMDF bus driver for the Apple N1 Bluetooth function PCI\VEN_106B&DEV_1903 (design
+;;  It runs the ACIPC 0x300 transport and creates one static child with
+;; hardware id OBBT\N1HCI and compatible id MS_BTHX_BTHMINI; the inbox bth.inf binds BthMini to that child, so this INF has no Bluetooth
+;; class entries. Test-signed build, for a machine that trusts the test certificate. D0 only: no S0 idle, no wake.
+
+[Version]
+Signature   = "$Windows NT$"
+Class       = System
+ClassGuid   = {4d36e97d-e325-11ce-bfc1-08002be10318}
+Provider    = %Provider%
+DriverVer   = 11/17/2026,1.1.1.0
+CatalogFile = obbt.cat
+PnpLockdown = 1
+
+[DestinationDirs]
+obbt.Files = 13
+
+[SourceDisksNames]
+1 = %DiskName%
+
+[SourceDisksFiles]
+obbt.sys = 1
+
+[Manufacturer]
+%Manufacturer% = obbt,NTarm64.10.0...22000
+
+[obbt.NTarm64.10.0...22000]
+%DeviceName% = obbt_Install, PCI\VEN_106B&DEV_1903
+
+[obbt_Install.NTarm64]
+CopyFiles = obbt.Files
+
+[obbt.Files]
+obbt.sys
+
+[obbt_Install.NTarm64.HW]
+AddReg = obbt_HW_AddReg
+
+[obbt_HW_AddReg]
+; One message interrupt. EL2 shows the function's MSI capability and a GICv2m MSI frame (MADT) only when it delivers MSIs (the device's
+; real MSI goes to the root port's capture and EL2 raises the SPI Windows programmed); with the capability hidden there is no
+; interrupt resource and the driver polls every 1 ms. A visible capability without the frame fails the device (problem 12, run wlan2-k5).
+HKR,"Interrupt Management\MessageSignaledInterruptProperties",MSISupported,0x00010001,1
+HKR,"Interrupt Management\MessageSignaledInterruptProperties",MessageNumberLimit,0x00010001,1
+
+[obbt_Install.NTarm64.Services]
+AddService = obbt,0x00000002,obbt_Service
+
+[obbt_Service]
+ServiceType   = 1
+StartType     = 3
+ErrorControl  = 1
+ServiceBinary = %13%\obbt.sys
+
+[obbt_Install.NTarm64.Wdf]
+KmdfService = obbt, obbt_wdfsect
+
+[obbt_wdfsect]
+KmdfLibraryVersion = 1.33
+
+[Strings]
+Provider     = "OpenBoot"
+Manufacturer = "OpenBoot"
+DiskName     = "obbt driver package"
+DeviceName   = "OpenBoot Apple N1 Bluetooth transport"

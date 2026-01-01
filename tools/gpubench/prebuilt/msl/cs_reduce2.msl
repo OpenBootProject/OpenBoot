@@ -1,0 +1,89 @@
+#pragma clang diagnostic ignored "-Wmissing-prototypes"
+#pragma clang diagnostic ignored "-Wmissing-braces"
+
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+template<typename T, size_t Num>
+struct spvUnsafeArray
+{
+    T elements[Num ? Num : 1];
+    
+    thread T& operator [] (size_t pos) thread
+    {
+        return elements[pos];
+    }
+    constexpr const thread T& operator [] (size_t pos) const thread
+    {
+        return elements[pos];
+    }
+    
+    device T& operator [] (size_t pos) device
+    {
+        return elements[pos];
+    }
+    constexpr const device T& operator [] (size_t pos) const device
+    {
+        return elements[pos];
+    }
+    
+    constexpr const constant T& operator [] (size_t pos) const constant
+    {
+        return elements[pos];
+    }
+    
+    threadgroup T& operator [] (size_t pos) threadgroup
+    {
+        return elements[pos];
+    }
+    constexpr const threadgroup T& operator [] (size_t pos) const threadgroup
+    {
+        return elements[pos];
+    }
+};
+
+struct type_Globals
+{
+    float4 tint;
+    float4 xf0;
+    float4 xf1;
+    float4 xf2;
+    float4 xf3;
+    float4 params;
+};
+
+struct type_RWStructuredBuffer_uint
+{
+    uint _m0[1];
+};
+
+kernel void cs_reduce2(constant type_Globals& Globals [[buffer(0)]], device type_RWStructuredBuffer_uint& outU [[buffer(5)]], uint3 gl_LocalInvocationID [[thread_position_in_threadgroup]])
+{
+    threadgroup spvUnsafeArray<uint, 256> sh;
+    uint _38 = uint(Globals.params.y);
+    uint _41;
+    _41 = 0u;
+    for (uint _44 = gl_LocalInvocationID.x; _44 < _38; )
+    {
+        _41 += outU._m0[_44];
+        _44 += 256u;
+        continue;
+    }
+    sh[gl_LocalInvocationID.x] = _41;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    for (uint _52 = 128u; _52 > 0u; _52 = _52 >> 1u)
+    {
+        if (gl_LocalInvocationID.x < _52)
+        {
+            sh[gl_LocalInvocationID.x] += sh[gl_LocalInvocationID.x + _52];
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+    }
+    if (gl_LocalInvocationID.x == 0u)
+    {
+        outU._m0[_38] = sh[0];
+    }
+}
+

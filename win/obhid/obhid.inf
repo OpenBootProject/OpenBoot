@@ -1,0 +1,81 @@
+; SPDX-License-Identifier: GPL-2.0-or-later
+; SPDX-FileCopyrightText: 2026 Sasha Kot
+; obhid: HID lower filter for the built-in keyboard and trackpad (ACPI\OBHD0001), under the inbox mshidkmdf.
+; Self-contained on purpose: the Windows Setup image (boot.wim, WinPE) has mshidkmdf.sys but NOT INF\MsHidKmdf.inf, so
+; Include=MsHidKmdf.inf / Needs=MsHidKmdf.NT* cannot resolve there. The service section below is MsHidKmdf.inf's
+; [MsHidKmdf_ServiceInstall] (inbox, build 26100/26300) carried over; mshidkmdf.sys is inbox in both images, no CopyFiles.
+
+[Version]
+Signature="$WINDOWS NT$"
+Class=HIDClass
+ClassGuid={745a17a0-74d3-11d0-b6fe-00a0c90f57da}
+Provider=%Mfg%
+CatalogFile=obhid.cat
+DriverVer=11/09/2026,0.1.0.0
+PnpLockdown=1
+
+[Manufacturer]
+%Mfg%=OBHID,NTarm64.10.0...16299
+
+[OBHID.NTarm64.10.0...16299]
+%OBHID.Desc%=OBHID_Inst, ACPI\OBHD0001
+
+[SourceDisksNames]
+1=%Disk%
+
+[SourceDisksFiles]
+obhid.sys=1
+
+[DestinationDirs]
+DefaultDestDir=13
+
+[OBHID_Inst.NT]
+CopyFiles=OBHID_Files
+
+[OBHID_Files]
+obhid.sys
+
+[OBHID_Inst.NT.HW]
+AddReg=OBHID_HwAddReg
+
+[OBHID_HwAddReg]
+HKR,,"LowerFilters",0x00010008,"obhid"
+
+; mshidkmdf is the function driver (0x2 = associated service, as in MsHidKmdf.NT.Services); obhid is a lower filter (flag 0, via LowerFilters)
+[OBHID_Inst.NT.Services]
+AddService=mshidkmdf,0x00000002,mshidkmdf_Service
+AddService=obhid,,obhid_Service
+
+[mshidkmdf_Service]
+DisplayName=%mshidkmdf.Svc%
+ServiceType=1
+StartType=3
+ErrorControl=1
+ServiceBinary=%12%\mshidkmdf.sys
+
+[obhid_Service]
+DisplayName=%OBHID.Svc%
+ServiceType=1
+StartType=3
+ErrorControl=1
+ServiceBinary=%13%\obhid.sys
+AddReg=obhid_Parameters
+
+; Collections: bit0 keyboard, bit1 touchpad + mouse + configuration, bit2 consumer (grows per stage)
+[obhid_Parameters]
+HKR,Parameters,Collections,0x00010001,0x1
+; FnMode: 1 = top row sends F1-F12 and Fn+key gives the media key (default), 0 = media keys first and Fn+key gives F1-F12
+HKR,Parameters,FnMode,0x00010001,1
+
+[OBHID_Inst.NT.Wdf]
+KmdfService=obhid, obhid_wdf
+
+[obhid_wdf]
+KmdfLibraryVersion=1.15
+
+[Strings]
+Mfg="OpenBoot"
+Disk="obhid driver"
+OBHID.Desc="OpenBoot built-in keyboard and trackpad"
+OBHID.Svc="OpenBoot built-in input filter"
+mshidkmdf.Svc="Pass-through HID to KMDF Filter Driver"

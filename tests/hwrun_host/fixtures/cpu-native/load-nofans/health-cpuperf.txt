@@ -1,0 +1,16 @@
+=== monitor cpuperf
+cpuperf: build flags=0xdf owner=svc smc=init-ok:afe
+guard mode=PASSIVE t_eff=90453 bad=0x0 hard=2 latched=0 bias=0 trip=PASSIVE round=184 t=90453
+c0 cap=2 target=4 psc=0x0000000000400110 idx=14 mhz=4380 writes=92 busy=0 reassert=0 fault=0
+c0 cppc req=14(4380MHz) want=2 applied=2(1992MHz) cap=- taken=90 refused=0 hwlim=2 stores=92(up 68 down 10 park 14 noop 0) state=idle status=0x84
+c1 cap=2 target=0 psc=0x0000000000400110 idx=14 mhz=4380 writes=66 busy=0 reassert=0 fault=0
+c1 cppc req=14(4380MHz) want=2 applied=2(1992MHz) cap=- taken=64 refused=0 hwlim=2 stores=66(up 51 down 8 park 7 noop 0) state=idle status=0x84
+c2 cap=2 target=0 psc=0x0000000000400113 idx=17 mhz=4428 writes=37 busy=0 reassert=0 fault=0
+c2 cppc req=18(4512MHz) want=2 applied=2(1980MHz) cap=13 taken=34 refused=0 hwlim=3 stores=37(up 29 down 8 park 0 noop 0) state=idle status=0x84
+would_write=0 convention=ok 2651 deadman=0 hb=300071
+launch=launch-0 shmem=0x000000028de90000
+smc sent=7671 done=7671 err=0 timeouts=0 late=0 stray=0 notif=0 full=0 crashed=0 perm=0 other_ep=0
+sensors s0=90031/231ms s1=88875/231ms s2=90453/231ms
+fans f0=- f1=-
+cpuperf gts state=idle rounds=218 fresh=0x7 mc=90031,88875,90453 why=none dead_pa=0x0000000000000000
+--- done=True

@@ -1,0 +1,32 @@
+## @file
+#  OpenBoot physical-presence answer: TRUE only for the one-shot secure-boot boot.
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#  SPDX-FileCopyrightText: 2026 Sasha Kot
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = OpenBootPlatformSecureLib
+  FILE_GUID                      = 7a2f1d3b-8c4e-4d8b-b6f2-3e9a5c7d1829
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = PlatformSecureLib
+  MODULE_TYPE                    = DXE_RUNTIME_DRIVER
+
+[Sources]
+  OpenBootPlatformSecureLib.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  SecurityPkg/SecurityPkg.dec
+  OpenBootPkg/OpenBootPkg.dec
+
+[Guids]
+  gEfiCertPkcs7Guid
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  OpenBootHandoffLib

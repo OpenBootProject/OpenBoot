@@ -1,0 +1,31 @@
+##  @file
+#   SerialPortLib for the Apple Samsung debug UART (M5/T6050).
+#
+#  SPDX-License-Identifier: GPL-2.0-or-later
+#  SPDX-FileCopyrightText: 2026 Sasha Kot
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = OpenBootSerialPortLib
+  FILE_GUID                      = C6B8A220-7E2E-4E0A-9A15-3D22D9C47011
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = SerialPortLib
+
+[Sources]
+  OpenBootSerialPortLib.c
+
+[Packages]
+  MdeModulePkg/MdeModulePkg.dec
+  MdePkg/MdePkg.dec
+  OpenBootPkg/OpenBootPkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  OpenBootHandoffLib
+  OpenBootLogLib
+
+[Pcd]
+  gEfiMdeModulePkgTokenSpaceGuid.PcdSerialRegisterBase

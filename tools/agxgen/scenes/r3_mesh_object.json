@@ -1,0 +1,215 @@
+{
+ "schema": "agxgen-scene/1",
+ "name": "r3_mesh_object",
+ "provenance": {
+  "source_file": "tools/agxcap/obcap_render3.h",
+  "source_line": 111,
+  "table": "R3add row in build_r3() (obcap_render3.h:111)",
+  "run_function": "run_r3_mesh",
+  "why": "G19: object shader (payload with 2 offsets, set_threadgroups_per_grid 2) + mesh shader, one triangle per mesh threadgroup, grid 1 object threadgroup",
+  "gate": "19",
+  "table_row": {},
+  "captured_pass": "the scene's only armed render pass",
+  "notes": []
+ },
+ "creation_order": ["targets", "pipelines", "queue"],
+ "setup": [],
+ "targets": {
+  "width": 64,
+  "height": 64,
+  "layers": 1,
+  "render_target_array_length": null,
+  "color": [
+   {
+    "index": 0,
+    "format": "rgba8_unorm",
+    "width": 64,
+    "height": 64,
+    "samples": 1,
+    "load": "clear",
+    "store": "store",
+    "clear": [0.06666666666666667, 0.13333333333333333, 0.2, 0.26666666666666666],
+    "texture": {
+     "name": "color0",
+     "type": "2d",
+     "format": "rgba8_unorm",
+     "width": 64,
+     "height": 64,
+     "depth": 1,
+     "array_length": 1,
+     "mip_levels": 1,
+     "samples": 1,
+     "storage": "shared",
+     "usage": ["render_target", "shader_read"],
+     "allow_gpu_optimized_contents": true,
+     "compression": "lossless"
+    },
+    "resolve": null,
+    "level": 0,
+    "slice": 0,
+    "depth_plane": 0,
+    "initial": {
+     "kind": "undefined",
+     "value": null
+    }
+   }
+  ],
+  "depth": null,
+  "stencil": null,
+  "visibility_buffer": null
+ },
+ "resources": {
+  "buffers": [],
+  "textures": [],
+  "samplers": [],
+  "acceleration_structures": []
+ },
+ "shaders": {
+  "fs_mesh": {
+   "stage": "fragment",
+   "entry": "fs_mesh",
+   "source": "struct MV { float4 pos [[position]]; float4 col; }; fragment float4 fs_mesh(MV in [[stage_in]]) { return in.col; }",
+   "prelude": "#include <metal_stdlib>\nusing namespace metal;\nstruct Vtx { float4 pos; float4 col; float2 uv; float2 pad; };\nstruct VOut { float4 pos [[position]]; float4 col; float2 uv; };\nstruct VOutP { float4 pos [[position]]; float4 col; float2 uv; float psize [[point_size]]; };\nstruct VBig { float4 pos [[position]]; float4 a; float4 b; float4 c; float4 d; float4 e; float4 f; float4 g; float4 h; };\n",
+   "language_version": "default",
+   "fast_math": true
+  },
+  "os_main": {
+   "stage": "object",
+   "entry": "os_main",
+   "source": "\n  struct MV { float4 pos [[position]]; float4 col; };\n  struct OPayload { float offs[2]; };\n  using TM = metal::mesh<MV, void, 3, 1, metal::topology::triangle>;\n  [[object]] void os_main(object_data OPayload &pl [[payload]], mesh_grid_properties mgp, uint t [[thread_index_in_threadgroup]]) {\n    if (t == 0u) { pl.offs[0] = -0.5f; pl.offs[1] = 0.5f; mgp.set_threadgroups_per_grid(uint3(2, 1, 1)); } }\n  [[mesh]] void ms_obj(TM m, const object_data OPayload &pl [[payload]], uint t [[thread_index_in_threadgroup]], uint g [[threadgroup_position_in_grid]]) {\n    if (t < 3u) { MV v; float2 p[3] = { float2(-0.4f, -0.6f), float2(0.4f, -0.6f), float2(0.0f, 0.6f) }; v.pos = float4(p[t].x + pl.offs[g], p[t].y, 0.5f, 1.0f); v.col = float4(t == 0u, t == 1u, g == 1u, 1.0f); m.set_vertex(t, v); m.set_index(t, t); }\n    if (t == 0u) m.set_primitive_count(1u); }\n",
+   "prelude": "#include <metal_stdlib>\nusing namespace metal;\n",
+   "language_version": "3.0",
+   "fast_math": true
+  },
+  "ms_obj": {
+   "stage": "mesh",
+   "entry": "ms_obj",
+   "source": "\n  struct MV { float4 pos [[position]]; float4 col; };\n  struct OPayload { float offs[2]; };\n  using TM = metal::mesh<MV, void, 3, 1, metal::topology::triangle>;\n  [[object]] void os_main(object_data OPayload &pl [[payload]], mesh_grid_properties mgp, uint t [[thread_index_in_threadgroup]]) {\n    if (t == 0u) { pl.offs[0] = -0.5f; pl.offs[1] = 0.5f; mgp.set_threadgroups_per_grid(uint3(2, 1, 1)); } }\n  [[mesh]] void ms_obj(TM m, const object_data OPayload &pl [[payload]], uint t [[thread_index_in_threadgroup]], uint g [[threadgroup_position_in_grid]]) {\n    if (t < 3u) { MV v; float2 p[3] = { float2(-0.4f, -0.6f), float2(0.4f, -0.6f), float2(0.0f, 0.6f) }; v.pos = float4(p[t].x + pl.offs[g], p[t].y, 0.5f, 1.0f); v.col = float4(t == 0u, t == 1u, g == 1u, 1.0f); m.set_vertex(t, v); m.set_index(t, t); }\n    if (t == 0u) m.set_primitive_count(1u); }\n",
+   "prelude": "#include <metal_stdlib>\nusing namespace metal;\n",
+   "language_version": "3.0",
+   "fast_math": true
+  }
+ },
+ "raster_states": {
+  "rs0": {
+   "viewports": [
+    {
+     "x": 0.0,
+     "y": 0.0,
+     "w": 64.0,
+     "h": 64.0,
+     "znear": 0.0,
+     "zfar": 1.0
+    }
+   ],
+   "scissors": null,
+   "cull": "none",
+   "front_face": "cw",
+   "fill": "fill",
+   "depth_clip": "clip",
+   "depth_bias": null,
+   "rasterization_enabled": true
+  }
+ },
+ "depth_stencil_states": {
+  "ds_default": {
+   "depth_compare": "always",
+   "depth_write": false,
+   "front_stencil": {
+    "compare": "always",
+    "fail_op": "keep",
+    "depth_fail_op": "keep",
+    "pass_op": "keep",
+    "read_mask": 4294967295,
+    "write_mask": 4294967295
+   },
+   "back_stencil": {
+    "compare": "always",
+    "fail_op": "keep",
+    "depth_fail_op": "keep",
+    "pass_op": "keep",
+    "read_mask": 4294967295,
+    "write_mask": 4294967295
+   }
+  }
+ },
+ "pipelines": [
+  {
+   "name": "pso0",
+   "kind": "mesh",
+   "vs": null,
+   "fs": "fs_mesh",
+   "tile_function": null,
+   "vertex_layout": null,
+   "color_attachments": [
+    {
+     "index": 0,
+     "format": "rgba8_unorm",
+     "blend": {
+      "enabled": false,
+      "rgb_op": "add",
+      "alpha_op": "add",
+      "src_rgb": "one",
+      "dst_rgb": "zero",
+      "src_alpha": "one",
+      "dst_alpha": "zero"
+     },
+     "write_mask": "rgba"
+    }
+   ],
+   "depth_format": null,
+   "stencil_format": null,
+   "sample_count": 1,
+   "alpha_to_coverage": false,
+   "input_primitive_topology": "unspecified",
+   "tessellation": null,
+   "mesh": {
+    "object_function": "os_main",
+    "mesh_function": "ms_obj",
+    "max_vertices": 3,
+    "max_primitives": 1,
+    "topology": "triangle",
+    "payload": {
+     "type": "OPayload",
+     "fields": [
+      {
+       "name": "offs",
+       "type": "float",
+       "count": 2
+      }
+     ],
+     "size": 8
+    }
+   },
+   "threadgroup_size_matches_tile_size": null
+  }
+ ],
+ "draws": [
+  {
+   "kind": "draw_mesh",
+   "pipeline": "pso0",
+   "raster": "rs0",
+   "depth_stencil": "ds_default",
+   "stencil_ref": 0,
+   "blend_constant": [0.0, 0.0, 0.0, 0.0],
+   "primitive": null,
+   "vertex_count": null,
+   "first_vertex": 0,
+   "instance_count": null,
+   "base_instance": 0,
+   "base_vertex": 0,
+   "index": null,
+   "indirect": null,
+   "visibility": null,
+   "bindings": [],
+   "mesh_draw": {
+    "threadgroups_per_grid": [1, 1, 1],
+    "threads_per_object_threadgroup": [1, 1, 1],
+    "threads_per_mesh_threadgroup": [32, 1, 1]
+   },
+   "note": "the object shader (thread 0) writes payload offs = {-0.5, 0.5} and launches 2 mesh threadgroups (set_threadgroups_per_grid(2,1,1))"
+  }
+ ],
+ "after_pass": [],
+ "notes": []
+}

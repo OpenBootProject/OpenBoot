@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2026 Sasha Kot
+# The named board workarounds. A descriptor lists the ones its board needs ([quirks] names); the generator turns the
+# row order into bit numbers (build/quirk_ids.h) and each descriptor's quirk_mask. Append new rows at the end: a bit
+# number is the row index. Scope is the exact (chip-id, board-id) pair. when_absent says what mask 0 means.
+
+[[quirk]]
+name = "pmc-dvfs-voter"
+stage = "guest-launch"
+summary = "CLPC floor write and PMC voter enable bits for memory DVFS (memdvfs_boot, MEMDVFS=1 builds). The register addresses and the cpuperf_t6050 table are in code, so the name is not reusable on another SoC without the same probe."
+when_absent = "no PMC write; memory DVFS stays at the firmware default"
+
+[[quirk]]
+name = "mcc-adt-carveouts"
+stage = "el2-init"
+summary = "Carveout deny through the ADT (mcc_unmap_carveouts_adt) because the MCC register layout of this SoC is unknown to mcc.c."
+when_absent = "the TZ regions stay in EL2's RWX map (the state of the unattributable SErrors, mcc.c); not fail-safe, but equal to today's behaviour of every non-T6050 chip"

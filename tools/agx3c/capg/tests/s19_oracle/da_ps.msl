@@ -1,0 +1,36 @@
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct main0_out
+{
+    float4 out_var_SV_Target0 [[color(0)]];
+};
+
+struct main0_in
+{
+    float4 in_var_COLOR0 [[user(locn0)]];
+};
+
+fragment main0_out main0(main0_in in [[stage_in]])
+{
+    main0_out out = {};
+    if (in.in_var_COLOR0.w < 0.5)
+    {
+        discard_fragment();
+    }
+    out.out_var_SV_Target0 = in.in_var_COLOR0;
+    return out;
+}
+
+
+struct ao_vs_out {
+  float4 ao_pos [[position]];
+  float4 in_var_COLOR0 [[user(locn0)]];
+};
+vertex ao_vs_out ao_dummy_vs(uint ao_vid [[vertex_id]]) {
+  ao_vs_out o = {};
+  o.ao_pos = float4(float(ao_vid & 1u), float(ao_vid >> 1), 0.0, 1.0);
+  return o;
+}

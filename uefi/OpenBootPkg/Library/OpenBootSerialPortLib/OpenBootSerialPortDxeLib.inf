@@ -1,0 +1,43 @@
+##  @file
+#   OpenBootSerialPortLib for DXE drivers and applications.
+#
+#   SerialPortInitialize reads the handoff GUID HOB and does not blank the panel.
+#   As a constructor that
+#   consumes HobLib it runs after the HobLib constructor and before the
+#   DebugLib constructor, which calls it again. The DXE HobLib must not
+#   depend on DebugLib, or the constructors form a cycle.
+#
+#  SPDX-License-Identifier: GPL-2.0-or-later
+#  SPDX-FileCopyrightText: 2026 Sasha Kot
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = OpenBootSerialPortDxeLib
+  FILE_GUID                      = 813F590B-9E93-46C3-82B1-2217EBB433CD
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = SerialPortLib|DXE_CORE DXE_DRIVER DXE_RUNTIME_DRIVER UEFI_DRIVER UEFI_APPLICATION
+  CONSTRUCTOR                    = SerialPortInitialize
+
+[Sources]
+  OpenBootSerialPortLib.c
+
+[Packages]
+  MdeModulePkg/MdeModulePkg.dec
+  MdePkg/MdePkg.dec
+  OpenBootPkg/OpenBootPkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  HobLib
+  OpenBootHandoffLib
+  OpenBootLogLib
+
+[Pcd]
+  gEfiMdeModulePkgTokenSpaceGuid.PcdSerialRegisterBase
+
+[BuildOptions]
+  # Only SEC blanks the panel; DXE images continue on the text row the log ring header holds.
+  *_*_*_CC_FLAGS = -DOPENBOOT_CON_APPEND

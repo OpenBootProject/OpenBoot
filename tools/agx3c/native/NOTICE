@@ -1,0 +1,25 @@
+tools/agx3c/native/agx3c_compile.c, section "GG6G (AGX3C_GG_GS)": the geometry-shader lowering (gs_cs / gs_count), prefix_sum and pre_gs are
+adapted from Mesa 4b2e064a: src/poly/nir/poly_nir_lower_gs.c, src/poly/prim.h, src/poly/cl/geometry.cl and src/asahi/libagx (libagx_prefix_sum_geom).
+
+Copyright 2023 Alyssa Rosenzweig
+Copyright 2023 Valve Corporation
+Copyright 2015 Intel Corporation
+Copyright 2025 Collabora Ltd.
+SPDX-License-Identifier: MIT
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software
+without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice (including the next paragraph) shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+----
+GG6T (AGX3C_GG_TESS): tools/agx3c/tess/agx_tess.h (adapted from Mesa src/poly/cl/tessellator.h), agx_tess.cl (after src/asahi/libagx/tessellator.cl), agx_tess_prelude.h
+(after src/poly/tessellator.h) and the generated agx3c_tess_spv.h, plus the hull / domain lowering in agx3c_compile.c (after src/poly/nir/poly_nir_lower_tess.c):
+   Copyright (c) Microsoft Corporation (the D3D11 reference tessellator, the full permission notice is at the top of agx_tess.h)
+   Copyright 2024 Valve Corporation, Copyright 2023 Alyssa Rosenzweig, SPDX-License-Identifier: MIT
+The MIT permission notice above applies to them.

@@ -1,0 +1,252 @@
+{
+ "schema": "agxgen-scene/1",
+ "name": "r2_geo8_4m",
+ "provenance": {
+  "source_file": "tools/agxcap/obcap_render2.h",
+  "source_line": 194,
+  "table": "RS2 row added by R2add in build_r2() (obcap_render2.h:194)",
+  "run_function": "run_render2",
+  "why": "G21: 4M triangles with 8 varyings (12M vertices: forces tiler heap growth / partial render)",
+  "gate": null,
+  "table_row": {
+   "prog": 7,
+   "fmt": 70,
+   "dfmt": 0,
+   "ns": 1,
+   "w": 2048,
+   "h": 2048,
+   "cload": 2,
+   "dload": 2,
+   "cstore": 1,
+   "dstore": 1,
+   "sload": 2,
+   "sstore": 1,
+   "prefill": 0
+  },
+  "captured_pass": "the scene's only armed render pass",
+  "notes": ["after the armed pass the program re-submits the same pass 1 more times, unarmed (timing only)"]
+ },
+ "creation_order": ["queue", "targets", "pipelines", "buffers"],
+ "setup": [],
+ "targets": {
+  "width": 2048,
+  "height": 2048,
+  "layers": 1,
+  "render_target_array_length": null,
+  "color": [
+   {
+    "index": 0,
+    "format": "rgba8_unorm",
+    "width": 2048,
+    "height": 2048,
+    "samples": 1,
+    "load": "clear",
+    "store": "store",
+    "clear": [0.06666666666666667, 0.13333333333333333, 0.2, 0.26666666666666666],
+    "texture": {
+     "name": "color0",
+     "type": "2d",
+     "format": "rgba8_unorm",
+     "width": 2048,
+     "height": 2048,
+     "depth": 1,
+     "array_length": 1,
+     "mip_levels": 1,
+     "samples": 1,
+     "storage": "shared",
+     "usage": ["render_target", "shader_read"],
+     "allow_gpu_optimized_contents": true,
+     "compression": "lossless"
+    },
+    "resolve": null,
+    "level": 0,
+    "slice": 0,
+    "depth_plane": 0,
+    "initial": {
+     "kind": "undefined",
+     "value": null
+    }
+   }
+  ],
+  "depth": null,
+  "stencil": null,
+  "visibility_buffer": null
+ },
+ "resources": {
+  "buffers": [],
+  "textures": [],
+  "samplers": [],
+  "acceleration_structures": []
+ },
+ "shaders": {
+  "vs_proc": {
+   "stage": "vertex",
+   "entry": "vs_proc",
+   "source": "vertex VBig vs_proc(uint vid [[vertex_id]]) {\n    uint tri = vid / 3u, corner = vid % 3u; uint h = tri * 2654435761u; h ^= h >> 15; h *= 2246822519u; h ^= h >> 13;\n    float cx = float(h & 0xffffu) / 32768.0f - 1.0f, cy = float((h >> 16) & 0xffffu) / 32768.0f - 1.0f;\n    float2 off = corner == 0u ? float2(-0.03f, -0.03f) : (corner == 1u ? float2(0.03f, -0.03f) : float2(0.0f, 0.03f));\n    VBig o; o.pos = float4(cx + off.x, cy + off.y, 0.5f, 1.0f); float f = float(corner);\n    o.a = float4(f, 0.0f, 0.0f, 1.0f); o.b = float4(0.0f, f, 0.0f, 1.0f); o.c = float4(0.0f, 0.0f, f, 1.0f); o.d = float4(cx, cy, 0.0f, 1.0f);\n    o.e = float4(cy, cx, 1.0f, 1.0f); o.f = float4(f, f, cx, 1.0f); o.g = float4(1.0f, f, cy, 1.0f); o.h = float4(0.1f * f, 0.2f, 0.3f, 1.0f); return o; }",
+   "prelude": "#include <metal_stdlib>\nusing namespace metal;\nstruct Vtx { float4 pos; float4 col; float2 uv; float2 pad; };\nstruct VOut { float4 pos [[position]]; float4 col; float2 uv; };\nstruct VOutP { float4 pos [[position]]; float4 col; float2 uv; float psize [[point_size]]; };\nstruct VBig { float4 pos [[position]]; float4 a; float4 b; float4 c; float4 d; float4 e; float4 f; float4 g; float4 h; };\n",
+   "language_version": "default",
+   "fast_math": true
+  },
+  "fs_big": {
+   "stage": "fragment",
+   "entry": "fs_big",
+   "source": "fragment float4 fs_big(VBig in [[stage_in]]) { return (in.a + in.b + in.c + in.d + in.e + in.f + in.g + in.h) * 0.125f; }",
+   "prelude": "#include <metal_stdlib>\nusing namespace metal;\nstruct Vtx { float4 pos; float4 col; float2 uv; float2 pad; };\nstruct VOut { float4 pos [[position]]; float4 col; float2 uv; };\nstruct VOutP { float4 pos [[position]]; float4 col; float2 uv; float psize [[point_size]]; };\nstruct VBig { float4 pos [[position]]; float4 a; float4 b; float4 c; float4 d; float4 e; float4 f; float4 g; float4 h; };\n",
+   "language_version": "default",
+   "fast_math": true
+  }
+ },
+ "raster_states": {
+  "rs0": {
+   "viewports": [
+    {
+     "x": 0.0,
+     "y": 0.0,
+     "w": 2048.0,
+     "h": 2048.0,
+     "znear": 0.0,
+     "zfar": 1.0
+    }
+   ],
+   "scissors": null,
+   "cull": "none",
+   "front_face": "cw",
+   "fill": "fill",
+   "depth_clip": "clip",
+   "depth_bias": null,
+   "rasterization_enabled": true
+  }
+ },
+ "depth_stencil_states": {
+  "ds_default": {
+   "depth_compare": "always",
+   "depth_write": false,
+   "front_stencil": {
+    "compare": "always",
+    "fail_op": "keep",
+    "depth_fail_op": "keep",
+    "pass_op": "keep",
+    "read_mask": 4294967295,
+    "write_mask": 4294967295
+   },
+   "back_stencil": {
+    "compare": "always",
+    "fail_op": "keep",
+    "depth_fail_op": "keep",
+    "pass_op": "keep",
+    "read_mask": 4294967295,
+    "write_mask": 4294967295
+   }
+  }
+ },
+ "pipelines": [
+  {
+   "name": "psoA",
+   "kind": "render",
+   "vs": "vs_proc",
+   "fs": "fs_big",
+   "tile_function": null,
+   "vertex_layout": null,
+   "color_attachments": [
+    {
+     "index": 0,
+     "format": "rgba8_unorm",
+     "blend": {
+      "enabled": false,
+      "rgb_op": "add",
+      "alpha_op": "add",
+      "src_rgb": "one",
+      "dst_rgb": "zero",
+      "src_alpha": "one",
+      "dst_alpha": "zero"
+     },
+     "write_mask": "rgba"
+    }
+   ],
+   "depth_format": null,
+   "stencil_format": null,
+   "sample_count": 1,
+   "alpha_to_coverage": false,
+   "input_primitive_topology": "unspecified",
+   "tessellation": null,
+   "mesh": null,
+   "threadgroup_size_matches_tile_size": null
+  }
+ ],
+ "draws": [
+  {
+   "kind": "draw",
+   "pipeline": "psoA",
+   "raster": "rs0",
+   "depth_stencil": "ds_default",
+   "stencil_ref": 0,
+   "blend_constant": [0.0, 0.0, 0.0, 0.0],
+   "primitive": "triangles",
+   "vertex_count": 3000000,
+   "first_vertex": 0,
+   "instance_count": 1,
+   "base_instance": 0,
+   "base_vertex": 0,
+   "index": null,
+   "indirect": null,
+   "visibility": null,
+   "bindings": []
+  },
+  {
+   "kind": "draw",
+   "pipeline": "psoA",
+   "raster": "rs0",
+   "depth_stencil": "ds_default",
+   "stencil_ref": 0,
+   "blend_constant": [0.0, 0.0, 0.0, 0.0],
+   "primitive": "triangles",
+   "vertex_count": 3000000,
+   "first_vertex": 3000000,
+   "instance_count": 1,
+   "base_instance": 0,
+   "base_vertex": 0,
+   "index": null,
+   "indirect": null,
+   "visibility": null,
+   "bindings": []
+  },
+  {
+   "kind": "draw",
+   "pipeline": "psoA",
+   "raster": "rs0",
+   "depth_stencil": "ds_default",
+   "stencil_ref": 0,
+   "blend_constant": [0.0, 0.0, 0.0, 0.0],
+   "primitive": "triangles",
+   "vertex_count": 3000000,
+   "first_vertex": 6000000,
+   "instance_count": 1,
+   "base_instance": 0,
+   "base_vertex": 0,
+   "index": null,
+   "indirect": null,
+   "visibility": null,
+   "bindings": []
+  },
+  {
+   "kind": "draw",
+   "pipeline": "psoA",
+   "raster": "rs0",
+   "depth_stencil": "ds_default",
+   "stencil_ref": 0,
+   "blend_constant": [0.0, 0.0, 0.0, 0.0],
+   "primitive": "triangles",
+   "vertex_count": 3000000,
+   "first_vertex": 9000000,
+   "instance_count": 1,
+   "base_instance": 0,
+   "base_vertex": 0,
+   "index": null,
+   "indirect": null,
+   "visibility": null,
+   "bindings": []
+  }
+ ],
+ "after_pass": [],
+ "notes": []
+}

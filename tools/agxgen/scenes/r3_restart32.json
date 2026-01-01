@@ -1,0 +1,236 @@
+{
+ "schema": "agxgen-scene/1",
+ "name": "r3_restart32",
+ "provenance": {
+  "source_file": "tools/agxcap/obcap_render3.h",
+  "source_line": 99,
+  "table": "R3add row in build_r3() (obcap_render3.h:99)",
+  "run_function": "run_r3_geom",
+  "why": "G18: triangle strip with u32 indices, 0xffffffff (primitive restart) in the middle",
+  "gate": "18",
+  "table_row": {
+   "fmt": 70,
+   "dfmt": 0,
+   "ns": 1,
+   "w": 64,
+   "h": 64,
+   "cstore": 1,
+   "dstore": 1,
+   "sstore": 1,
+   "geom": 103,
+   "ds": 0,
+   "a2c": 0,
+   "clamp": 0,
+   "occl": 0,
+   "ctex": 0,
+   "rt": 0
+  },
+  "captured_pass": "the scene's only armed render pass",
+  "notes": []
+ },
+ "creation_order": ["queue", "targets", "pipelines", "buffers"],
+ "setup": [],
+ "targets": {
+  "width": 64,
+  "height": 64,
+  "layers": 1,
+  "render_target_array_length": null,
+  "color": [
+   {
+    "index": 0,
+    "format": "rgba8_unorm",
+    "width": 64,
+    "height": 64,
+    "samples": 1,
+    "load": "clear",
+    "store": "store",
+    "clear": [0.06666666666666667, 0.13333333333333333, 0.2, 0.26666666666666666],
+    "texture": {
+     "name": "color0",
+     "type": "2d",
+     "format": "rgba8_unorm",
+     "width": 64,
+     "height": 64,
+     "depth": 1,
+     "array_length": 1,
+     "mip_levels": 1,
+     "samples": 1,
+     "storage": "shared",
+     "usage": ["render_target", "shader_read"],
+     "allow_gpu_optimized_contents": true,
+     "compression": "lossless"
+    },
+    "resolve": null,
+    "level": 0,
+    "slice": 0,
+    "depth_plane": 0,
+    "initial": {
+     "kind": "undefined",
+     "value": null
+    }
+   }
+  ],
+  "depth": null,
+  "stencil": null,
+  "visibility_buffer": null
+ },
+ "resources": {
+  "buffers": [
+   {
+    "name": "vertex",
+    "size": 384,
+    "storage": "shared",
+    "contents": [
+     {
+      "f32": [-0.800000011920929, -0.800000011920929, 0.5, 1.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, -0.800000011920929, 0.800000011920929, 0.5, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, -0.10000000149011612, -0.800000011920929, 0.5, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, -0.10000000149011612, 0.800000011920929, 0.5, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.10000000149011612, -0.800000011920929, 0.5, 1.0, 1.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.10000000149011612, 0.800000011920929, 0.5, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.800000011920929, -0.800000011920929, 0.5, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.800000011920929, 0.800000011920929, 0.5, 1.0, 0.5, 0.5, 0.5, 1.0, 0.0, 0.0, 0.0, 0.0]
+     }
+    ]
+   },
+   {
+    "name": "index",
+    "size": 36,
+    "storage": "shared",
+    "contents": [
+     {
+      "u32": [0, 1, 2, 3, 4294967295, 4, 5, 6, 7]
+     }
+    ]
+   }
+  ],
+  "textures": [],
+  "samplers": [],
+  "acceleration_structures": []
+ },
+ "shaders": {
+  "vs_main": {
+   "stage": "vertex",
+   "entry": "vs_main",
+   "source": "vertex VOut vs_main(const device Vtx *v [[buffer(0)]], uint vid [[vertex_id]]) { VOut o; o.pos = v[vid].pos; o.col = v[vid].col; o.uv = v[vid].uv; return o; }",
+   "prelude": "#include <metal_stdlib>\nusing namespace metal;\nstruct Vtx { float4 pos; float4 col; float2 uv; float2 pad; };\nstruct VOut { float4 pos [[position]]; float4 col; float2 uv; };\nstruct VOutP { float4 pos [[position]]; float4 col; float2 uv; float psize [[point_size]]; };\nstruct VBig { float4 pos [[position]]; float4 a; float4 b; float4 c; float4 d; float4 e; float4 f; float4 g; float4 h; };\n",
+   "language_version": "default",
+   "fast_math": true
+  },
+  "fs_vary": {
+   "stage": "fragment",
+   "entry": "fs_vary",
+   "source": "fragment float4 fs_vary(VOut in [[stage_in]]) { return in.col; }",
+   "prelude": "#include <metal_stdlib>\nusing namespace metal;\nstruct Vtx { float4 pos; float4 col; float2 uv; float2 pad; };\nstruct VOut { float4 pos [[position]]; float4 col; float2 uv; };\nstruct VOutP { float4 pos [[position]]; float4 col; float2 uv; float psize [[point_size]]; };\nstruct VBig { float4 pos [[position]]; float4 a; float4 b; float4 c; float4 d; float4 e; float4 f; float4 g; float4 h; };\n",
+   "language_version": "default",
+   "fast_math": true
+  }
+ },
+ "raster_states": {
+  "rs0": {
+   "viewports": [
+    {
+     "x": 0.0,
+     "y": 0.0,
+     "w": 64.0,
+     "h": 64.0,
+     "znear": 0.0,
+     "zfar": 1.0
+    }
+   ],
+   "scissors": null,
+   "cull": "none",
+   "front_face": "cw",
+   "fill": "fill",
+   "depth_clip": "clip",
+   "depth_bias": null,
+   "rasterization_enabled": true
+  }
+ },
+ "depth_stencil_states": {
+  "ds_default": {
+   "depth_compare": "always",
+   "depth_write": false,
+   "front_stencil": {
+    "compare": "always",
+    "fail_op": "keep",
+    "depth_fail_op": "keep",
+    "pass_op": "keep",
+    "read_mask": 4294967295,
+    "write_mask": 4294967295
+   },
+   "back_stencil": {
+    "compare": "always",
+    "fail_op": "keep",
+    "depth_fail_op": "keep",
+    "pass_op": "keep",
+    "read_mask": 4294967295,
+    "write_mask": 4294967295
+   }
+  }
+ },
+ "pipelines": [
+  {
+   "name": "pso0",
+   "kind": "render",
+   "vs": "vs_main",
+   "fs": "fs_vary",
+   "tile_function": null,
+   "vertex_layout": null,
+   "color_attachments": [
+    {
+     "index": 0,
+     "format": "rgba8_unorm",
+     "blend": {
+      "enabled": false,
+      "rgb_op": "add",
+      "alpha_op": "add",
+      "src_rgb": "one",
+      "dst_rgb": "zero",
+      "src_alpha": "one",
+      "dst_alpha": "zero"
+     },
+     "write_mask": "rgba"
+    }
+   ],
+   "depth_format": null,
+   "stencil_format": null,
+   "sample_count": 1,
+   "alpha_to_coverage": false,
+   "input_primitive_topology": "unspecified",
+   "tessellation": null,
+   "mesh": null,
+   "threadgroup_size_matches_tile_size": null
+  }
+ ],
+ "draws": [
+  {
+   "kind": "draw_indexed",
+   "pipeline": "pso0",
+   "raster": "rs0",
+   "depth_stencil": "ds_default",
+   "stencil_ref": 0,
+   "blend_constant": [0.0, 0.0, 0.0, 0.0],
+   "primitive": "triangle_strip",
+   "vertex_count": null,
+   "first_vertex": 0,
+   "instance_count": 1,
+   "base_instance": 0,
+   "base_vertex": 0,
+   "index": {
+    "type": "u32",
+    "buffer": "index",
+    "offset": 0,
+    "count": 9,
+    "primitive_restart": true
+   },
+   "indirect": null,
+   "visibility": null,
+   "bindings": [
+    {
+     "stage": "vertex",
+     "kind": "buffer",
+     "slot": 0,
+     "resource": "vertex",
+     "offset": 0,
+     "data": null
+    }
+   ]
+  }
+ ],
+ "after_pass": [],
+ "notes": []
+}

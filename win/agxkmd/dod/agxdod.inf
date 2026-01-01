@@ -1,0 +1,59 @@
+; SPDX-License-Identifier: GPL-2.0-or-later
+; SPDX-FileCopyrightText: 2026 Sasha Kot
+;; agxdod.inf
+;;
+;; Display-only KMDOD (design step 0) for the OpenBoot display node DSP0: takes the boot framebuffer over from Dxgkrnl and presents
+;; by CPU copies into it; it never touches display hardware. Built, catalogued and test-signed by tools/win/build-agxkmd.sh (EWDK
+;; ARM64, win/agxkmd/dod/build-dod.cmd); build-dod.cmd stamps DriverVer with stampinf, so the value below is a placeholder.
+;;
+;; Hardware id: ACPI\OBD0001, the _HID OpenBoot's SSDT publishes for the display node (Ruling D-2, plan 2026-11-10, E1/; the
+;; node itself is not wired into any image yet). Shape: WDK KMDOD sample INF (RW K11: Class=Display, PnpLockdown=1, FeatureScore=F9);
+;; service binary in the driver store (DIRID 13, RW K14), which needs the 10.0.16299 decoration (infverif 1199, as agxkmd.inf).
+;;
+;; Test signing on the target is the maintainer's step (see agxkmd.inf header); nothing here touches a certificate store.
+
+[Version]
+Signature   = "$Windows NT$"
+Class       = Display
+ClassGuid   = {4d36e968-e325-11ce-bfc1-08002be10318}
+Provider    = %Provider%
+DriverVer   = 11/11/2026,0.0.0.0   ;; placeholder: build-dod.cmd runs stampinf -d * -v 1.0.0.0 on the copy in obj\dod\
+CatalogFile = agxdod.cat
+PnpLockdown = 1
+
+[DestinationDirs]
+agxdod.Files = 13                  ; DIRID 13: run from the driver store (RW K14)
+
+[SourceDisksNames]
+1 = %DiskName%
+
+[SourceDisksFiles]
+agxdod.sys = 1
+
+[Manufacturer]
+%Manufacturer% = Standard,NTarm64.10.0...16299   ;; DIRID 13 needs 10.0.16299 (infverif 1199)
+
+[Standard.NTarm64.10.0...16299]
+%DeviceName% = agxdod_Install, ACPI\OBD0001       ;; OpenBoot display node DSP0 (Ruling D-2)
+
+[agxdod_Install]
+FeatureScore = F9          ;; WDK KMDOD sample value (RW K11)
+CopyFiles    = agxdod.Files
+
+[agxdod_Install.Services]
+AddService = agxdod,0x00000002,agxdod_Service     ;; SPSVCINST_ASSOCSERVICE
+
+[agxdod_Service]
+ServiceType   = 1          ;; SERVICE_KERNEL_DRIVER
+StartType     = 3          ;; SERVICE_DEMAND_START: display miniports are PnP-started
+ErrorControl  = 0
+ServiceBinary = %13%\agxdod.sys
+
+[agxdod.Files]
+agxdod.sys
+
+[Strings]
+Provider     = "OpenBoot"
+Manufacturer = "OpenBoot"
+DeviceName   = "OpenBoot boot framebuffer (agxdod, display-only)"
+DiskName     = "agxdod installation media"

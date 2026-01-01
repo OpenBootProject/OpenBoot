@@ -1,0 +1,26 @@
+## @file
+# SPDX-License-Identifier: BSD-2-Clause-Patent
+# SPDX-FileCopyrightText: 2026 Sasha Kot
+# SPDX-FileCopyrightText: 2011-2012, ARM Limited
+##
+
+[Defines]
+  INF_VERSION    = 0x00010005
+  BASE_NAME      = OpenBootPlatformLib
+  FILE_GUID      = 6e9f9dd8-907b-4c16-a6bb-91ee7f9f6701
+  MODULE_TYPE    = BASE
+  LIBRARY_CLASS  = ArmPlatformLib|SEC
+
+[Sources]
+  OpenBootPlatformLib.c
+  AArch64/ArmPlatformHelper.S
+
+[Packages]
+  ArmPkg/ArmPkg.dec
+  ArmPlatformPkg/ArmPlatformPkg.dec
+  MdePkg/MdePkg.dec
+  OpenBootPkg/OpenBootPkg.dec
+
+[LibraryClasses]
+  ArmLib
+  OpenBootHandoffLib

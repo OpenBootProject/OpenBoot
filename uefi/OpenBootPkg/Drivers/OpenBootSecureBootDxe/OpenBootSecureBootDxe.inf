@@ -1,0 +1,53 @@
+## @file
+#  Provisions the compiled-in secure-boot trust set on one-shot request.
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#  SPDX-FileCopyrightText: 2026 Sasha Kot
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = OpenBootSecureBootDxe
+  FILE_GUID                      = 6f1e0c2a-9b3d-4c7a-a5e1-2d8f4b6a0917
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  ENTRY_POINT                    = OpenBootSecureBootDxeEntry
+
+[Sources]
+  OpenBootSecureBootDxe.c
+  SecureBootLogic.c
+  SecureBootPolicy.c
+  SecureBootTrace.c
+  SecureBootCerts.inc
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  SecurityPkg/SecurityPkg.dec
+  CryptoPkg/CryptoPkg.dec
+  OpenBootPkg/OpenBootPkg.dec
+
+[LibraryClasses]
+  UefiDriverEntryPoint
+  UefiBootServicesTableLib
+  UefiRuntimeServicesTableLib
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  MemoryAllocationLib
+  OpenBootHandoffLib
+  BaseCryptLib
+
+[Guids]
+  gEfiGlobalVariableGuid
+  gEfiImageSecurityDatabaseGuid
+  gEfiSecureBootEnableDisableGuid
+  gEfiCustomModeEnableGuid
+  gEfiCertPkcs7Guid
+
+[Protocols]
+  gEdkiiVariablePolicyProtocolGuid
+  gEfiLoadedImageProtocolGuid
+
+[Depex]
+  gEfiVariableWriteArchProtocolGuid

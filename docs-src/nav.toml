@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: CC-BY-4.0
+# SPDX-FileCopyrightText: 2026 Sasha Kot and OpenBoot contributors
+site = "OpenBoot"
+tagline = "Open boot firmware and drivers for Apple silicon, for many devices; the M5 Pro is the first."
+
+[[section]]
+title = "Home"
+pages = [
+  "index.md",
+]
+
+[[section]]
+title = "Supported hardware"
+pages = [
+  "hardware/index.md",
+  "hardware/device-list.md",
+  "hardware/soc-codenames.md",
+  "hardware/status-words.md",
+]
+
+[[section]]
+title = "Apple M5 series"
+pages = [
+  "m5/index.md",
+  "m5/status.md",
+  "m5/hardware-results.md",
+  "m5/hardware.md",
+  "m5/boot.md",
+  "m5/platform.md",
+  "m5/cpu-power.md",
+  "m5/drivers/input.md",
+  "m5/drivers/storage.md",
+  "m5/drivers/usb-c.md",
+  "m5/drivers/wifi.md",
+  "m5/drivers/bluetooth.md",
+  "m5/drivers/gpu.md",
+  "m5/drivers/display.md",
+  "m5/devices/t6050-j716s.md",
+  "m5/devices/t6051-j716s.md",
+]
+
+[[section]]
+title = "How it works"
+pages = [
+  "architecture/overview.md",
+  "boot/overview.md",
+  "boot/menu-and-settings.md",
+  "boot/implementation-notes.md",
+  "devices/model.md",
+  "devices/schema.md",
+  "devices/quirks.md",
+  "devices/analysis-mode.md",
+  "oblink/overview.md",
+  "oblink/host-daemon.md",
+  "oblink/bring-up.md",
+]
+
+[[section]]
+title = "Drivers"
+pages = [
+  "drivers/index.md",
+  "drivers/input.md",
+  "drivers/storage.md",
+  "drivers/usb-c.md",
+  "drivers/wifi.md",
+  "drivers/bluetooth.md",
+  "drivers/gpu.md",
+  "drivers/display.md",
+  "drivers/secure-boot.md",
+]
+
+[[section]]
+title = "For Users"
+pages = [
+  "users/index.md",
+  "start/prerequisites.md",
+]
+
+[[section]]
+title = "For Developers"
+pages = [
+  "start/build.md",
+  "testing/host-tests.md",
+  "testing/hw-run-standard.md",
+  "devices/add-a-device.md",
+  "developers/add-a-generation.md",
+  "developers/help-wanted.md",
+  "contributing/index.md",
+  "contributing/ai-assisted.md",
+]
+
+[[section]]
+title = "Project"
+pages = [
+  "project/about.md",
+  "facts/policy.md",
+  "facts/fact-template.md",
+  "start/glossary.md",
+  "project/faq.md",
+  "legal/third-party.md",
+  "release/key-roles.md",
+]

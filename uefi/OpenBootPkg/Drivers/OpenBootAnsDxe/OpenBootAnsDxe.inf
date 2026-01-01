@@ -1,0 +1,62 @@
+## @file
+# The firmware's driver of the real Apple ANS NVMe coprocessor (an ANS_NATIVE launch: the EXT_NVME record says NATIVE). Read-only Block I/O for the boot
+# manager and the OS loader, on the obans core that also runs in the Windows driver. Releases the controller (QUIESCE) at ExitBootServices.
+#
+# SPDX-License-Identifier: BSD-2-Clause-Patent
+# SPDX-FileCopyrightText: 2026 Sasha Kot
+##
+
+[Defines]
+  INF_VERSION       = 0x00010005
+  BASE_NAME         = OpenBootAnsDxe
+  FILE_GUID         = 6b0c2f5e-3a55-4c1b-9d0e-5a1f6f3c7a21
+  MODULE_TYPE       = DXE_DRIVER
+  ENTRY_POINT       = OpenBootAnsInitialize
+
+[Sources]
+  OpenBootAnsDxe.c
+  AnsCoreTypes.h
+  CoreObansCore.c
+  CoreObansScsi.c
+  CoreObansTags.c
+  CoreObansGuard.c
+  CoreObansPrp.c
+  CoreObansNative.c
+  CoreAnsRtkit.c
+
+[Packages]
+  ArmPkg/ArmPkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  MdePkg/MdePkg.dec
+  OpenBootPkg/OpenBootPkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  CacheMaintenanceLib
+  DebugLib
+  IoLib
+  MemoryAllocationLib
+  OpenBootHandoffLib
+  PcdLib
+  TimerLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+
+[Guids]
+  gEfiEventExitBootServicesGuid
+
+[Protocols]
+  gEfiBlockIoProtocolGuid
+  gEfiDevicePathProtocolGuid
+
+[Pcd]
+  gOpenBootPkgTokenSpaceGuid.PcdOpenBootVansWinFirst  ## PRODUCES
+  gOpenBootPkgTokenSpaceGuid.PcdOpenBootVansWinLast   ## PRODUCES
+
+[BuildOptions]
+  # the core's own headers (win/obans/core) and the shared register headers (include/) are outside the package
+  GCC:*_*_*_CC_FLAGS = -I$(WORKSPACE)/include -I$(WORKSPACE)/win/obans/core -Wno-unused-function
+
+[Depex]
+  TRUE

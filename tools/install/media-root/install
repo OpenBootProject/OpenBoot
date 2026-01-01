@@ -1,0 +1,5 @@
+#!/bin/sh
+# sh /Volumes/PIXEL/install  -- installs obinstall/openboot-full.bin as the m1n1boot custom boot object (1TR terminal)
+d=/Volumes/PIXEL/obinstall
+sum=$(awk '$2=="openboot-full.bin"{print $1}' "$d/MD5SUMS")
+exec sh "$d/install-object.sh" "$d/openboot-full.bin" "$sum"

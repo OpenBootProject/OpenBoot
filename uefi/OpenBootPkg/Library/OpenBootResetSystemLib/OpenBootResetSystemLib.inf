@@ -1,0 +1,31 @@
+## @file
+# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2026 Sasha Kot
+##
+
+[Defines]
+  INF_VERSION    = 0x00010005
+  BASE_NAME      = OpenBootResetSystemLib
+  FILE_GUID      = 3e132c7c-586f-42f3-9950-2d3d16081001
+  MODULE_TYPE    = BASE
+  LIBRARY_CLASS  = ResetSystemLib|DXE_RUNTIME_DRIVER
+  CONSTRUCTOR    = OpenBootResetSystemLibConstructor
+
+[Sources]
+  OpenBootResetSystemLib.c
+
+[Packages]
+  ArmPkg/ArmPkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  MdePkg/MdePkg.dec
+  OpenBootPkg/OpenBootPkg.dec
+
+[LibraryClasses]
+  ArmHvcLib
+  DebugLib
+  OpenBootHandoffLib
+  UefiBootServicesTableLib
+  UefiRuntimeLib
+
+[Guids]
+  gEfiEventVirtualAddressChangeGuid

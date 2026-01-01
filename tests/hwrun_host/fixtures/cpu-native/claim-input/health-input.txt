@@ -1,0 +1,6 @@
+=== monitor input
+input: state handed cpu 16 settle 0 ms hb 371630 age 8178 ms claim 0 at 454036 ms
+input: mtp run tp done keyboard ready mtfw ok 81388 bytes crc32 6282d8d8 load ok
+input: frames 0 key 0 touch 0 desync 0 badcsum 0 rxmax 0 cmds 0 unsupported 0 ignored 0 uncaptured 0
+input: core idle wfi gapmax 508 us wakes 1 svc 371630 max 18 us mean 0 us faults 0
+--- done=True

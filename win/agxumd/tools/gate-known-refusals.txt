@@ -1,0 +1,4 @@
+# Scenes the scene gate (umd_scenes.exe) may fail without stopping a package: each line = scene name, then why (the UMD's own, logged refusal of a feature that is not built).
+# Every entry is a feature gap with a reason in the docs; remove the line when the feature lands.  A scene NOT listed here that fails stops build-all.sh.
+mrt8  CAPTURE-G-GEN 10: eight colour targets; generator v1 builds 1..4 (the D1 target mask word has a 4-bit field, no capture has more than four targets: AGX UNRESOLVED(mrt-over-4), needs a g_mrt8 capture).
+

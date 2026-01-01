@@ -1,0 +1,7 @@
+; WRONG: the destination of a pending load is overwritten by an ALU result before the wait; the waited read may see the late load
+op14980 R0, #0x100000, SR_TP_IN_GRID_X, #0x0
+op13555 R1, #0x2001800000, #0x20000812, U0/8, #0x0, R0, #0x0, #0x0, #0x4
+op12715 R1, #0x0, #0x5
+op11079 R1, #0x80000000, #0x1, R1, #0x10
+op17333 R1, #0x10, #0x20000812, U2/8, #0x0, R0, #0x10, #0x0, #0x4
+op706 #0x0

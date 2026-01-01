@@ -1,0 +1,38 @@
+; SPDX-License-Identifier: GPL-2.0-or-later
+; SPDX-FileCopyrightText: 2026 Sasha Kot
+;; kdcom_samsung.inf
+;;
+;; UNTESTED SKELETON. This INF is a placeholder package manifest. The real
+;; installation path depends on the unresolved transport-selection decision
+;; (see README.md): a kdcom-replacement DLL is staged by the boot
+;; environment, not by a normal PNP device installation, so this INF only
+;; carries identity, attribution and the DBG2 subtype contract for review.
+;;
+;; The firmware-side DBG2 generator (uefi/OpenBootPkg, OPENBOOT_ACPI_DBG2)
+;; publishes PortType 0x8000 (serial) with the OpenBoot-private OEM subtype
+;; 0xE501 for this register model. No Microsoft-allocated subtype is claimed.
+
+[Version]
+Signature   = "$Windows NT$"
+Class       = System
+ClassGuid   = {4d36e97d-e325-11ce-bfc1-08002be10318}
+Provider    = %Provider%
+DriverVer   = 11/05/2026,0.0.0.0   ;; skeleton date; bump on first real build
+CatalogFile = kdcom_samsung.cat
+
+[DestinationDirs]
+FakeStagingDir = 12                  ; %SystemRoot%\System32\Drivers
+
+[SourceDisksNames]
+1 = %DiskName%
+
+[SourceDisksFiles]
+
+[DefaultInstall.NTARM64]
+CopyFiles = FakeStagingDir
+
+[FakeStagingDir]
+
+[Strings]
+Provider = "OpenBoot (untested skeleton)"
+DiskName = "Samsung UART KD transport sources"

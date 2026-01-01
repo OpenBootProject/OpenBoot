@@ -1,0 +1,25 @@
+## @file
+#  Append-only writer for the stage-1 lifeline log ring.
+#
+#  SPDX-License-Identifier: GPL-2.0-or-later
+#  SPDX-FileCopyrightText: 2026 Sasha Kot
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = OpenBootLogLib
+  FILE_GUID                      = 6C4F15A2-9B0E-4F7A-B1C2-3D4E5F607182
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = OpenBootLogLib
+
+[Sources]
+  OpenBootLogLib.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  OpenBootPkg/OpenBootPkg.dec
+
+[LibraryClasses]
+  BaseLib
+  PrintLib

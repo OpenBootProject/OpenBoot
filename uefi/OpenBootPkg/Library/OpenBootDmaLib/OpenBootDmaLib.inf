@@ -1,0 +1,23 @@
+## @file
+# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2026 Sasha Kot
+##
+
+[Defines]
+  INF_VERSION    = 0x00010005
+  BASE_NAME      = OpenBootDmaLib
+  FILE_GUID      = 1fae3f77-a2e1-4c69-8f1f-a6b1c8101001
+  MODULE_TYPE    = BASE
+  LIBRARY_CLASS  = OpenBootDmaLib|DXE_DRIVER UEFI_DRIVER
+
+[Sources]
+  OpenBootDmaLib.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  OpenBootPkg/OpenBootPkg.dec
+
+[LibraryClasses]
+  BaseMemoryLib
+  IoLib
+  MemoryAllocationLib

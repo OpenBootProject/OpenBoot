@@ -1,0 +1,79 @@
+<?xml version="1.0"?>
+<!-- genpack test description: exercises every type and feature -->
+<test>
+  <enum name="Mode">
+    <value name="Off" value="0"/>
+    <value name="On" value="1"/>
+    <value name="Fancy" value="5"/>
+  </enum>
+
+  <struct name="Scalars" size="16">
+    <field name="u_a"   start="0"  size="5"  type="uint" default="3" status="P"/>
+    <field name="s_b"   start="5"  size="6"  type="int" status="P"/>
+    <field name="flag"  start="11" size="1"  type="bool" status="P"/>
+    <field name="hx"    start="12" size="12" type="hex" status="H"/>
+    <field name="mode"  start="24" size="3"  type="Mode" status="P"/>
+    <field name="unk_27" start="27" size="5" type="hex" status="U"/>
+    <field name="fl"    start="1:0" size="32" type="float" default="1.0" status="P"/>
+    <field name="wide"  start="2:0" size="64" type="uint" status="P"/>
+  </struct>
+
+  <struct name="Cross" size="24">
+    <field name="a"  start="0"   size="20" type="uint" status="P"/>
+    <field name="x"  start="20"  size="24" type="uint" status="P"/>
+    <field name="y"  start="44"  size="20" type="int" status="P"/>
+    <field name="z"  start="64"  size="64" type="uint" status="P"/>
+    <field name="uf" start="4:0" size="20" type="ufixed" frac="6" status="P"/>
+    <field name="sf" start="4:20" size="12" type="sfixed" frac="4" status="P"/>
+    <field name="sw" start="5:0" size="32" type="sfixed" frac="31" status="P"/>
+  </struct>
+
+  <struct name="Wide" size="16">
+    <field name="lo"   start="0"  size="16" type="uint" status="P"/>
+    <field name="w"    start="16" size="64" type="uint" status="P"/>
+    <field name="tail" start="80" size="48" type="int" status="P"/>
+  </struct>
+
+  <struct name="Addrs" size="36">
+    <field name="a64"  start="0"   size="64" type="va64" status="P"/>
+    <field name="lo32" start="64"  type="va_lo32" status="P"/>
+    <field name="hi8"  start="96"  type="va_hi8" status="P"/>
+    <field name="unk_104" start="104" size="24" type="hex" status="U"/>
+    <field name="sh4"  start="128" size="28" type="va_sh4" status="P"/>
+    <field name="unk_156" start="156" size="4" type="hex" status="U"/>
+    <field name="vdm6" start="160" size="26" type="va_vdm6" status="P"/>
+    <field name="unk_186" start="186" size="6" type="hex" status="U"/>
+    <field name="gen"  start="192" size="30" type="address" shift="2" bias="0x1000" status="P"/>
+    <field name="unk_222" start="222" size="2" type="hex" status="U"/>
+    <field name="sp_hi" start="224" size="8" type="uint" status="P"/>
+    <field name="unk_232" start="232" size="24" type="hex" status="U"/>
+    <field name="sp_lo" start="8:0" size="32" type="uint" status="P"/>
+    <address name="split" hi="sp_hi" lo="sp_lo" status="H"/>
+  </struct>
+
+  <struct name="Inner" size="4">
+    <field name="v" start="0" size="16" type="uint" default="7" status="P"/>
+    <field name="m" start="16" size="3" type="Mode" status="P"/>
+    <field name="unk_19" start="19" size="13" type="hex" status="U"/>
+  </struct>
+
+  <struct name="Outer" size="32">
+    <field name="hdr" start="0" size="32" type="uint" status="P"/>
+    <field name="one" start="32" type="Inner" status="P"/>
+    <field name="arr" start="64" type="Inner" count="3" status="P"/>
+    <field name="bytes" start="160" size="8" type="uint" count="4" default="9" status="P"/>
+    <field name="fa" start="192" size="32" type="float" count="2" status="P"/>
+  </struct>
+
+  <struct name="Gappy" size="8" allow_gaps="true">
+    <field name="a" start="0" size="8" type="uint" status="P"/>
+    <field name="b" start="16" size="8" type="uint" status="P"/>
+  </struct>
+
+  <struct name="Mods" size="4">
+    <field name="lg" start="0" size="4" type="uint" modifier="log2" status="P"/>
+    <field name="mn" start="4" size="8" type="uint" modifier="minus(1)" status="P"/>
+    <field name="sh" start="12" size="12" type="uint" modifier="shl(4)" status="P"/>
+    <field name="unk_24" start="24" size="8" type="hex" status="U"/>
+  </struct>
+</test>

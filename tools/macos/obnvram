@@ -1,0 +1,199 @@
+#!/bin/sh
+# obnvram: show and set OpenBoot's settings in the Mac's NVRAM from macOS (design Amendment 1, Am1.2).
+#
+#   obnvram show                          one line per variable: ob-autoboot=1, ob-default=esp:<GUID>[:<loader path>]|macos, ob-timeout=<absent>, ob-lastfail=<absent>
+#   obnvram set autoboot on|off           ob-autoboot=1|0
+#   obnvram set default <ESP GUID>|macos|internal
+#                                         ob-default=esp:<GUID> (upper case written) | macos; `internal` is the one internal EFI partition that
+#                                         `diskutil info -plist` reports with the Windows window's ESP GUID: none or more than one is refused
+#   obnvram set timeout <0..30>           ob-timeout=<seconds>
+#   obnvram clear-fail                    deletes ob-lastfail
+#   obnvram reset                         deletes every ob-* variable of our GUID
+#
+# Every change runs exactly `sudo nvram GUID:<name>=<value>` or `sudo nvram -d GUID:<name>` (names ob-* only, through the one function nv_run) and
+# then `show`. A value outside Am1.2's table is refused before nvram runs (status 2); a refusal that depends on the disks is status 1.
+#
+# Without this script (macOS's own tools):
+#   nvram -p | grep FD403708
+#   sudo nvram FD403708-AA82-4678-8ABD-058176114E5A:ob-autoboot=1
+#
+# Q4: OB_NV_GUID is the one place the vendor GUID is named here (openboot/src/ob_settings.h has the firmware's copy). If macOS refuses a
+# foreign GUID, the fallback is Apple's Common GUID with bare names; that is a change to nv_run and to the show filter, made after step N1.
+
+OB_NV_GUID=FD403708-AA82-4678-8ABD-058176114E5A
+# the ESP of the Windows window (openboot/src/nvme_window_cfg.h, NVME_WINDOW_ESP_GUID); tests/dbg_host/test_obnvram.sh keeps them equal
+OB_WIN_ESP_GUID=184DEB02-559C-4FF4-9451-DC8E645CAD76
+
+set -f
+PATH=$PATH:/usr/sbin:/usr/bin:/bin:/sbin
+TAB=$(printf '\t')
+OB_KNOWN="ob-autoboot ob-default ob-timeout ob-lastfail"
+
+usage() {
+    echo "usage: obnvram show | set autoboot on|off | set default <ESP GUID>|macos|internal | set timeout 0..30 | clear-fail | reset" >&2
+    exit 2
+}
+
+# nv_run set <name> <value> | nv_run del <name>: the only place that runs nvram with a change; refuses anything but ob-* of our GUID
+nv_run() {
+    case "$2" in
+    ob-*[!a-z0-9-]* | ob-) echo "obnvram: refusing variable name '$2'" >&2; return 2 ;;
+    ob-*) ;;
+    *) echo "obnvram: refusing variable name '$2'" >&2; return 2 ;;
+    esac
+    case "$1" in
+    set)
+        case "$3" in
+        "" | *[!A-Za-z0-9:\\._-]*) echo "obnvram: refusing value '$3'" >&2; return 2 ;;
+        esac
+        sudo nvram "$OB_NV_GUID:$2=$3" ;;
+    del) sudo nvram -d "$OB_NV_GUID:$2" ;;
+    esac
+}
+
+# the present ob-* variables of our GUID, one "name<TAB>value" per line; status 1 when nvram -p itself fails (never an empty "all clear")
+nv_present() {
+    out=$(nvram -p) || { echo "obnvram: 'nvram -p' failed" >&2; return 1; }
+    printf '%s\n' "$out" | while IFS=$TAB read -r key val; do
+        guid=$(printf '%s' "${key%%:*}" | tr a-f A-F)
+        case "$guid:${key#*:}" in
+        "$OB_NV_GUID":ob-*) printf '%s\t%s\n' "${key#*:}" "$val" ;;
+        esac
+    done
+}
+
+show() {
+    present=$(nv_present) || return 1
+    for n in $OB_KNOWN; do
+        line=$(printf '%s\n' "$present" | while IFS=$TAB read -r k v; do
+            [ "$k" = "$n" ] && { printf '%s=%s' "$k" "$v"; break; }
+        done)
+        if [ -n "$line" ]; then printf '%s\n' "$line"; else printf '%s=<absent>\n' "$n"; fi
+    done
+    printf '%s\n' "$present" | while IFS=$TAB read -r k v; do
+        [ -z "$k" ] && continue
+        case " $OB_KNOWN " in *" $k "*) continue ;; esac
+        printf '%s=%s\n' "$k" "$v"
+    done
+}
+
+# the one internal EFI partition with the Windows window's ESP GUID: prints it, status 1 with a line on stderr when there is none or several
+internal_esp() {
+    found=
+    n=0
+    for id in $(diskutil list -plist internal physical | sed -n 's|.*<string>\(disk[0-9]*s[0-9]*\)</string>.*|\1|p' | sort -u); do
+        info=$(diskutil info -plist "$id" | tr -d '\n\t') || continue
+        content=$(printf '%s' "$info" | sed -n 's|.*<key>Content</key><string>\([^<]*\)</string>.*|\1|p')
+        uuid=$(printf '%s' "$info" | sed -n 's|.*<key>DiskUUID</key><string>\([^<]*\)</string>.*|\1|p' | tr a-f A-F)
+        case "$info" in *'<key>Internal</key><true/>'*) ;; *) continue ;; esac
+        if [ "$content" = EFI ] && [ "$uuid" = "$OB_WIN_ESP_GUID" ]; then
+            found=$id
+            n=$((n + 1))
+        fi
+    done
+    if [ "$n" -ne 1 ]; then
+        echo "obnvram: found $n internal EFI partitions with unique GUID $OB_WIN_ESP_GUID, need exactly 1" >&2
+        return 1
+    fi
+    echo "$OB_WIN_ESP_GUID"
+}
+
+# the loader path rules of uefi/OpenBootPkg/Include/OpenBootLoaderPath.h (one validator for the hypervisor, the handoff and the boot manager)
+OB_LOADER_PATH_CHARS=86 # OPENBOOT_LOADER_PATH_CHARS of OpenBootLoaderPath.h (a value is at most 127 characters: "esp:<GUID>:" is 41); test_obnvram.sh compares them
+is_loader_path() {
+    [ ${#1} -ge 6 ] && [ ${#1} -le "$OB_LOADER_PATH_CHARS" ] || return 1
+    printf '%s\n' "$1" | LC_ALL=C grep -Eq '^\\[ -~]*[^\\]\.[eE][fF][iI]$' || return 1
+    ! printf '%s\n' "$1" | LC_ALL=C grep -Eq '["*/:<>?|]|\.\.|\\\\'
+}
+
+is_guid() {
+    H='[0-9A-Fa-f]'
+    case "$1" in
+    $H$H$H$H$H$H$H$H-$H$H$H$H-$H$H$H$H-$H$H$H$H-$H$H$H$H$H$H$H$H$H$H$H$H) return 0 ;;
+    esac
+    return 1
+}
+
+then_show() {
+    rc=$1
+    [ "$rc" -eq 0 ] || exit "$rc"
+    show
+}
+
+[ $# -ge 1 ] || usage
+cmd=$1
+shift
+case "$cmd" in
+show)
+    [ $# -eq 0 ] || usage
+    show
+    ;;
+set)
+    [ $# -eq 2 ] || usage
+    case "$1" in
+    autoboot)
+        case "$2" in
+        on) v=1 ;;
+        off) v=0 ;;
+        *) usage ;;
+        esac
+        nv_run set ob-autoboot "$v"
+        then_show $?
+        ;;
+    default)
+        case "$2" in
+        macos) v=macos ;;
+        internal)
+            g=$(internal_esp) || exit 1
+            v=esp:$g
+            ;;
+        esp:*)
+            # esp:<GUID>[:<loader path>]: the path is the one OpenBoot's firmware starts on that ESP (any OS loader), checked as the firmware does
+            g=${2#esp:}
+            case "$g" in
+            *:*)
+                l=${g#*:}
+                g=${g%%:*}
+                is_loader_path "$l" || { echo "obnvram: not a loader path (backslash separated, printable ASCII, no .. or empty part, ends in .efi, at most 95 characters): $l" >&2; exit 2; }
+                ;;
+            *) l= ;;
+            esac
+            is_guid "$g" || usage
+            v=esp:$(printf '%s' "$g" | tr a-f A-F)${l:+:$l}
+            ;;
+        *)
+            is_guid "$2" || usage
+            v=esp:$(printf '%s' "$2" | tr a-f A-F)
+            ;;
+        esac
+        nv_run set ob-default "$v"
+        then_show $?
+        ;;
+    timeout)
+        case "$2" in
+        0 | [1-9] | [12][0-9] | 30) ;;
+        *) usage ;;
+        esac
+        nv_run set ob-timeout "$2"
+        then_show $?
+        ;;
+    *) usage ;;
+    esac
+    ;;
+clear-fail)
+    [ $# -eq 0 ] || usage
+    nv_run del ob-lastfail
+    then_show $?
+    ;;
+reset)
+    [ $# -eq 0 ] || usage
+    present=$(nv_present) || exit 1
+    names=$(printf '%s\n' "$present" | while IFS=$TAB read -r k v; do printf '%s\n' "$k"; done)
+    rc=0
+    for k in $names; do
+        nv_run del "$k" || rc=1
+    done
+    then_show $rc
+    ;;
+*) usage ;;
+esac

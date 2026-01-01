@@ -1,0 +1,22 @@
+# chip-id 0x6051 on board 0x0c. Unverified: no machine reporting 0x6051 is known. The chip-id was added to the M5 Pro descriptor only for the
+# start-mask stride (smp.c, ob_layout.c); it has its own descriptor so that it carries no quirks and no PSC data and the tier is honest.
+[device]
+name = "T6051 on J716s (unverified)"
+soc = "t6051"
+tier = "experimental"
+chip_ids = [0x6051]
+board_ids = [0x0c]
+
+# Same SoC-level data as the T6050 file, so smp.c and ob_layout.c behave for 0x6051 as before the split (host test t6051_layout_and_stride_equal_t6050).
+[layout]
+dram_base = 0x10000000000
+dram_end = 0x10C00000000
+island_anchor = 0x10024000000
+lifeline_log_base = 0x10023500000
+dbg_base = 0x10023000000
+
+[cpu]
+mask_stride = 6
+
+[quirks]
+names = []

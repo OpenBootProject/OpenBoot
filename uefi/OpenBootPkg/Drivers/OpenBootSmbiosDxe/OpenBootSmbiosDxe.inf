@@ -1,0 +1,35 @@
+## @file
+# SMBIOS Type 4 / Type 7 from the OPENBOOT_EXT_CPUSPEED handoff record.
+# SPDX-License-Identifier: BSD-2-Clause-Patent
+# SPDX-FileCopyrightText: 2026 Sasha Kot
+##
+
+[Defines]
+  INF_VERSION       = 0x00010005
+  BASE_NAME         = OpenBootSmbiosDxe
+  FILE_GUID         = 5b0a4c8e-2f3d-4e61-9c47-6a1d0e8f27b3
+  MODULE_TYPE       = DXE_DRIVER
+  ENTRY_POINT       = OpenBootSmbiosInitialize
+
+[Sources]
+  OpenBootSmbiosDxe.c
+  OpenBootSmbiosDxe.h
+  SmbiosBuild.c
+
+[Packages]
+  MdeModulePkg/MdeModulePkg.dec
+  MdePkg/MdePkg.dec
+  OpenBootPkg/OpenBootPkg.dec
+
+[LibraryClasses]
+  BaseMemoryLib
+  DebugLib
+  OpenBootHandoffLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+
+[Protocols]
+  gEfiSmbiosProtocolGuid  ## CONSUMES
+
+[Depex]
+  gEfiSmbiosProtocolGuid

@@ -1,0 +1,47 @@
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct type_Globals
+{
+    float4 tint;
+    float4 xf0;
+    float4 xf1;
+    float4 xf2;
+    float4 xf3;
+    float4 params;
+};
+
+struct ps_alu_out
+{
+    float4 out_var_SV_Target [[color(0)]];
+};
+
+struct ps_alu_in
+{
+    float2 in_var_TEXCOORD1 [[user(locn1)]];
+};
+
+fragment ps_alu_out ps_alu(ps_alu_in in [[stage_in]], constant type_Globals& Globals [[buffer(0)]])
+{
+    ps_alu_out out = {};
+    int _35 = int(Globals.params.x);
+    float _37;
+    float _40;
+    _37 = in.in_var_TEXCOORD1.y;
+    _40 = in.in_var_TEXCOORD1.x;
+    for (int _42 = 0; _42 < _35; )
+    {
+        float _47 = float(_42);
+        float _49 = _37 + (_47 * 0.0500000007450580596923828125);
+        float _41 = (_40 * 0.9700000286102294921875) + (sin(_49) * 0.02999999932944774627685546875);
+        _37 = (_37 * 0.9700000286102294921875) + (cos(_41 + (_47 * 0.070000000298023223876953125)) * 0.02999999932944774627685546875);
+        _40 = _41;
+        _42++;
+        continue;
+    }
+    out.out_var_SV_Target = float4(fast::clamp(_40 * 2.0, 0.0, 1.0), fast::clamp(_37 * 2.0, 0.0, 1.0), 0.5, 1.0);
+    return out;
+}
+

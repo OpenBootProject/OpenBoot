@@ -1,0 +1,13 @@
+vs vs_tri
+vs vs_vtx
+vs vs_xf
+vs vs_draw
+vs vs_fill
+ps ps_col
+ps ps_tex
+ps ps_fill
+ps ps_alu
+cs cs_saxpy
+cs cs_reduce1
+cs cs_reduce2
+cs cs_copy

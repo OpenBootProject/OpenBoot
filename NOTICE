@@ -1,0 +1,103 @@
+OpenBoot
+Copyright (c) 2026 Sasha Kot
+
+This product includes or derives from the following third-party works.
+Each file keeps its own notice; texts are in LICENSES/ and openboot/3rdparty_licenses/.
+
+- Asahi Linux m1n1 (MIT): Copyright The Asahi Linux Contributors; portions
+  from "mini" (2008-2010 Hector Martin, Sven Peter, Andre Heider).
+  Display/DCP code: Copyright 2021 Alyssa Rosenzweig, 2022 Sven Peter,
+  2023 Janne Grunau. GPU structures (openboot/rust/src/gpu): Asahi Linux
+  (GPL-2.0-only OR MIT; tagged as such, with the Asahi copyright).
+  Files derived from m1n1 that are unmodified or only trivially modified are
+  tagged MIT and keep the copyright notices of the upstream file (a file
+  that has none upstream carries "The Asahi Linux Contributors" and
+  "Sasha Kot"). src/adt.c and src/adt.h are libfdt-derived upstream and keep
+  upstream's (GPL-2.0-or-later OR BSD-2-Clause) tag. Files that were substantially modified or extended
+  (more than about 15 percent of the lines differ, or new functionality)
+  are tagged GPL-2.0-or-later, keep the Asahi copyright line and carry the
+  note "Portions derived from m1n1, MIT, see openboot/LICENSE.MIT"; the MIT
+  text is in LICENSES/MIT.txt and openboot/LICENSE.MIT.
+- minilzlib: Copyright (c) 2020 Alex Ionescu (MIT).
+- tinf: Copyright (c) 2003-2019 Joergen Ibsen (Zlib); algorithms from zlib,
+  Copyright 1995-1998 Jean-loup Gailly and Mark Adler.
+- libfdt: Copyright David Gibson/IBM 2006, Freescale/Kim Phillips 2012,
+  embedded brains GmbH 2018, Free Electrons and NextThing Co. 2016
+  (GPL-2.0-or-later OR BSD-2-Clause).
+- DWC3 register definitions: Copyright 2010-2011 Texas Instruments
+  (BSD-3-Clause OR GPL-2.0-only; the Linux licence before the GPLv2-only switch).
+- libm.h (musl libc, MIT) and the powf/expf data tables (Arm, MIT).
+- ARM Trusted Firmware cache code: Copyright 2013-2020 Arm Limited and
+  Contributors (BSD-3-Clause).
+- Arm optimized-routines expf/powf: Copyright 2017-2018 Arm Limited (MIT).
+- dlmalloc 2.8.6: Doug Lea (CC0-1.0).
+- vsprintf: Copyright 1995 Patrick Powell, 2008 Holger Weiss, adapted by
+  Hector Martin (LicenseRef-Powell-Weiss-snprintf).
+- EDK2 / TianoCore (submodule, and the files in uefi/OpenBootPkg derived from
+  it): Copyright Intel Corporation, Arm Limited, Red Hat, Linaro, Hewlett-Packard and other
+  contributors (BSD-2-Clause-Patent); each derived file keeps the notices of
+  the file it derives from. The directory also holds files written for this
+  project (GPL-2.0-or-later); the tag in each file governs.
+  THIRD_PARTY.md maps each derived file to its edk2 original; the edk2
+  licence text is THIRD_PARTY/edk2-License.txt, and binary distributions must
+  reproduce these notices.
+- Fonts (OFL-1.1): Source Code Pro (c) 2010-2019 Adobe, Reserved Font Name
+  "Source"; Inter (c) 2016 The Inter Project Authors; JetBrains Mono
+  (c) 2020 The JetBrains Mono Project Authors.
+- Mesa (https://www.mesa3d.org, MIT): the GPU compiler in tools/agx3c follows Mesa's AGX compiler (register allocation, GS / tessellation
+  lowering) and win/agxumd/agxumd_layout.* ports Mesa's ail texture layout. Copyright 2019 Collabora Ltd., 2021-2023 Alyssa Rosenzweig,
+  2015 Intel Corporation, 2023-2025 Valve Corporation, 2025 Collabora Ltd. The notices are in the file heads, tools/agx3c/native/NOTICE
+  and win/agxumd/NOTICE. The comments of tools/agxcap/agxfb.py, tools/agxgen/fbc.py and win/agxkmd/core/agx_fbc.h name Mesa's layout rules;
+  the MIT notice of agxumd_layout.c applies to any line that was ported from Mesa there.
+- Microsoft Corporation (MIT): the D3D11 reference tessellator (tools/agx3c/tess/agx_tess.h, .cl, the generated agx3c_tess_spv.h, as adapted
+  by Mesa) and the HLSL sample tools/agx3c/tests/data/psuav/t_oit_cs_real.hlsl keep their Microsoft copyright and the MIT notice in the file.
+- eiln/avd (MIT) and libvpx (BSD-3-Clause, Copyright 2010 The WebM Project authors, with the WebM "Additional IP Rights Grant (Patents)" of
+  https://www.webmproject.org/license/additional/): the VP9 default probability tables in win/agxkmd/avd/gen/vp9_tables.py and gen_vp9_tables.py.
+- Wine (LGPL-2.1-or-later, Copyright the Wine project contributors): tests/winetests/patches/d3d11-winetests.patch is a diff of Wine's
+  dlls/d3d11/tests/d3d11.c and carries that licence (LICENSES/LGPL-2.1-or-later.txt). Wine itself is not part of this tree: build.sh fetches a
+  release tarball and builds a separate test binary that is never linked into a driver or shipped with one.
+- Microsoft UEFI Secure Boot trust data in uefi/OpenBootPkg/Tools/secure_boot_ms_trust.json (Copyright Microsoft Corporation, BSD-2-Clause-Patent,
+  LICENSES/BSD-2-Clause-Patent.txt). Source: Microsoft's published Secure Boot objects, https://github.com/microsoft/secureboot_objects
+  (licence file License.txt: BSD-2-Clause-Patent), checked against repository commit 81b51ff1a4bcbba9f61464df6c2d9413b86f687d on 2026-12-03.
+  Contents: four public X.509 certificates, byte-identical to the DER files of that repository (PreSignedObjects/KEK/Certificates and
+  PreSignedObjects/DB/Certificates; SHA-256 of the DER): "Microsoft Corporation KEK CA 2011" a1117f51...a503,
+  "Microsoft Corporation KEK 2K CA 2023" 3cd3f030...6f9d, "Microsoft Windows Production PCA 2011" e8e95f07...1961,
+  "Windows UEFI CA 2023" 076f1fea...e330; and a dbx list (EFI_SIGNATURE_LIST, 22 SHA-256 image hashes) each of whose hashes
+  is listed in that repository's PreSignedObjects/DBX/dbx_info_msft_latest.json. The same four certificates are also carried by edk2
+  (OvmfPkg/EnrollDefaultKeys/AuthData.c, BSD-2-Clause-Patent). Only public certificates and hashes are included, no keys.
+- Project signing keys and certificates are never part of this repository. A developer who needs a Secure Boot or driver-signing set
+  generates a personal development set (uefi/OpenBootPkg/Tools/make_dev_secure_boot_certs.sh, OB_SECUREBOOT_CERT_DIR; docs/secure-boot-certs.md).
+  Production images and drivers will be built and signed only in the project's GitHub Actions workflows, from tags that the maintainer protects
+  (these release workflows do not exist yet); the production keys are held outside the repository by the maintainer and are not available to contributors.
+- Rust crates (MIT arm used for dual-licensed ones): fatfs (Rafal
+  Hrynczyszyn), bitflags, log, uuid; sha1_smol (Armin Ronacher, BSD-3-Clause).
+
+Trademarks: Apple, macOS, Apple silicon, M1, M5, Windows and Microsoft are
+trademarks of their owners. This project is independent and is not
+affiliated with or endorsed by them. No Apple code or firmware is included.
+The Microsoft-copyrighted material is limited to the MIT-licensed files listed
+above (the D3D11 reference tessellator and one HLSL sample) and public Secure
+Boot trust data; no Microsoft binaries or driver samples are included.
+
+Provenance of hardware knowledge: interface and instruction-set facts used by this
+project were derived from observation of the hardware, from captured driver behaviour
+and, in part, by comparing against the output of the vendor's own shader compiler,
+run on the maintainer's machine as a reference oracle. The harness for that comparison
+(tools/agxoracle) is part of this tree; the vendor compiler itself is not distributed.
+Some facts were also derived by static analysis (disassembly and decompilation) of vendor binaries, and by
+running individual vendor functions, for example an instruction-immediate encoder, in an emulator on the maintainer's
+machine to learn what they compute. The outputs of those analyses (decompiler listings, disassembly, emulator traces)
+are not shipped; only the derived facts are.
+No vendor code, firmware or binaries are included, and no captured or vendor-compiled instruction data (shader or kernel programs, state-loader programs, captured memory images) is shipped. Facts observed on the hardware are included as facts: register offsets, command-word and descriptor layouts, field encodings and constants.
+The places that need vendor-compiled or captured data are built against stub files and report "vendor data not supplied"; the list is in win/agxkmd/README.md. Contributors supply their own data or regenerate it with their own tooling. The host tests whose reference values are such data are compiled out or skip with a message, and the suites that include held-back headers (tests/agxkmd_host, tests/agxumd_host) build only when those headers are supplied; tests/agx_el2_host builds the groups that do not need them and skips the others.
+What does stay are short instruction encodings that the project's own assembler and emitters produce (for example the four 4-byte move instructions in win/agxkmd/core/agx_chan.c, the 8-byte constant program of win/agxumd/agxumd_cs.c, the 10-byte plain template end in win/agxumd/agxumd_pipe.c and the 8 to 20 byte sequences the tests compare emitted code against), the addk and mulk kernels assembled from the project's own listings (tools/agx3asm), hardware-reported tag payloads (tests/dbg_host/pmp_m5a_span.h), descriptor states observed on the hardware (tests/agxumd_host/data/texdesc_golden.h), and the DXIL and DXBC containers compiled from the project's own HLSL with Microsoft's compiler.
+The device-tree fixtures under tests/dbg_host/fixtures (t6050_adt_*.bin, adt_*.bin and the
+manifest) are a sanitised capture of the structure of the maintainer's device tree: node names,
+compatible strings, address, interrupt and cluster properties and chip and board ids only; every
+other property, including all identifiers, was dropped by the allowlist of tools/adtsan.
+
+Documentation under docs-src/ is licensed CC-BY-4.0 (LICENSES/CC-BY-4.0.txt); code snippets inside the documentation remain
+GPL-2.0-or-later.
+
+The OpenBoot logo and mark under assets/logo (SVG and PNG) are original artwork by Sasha Kot, licensed GPL-2.0-or-later
+like the rest of the project; they are not derived from any third-party mark.

@@ -1,0 +1,40 @@
+## @file
+# OpenBoot platform package for the raw EL2 to EDK II handoff.
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2026 Sasha Kot
+##
+
+[Defines]
+  DEC_SPECIFICATION = 0x00010005
+  PACKAGE_NAME      = OpenBootPkg
+  PACKAGE_GUID      = afb2a43c-2aab-449b-920a-28cb661081a6
+  PACKAGE_VERSION   = 0.1
+
+[Includes.common]
+  Include
+
+[Guids.common]
+  gOpenBootPkgTokenSpaceGuid = { 0xafb2a43c, 0x2aab, 0x449b, { 0x92, 0x0a, 0x28, 0xcb, 0x66, 0x10, 0x81, 0xa6 } }
+  gOpenBootHandoffHobGuid = { 0x5e9b4d66, 0xa13a, 0x4237, { 0x9f, 0x21, 0xa5, 0xc3, 0x0b, 0xd0, 0x35, 0x02 } }
+  gOpenBootStorageDevicePathGuid = { 0xb9023f74, 0x9e5d, 0x4a6c, { 0xbc, 0xb1, 0xf1, 0x69, 0x41, 0x5c, 0xa5, 0xbb } }
+  gOpenBootXhciDevicePathGuid = { 0x1e30e96e, 0x506d, 0x4b0d, { 0x8e, 0x75, 0x79, 0xee, 0xca, 0x68, 0x06, 0x2c } }
+  gOpenBootNvmeDevicePathGuid = { 0xb26dc933, 0xa2e4, 0x4f72, { 0x95, 0xa4, 0x1f, 0x5e, 0x5b, 0x50, 0xcb, 0x95 } }
+  gOpenBootGopDevicePathGuid = { 0xa34e7fa9, 0x9fae, 0x4910, { 0xae, 0x44, 0x21, 0x06, 0x15, 0x97, 0x2c, 0x31 } }
+
+[LibraryClasses]
+  OpenBootHandoffLib|Include/Library/OpenBootHandoffLib.h
+  OpenBootDmaLib|Include/Library/OpenBootDmaLib.h
+  OpenBootQspiLib|Include/Library/OpenBootQspiLib.h
+  OpenBootAnsStartLib|Include/Library/OpenBootAnsStartLib.h
+  OpenBootPMURtcLib|Include/Library/OpenBootPMURtcLib.h
+
+[PcdsDynamic]
+  gOpenBootPkgTokenSpaceGuid.PcdNvStoreCacheBase|0|UINT64|0x00000001
+  # The vANS window [first, last] OpenBootNvmeDxe read from the mediator's info page; last 0 = none published.
+  gOpenBootPkgTokenSpaceGuid.PcdOpenBootVansWinFirst|0|UINT64|0x00000003
+  gOpenBootPkgTokenSpaceGuid.PcdOpenBootVansWinLast|0|UINT64|0x00000004
+
+[PcdsFixedAtBuild]
+  # GPT partition GUID of the one internal ESP the boot manager may offer; the zero GUID offers none.
+  gOpenBootPkgTokenSpaceGuid.PcdOpenBootWindowsEspGuid|{0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}|VOID*|0x00000002

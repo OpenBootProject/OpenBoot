@@ -1,0 +1,11 @@
+# Installing this boot object (1TR)
+
+1. Boot into the recovery of the OpenBoot volume group (1TR) and open Terminal.
+2. Run `sh <kit>/obinstall/install.sh`. It checks that this is 1TR and paired, that
+   `@OB_VOLUME@` is mounted, the object size and its `md5 -q`, then waits for Enter
+   and runs `kmutil configure-boot` for volume group `@OB_VGID@`.
+3. To go back to an older object run `sh <kit>/obinstall/rollback.sh`
+   (or `rollback-<tag>.sh`).
+
+`OB_DRYRUN=1` checks and prints only. Compare the printed checksum with `MD5SUMS`
+out of band if you want an independent check.

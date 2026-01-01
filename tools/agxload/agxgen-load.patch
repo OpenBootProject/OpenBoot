@@ -1,0 +1,92 @@
+--- a/tools/agxgen/bscene.py	2026-11-22 15:06:23.389261788 +0000
++++ b/tools/agxgen/bscene.py	2026-11-24 04:21:06.216748451 +0000
+@@ -113,7 +113,7 @@
+         w = 'target.color[%d]' % k
+         _closed(c, ('format', 'load', 'store', 'clear'), w)
+         _enum(c['format'], scenedesc.FORMATS if len(t['color']) == 1 else ('rgba8_unorm',), w + '.format')
+-        _enum(c['load'], ('clear',), w + '.load')
++        _enum(c['load'], ('clear', 'load'), w + '.load')
+         _enum(c['store'], ('store',), w + '.store')
+         if not (isinstance(c['clear'], list) and len(c['clear']) == 4):
+             raise SceneError('%s.clear: four numbers are required' % w)
+@@ -283,11 +283,15 @@
+     vp = sd['viewport']
+     prov = copy.deepcopy(PROVENANCE)
+     prov['why'] = sd.get('why')
+-    return {'schema': scenedesc.SCHEMA_ID, 'name': sd['name'], 'provenance': prov, 'creation_order': ['buffers', 'targets', 'pipelines', 'queue'], 'setup': [],
++    loaded = [k for k, c in enumerate(t['color']) if c['load'] == 'load']
++    setup = []
++    if loaded:        # agx-load: a colour target with load = Load comes after an earlier render pass that wrote it (prefill.py: the corpus' unarmed fill pass), the pass programs are those of the Load donors
++        setup = [{'kind': 'prefill_pass', 'description': 'earlier render pass: Clear + Store of every colour target', 'detail': {'attachments': [{'attachment': 'color%d' % k, 'clear': [0.9, 0.1, 0.3, 0.7], 'store': 'store'} for k in range(len(t['color']))]}}]
++    return {'schema': scenedesc.SCHEMA_ID, 'name': sd['name'], 'provenance': prov, 'creation_order': ['queue', 'targets', 'pipelines', 'buffers'] if loaded else ['buffers', 'targets', 'pipelines', 'queue'], 'setup': setup,
+             'targets': {'width': w, 'height': h, 'layers': 1, 'render_target_array_length': None,
+                         'color': [{'index': k, 'format': c['format'], 'width': w, 'height': h, 'samples': 1, 'load': c['load'], 'store': c['store'], 'clear': list(c['clear']),
+                                    'texture': _texinfo('color%d' % k, c['format'], w, h, ['render_target', 'shader_read']), 'resolve': None, 'level': 0, 'slice': 0, 'depth_plane': 0,
+-                                   'initial': {'kind': 'undefined', 'value': None}} for k, c in enumerate(t['color'])],
++                                   'initial': {'kind': 'prefill_pass', 'value': [0.9, 0.1, 0.3, 0.7]} if c['load'] == 'load' else {'kind': 'undefined', 'value': None}} for k, c in enumerate(t['color'])],
+                         'depth': depth, 'stencil': None, 'visibility_buffer': None},
+             'resources': {'buffers': buffers, 'textures': textures, 'samplers': samplers, 'acceleration_structures': []},
+             'shaders': {vs['name']: shader_entry(vs), fs['name']: shader_entry(fs)},
+@@ -463,6 +467,10 @@
+     s2b.make_scene(store, donor, name, odesc, table.read(fe['record']), vrec, allow=('texture', 'discard'), provenance='build scene %s' % name)
+     props, carried = s1.aliased_props(store)
+     desc = to_desc(sd, table.entries)
++    for nm, e in desc['shaders'].items():             # agx-load: the shader entries carry the donor's prelude / options (the key of the donor lookup hashes them), as the donor description does
++        o = odesc['shaders'].get(nm)
++        if o is not None and o['source'] == e['source']:
++            desc['shaders'][nm] = dict(o)
+     d = out_dir or tempfile.mkdtemp(prefix='agxgen-bscene-')
+     os.makedirs(d, exist_ok=True)
+     return s1.make_set(store, props, desc, d, notes or ['build scene %s' % name], base=base)
+--- a/tools/agxgen/build.py	2026-11-22 15:02:53.059202616 +0000
++++ b/tools/agxgen/build.py	2026-11-24 04:26:06.319279933 +0000
+@@ -214,7 +214,7 @@
+             if c.samples == 1:
+                 if c.resolve is not None:
+                     bad('MSAA / resolve')
+-                if c.load != 'clear' or c.store != 'store':
++                if c.load not in ('clear', 'load') or c.store != 'store':
+                     bad('colour load / store action other than clear / store', 'colour load %s / store %s (M2: clear / store)' % (c.load, c.store))
+             else:                                                       # M3c rule msaa_pass: 2 / 4 / 8 samples at 64x64, clear + resolve / store-and-resolve (store alone: no resolve target)
+                 if c.samples not in rules.SAMPLE_POSITIONS or (t.width, t.height) != (64, 64):
+@@ -1527,7 +1527,7 @@
+             from . import prefill
+         except ImportError:
+             import prefill
+-        return prefill.build(d, store, layout, props, overrides, ctx or DEFAULT_CTX, exclude, policy)
++        return prefill.build(d, store, layout, props, overrides, ctx or DEFAULT_CTX, exclude, policy, bundle=bundle)
+     if len(d.draws) == 0 and not d.setup and d.targets.color and d.targets.color[0].width * d.targets.color[0].height == 1:          # a 1x1 target is not compressed: no TA clear, the background programs run (M3e): buildbg.py
+         try:
+             from . import buildbg
+--- a/tools/agxgen/prefill.py	2026-11-21 16:01:41.507382674 +0000
++++ b/tools/agxgen/prefill.py	2026-11-24 04:26:37.852512612 +0000
+@@ -616,16 +616,27 @@
+     return out
+ 
+ 
+-def build(d, store, layout=None, props=None, overrides=None, ctx=None, exclude=(), policy=None):
++def build(d, store, layout=None, props=None, overrides=None, ctx=None, exclude=(), policy=None, bundle=None):
+     """the Built of a pass that follows an earlier render pass (description with a prefill setup step)"""
+     props = props if props is not None else progprops.Props()
+     ctx = ctx or B.DEFAULT_CTX
+     d1 = earlier_pass_description(d)
+-    b1 = B.build(d1, store, ctx=ctx, exclude=exclude, props=props, policy=policy)
++    store1 = store
++    if store1 is None:                                         # agx-load: a pack replaces the donors of the LATER pass; the earlier pass (layout facts only) is built from the blob store
++        try:
++            from . import blobstore as _bs
++        except ImportError:
++            import blobstore as _bs
++        store1 = _bs.Store().load()
++    b1 = B.build(d1, store1, ctx=ctx, exclude=exclude, props=progprops.Props() if bundle is not None else props, policy=policy)
+     c = d.targets.color[0] if d.targets.color else None
+     ta_clear = c is not None and (c.load, c.store) == ('clear', 'store') and c.width * c.height > 1
+     cls = PrefillDrawBuilder if d.draws else PrefillClearBuilder if ta_clear else PrefillBgBuilder
+     bld = cls(d, store, layout, props, overrides, ctx, exclude, policy)
+     bld.earlier = b1
++    bld.bundle = bundle
+     b2 = bld.run()
++    import os as _os
++    if _os.environ.get('AGXGEN_LOAD_NO_OVERLAY'):                # agx-load: the later pass alone (the generator builds each pass of a D3D12 list as a pass of its own, without the earlier pass's stale bytes)
++        return b2
+     return overlay(b1, b2, d1)

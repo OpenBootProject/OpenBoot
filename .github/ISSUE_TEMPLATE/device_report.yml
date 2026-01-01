@@ -1,0 +1,52 @@
+name: Device report
+description: Report what works and what does not on a specific device.
+labels: ["device"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Reports from real hardware are the most useful thing you can send. State what you ran and what you saw.
+        Do not attach firmware, keys, serial numbers or other vendor files.
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      description: Marketing name and model identifier (for example the model line on the case or in System Information).
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware or OS version before you started
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: OpenBoot commit or release
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options:
+        - Boots to the OpenBoot menu
+        - Boots a guest OS
+        - Fails early (no menu)
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: works
+    attributes:
+      label: What works and what does not
+      description: One line per feature (display, keyboard, storage, USB, network, GPU, ...).
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Console output or log
+      render: text
+      description: Remove serial numbers, MAC addresses and user names first.

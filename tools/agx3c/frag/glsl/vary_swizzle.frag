@@ -1,0 +1,5 @@
+#version 450
+// S1b1: the varying with a swizzle
+layout(location = 0) in vec4 col;
+layout(location = 0) out vec4 c;
+void main() { c = col.bgra; }

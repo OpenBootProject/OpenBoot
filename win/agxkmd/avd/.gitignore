@@ -1,0 +1,6 @@
+test/avd_host_test
+obj/
+test/obj-data/
+test/obj-seq/
+test/obj-v9/
+test/obj-a1/

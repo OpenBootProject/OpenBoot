@@ -1,0 +1,1 @@
+openboot-release cert-authority,namespaces="openboot-release" @OB_ROOT_PUBKEY@

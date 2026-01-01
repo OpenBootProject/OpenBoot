@@ -1,0 +1,35 @@
+## @file
+# SPDX-License-Identifier: BSD-2-Clause-Patent
+# SPDX-FileCopyrightText: 2026 Sasha Kot
+##
+
+[Defines]
+  INF_VERSION       = 0x00010005
+  BASE_NAME         = OpenBootBootLogoDxe
+  FILE_GUID         = 6c1d3a42-2f0b-4d7e-9a55-0b7e4c1d9a01
+  MODULE_TYPE       = DXE_DRIVER
+  ENTRY_POINT       = OpenBootBootLogoInitialize
+
+[Sources]
+  BootLogo.c
+  BootLogo.h
+  BootLogoData.c
+  OpenBootBootLogoDxe.c
+
+[Packages]
+  MdeModulePkg/MdeModulePkg.dec
+  MdePkg/MdePkg.dec
+
+[LibraryClasses]
+  BaseMemoryLib
+  DebugLib
+  MemoryAllocationLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+
+[Protocols]
+  gEfiAcpiTableProtocolGuid         ## CONSUMES
+  gEfiGraphicsOutputProtocolGuid    ## CONSUMES
+
+[Depex]
+  gEfiAcpiTableProtocolGuid AND gEfiGraphicsOutputProtocolGuid

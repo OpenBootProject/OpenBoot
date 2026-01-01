@@ -1,0 +1,49 @@
+// ps_textured.cso: DXIL 4000 bytes -> SPIR-V 1400 bytes, stage 5, entry main
+shader: MESA_SHADER_FRAGMENT
+source_blake3: {0x942cedba, 0x9883270a, 0xcb1b789f, 0x3200fe74, 0xf51a9cf6, 0xbe02d71b, 0x7bcddcac, 0x9eda60cc}
+max_subgroup_size: 128
+min_subgroup_size: 1
+origin_upper_left: true
+decl_var uniform INTERP_MODE_NONE restrict texture2D #0 (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE restrict sampler #1 (~0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none vec2 TEXCOORD (VARYING_SLOT_VAR1.xy, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none vec4 COLOR (VARYING_SLOT_VAR2.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 SV_Target (FRAG_RESULT_DATA0.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    decl_var  INTERP_MODE_NONE none vec4 out@SV_Target-temp
+    block b0:   // preds:
+    32     %0 = deref_var &#0 (uniform texture2D)
+    32     %1 = deref_var &#1 (uniform sampler)
+    32     %2 = load_const (0x00000000)
+    32x2   %3 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32     %4 = @load_interpolated_input (%3, %2 (0x0)) (base=0, component=0, dest_type=float32, io location=VARYING_SLOT_VAR2 slots=1)  // COLOR
+    32     %5 = @load_interpolated_input (%3, %2 (0x0)) (base=0, component=1, dest_type=float32, io location=VARYING_SLOT_VAR2 slots=1)  // COLOR
+    32     %6 = @load_interpolated_input (%3, %2 (0x0)) (base=0, component=2, dest_type=float32, io location=VARYING_SLOT_VAR2 slots=1)  // COLOR
+    32     %7 = @load_interpolated_input (%3, %2 (0x0)) (base=0, component=3, dest_type=float32, io location=VARYING_SLOT_VAR2 slots=1)  // COLOR
+    32     %8 = @load_interpolated_input (%3, %2 (0x0)) (base=0, component=0, dest_type=float32, io location=VARYING_SLOT_VAR1 slots=1)  // TEXCOORD
+    32     %9 = @load_interpolated_input (%3, %2 (0x0)) (base=0, component=1, dest_type=float32, io location=VARYING_SLOT_VAR1 slots=1)  // TEXCOORD
+    32x2  %10 = vec2 %8, %9
+    32x4  %11 = (float32)tex %0 (texture_deref), %1 (sampler_deref), %10 (coord), 2D
+    32    %12 = fmul %11.x, %4
+    32    %13 = fmul %11.y, %5
+    32    %14 = fmul %11.z, %6
+    32    %15 = fmul %11.w, %7
+                @store_output (%12, %2 (0x0)) (base=0, range=0, wrmask=x, component=0, src_type=float32, io location=FRAG_RESULT_DATA0 slots=1, xfb())  // SV_Target
+                @store_output (%13, %2 (0x0)) (base=0, range=0, wrmask=x, component=1, src_type=float32, io location=FRAG_RESULT_DATA0 slots=1, xfb())  // SV_Target
+                @store_output (%14, %2 (0x0)) (base=0, range=0, wrmask=x, component=2, src_type=float32, io location=FRAG_RESULT_DATA0 slots=1, xfb())  // SV_Target
+                @store_output (%15, %2 (0x0)) (base=0, range=0, wrmask=x, component=3, src_type=float32, io location=FRAG_RESULT_DATA0 slots=1, xfb())  // SV_Target
+                // succs: b1
+    block b1:
+}
+
+// ---- instruction kinds ----
+// alu fmul                                 4
+// alu vec2                                 1
+// intrinsic load_barycentric_pixel         1
+// intrinsic load_interpolated_input        6
+// intrinsic store_output                   4
+// other deref                              2
+// other load_const                         1
+// tex tex                                  1

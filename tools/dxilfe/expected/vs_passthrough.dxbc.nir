@@ -1,0 +1,40 @@
+// dxbc/vs_passthrough.dxbc: DXIL 616 bytes -> SPIR-V 1152 bytes, stage 1, entry main
+shader: MESA_SHADER_VERTEX
+source_blake3: {0x7f8dc86b, 0x640a50a1, 0x4191b33f, 0xb328a7ac, 0xe9472cfc, 0xfd5502f4, 0x0cc58b99, 0xc03e46dd}
+max_subgroup_size: 128
+min_subgroup_size: 1
+decl_var shader_in INTERP_MODE_NONE none vec3 POSITION (VERT_ATTRIB_GENERIC0.xyz, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none vec4 COLOR (VERT_ATTRIB_GENERIC1.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 SV_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 COLOR#0 (VARYING_SLOT_VAR1.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    decl_var  INTERP_MODE_NONE none vec4 out@SV_Position-temp
+    decl_var  INTERP_MODE_NONE none vec4 out@COLOR-temp
+    block b0:  // preds:
+    32    %0 = load_const (0x00000000)
+    32    %1 = @load_input (%0 (0x0)) (base=0, range=0, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // POSITION
+    32    %2 = @load_input (%0 (0x0)) (base=0, range=0, component=1, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // POSITION
+    32    %3 = @load_input (%0 (0x0)) (base=0, range=0, component=2, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // POSITION
+    32    %4 = load_const (0x3f800000 = 1.000000)
+    32    %5 = @load_input (%0 (0x0)) (base=0, range=0, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC1 slots=1)  // COLOR
+    32    %6 = @load_input (%0 (0x0)) (base=0, range=0, component=1, dest_type=float32, io location=VERT_ATTRIB_GENERIC1 slots=1)  // COLOR
+    32    %7 = @load_input (%0 (0x0)) (base=0, range=0, component=2, dest_type=float32, io location=VERT_ATTRIB_GENERIC1 slots=1)  // COLOR
+    32    %8 = @load_input (%0 (0x0)) (base=0, range=0, component=3, dest_type=float32, io location=VERT_ATTRIB_GENERIC1 slots=1)  // COLOR
+               @store_output (%1, %0 (0x0)) (base=0, range=0, wrmask=x, component=0, src_type=float32, io location=VARYING_SLOT_POS slots=1, xfb())  // SV_Position
+               @store_output (%2, %0 (0x0)) (base=0, range=0, wrmask=x, component=1, src_type=float32, io location=VARYING_SLOT_POS slots=1, xfb())  // SV_Position
+               @store_output (%3, %0 (0x0)) (base=0, range=0, wrmask=x, component=2, src_type=float32, io location=VARYING_SLOT_POS slots=1, xfb())  // SV_Position
+               @store_output (%4 (1.000000), %0 (0x0)) (base=0, range=0, wrmask=x, component=3, src_type=float32, io location=VARYING_SLOT_POS slots=1, xfb())  // SV_Position
+               @store_output (%5, %0 (0x0)) (base=0, range=0, wrmask=x, component=0, src_type=float32, io location=VARYING_SLOT_VAR1 slots=1, xfb())  // COLOR
+               @store_output (%6, %0 (0x0)) (base=0, range=0, wrmask=x, component=1, src_type=float32, io location=VARYING_SLOT_VAR1 slots=1, xfb())  // COLOR
+               @store_output (%7, %0 (0x0)) (base=0, range=0, wrmask=x, component=2, src_type=float32, io location=VARYING_SLOT_VAR1 slots=1, xfb())  // COLOR
+               @store_output (%8, %0 (0x0)) (base=0, range=0, wrmask=x, component=3, src_type=float32, io location=VARYING_SLOT_VAR1 slots=1, xfb())  // COLOR
+               // succs: b1
+    block b1:
+}
+
+// ---- instruction kinds ----
+// intrinsic load_input                     7
+// intrinsic store_output                   8
+// other load_const                         2

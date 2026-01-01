@@ -1,0 +1,8 @@
+{
+ "_about": "obhold.py arm output as the M1 agent got it (stdout+stderr, one line, trailing part of the output) in launcher runs sb2-g1, sb2-g1b, sb2-g1c on 2026-11-12; the cable's node serial is replaced by XXXX. Only the last line of the output was recorded in result.json.",
+ "cases": {
+  "miss": "obhold: NOT HELD: the node appeared but no proxy reply came",
+  "held_after_tty_junk": "TTY> \u00ff\u00aa\u0000\u0000\u0000\u0001\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000++4\u00ffU\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000++4obhold: HELD /dev/cu.usbmodemXXXX after 9969 ms",
+  "held_after_tty_junk_with_text": "TTY> dbg ot taced aiig orsdelad\u00ffU\u0000\u0000\u0000\u0001\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000+\u00ecTTY> \u00ff\u00aa\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000+\u00ec4TTY> \u00ffU\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000+\u00ec4obhold: HELD /dev/cu.usbmodemXXXX after 10341 ms"
+ }
+}

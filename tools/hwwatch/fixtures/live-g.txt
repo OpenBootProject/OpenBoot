@@ -1,0 +1,147 @@
+GPUDIAG begin: reason agxlog -g fence=0 hung_slot unknown
+GPUDIAG state: ready=1 rings=1 ksm_on=1 dm_done=1 latched=0 latch_hung=0 latch_fault=0 partial_rec_n=10 sapt_fatal=0 compl_mode=1 nops=144
+GPUDIAG recovery handshake (e730): count=0x1e state=0x0 host=0x1 prog=0x558d4 rec_n_at_start=0x1d
+GPUDIAG recovery packet (e730+0x4a9c): flag=0x0 a8=0x0 kind=0x0 select_src=0x0 select=0x0 b8=0x0
+GPUDIAG last submitted TS (state+0x274): q=0 valid=0x1 ts=0x90 q=3 valid=0x1 ts=0x26e5 q=4 valid=0x1 ts=0x26e5 q=5 valid=0x1 ts=0x48e1e q=6 valid=0x1 ts=0x48e1e q=7 valid=0x1 ts=0x54d6 q=8 valid=0x1 ts=0x54d6 q=9 valid=0x1 ts=0xc1e
+GPUDIAG recovery info (e730+0x4298): n=0
+GPUDIAG power cookie: cfg_1c99=0xd444b e730_e718=0xd444b bumps=0x90161 icache_done=0x8ff22 icache_timeout=0x0
+GPUDIAG asc: cpu_control=0x00000010 cpu_status=0x0000006d idle_status=0x0000006d
+GPUDIAG mmu fault (read only, no select written): status=0x0000000000000000 addr_word=0x0000000000000000
+GPUDIAG monitor: hwprobe gpu crash 0x100025e0000 ring 0x10b56c57280 0x10b56c57500 256 rec 0x10b56c48340
+GPUDIAG crash fw0: no CLHE header at 0x100025e0000, first words 0xefefefef 0xefefefef (the firmware has not written a crash log)
+GPUDIAG crash fw1: no CLHE header at 0x1000269c000, first words 0xefefefef 0xefefefef (the firmware has not written a crash log)
+GPUDIAG ev0 ring: slots=256 read=172 write=172 consumed=470190 proto_err=0 unconsumed=0
+GPUDIAG ev0[171]  t=1 0x00000040 0x00000000 0x00000000 0x00000000 0x00000000 0x02000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x04000000 0x00000000 0x00000000 0x00000000
+GPUDIAG ev0[170]  t=1 0x00000020 0x00000000 0x00000000 0x00000000 0x00000000 0x02000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x04000000 0x00000000 0x00000000 0x00000000
+GPUDIAG ev0[169]  t=1 0x00000040 0x00000000 0x00000000 0x00000000 0x00000000 0x02000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x04000000 0x00000000 0x00000000 0x00000000
+GPUDIAG ev0[168]  t=1 0x00000020 0x00000000 0x00000000 0x00000000 0x00000000 0x02000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x04000000 0x00000000 0x00000000 0x00000000
+GPUDIAG ev0[167]  t=1 0x00000040 0x00000000 0x00000000 0x00000000 0x00000000 0x02000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x04000000 0x00000000 0x00000000 0x00000000
+GPUDIAG ev0[166]  t=1 0x00000020 0x00000000 0x00000000 0x00000000 0x00000000 0x02000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x04000000 0x00000000 0x00000000 0x00000000
+GPUDIAG ev0[165]  t=1 0x00000040 0x00000000 0x00000000 0x00000000 0x00000000 0x02000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x04000000 0x00000000 0x00000000 0x00000000
+GPUDIAG ev0[164]  t=1 0x00000020 0x00000000 0x00000000 0x00000000 0x00000000 0x02000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x04000000 0x00000000 0x00000000 0x00000000
+GPUDIAG ev0 stats: faults=0 chan_errors=0 other=1188266 memreqs=575 replies_owed=575 restart_latched=0 dropped_after_restart=0
+GPUDIAG ev0 types: 1x469615 6x575
+GPUDIAG ev1 ring: slots=256 read=0 write=0 consumed=0 proto_err=0 unconsumed=0
+GPUDIAG ev1[255]  (empty)
+GPUDIAG ev1[254]  (empty)
+GPUDIAG ev1[253]  (empty)
+GPUDIAG ev1[252]  (empty)
+GPUDIAG ev1[251]  (empty)
+GPUDIAG ev1[250]  (empty)
+GPUDIAG ev1[249]  (empty)
+GPUDIAG ev1[248]  (empty)
+GPUDIAG ev1 stats: faults=0 chan_errors=0 other=5963294 memreqs=0 replies_owed=0 restart_latched=0 dropped_after_restart=0
+GPUDIAG ev1 types:
+GPUDIAG queue slot 0 ctx 1: allocated=1 queues=1 hw_ta=1 hw_3d=1 job_n=3410 count_ta=197 count_3d=197 ts_ta=0x26e6 ts_3d=0x26e6 val_ta=0x5a5a2aa4 val_3d=0x5a5a2aa5 last_ta_ts=0x26e5 last_3d_ts=0x26e5 grow_fallback=0
+GPUDIAG queue slot 0 ctx 1 TA chan P +0x0: 0x08648080 0xfffffc21 0x08648100 0xfffffc21 0x08651240 0xfffffc21 0x00000000 0x00000001
+GPUDIAG queue slot 0 ctx 1 TA chan H +0x80: 0x00000001 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000
+GPUDIAG queue slot 0 ctx 1 3D chan P +0x0: 0x0864c080 0xfffffc21 0x0864c100 0xfffffc21 0x08656440 0xfffffc21 0x00000000 0x00000001
+GPUDIAG queue slot 0 ctx 1 3D chan H +0x80: 0x00000001 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000
+GPUDIAG queue slot 0 ctx 1 TA kick ts=0x26e4 w0=0x00000c0000009b90 cmd=0xfffffc2108650000 ts=0x26e5 w0=0x00000c0000009b94 cmd=0xfffffc2108650000 ts=0x26e6 w0=0x00000c0000009798 cmd=0xfffffc2108650000
+GPUDIAG queue slot 0 ctx 1 3D kick ts=0x26e4 w0=0x0000100000009b90 cmd=0xfffffc2108654000 ts=0x26e5 w0=0x0000100000009b94 cmd=0xfffffc2108654000 ts=0x26e6 w0=0x0000100000009798 cmd=0xfffffc2108654000
+GPUDIAG queue slot 0 ctx 1 TA thr/tsq +0x1200: 0x00000001 0x00000000 0x00000000 0x00000000
+GPUDIAG queue slot 0 ctx 1 3D thr/tsq +0x2400: 0x00000001 0x00000000 0x00000000 0x00000000
+GPUDIAG queue slot 0 ctx 1 PM: S1+0x00=0x00000000 S1+0x04=0x00000001 S1+0x14=0x00000001 S1+0x1c=0x00000000 S1+0x70=0x00000000 S2+0x54=0x00000000
+GPUDIAG queue slot 1 ctx 2: allocated=1 queues=1 hw_ta=1 hw_3d=1 job_n=239438 count_ta=223527 count_3d=223527 ts_ta=0x48e1f ts_3d=0x48e1f val_ta=0x5a615e9c val_3d=0x5a615e9d last_ta_ts=0x48e1e last_3d_ts=0x48e1e grow_fallback=0
+GPUDIAG queue slot 1 ctx 2 TA chan P +0x0: 0x0bbcc080 0xfffffc21 0x0bbcc100 0xfffffc21 0x0bbd5240 0xfffffc21 0x00000000 0x00000001
+GPUDIAG queue slot 1 ctx 2 TA chan H +0x80: 0x00000001 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000
+GPUDIAG queue slot 1 ctx 2 3D chan P +0x0: 0x0bbd0080 0xfffffc21 0x0bbd0100 0xfffffc21 0x0bbda440 0xfffffc21 0x00000000 0x00000001
+GPUDIAG queue slot 1 ctx 2 3D chan H +0x80: 0x00000001 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000
+GPUDIAG queue slot 1 ctx 2 TA kick ts=0x48e1d w0=0x0000140000123874 cmd=0xfffffc210bbd4000 ts=0x48e1e w0=0x0000140000123878 cmd=0xfffffc210bbd4000 ts=0x48e1f w0=0x000014000012347c cmd=0xfffffc210bbd4000
+GPUDIAG queue slot 1 ctx 2 3D kick ts=0x48e1d w0=0x0000180000123874 cmd=0xfffffc210bbd8000 ts=0x48e1e w0=0x0000180000123878 cmd=0xfffffc210bbd8000 ts=0x48e1f w0=0x000018000012347c cmd=0xfffffc210bbd8000
+GPUDIAG queue slot 1 ctx 2 TA thr/tsq +0x1200: 0x00000001 0x00000000 0x00000000 0x00000000
+GPUDIAG queue slot 1 ctx 2 3D thr/tsq +0x2400: 0x00000001 0x00000000 0x00000000 0x00000000
+GPUDIAG queue slot 1 ctx 2 PM: S1+0x00=0x00000000 S1+0x04=0x00000001 S1+0x14=0x00000001 S1+0x1c=0x00000000 S1+0x70=0x00000000 S2+0x54=0x00000000
+GPUDIAG queue slot 2 ctx 3: allocated=1 queues=1 hw_ta=1 hw_3d=1 job_n=10277 count_ta=2930 count_3d=2930 ts_ta=0x54d7 ts_3d=0x54d7 val_ta=0x5a5a604a val_3d=0x5a5a604b last_ta_ts=0x54d6 last_3d_ts=0x54d6 grow_fallback=0
+GPUDIAG queue slot 2 ctx 3 TA chan P +0x0: 0x0c950080 0xfffffc21 0x0c950100 0xfffffc21 0x0c959240 0xfffffc21 0x00000000 0x00000001
+GPUDIAG queue slot 2 ctx 3 TA chan H +0x80: 0x00000001 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000
+GPUDIAG queue slot 2 ctx 3 3D chan P +0x0: 0x0c954080 0xfffffc21 0x0c954100 0xfffffc21 0x0c95e440 0xfffffc21 0x00000000 0x00000001
+GPUDIAG queue slot 2 ctx 3 3D chan H +0x80: 0x00000001 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000
+GPUDIAG queue slot 2 ctx 3 TA kick ts=0x54d5 w0=0x00001c0000015354 cmd=0xfffffc210c958000 ts=0x54d6 w0=0x00001c0000015358 cmd=0xfffffc210c958000 ts=0x54d7 w0=0x00001c0000014f5c cmd=0xfffffc210c958000
+GPUDIAG queue slot 2 ctx 3 3D kick ts=0x54d5 w0=0x0000200000015354 cmd=0xfffffc210c95c000 ts=0x54d6 w0=0x0000200000015358 cmd=0xfffffc210c95c000 ts=0x54d7 w0=0x0000200000014f5c cmd=0xfffffc210c95c000
+GPUDIAG queue slot 2 ctx 3 TA thr/tsq +0x1200: 0x00000001 0x00000000 0x00000000 0x00000000
+GPUDIAG queue slot 2 ctx 3 3D thr/tsq +0x2400: 0x00000001 0x00000000 0x00000000 0x00000000
+GPUDIAG queue slot 2 ctx 3 PM: S1+0x00=0x00000000 S1+0x04=0x00000001 S1+0x14=0x00000001 S1+0x1c=0x00000000 S1+0x70=0x00000000 S2+0x54=0x00000000
+GPUDIAG queue slot 3 ctx 4: allocated=1 queues=1 hw_ta=1 hw_3d=1 job_n=3104 count_ta=490 count_3d=490 ts_ta=0xc1f ts_3d=0xc1f val_ta=0x5a5a2840 val_3d=0x5a5a2841 last_ta_ts=0xc1e last_3d_ts=0xc1e grow_fallback=0
+GPUDIAG queue slot 3 ctx 4 TA chan P +0x0: 0x0d6d4080 0xfffffc21 0x0d6d4100 0xfffffc21 0x0d6dd240 0xfffffc21 0x00000000 0x00000001
+GPUDIAG queue slot 3 ctx 4 TA chan H +0x80: 0x00000001 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000
+GPUDIAG queue slot 3 ctx 4 3D chan P +0x0: 0x0d6d8080 0xfffffc21 0x0d6d8100 0xfffffc21 0x0d6e2440 0xfffffc21 0x00000000 0x00000001
+GPUDIAG queue slot 3 ctx 4 3D chan H +0x80: 0x00000001 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000
+GPUDIAG queue slot 3 ctx 4 TA kick ts=0xc1d w0=0x0000240000003074 cmd=0xfffffc210d6dc000 ts=0xc1e w0=0x0000240000003078 cmd=0xfffffc210d6dc000 ts=0xc1f w0=0x0000240000002c7c cmd=0xfffffc210d6dc000
+GPUDIAG queue slot 3 ctx 4 3D kick ts=0xc1d w0=0x0000280000003074 cmd=0xfffffc210d6e0000 ts=0xc1e w0=0x0000280000003078 cmd=0xfffffc210d6e0000 ts=0xc1f w0=0x0000280000002c7c cmd=0xfffffc210d6e0000
+GPUDIAG queue slot 3 ctx 4 TA thr/tsq +0x1200: 0x00000001 0x00000000 0x00000000 0x00000000
+GPUDIAG queue slot 3 ctx 4 3D thr/tsq +0x2400: 0x00000001 0x00000000 0x00000000 0x00000000
+GPUDIAG queue slot 3 ctx 4 PM: S1+0x00=0x00000000 S1+0x04=0x00000001 S1+0x14=0x00000001 S1+0x1c=0x00000000 S1+0x70=0x00000000 S2+0x54=0x00000000
+GPUDIAG mmu fault snapshot (firmware stop, before the ack): valid=1 taken=10 rec_cnt=30 rec_cnt_now=30 job_n=69 ctx=0 src=0x0
+GPUDIAG mmu fault snapshot: d800=0x0 status=0x0000000000000000 addr_word=0x0000000000000000 (no fault latched)
+GPUDIAG mmu fault snapshot fw block (t1[5]): 0x00000002 0x00000001 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x0000001e 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x00000000 0x8e1ba071 0x000004b0 0x00000000 0x00000000 0x00000000 0x00000000
+GPUDIAG job (last kicked pass): job_n=239438 pass=0 of=1 stream 0x18000+0x8000 state 0x58000+0x8000 shaders 0x10000000000+0x10000 load=0
+GPUDIAG job target: va=0x1000ae20000 size=0x1e08000 w=3456 h=2234 pitch=13824 fmt=2 layout=0 flags=0x0
+GPUDIAG job user addr: +0x0=0x18000 +0x60=0x68980 +0x68=0x680c0 +0x228=0x68000 +0x378=0x10001f38000 +0x398=0x10001f38100
+GPUDIAG job user addr: +0x3a8=0x10001f38100 +0x3b0=0x10001f48000 +0x3b8=0x100020a0000 +0x4a8=0x10002050000 +0x6f0=0x10001f38000 +0x710=0x10001f38100
+GPUDIAG job user addr: +0x720=0x10001f381c0 +0x830=0x10000018500
+GPUDIAG job extents (process): n=201 0x3000000000+0x10000 0x3000010000+0x20000 0x3000030000+0x10000 0x3000040000+0x10000
+GPUDIAG job extents: 0x3000050000+0x10000 0x3000060000+0x20000 0x6280000000+0x20000 0x6280030000+0x10000
+GPUDIAG job extents: 0x6280040000+0x10000 0x6280050000+0x80000 0x62800d0000+0x10000 0x62800e0000+0x10000
+GPUDIAG job extents: 0x62800f0000+0x10000 0x6280100000+0x480000 0x6280580000+0x10000 0x6280590000+0x40000
+GPUDIAG job extents: 0x62805d0000+0x10000 0x62805e0000+0x10000 0x62805f0000+0x10000 0x6280600000+0x410000
+GPUDIAG job extents: 0x6280a10000+0x20000 0x6280a30000+0x20f0000 0x6282b20000+0x410000 0x6282f30000+0x410000
+GPUDIAG job extents: 0x6283340000+0x3d0000 0x6283710000+0xa0000 0x62837b0000+0x10000 0x62837c0000+0x10000
+GPUDIAG job extents: 0x62837d0000+0x10000 0x62837e0000+0xa0000 0x6283880000+0x10000 0x6283890000+0x20000
+GPUDIAG job extents: 0x62838b0000+0x30000 0x62838e0000+0x10000 0x62838f0000+0x40000 0x6283930000+0x10000
+GPUDIAG job extents: 0x6283940000+0x410000 0x6283d50000+0x150000 0x6283ea0000+0x420000 0x62842c0000+0x410000
+GPUDIAG job extents: 0x62846d0000+0x410000 0x6284ae0000+0x410000 0x6284ef0000+0x4b0000 0x62853a0000+0x20000
+GPUDIAG job extents: 0x62853c0000+0x80000 0x6285440000+0x10000 0x6285450000+0x10000 0x6285460000+0x20000
+GPUDIAG job extents: 0x6285480000+0x400000 0x6285970000+0x30000 0x6285b60000+0x1e10000 0x6287970000+0x20000
+GPUDIAG job extents: 0x6287990000+0x10000 0x62879a0000+0x10000 0x62879b0000+0x10000 0x62879c0000+0x20000
+GPUDIAG job extents: 0x62879e0000+0x10000 0x62879f0000+0x10000 0x6287a00000+0x10000 0x6287a10000+0xa0000
+GPUDIAG job extents: 0x6287ab0000+0x10000 0x6287ac0000+0x10000 0x6287ad0000+0x10000 0x6287ae0000+0x10000
+GPUDIAG end
+GPUDIAG churn: creates=1993 destroys=1971 refused=0 live=22 creates_last_s=0 avg_per_s=1
+GPUDIAG churn (unknown): creates=1992 destroys=1971 refused=0 never_submitted=1480 submits=8096 life_ms_min=0 avg=2185 max=58724
+GPUDIAG churn (system): creates=1 destroys=0 refused=0 never_submitted=0 submits=0
+GPUDIAG pool: on 1 used 0xef74000 high 0xf100000 of 0xfff8000 start_high 0xef00000 avail_kib 17558 free_ext 15 seeded_kib 3174 recycled_kib 233296 leaked_frees 0 full_refusals 0 ovf_blocks 7 ovf_mib 13 ovf_fail 0 cycle 3
+GPUDIAG submit: refused 117 refused_unmapped 0 last_refused_fence 213871 last_refused_why 17 ctx_refused_pool 0 ctx_gate_waited 310 ctx_gate_refused 0 tdr_resets 0 fault_recoveries 0 gpu_lost 0 eng_hung 0 last_refused_vstatus 24 blob_by_vstatus 16:16 22:2 24:63
+GPUDIAG scv: calls 238390 queued 238390 empty 0 orphan 0 failed 0 last_fail_why 0 last_fail_st 0x00000000 compl_refused 0 compl_miss 0 pb_refused 0 compl_own 234980 compl_legacy 0 compl_cookie_bad 0
+GPUDIAG queue: entries 0 contexts 0 pushed 238390 ran 238390 stuck 0 last_stuck_fence 0 last_stuck_wait none kicks 0 tdr_hold 0
+GPUDIAG ev 710326 ms 6032506 fence fence 238572 ctx 0x0 va 0x0 pa 0x0 val 0x0 aux 0
+GPUDIAG ev 710325 ms 6032506 compl fence 238572 ctx 0xffff9c8f1ae193c0 va 0x62800c0000 pa 0x10a001d0000 val 0x30ceb aux 1
+GPUDIAG ev 710324 ms 6032505 scv fence 238572 ctx 0xffff9c8f1ae193c0 va 0x62800c0000 pa 0xffff9c8f17c1c000 val 0xbf8 aux 0
+GPUDIAG ev 710323 ms 6032505 fence fence 238571 ctx 0x0 va 0x0 pa 0x0 val 0x0 aux 0
+GPUDIAG ev 710322 ms 6032505 compl fence 238571 ctx 0xffff9c8f1ae193c0 va 0x62800c0000 pa 0x10a001d0000 val 0x30cea aux 1
+GPUDIAG ev 710321 ms 6032504 scv fence 238571 ctx 0xffff9c8f1ae193c0 va 0x62800c0000 pa 0xffff9c8f17c1c000 val 0xc18 aux 0
+GPUDIAG ev 710320 ms 6032504 fence fence 238570 ctx 0x0 va 0x0 pa 0x0 val 0x0 aux 0
+GPUDIAG ev 710319 ms 6032504 compl fence 238570 ctx 0xffff9c8f1ae193c0 va 0x62800c0000 pa 0x10a001d0000 val 0x30ce9 aux 1
+GPUDIAG ev 710318 ms 6032503 scv fence 238570 ctx 0xffff9c8f1ae193c0 va 0x62800c0000 pa 0xffff9c8f17c1c000 val 0xc28 aux 0
+GPUDIAG ev 710317 ms 6032492 fence fence 238569 ctx 0x0 va 0x0 pa 0x0 val 0x0 aux 0
+GPUDIAG ev 710316 ms 6032492 compl fence 238569 ctx 0xffff9c8f1ae193c0 va 0x62800c0000 pa 0x10a001d0000 val 0x30ce8 aux 1
+GPUDIAG ev 710315 ms 6032491 scv fence 238569 ctx 0xffff9c8f1ae193c0 va 0x62800c0000 pa 0xffff9c8f17c1c000 val 0xbd8 aux 0
+GPUDIAG ev 710314 ms 6032491 fence fence 238568 ctx 0x0 va 0x0 pa 0x0 val 0x0 aux 0
+GPUDIAG ev 710313 ms 6032491 compl fence 238568 ctx 0xffff9c8f1ae193c0 va 0x62800c0000 pa 0x10a001d0000 val 0x30ce7 aux 1
+GPUDIAG ev 710312 ms 6032489 scv fence 238568 ctx 0xffff9c8f1ae193c0 va 0x62800c0000 pa 0xffff9c8f17c1c000 val 0xc08 aux 0
+GPUDIAG ev 710311 ms 6032489 fence fence 238567 ctx 0x0 va 0x0 pa 0x0 val 0x0 aux 0
+GPUDIAG ev 710310 ms 6032489 compl fence 238567 ctx 0xffff9c8f1ae193c0 va 0x62800c0000 pa 0x10a001d0000 val 0x30ce6 aux 1
+GPUDIAG ev 710309 ms 6032488 scv fence 238567 ctx 0xffff9c8f1ae193c0 va 0x62800c0000 pa 0xffff9c8f17c1c000 val 0xc18 aux 0
+GPUDIAG ev 710308 ms 6032487 fence fence 238566 ctx 0x0 va 0x0 pa 0x0 val 0x0 aux 0
+GPUDIAG ev 710307 ms 6032487 compl fence 238566 ctx 0xffff9c8f1ae193c0 va 0x62800c0000 pa 0x10a001d0000 val 0x30ce5 aux 1
+GPUDIAG ev 710306 ms 6032486 scv fence 238566 ctx 0xffff9c8f1ae193c0 va 0x62800c0000 pa 0xffff9c8f17c1c000 val 0xc18 aux 0
+GPUDIAG ev 710305 ms 6032485 fence fence 238565 ctx 0x0 va 0x0 pa 0x0 val 0x0 aux 0
+GPUDIAG ev 710304 ms 6032485 compl fence 238565 ctx 0xffff9c8f1ae193c0 va 0x62800c0000 pa 0x10a001d0000 val 0x30ce4 aux 1
+GPUDIAG ev 710303 ms 6032483 scv fence 238565 ctx 0xffff9c8f1ae193c0 va 0x62800c0000 pa 0xffff9c8f17c1c000 val 0xc28 aux 0
+GPUDIAG ev 710302 ms 6032482 fence fence 238564 ctx 0x0 va 0x0 pa 0x0 val 0x0 aux 0
+GPUDIAG ev 710301 ms 6032482 compl fence 238564 ctx 0xffff9c8f1ae193c0 va 0x62800c0000 pa 0x10a001d0000 val 0x30ce3 aux 1
+GPUDIAG ev 710300 ms 6032482 scv fence 238564 ctx 0xffff9c8f1ae193c0 va 0x62800c0000 pa 0xffff9c8f17c1c000 val 0xc18 aux 0
+GPUDIAG ev 710299 ms 6032479 fence fence 238563 ctx 0x0 va 0x0 pa 0x0 val 0x0 aux 0
+GPUDIAG ev 710298 ms 6032479 compl fence 238563 ctx 0xffff9c8f1ae193c0 va 0x62800c0000 pa 0x10a001d0000 val 0x30ce2 aux 1
+GPUDIAG ev 710297 ms 6032479 scv fence 238563 ctx 0xffff9c8f1ae193c0 va 0x62800c0000 pa 0xffff9c8f17c1c000 val 0xc28 aux 0
+GPUDIAG ev 710296 ms 6032478 fence fence 238562 ctx 0x0 va 0x0 pa 0x0 val 0x0 aux 0
+GPUDIAG ev 710295 ms 6032478 compl fence 238562 ctx 0xffff9c8f1ae193c0 va 0x62800c0000 pa 0x10a001d0000 val 0x30ce1 aux 1
+agxlog.exe : agxlog: gpu state (now), 17035 bytes; hang reports taken by this driver instance: 0 
+(fence 0)
+At line:1 char:90
++ ... xe"; Test-Path $a; "===N"; & $a -n 2>&1; "===G"; & $a -g 2>&1; "===D" ...
++                                                      ~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (agxlog: gpu sta...ce: 0 (fence 0):String) [], Remote 
+   Exception
+    + FullyQualifiedErrorId : NativeCommandError
+ 

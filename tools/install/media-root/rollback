@@ -1,0 +1,5 @@
+#!/bin/sh
+# sh /Volumes/PIXEL/rollback  -- puts the old m1n1 proxy back as the boot object (1TR terminal)
+d=/Volumes/PIXEL/obinstall
+sum=$(awk '$2=="proxy-e9e9637.bin"{print $1}' "$d/MD5SUMS")
+exec sh "$d/install-object.sh" "$d/proxy-e9e9637.bin" "$sum"

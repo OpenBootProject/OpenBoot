@@ -1,0 +1,29 @@
+agxumd third-party notices
+
+agxumd_layout.c is a C port (no util_format, formats come from agxumd_fmt) of the miptree layout code of Mesa, src/asahi/layout/layout.c
+(ail_initialize_gpu_tiled, ail_initialize_twiddled, ail_get_max_tile_size),
+and agx_tile_store / agx_tile_load of agxumd_layout.c are a C port of ail_tile / ail_detile of src/asahi/layout/tiling.cc (Copyright 2021 Alyssa Rosenzweig, Copyright 2019 Collabora, Ltd.,
+REUSE-IgnoreStart
+SPDX-License-Identifier: MIT; same permission notice as below).
+REUSE-IgnoreEnd
+
+  Copyright 2022 Alyssa Rosenzweig
+  SPDX-License-Identifier: MIT
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"),
+  to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense,
+  and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+  IN THE SOFTWARE.
+
+The compiler library linked into the UMD (libagx3c, tools/agx3c) carries Mesa code under the same MIT terms: the geometry-shader lowering of agx3c_compile.c
+(GG6G: src/poly/nir/poly_nir_lower_gs.c, src/poly/prim.h, src/poly/cl/geometry.cl, src/asahi/libagx; Copyright 2023 Alyssa Rosenzweig, 2023 Valve Corporation,
+2015 Intel Corporation, 2025 Collabora Ltd.), see tools/agx3c/native/NOTICE.
+GG6T adds, under the same MIT terms: the tessellator kernels (tools/agx3c/tess/agx_tess.h / agx_tess.cl, built into tools/agx3c/native/agx3c_tess_spv.h): Microsoft's D3D11
+reference tessellator (Copyright (c) Microsoft Corporation) as adapted by Mesa (src/poly/cl/tessellator.h, src/asahi/libagx/tessellator.cl; Copyright 2024 Valve Corporation,
+2023 Alyssa Rosenzweig), and the hull / domain lowering of agx3c_compile.c after src/poly/nir/poly_nir_lower_tess.c; see tools/agx3c/native/NOTICE.

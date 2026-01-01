@@ -1,0 +1,22 @@
+## @file
+# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2026 Sasha Kot
+##
+
+[Defines]
+  INF_VERSION    = 0x00010005
+  BASE_NAME      = OpenBootPlatformPeiLib
+  FILE_GUID      = 7e9fc1e2-541d-4c56-8091-e3f6ed2e5901
+  MODULE_TYPE    = BASE
+  LIBRARY_CLASS  = PlatformPeiLib|SEC
+
+[Sources]
+  OpenBootPlatformPeiLib.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  OpenBootPkg/OpenBootPkg.dec
+
+[LibraryClasses]
+  HobLib
+  OpenBootHandoffLib

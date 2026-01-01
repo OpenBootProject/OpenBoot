@@ -1,0 +1,227 @@
+{
+ "schema": "agxgen-scene/1",
+ "name": "r3_rt_frag",
+ "provenance": {
+  "source_file": "tools/agxcap/obcap_render3.h",
+  "source_line": 136,
+  "table": "R3add row in build_r3() (obcap_render3.h:136)",
+  "run_function": "run_r3_rtfrag",
+  "why": "G25: ray-triangle intersection in a fragment shader of a render pass (one primitive acceleration structure built before, 8x8 target, one ray per pixel as in r_rt)",
+  "gate": "25",
+  "table_row": {},
+  "captured_pass": "the scene's only armed render pass (the acceleration structure was built before in an unarmed command buffer)",
+  "notes": ["fast math: the library is compiled with default MTLCompileOptions (fastMathEnabled not set; Metal default is YES, assumed)"]
+ },
+ "creation_order": ["pipelines", "buffers", "queue", "targets"],
+ "setup": [
+  {
+   "kind": "acceleration_structure_build",
+   "description": "accelerationStructureCommandEncoder buildAccelerationStructure:as0 (own command buffer, waited)",
+   "detail": {
+    "acceleration_structure": "as0",
+    "scratch": "private buffer of the size the device reports (min 16 bytes)"
+   }
+  }
+ ],
+ "targets": {
+  "width": 8,
+  "height": 8,
+  "layers": 1,
+  "render_target_array_length": null,
+  "color": [
+   {
+    "index": 0,
+    "format": "rgba8_unorm",
+    "width": 8,
+    "height": 8,
+    "samples": 1,
+    "load": "clear",
+    "store": "store",
+    "clear": [0.06666666666666667, 0.13333333333333333, 0.2, 0.26666666666666666],
+    "texture": {
+     "name": "color0",
+     "type": "2d",
+     "format": "rgba8_unorm",
+     "width": 8,
+     "height": 8,
+     "depth": 1,
+     "array_length": 1,
+     "mip_levels": 1,
+     "samples": 1,
+     "storage": "shared",
+     "usage": ["render_target", "shader_read"],
+     "allow_gpu_optimized_contents": true,
+     "compression": "lossless"
+    },
+    "resolve": null,
+    "level": 0,
+    "slice": 0,
+    "depth_plane": 0,
+    "initial": {
+     "kind": "undefined",
+     "value": null
+    }
+   }
+  ],
+  "depth": null,
+  "stencil": null,
+  "visibility_buffer": null
+ },
+ "resources": {
+  "buffers": [
+   {
+    "name": "rt-vertices",
+    "size": 36,
+    "storage": "shared",
+    "contents": [
+     {
+      "f32": [-0.800000011920929, -0.800000011920929, 0.0, 0.800000011920929, -0.800000011920929, 0.0, 0.0, 0.800000011920929, 0.0]
+     }
+    ]
+   }
+  ],
+  "textures": [],
+  "samplers": [],
+  "acceleration_structures": [
+   {
+    "name": "as0",
+    "description": "primitive acceleration structure over one triangle, built by an unarmed command buffer before the pass",
+    "geometry": {
+     "vertex_buffer": "rt-vertices",
+     "vertex_stride": 12,
+     "triangle_count": 1
+    },
+    "size": null,
+    "unknown": true,
+    "note": "size comes from accelerationStructureSizesWithDescriptor: at run time (not defined by the source)"
+   }
+  ]
+ },
+ "shaders": {
+  "vs_rtf": {
+   "stage": "vertex",
+   "entry": "vs_rtf",
+   "source": "struct VF { float4 pos [[position]]; };\nvertex VF vs_rtf(uint v [[vertex_id]]) { const float2 p[3] = { float2(-1.0f, -1.0f), float2(3.0f, -1.0f), float2(-1.0f, 3.0f) }; VF o; o.pos = float4(p[v], 0.5f, 1.0f); return o; }\nfragment float4 fs_rtf(VF in [[stage_in]], primitive_acceleration_structure as [[buffer(0)]]) {\n  ray r; r.origin = float3(in.pos.x / 4.0f - 1.0f, in.pos.y / 4.0f - 1.0f, -1.0f); r.direction = float3(0.0f, 0.0f, 1.0f); r.min_distance = 0.0f; r.max_distance = 10.0f;\n  intersector<triangle_data> i; auto h = i.intersect(r, as); return h.type == intersection_type::triangle ? float4(h.distance * 0.5f, 0.5f, 0.25f, 1.0f) : float4(0.0f, 0.0f, 0.0f, 1.0f); }\n",
+   "prelude": "#include <metal_stdlib>\n#include <metal_raytracing>\nusing namespace metal;\nusing namespace metal::raytracing;\n",
+   "language_version": "3.0",
+   "fast_math": true
+  },
+  "fs_rtf": {
+   "stage": "fragment",
+   "entry": "fs_rtf",
+   "source": "struct VF { float4 pos [[position]]; };\nvertex VF vs_rtf(uint v [[vertex_id]]) { const float2 p[3] = { float2(-1.0f, -1.0f), float2(3.0f, -1.0f), float2(-1.0f, 3.0f) }; VF o; o.pos = float4(p[v], 0.5f, 1.0f); return o; }\nfragment float4 fs_rtf(VF in [[stage_in]], primitive_acceleration_structure as [[buffer(0)]]) {\n  ray r; r.origin = float3(in.pos.x / 4.0f - 1.0f, in.pos.y / 4.0f - 1.0f, -1.0f); r.direction = float3(0.0f, 0.0f, 1.0f); r.min_distance = 0.0f; r.max_distance = 10.0f;\n  intersector<triangle_data> i; auto h = i.intersect(r, as); return h.type == intersection_type::triangle ? float4(h.distance * 0.5f, 0.5f, 0.25f, 1.0f) : float4(0.0f, 0.0f, 0.0f, 1.0f); }\n",
+   "prelude": "#include <metal_stdlib>\n#include <metal_raytracing>\nusing namespace metal;\nusing namespace metal::raytracing;\n",
+   "language_version": "3.0",
+   "fast_math": true
+  }
+ },
+ "raster_states": {
+  "rs0": {
+   "viewports": [
+    {
+     "x": 0.0,
+     "y": 0.0,
+     "w": 8.0,
+     "h": 8.0,
+     "znear": 0.0,
+     "zfar": 1.0
+    }
+   ],
+   "scissors": null,
+   "cull": "none",
+   "front_face": "cw",
+   "fill": "fill",
+   "depth_clip": "clip",
+   "depth_bias": null,
+   "rasterization_enabled": true
+  }
+ },
+ "depth_stencil_states": {
+  "ds_default": {
+   "depth_compare": "always",
+   "depth_write": false,
+   "front_stencil": {
+    "compare": "always",
+    "fail_op": "keep",
+    "depth_fail_op": "keep",
+    "pass_op": "keep",
+    "read_mask": 4294967295,
+    "write_mask": 4294967295
+   },
+   "back_stencil": {
+    "compare": "always",
+    "fail_op": "keep",
+    "depth_fail_op": "keep",
+    "pass_op": "keep",
+    "read_mask": 4294967295,
+    "write_mask": 4294967295
+   }
+  }
+ },
+ "pipelines": [
+  {
+   "name": "pso0",
+   "kind": "render",
+   "vs": "vs_rtf",
+   "fs": "fs_rtf",
+   "tile_function": null,
+   "vertex_layout": null,
+   "color_attachments": [
+    {
+     "index": 0,
+     "format": "rgba8_unorm",
+     "blend": {
+      "enabled": false,
+      "rgb_op": "add",
+      "alpha_op": "add",
+      "src_rgb": "one",
+      "dst_rgb": "zero",
+      "src_alpha": "one",
+      "dst_alpha": "zero"
+     },
+     "write_mask": "rgba"
+    }
+   ],
+   "depth_format": null,
+   "stencil_format": null,
+   "sample_count": 1,
+   "alpha_to_coverage": false,
+   "input_primitive_topology": "unspecified",
+   "tessellation": null,
+   "mesh": null,
+   "threadgroup_size_matches_tile_size": null
+  }
+ ],
+ "draws": [
+  {
+   "kind": "draw",
+   "pipeline": "pso0",
+   "raster": "rs0",
+   "depth_stencil": "ds_default",
+   "stencil_ref": 0,
+   "blend_constant": [0.0, 0.0, 0.0, 0.0],
+   "primitive": "triangles",
+   "vertex_count": 3,
+   "first_vertex": 0,
+   "instance_count": 1,
+   "base_instance": 0,
+   "base_vertex": 0,
+   "index": null,
+   "indirect": null,
+   "visibility": null,
+   "bindings": [
+    {
+     "stage": "fragment",
+     "kind": "acceleration_structure",
+     "slot": 0,
+     "resource": "as0",
+     "offset": null,
+     "data": null,
+     "note": "setFragmentAccelerationStructure:atBufferIndex:0 plus useResource:usage:Read stages:Fragment"
+    }
+   ]
+  }
+ ],
+ "after_pass": [],
+ "notes": []
+}

@@ -1,0 +1,27 @@
+// ps_solid.cso: DXIL 2664 bytes -> SPIR-V 612 bytes, stage 5, entry main
+shader: MESA_SHADER_FRAGMENT
+source_blake3: {0x915d8c7f, 0x0fe2e66d, 0x37d1b75a, 0x98b1db5d, 0x2fcf1e02, 0x796a1111, 0x5bcec4b5, 0x03e316e5}
+max_subgroup_size: 128
+min_subgroup_size: 1
+origin_upper_left: true
+decl_var shader_out INTERP_MODE_NONE none vec4 SV_Target (FRAG_RESULT_DATA0.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    decl_var  INTERP_MODE_NONE none vec4 out@SV_Target-temp
+    block b0:  // preds:
+    32    %0 = load_const (0x3f800000 = 1.000000)
+    32    %1 = load_const (0x3f000000 = 0.500000)
+    32    %2 = load_const (0x3e800000 = 0.250000)
+    32    %3 = load_const (0x00000000)
+               @store_output (%0 (1.000000), %3 (0x0)) (base=0, range=0, wrmask=x, component=0, src_type=float32, io location=FRAG_RESULT_DATA0 slots=1, xfb())  // SV_Target
+               @store_output (%1 (0.500000), %3 (0x0)) (base=0, range=0, wrmask=x, component=1, src_type=float32, io location=FRAG_RESULT_DATA0 slots=1, xfb())  // SV_Target
+               @store_output (%2 (0.250000), %3 (0x0)) (base=0, range=0, wrmask=x, component=2, src_type=float32, io location=FRAG_RESULT_DATA0 slots=1, xfb())  // SV_Target
+               @store_output (%0 (1.000000), %3 (0x0)) (base=0, range=0, wrmask=x, component=3, src_type=float32, io location=FRAG_RESULT_DATA0 slots=1, xfb())  // SV_Target
+               // succs: b1
+    block b1:
+}
+
+// ---- instruction kinds ----
+// intrinsic store_output                   4
+// other load_const                         4

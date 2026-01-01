@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2026 Sasha Kot
+# Build, package and test-sign win/obbt for ARM64 on the Windows build VM (ssh build-vm, EWDK in C:\tools\ewdk-env.cmd).
+# Copies the sources to C:\build\obbt, runs vmbuild.cmd there and fetches obj\ to win/obbt/out/ (gitignored) with SHA256SUMS.
+# The test certificate (obbt-test.pfx) stays on the VM so the thumbprint is stable between builds.
+set -euo pipefail
+here=$(cd "$(dirname "$0")/../.." && pwd)
+src=$here/win/obbt
+out=$src/out
+host=${OBBT_VM:-build-vm}
+dst=${OBBT_DST:-C:/build/obbt-v1} # the build directory on the VM (another one for a parallel build)
+win=${dst//\//\\}
+
+ssh "$host" "if not exist $win mkdir $win & if exist $win\\obj rmdir /s /q $win\\obj"
+scp -rq "$src/build.cmd" "$src/vmbuild.cmd" "$src/mktestcert.ps1" "$src/sign.ps1" "$src/obbt.inf" "$src/obbtscoif.h" "$src/core" "$src/kmdf" "$host:$dst/"
+mkdir -p "$out"
+ssh "$host" "$win\\vmbuild.cmd" | tee "$out/vmbuild.log" | grep -E '^obbt:|^---- |INF is|ERROR|Number of errors|SignTool Error|error C|fatal error|LNK[0-9]'
+rm -f "$out"/obbt.sys "$out"/obbt.inf "$out"/obbt.cat "$out"/obbt-test.cer
+for f in obbt.sys obbt.inf obbt.cat obbt-test.cer; do scp -q "$host:$dst/obj/$f" "$out/$f"; done
+(cd "$out" && sha256sum obbt.sys obbt.inf obbt.cat obbt-test.cer | tee SHA256SUMS)

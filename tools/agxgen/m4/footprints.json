@@ -1,0 +1,914 @@
+{
+ "draw.base_vertex": {
+  "builder_bases": [
+   "r2_geo8_4m",
+   "r2_geo_4m",
+   "r2_t_2pso_aba",
+   "r2_t_2draw",
+   "r2_t_2pso_both",
+   "r2_t_2pso_fs"
+  ],
+  "builder_groups": [],
+  "captured_groups": [],
+  "captured_npairs": 0,
+  "captured_pairs": [],
+  "groups": [],
+  "source": "builder-derived (no captured pair)"
+ },
+ "draw.blend_constant": {
+  "builder_bases": [
+   "r_bl_const"
+  ],
+  "builder_groups": [
+   "D5 blend constants.alpha",
+   "D5 blend constants.blue",
+   "D5 blend constants.red"
+  ],
+  "captured_groups": [],
+  "captured_npairs": 0,
+  "captured_pairs": [],
+  "groups": [
+   "D5 blend constants.alpha",
+   "D5 blend constants.blue",
+   "D5 blend constants.red"
+  ],
+  "source": "builder-derived (no captured pair)"
+ },
+ "draw.counts": {
+  "builder_bases": [
+   "r2_geo8_4m",
+   "r2_geo_4m",
+   "r2_t_2pso_aba",
+   "r2_t_2draw",
+   "r2_t_2pso_both",
+   "r2_t_2pso_fs",
+   "r2_geo8_4m",
+   "r2_geo_4m",
+   "r2_t_2pso_aba",
+   "r2_t_2draw",
+   "r2_t_2pso_both",
+   "r2_t_2pso_fs"
+  ],
+  "builder_groups": [
+   "stream[].part[].buffer_words_m1",
+   "stream[].part[].count",
+   "stream[].part[].start",
+   "submit.user.f247_flag"
+  ],
+  "captured_groups": [
+   "D0 descriptor pool.unk_030_a",
+   "D0 descriptor pool.unk_038_b",
+   "stream[].part[].count",
+   "submit.user.vertex_buffer_va"
+  ],
+  "captured_npairs": 19,
+  "captured_pairs": [
+   [
+    "r2_geo8_100k",
+    "r2_geo8_10k"
+   ],
+   [
+    "r2_geo8_100k",
+    "r2_geo8_1k"
+   ],
+   [
+    "r2_geo8_100k",
+    "r2_geo8_1m"
+   ],
+   [
+    "r2_geo8_10k",
+    "r2_geo8_1k"
+   ],
+   [
+    "r2_geo8_10k",
+    "r2_geo8_1m"
+   ],
+   [
+    "r2_geo8_1k",
+    "r2_geo8_1m"
+   ],
+   [
+    "r2_geo_100k",
+    "r2_geo_10k"
+   ],
+   [
+    "r2_geo_100k",
+    "r2_geo_1k"
+   ]
+  ],
+  "groups": [
+   "D0 descriptor pool.unk_030_a",
+   "D0 descriptor pool.unk_038_b",
+   "stream[].part[].buffer_words_m1",
+   "stream[].part[].count",
+   "stream[].part[].start",
+   "submit.user.f247_flag",
+   "submit.user.vertex_buffer_va"
+  ],
+  "source": "captured pairs"
+ },
+ "draw.index_offset": {
+  "builder_bases": [
+   "r3_basevertex",
+   "r3_restart16",
+   "r3_restart32",
+   "r_idx16",
+   "r_idx32",
+   "r_indirect_idx"
+  ],
+  "builder_groups": [
+   "stream[].part[].lo"
+  ],
+  "captured_groups": [],
+  "captured_npairs": 0,
+  "captured_pairs": [],
+  "groups": [
+   "stream[].part[].lo"
+  ],
+  "source": "builder-derived (no captured pair)"
+ },
+ "draw.indirect_args": {
+  "builder_bases": [
+   "r_indirect",
+   "r_indirect_idx"
+  ],
+  "builder_groups": [],
+  "captured_groups": [],
+  "captured_npairs": 0,
+  "captured_pairs": [],
+  "groups": [],
+  "source": "builder-derived (no captured pair)"
+ },
+ "draw.instances": {
+  "builder_bases": [
+   "r2_geo8_4m",
+   "r2_geo_4m",
+   "r2_t_2pso_aba",
+   "r2_t_2draw",
+   "r2_t_2pso_both",
+   "r2_t_2pso_fs",
+   "r2_geo8_4m",
+   "r2_geo_4m",
+   "r2_t_2pso_aba",
+   "r2_t_2draw",
+   "r2_t_2pso_both",
+   "r2_t_2pso_fs"
+  ],
+  "builder_groups": [
+   "D0 descriptor pool.unk_08c",
+   "stream[].part[].instances"
+  ],
+  "captured_groups": [],
+  "captured_npairs": 0,
+  "captured_pairs": [],
+  "groups": [
+   "D0 descriptor pool.unk_08c",
+   "stream[].part[].instances"
+  ],
+  "source": "builder-derived (no captured pair)"
+ },
+ "draw.stencil_ref": {
+  "builder_bases": [
+   "r3_d32s8_only",
+   "r3_s8_only",
+   "r3_st_inc_store",
+   "r3_st_invert_store",
+   "r3_st_s8_store",
+   "r3_st_twosided_store"
+  ],
+  "builder_groups": [
+   "stream[].record.back_face.stencil_ref",
+   "stream[].record.front_face.stencil_ref"
+  ],
+  "captured_groups": [],
+  "captured_npairs": 0,
+  "captured_pairs": [],
+  "groups": [
+   "stream[].record.back_face.stencil_ref",
+   "stream[].record.front_face.stencil_ref"
+  ],
+  "source": "builder-derived (no captured pair)"
+ },
+ "ds.depth_compare": {
+  "builder_bases": [
+   "r3_d16_only",
+   "r3_d32_only",
+   "r3_d32s8_only",
+   "r3_ms4_depth",
+   "r3_st_inc_store",
+   "r3_st_invert_store",
+   "r3_d16_only",
+   "r3_d32_only",
+   "r3_d32s8_only",
+   "r3_ms4_depth",
+   "r3_st_inc_store",
+   "r3_st_invert_store"
+  ],
+  "builder_groups": [
+   "stream[].record.back_face.depth_function",
+   "stream[].record.back_face.depth_write_disable",
+   "stream[].record.front_face.depth_function",
+   "stream[].record.front_face.depth_write_disable"
+  ],
+  "captured_groups": [
+   "stream[].record.back_face.depth_function",
+   "stream[].record.back_face.depth_write_disable",
+   "stream[].record.front_face.depth_function",
+   "stream[].record.front_face.depth_write_disable"
+  ],
+  "captured_npairs": 6,
+  "captured_pairs": [
+   [
+    "r_dep_d32",
+    "r_depth_always"
+   ],
+   [
+    "r_dep_d32",
+    "r_depth_equal"
+   ],
+   [
+    "r_dep_d32",
+    "r_depth_nowrite"
+   ],
+   [
+    "r_depth_always",
+    "r_depth_equal"
+   ],
+   [
+    "r_depth_always",
+    "r_depth_nowrite"
+   ],
+   [
+    "r_depth_equal",
+    "r_depth_nowrite"
+   ]
+  ],
+  "groups": [
+   "stream[].record.back_face.depth_function",
+   "stream[].record.back_face.depth_write_disable",
+   "stream[].record.front_face.depth_function",
+   "stream[].record.front_face.depth_write_disable"
+  ],
+  "source": "captured pairs"
+ },
+ "ds.stencil": {
+  "builder_bases": [
+   "r3_d32s8_only",
+   "r3_s8_only",
+   "r3_st_inc_store",
+   "r3_st_invert_store",
+   "r3_st_repl_store",
+   "r3_st_s8_store",
+   "r3_d32s8_only",
+   "r3_s8_only",
+   "r3_st_inc_store",
+   "r3_st_invert_store",
+   "r3_st_repl_store",
+   "r3_st_s8_store"
+  ],
+  "builder_groups": [
+   "stream[].record.back_stencil.compare",
+   "stream[].record.back_stencil.depth_fail_op",
+   "stream[].record.back_stencil.depth_pass_op",
+   "stream[].record.back_stencil.read_mask",
+   "stream[].record.back_stencil.stencil_fail_op",
+   "stream[].record.back_stencil.write_mask",
+   "stream[].record.front_stencil.compare",
+   "stream[].record.front_stencil.depth_fail_op",
+   "stream[].record.front_stencil.depth_pass_op",
+   "stream[].record.front_stencil.read_mask",
+   "stream[].record.front_stencil.stencil_fail_op",
+   "stream[].record.front_stencil.write_mask"
+  ],
+  "captured_groups": [
+   "stream[].record.back_stencil.depth_pass_op",
+   "stream[].record.front_stencil.depth_pass_op"
+  ],
+  "captured_npairs": 2,
+  "captured_pairs": [
+   [
+    "r3_st_inc_store",
+    "r3_st_twosided_store"
+   ],
+   [
+    "r_st_inc_eq",
+    "r_st_twosided"
+   ]
+  ],
+  "groups": [
+   "stream[].record.back_stencil.compare",
+   "stream[].record.back_stencil.depth_fail_op",
+   "stream[].record.back_stencil.depth_pass_op",
+   "stream[].record.back_stencil.read_mask",
+   "stream[].record.back_stencil.stencil_fail_op",
+   "stream[].record.back_stencil.write_mask",
+   "stream[].record.front_stencil.compare",
+   "stream[].record.front_stencil.depth_fail_op",
+   "stream[].record.front_stencil.depth_pass_op",
+   "stream[].record.front_stencil.read_mask",
+   "stream[].record.front_stencil.stencil_fail_op",
+   "stream[].record.front_stencil.write_mask"
+  ],
+  "source": "captured pairs"
+ },
+ "raster.cull": {
+  "builder_bases": [
+   "r2_geo8_4m",
+   "r2_geo_4m",
+   "r2_t_2pso_aba",
+   "r2_t_2draw",
+   "r2_t_2pso_both",
+   "r2_t_2pso_fs",
+   "r2_geo8_4m",
+   "r2_geo_4m",
+   "r2_t_2pso_aba",
+   "r2_t_2draw",
+   "r2_t_2pso_both",
+   "r2_t_2pso_fs"
+  ],
+  "builder_groups": [
+   "stream[].record.cull.cull_back",
+   "stream[].record.cull.cull_front",
+   "stream[].record.cull.front_face_ccw"
+  ],
+  "captured_groups": [
+   "stream[].record.cull.cull_back",
+   "stream[].record.cull.cull_front",
+   "stream[].record.cull.front_face_ccw"
+  ],
+  "captured_npairs": 20,
+  "captured_pairs": [
+   [
+    "r2_t0",
+    "r2_t_cull_back_ccwfront"
+   ],
+   [
+    "r2_t0",
+    "r2_t_cull_back_cwfront"
+   ],
+   [
+    "r2_t0",
+    "r2_t_cull_front_ccwfront"
+   ],
+   [
+    "r2_t0",
+    "r2_t_cull_front_cwfront"
+   ],
+   [
+    "r2_t0",
+    "r2_t_cull_none_ccw"
+   ],
+   [
+    "r2_t_cull_back_ccwfront",
+    "r2_t_cull_back_cwfront"
+   ],
+   [
+    "r2_t_cull_back_ccwfront",
+    "r2_t_cull_front_ccwfront"
+   ],
+   [
+    "r2_t_cull_back_ccwfront",
+    "r2_t_cull_front_cwfront"
+   ]
+  ],
+  "groups": [
+   "stream[].record.cull.cull_back",
+   "stream[].record.cull.cull_front",
+   "stream[].record.cull.front_face_ccw"
+  ],
+  "source": "captured pairs"
+ },
+ "raster.depth_bias": {
+  "builder_bases": [
+   "r3_d32_only",
+   "r3_d32s8_only",
+   "r3_ms4_depth",
+   "r3_st_inc_store",
+   "r3_st_invert_store",
+   "r3_st_repl_store"
+  ],
+  "builder_groups": [
+   "DepthBiasEntry array entry 0.constant",
+   "DepthBiasEntry array entry 0.slope",
+   "stream[].record.fragment_control.depth_bias_enable"
+  ],
+  "captured_groups": [
+   "DepthBiasEntry array entry 0.clamp",
+   "DepthBiasEntry array entry 0.constant",
+   "DepthBiasEntry array entry 0.slope",
+   "stream[].record.fragment_control.depth_bias_enable"
+  ],
+  "captured_npairs": 10,
+  "captured_pairs": [
+   [
+    "r2_t_bias_const",
+    "r2_t_bias_const_half"
+   ],
+   [
+    "r2_t_bias_const",
+    "r2_t_bias_slope"
+   ],
+   [
+    "r2_t_bias_const",
+    "r2_t_bias_slope_clamp"
+   ],
+   [
+    "r2_t_bias_const",
+    "r2_t_depth0"
+   ],
+   [
+    "r2_t_bias_const_half",
+    "r2_t_bias_slope"
+   ],
+   [
+    "r2_t_bias_const_half",
+    "r2_t_bias_slope_clamp"
+   ],
+   [
+    "r2_t_bias_const_half",
+    "r2_t_depth0"
+   ],
+   [
+    "r2_t_bias_slope",
+    "r2_t_bias_slope_clamp"
+   ]
+  ],
+  "groups": [
+   "DepthBiasEntry array entry 0.clamp",
+   "DepthBiasEntry array entry 0.constant",
+   "DepthBiasEntry array entry 0.slope",
+   "stream[].record.fragment_control.depth_bias_enable"
+  ],
+  "source": "captured pairs"
+ },
+ "raster.depth_clip": {
+  "builder_bases": [
+   "r2_geo8_4m",
+   "r2_geo_4m",
+   "r2_t_2pso_aba",
+   "r2_t_2draw",
+   "r2_t_2pso_both",
+   "r2_t_2pso_fs"
+  ],
+  "builder_groups": [
+   "stream[].record.cull.depth_clamp",
+   "stream[].record.cull.depth_clip"
+  ],
+  "captured_groups": [
+   "stream[].record.cull.depth_clamp",
+   "stream[].record.cull.depth_clip"
+  ],
+  "captured_npairs": 1,
+  "captured_pairs": [
+   [
+    "r3_depthclamp",
+    "r3_depthclip"
+   ]
+  ],
+  "groups": [
+   "stream[].record.cull.depth_clamp",
+   "stream[].record.cull.depth_clip"
+  ],
+  "source": "captured pairs"
+ },
+ "raster.depth_range": {
+  "builder_bases": [
+   "r2_geo8_4m",
+   "r2_geo_4m",
+   "r2_t_2pso_aba",
+   "r2_t_2draw",
+   "r2_t_2pso_both",
+   "r2_t_2pso_fs"
+  ],
+  "builder_groups": [
+   "stream[].record.viewport.scale_z",
+   "stream[].record.viewport.translate_z"
+  ],
+  "captured_groups": [],
+  "captured_npairs": 0,
+  "captured_pairs": [],
+  "groups": [
+   "stream[].record.viewport.scale_z",
+   "stream[].record.viewport.translate_z"
+  ],
+  "source": "builder-derived (no captured pair)"
+ },
+ "raster.fill": {
+  "builder_bases": [
+   "r2_geo8_4m",
+   "r2_geo_4m",
+   "r2_t_2pso_aba",
+   "r2_t_2draw",
+   "r2_t_2pso_both",
+   "r2_t_2pso_fs"
+  ],
+  "builder_groups": [
+   "stream[].record.back_face.object_type",
+   "stream[].record.back_face.polygon_mode",
+   "stream[].record.back_face.polygon_mode_2",
+   "stream[].record.fragment_control.disable_tri_merging",
+   "stream[].record.fragment_control.flag_26",
+   "stream[].record.front_face.object_type",
+   "stream[].record.front_face.polygon_mode",
+   "stream[].record.front_face.polygon_mode_2"
+  ],
+  "captured_groups": [
+   "stream[].record.back_face.object_type",
+   "stream[].record.back_face.polygon_mode",
+   "stream[].record.back_face.polygon_mode_2",
+   "stream[].record.fragment_control.disable_tri_merging",
+   "stream[].record.fragment_control.flag_26",
+   "stream[].record.front_face.object_type",
+   "stream[].record.front_face.polygon_mode",
+   "stream[].record.front_face.polygon_mode_2"
+  ],
+  "captured_npairs": 1,
+  "captured_pairs": [
+   [
+    "r_vary",
+    "r_wire"
+   ]
+  ],
+  "groups": [
+   "stream[].record.back_face.object_type",
+   "stream[].record.back_face.polygon_mode",
+   "stream[].record.back_face.polygon_mode_2",
+   "stream[].record.fragment_control.disable_tri_merging",
+   "stream[].record.fragment_control.flag_26",
+   "stream[].record.front_face.object_type",
+   "stream[].record.front_face.polygon_mode",
+   "stream[].record.front_face.polygon_mode_2"
+  ],
+  "source": "captured pairs"
+ },
+ "raster.scissor": {
+  "builder_bases": [
+   "r2_geo8_4m",
+   "r2_geo_4m",
+   "r2_t_2pso_aba",
+   "r2_t_2draw",
+   "r2_t_2pso_both",
+   "r2_t_2pso_fs",
+   "r2_geo8_4m",
+   "r2_geo_4m",
+   "r2_t_2pso_aba",
+   "r2_t_2draw",
+   "r2_t_2pso_both",
+   "r2_t_2pso_fs"
+  ],
+  "builder_groups": [
+   "ScissorEntry array entry 1.<object>",
+   "stream[].record.fragment_control.scissor_enable",
+   "stream[].record.region_clip.max_x",
+   "stream[].record.region_clip.max_y",
+   "stream[].record.scissor_entry",
+   "stream[].record.scissor_valid"
+  ],
+  "captured_groups": [
+   "ScissorEntry array entry 1.<object>",
+   "ScissorEntry array entry 1.max_x",
+   "ScissorEntry array entry 1.max_y",
+   "ScissorEntry array entry 1.min_x",
+   "ScissorEntry array entry 1.min_y",
+   "stream[].record.fragment_control.scissor_enable",
+   "stream[].record.region_clip.max_x",
+   "stream[].record.region_clip.max_y",
+   "stream[].record.scissor_entry",
+   "stream[].record.scissor_valid"
+  ],
+  "captured_npairs": 19,
+  "captured_pairs": [
+   [
+    "r2_t0",
+    "r2_t_scissor"
+   ],
+   [
+    "r2_t_cull_none_cw",
+    "r2_t_scissor"
+   ],
+   [
+    "r2_t_vp",
+    "r2_t_vp_scissor"
+   ],
+   [
+    "r2_t_scis128",
+    "r2_t_scis16"
+   ],
+   [
+    "r2_t_scis128",
+    "r2_t_scis256"
+   ],
+   [
+    "r2_t_scis128",
+    "r2_t_scis32"
+   ],
+   [
+    "r2_t_scis128",
+    "r2_t_scis48"
+   ],
+   [
+    "r2_t_scis128",
+    "r2_t_scis64"
+   ]
+  ],
+  "groups": [
+   "ScissorEntry array entry 1.<object>",
+   "ScissorEntry array entry 1.max_x",
+   "ScissorEntry array entry 1.max_y",
+   "ScissorEntry array entry 1.min_x",
+   "ScissorEntry array entry 1.min_y",
+   "stream[].record.fragment_control.scissor_enable",
+   "stream[].record.region_clip.max_x",
+   "stream[].record.region_clip.max_y",
+   "stream[].record.scissor_entry",
+   "stream[].record.scissor_valid"
+  ],
+  "source": "captured pairs"
+ },
+ "raster.viewport": {
+  "builder_bases": [
+   "r2_geo8_4m",
+   "r2_geo_4m",
+   "r2_t_2pso_aba",
+   "r2_t_2draw",
+   "r2_t_2pso_both",
+   "r2_t_2pso_fs"
+  ],
+  "builder_groups": [
+   "ScissorEntry array entry 1.<object>",
+   "stream[].record.fragment_control.scissor_enable",
+   "stream[].record.scissor_entry",
+   "stream[].record.scissor_valid",
+   "stream[].record.viewport.scale_x",
+   "stream[].record.viewport.scale_y",
+   "stream[].record.viewport.translate_x",
+   "stream[].record.viewport.translate_y"
+  ],
+  "captured_groups": [
+   "ScissorEntry array entry 1.<object>",
+   "stream[].record.fragment_control.scissor_enable",
+   "stream[].record.scissor_entry",
+   "stream[].record.scissor_valid",
+   "stream[].record.viewport.scale_x",
+   "stream[].record.viewport.scale_y",
+   "stream[].record.viewport.translate_y"
+  ],
+  "captured_npairs": 3,
+  "captured_pairs": [
+   [
+    "r2_t0",
+    "r2_t_vp"
+   ],
+   [
+    "r2_t_cull_none_cw",
+    "r2_t_vp"
+   ],
+   [
+    "r2_t_scissor",
+    "r2_t_vp_scissor"
+   ]
+  ],
+  "groups": [
+   "ScissorEntry array entry 1.<object>",
+   "stream[].record.fragment_control.scissor_enable",
+   "stream[].record.scissor_entry",
+   "stream[].record.scissor_valid",
+   "stream[].record.viewport.scale_x",
+   "stream[].record.viewport.scale_y",
+   "stream[].record.viewport.translate_x",
+   "stream[].record.viewport.translate_y"
+  ],
+  "source": "captured pairs"
+ },
+ "target.clear_color": {
+  "builder_bases": [
+   "r2_geo8_4m",
+   "r2_geo_4m",
+   "r2_t_2pso_aba",
+   "r2_t_2draw",
+   "r2_t_2pso_both",
+   "r2_t_2pso_fs"
+  ],
+  "builder_groups": [
+   "D1 set at +0x0.clear_colour[]",
+   "D1 set at +0x300.clear_colour[]"
+  ],
+  "captured_groups": [
+   "D1 set at +0x0.clear_colour[]",
+   "D1 set at +0x300.clear_colour[]"
+  ],
+  "captured_npairs": 1,
+  "captured_pairs": [
+   [
+    "r_bl_off",
+    "r_vary"
+   ]
+  ],
+  "groups": [
+   "D1 set at +0x0.clear_colour[]",
+   "D1 set at +0x300.clear_colour[]"
+  ],
+  "source": "captured pairs"
+ },
+ "target.clear_depth": {
+  "builder_bases": [
+   "r3_d16_only",
+   "r3_d32_only",
+   "r3_d32s8_only",
+   "r3_ms4_depth",
+   "r3_st_inc_store",
+   "r3_st_invert_store"
+  ],
+  "builder_groups": [
+   "submit.user.depth_clear_value"
+  ],
+  "captured_groups": [],
+  "captured_npairs": 0,
+  "captured_pairs": [],
+  "groups": [
+   "submit.user.depth_clear_value"
+  ],
+  "source": "builder-derived (no captured pair)"
+ },
+ "target.clear_stencil": {
+  "builder_bases": [
+   "r3_d32s8_only",
+   "r3_s8_only",
+   "r3_st_inc_store",
+   "r3_st_invert_store",
+   "r3_st_repl_store",
+   "r3_st_s8_store"
+  ],
+  "builder_groups": [
+   "submit.user.stencil_clear_value"
+  ],
+  "captured_groups": [],
+  "captured_npairs": 0,
+  "captured_pairs": [],
+  "groups": [
+   "submit.user.stencil_clear_value"
+  ],
+  "source": "builder-derived (no captured pair)"
+ },
+ "target.size": {
+  "builder_bases": [
+   "r2_geo8_4m",
+   "r2_geo_4m",
+   "r2_t_2pso_aba",
+   "r2_t_2draw",
+   "r2_t_2pso_both",
+   "r2_t_2pso_fs"
+  ],
+  "builder_groups": [
+   "D1 set at +0x0.tex[].height_m1",
+   "D1 set at +0x0.tex[].tag",
+   "D1 set at +0x0.tex[].width_m1",
+   "D1 set at +0x300.tex[].height_m1",
+   "D1 set at +0x300.tex[].tag",
+   "D1 set at +0x300.tex[].width_m1",
+   "D1 store set.write_state[].height_m1",
+   "D1 store set.write_state[].tag",
+   "D1 store set.write_state[].width_m1",
+   "ScissorEntry array entry 0.max_x",
+   "ScissorEntry array entry 0.max_y",
+   "stream[].record.region_clip.max_x",
+   "stream[].record.region_clip.max_y",
+   "stream[].record.viewport.scale_x",
+   "stream[].record.viewport.scale_y",
+   "stream[].record.viewport.translate_x",
+   "stream[].record.viewport.translate_y",
+   "submit.entry[].size_128b",
+   "submit.user.render_height",
+   "submit.user.render_width",
+   "submit.user.target_height",
+   "submit.user.target_width"
+  ],
+  "captured_groups": [],
+  "captured_npairs": 0,
+  "captured_pairs": [],
+  "groups": [
+   "D1 set at +0x0.tex[].height_m1",
+   "D1 set at +0x0.tex[].tag",
+   "D1 set at +0x0.tex[].width_m1",
+   "D1 set at +0x300.tex[].height_m1",
+   "D1 set at +0x300.tex[].tag",
+   "D1 set at +0x300.tex[].width_m1",
+   "D1 store set.write_state[].height_m1",
+   "D1 store set.write_state[].tag",
+   "D1 store set.write_state[].width_m1",
+   "ScissorEntry array entry 0.max_x",
+   "ScissorEntry array entry 0.max_y",
+   "stream[].record.region_clip.max_x",
+   "stream[].record.region_clip.max_y",
+   "stream[].record.viewport.scale_x",
+   "stream[].record.viewport.scale_y",
+   "stream[].record.viewport.translate_x",
+   "stream[].record.viewport.translate_y",
+   "submit.entry[].size_128b",
+   "submit.user.render_height",
+   "submit.user.render_width",
+   "submit.user.target_height",
+   "submit.user.target_width"
+  ],
+  "source": "builder-derived (no captured pair)"
+ },
+ "texture.sampler": {
+  "builder_bases": [],
+  "builder_groups": [],
+  "captured_groups": [
+   "D5 sampler 0.border_colour",
+   "D5 sampler 0.log2_aniso",
+   "D5 sampler 0.mag_filter",
+   "D5 sampler 0.min_filter",
+   "D5 sampler 0.mip_filter",
+   "D5 sampler 0.wrap_r",
+   "D5 sampler 0.wrap_s",
+   "D5 sampler 0.wrap_t",
+   "D5 texture 0.base",
+   "D5 texture 0.compressed_w1",
+   "D5 texture 0.compressed_w3",
+   "D5 texture 0.format_hi",
+   "D5 texture 0.format_lo",
+   "D5 texture 0.height_m1",
+   "D5 texture 0.levels_m1",
+   "D5 texture 0.multi_level",
+   "D5 texture 0.swz_a",
+   "D5 texture 0.swz_b",
+   "D5 texture 0.swz_g",
+   "D5 texture 0.swz_r",
+   "D5 texture 0.tag",
+   "D5 texture 0.unk_00c_b12",
+   "D5 texture 0.width_m1"
+  ],
+  "captured_npairs": 181,
+  "captured_pairs": [
+   [
+    "r3_tex_astc_8x8",
+    "r3_tex_astc_hdr"
+   ],
+   [
+    "r3_tex_astc_8x8",
+    "r3_tex_bc4"
+   ],
+   [
+    "r3_tex_astc_8x8",
+    "r3_tex_bc5"
+   ],
+   [
+    "r3_tex_astc_8x8",
+    "r3_tex_bc6h"
+   ],
+   [
+    "r3_tex_astc_8x8",
+    "r3_tex_bc7"
+   ],
+   [
+    "r3_tex_astc_8x8",
+    "r3_tex_eac_r11"
+   ],
+   [
+    "r3_tex_astc_8x8",
+    "r3_tex_eac_rg11"
+   ],
+   [
+    "r3_tex_astc_8x8",
+    "r3_tex_eac_rgba8"
+   ]
+  ],
+  "groups": [
+   "D5 sampler 0.border_colour",
+   "D5 sampler 0.log2_aniso",
+   "D5 sampler 0.mag_filter",
+   "D5 sampler 0.min_filter",
+   "D5 sampler 0.mip_filter",
+   "D5 sampler 0.wrap_r",
+   "D5 sampler 0.wrap_s",
+   "D5 sampler 0.wrap_t",
+   "D5 texture 0.base",
+   "D5 texture 0.compressed_w1",
+   "D5 texture 0.compressed_w3",
+   "D5 texture 0.format_hi",
+   "D5 texture 0.format_lo",
+   "D5 texture 0.height_m1",
+   "D5 texture 0.levels_m1",
+   "D5 texture 0.multi_level",
+   "D5 texture 0.swz_a",
+   "D5 texture 0.swz_b",
+   "D5 texture 0.swz_g",
+   "D5 texture 0.swz_r",
+   "D5 texture 0.tag",
+   "D5 texture 0.unk_00c_b12",
+   "D5 texture 0.width_m1"
+  ],
+  "source": "captured pairs"
+ },
+ "vertex_data": {
+  "builder_bases": [],
+  "builder_groups": [],
+  "captured_groups": [],
+  "captured_npairs": 0,
+  "captured_pairs": [],
+  "groups": [],
+  "source": "builder-derived (no captured pair)"
+ }
+}

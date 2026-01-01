@@ -1,0 +1,25 @@
+# Mac17,8 (J716s), M5 Pro. T6050. Hardware-verified. (chip-id 0x6051 has its own descriptor, devices/t6051.)
+[device]
+name = "Mac17,8 (J716s)"
+soc = "t6050"
+tier = "supported"
+chip_ids = [0x6050]
+board_ids = [0x0c]
+
+# Equals the live-ADT derivation (devlayout.c rule A) on this board; fallback of ob_layout_resolve.
+[layout]
+dram_base = 0x10000000000
+dram_end = 0x10C00000000
+island_anchor = 0x10024000000
+lifeline_log_base = 0x10023500000
+dbg_base = 0x10023000000
+
+[cpu]
+mask_stride = 6
+# PSC register of cluster c: psc_base + c * psc_cluster_stride (cpuspeed.c; PROVEN on hardware, boot words 0x400106 / 0x400102 / 0x400102).
+psc_base = 0x210e20020
+psc_cluster_stride = 0x1000000
+psc_clusters = 3
+
+[quirks]
+names = ["pmc-dvfs-voter", "mcc-adt-carveouts"]

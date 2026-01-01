@@ -1,0 +1,51 @@
+# Hand-maintained naming data for the generated Feature Support, Device List and
+# SoC Codenames pages. Everything else (ids, tier, board id) is read from devices/*/*.toml.
+# A family lists the SoC directories of devices/ that belong to it. A family with no SoC
+# directory has no descriptor yet.
+
+[[family]]
+id = "m1"
+title = "M1 Series"
+soc_dirs = []
+
+[[family]]
+id = "m2"
+title = "M2 Series"
+soc_dirs = []
+
+[[family]]
+id = "m3"
+title = "M3 Series"
+soc_dirs = []
+
+[[family]]
+id = "m4"
+title = "M4 Series"
+soc_dirs = []
+
+[[family]]
+id = "m5"
+title = "M5 Series"
+soc_dirs = ["t6050", "t6051"]
+
+# Marketing name of the SoC. "unknown" when no real machine has reported the chip id.
+# adt_fixture (optional): a sanitised device-tree dump of a real machine of this SoC; when a family has one,
+# its hardware.md page is generated from it (tools/docs/gen_blocks.py).
+[[soc]]
+id = "t6050"
+marketing = "M5 Pro"
+adt_fixture = "tests/dbg_host/fixtures/t6050_adt_analysis.bin"
+
+[[soc]]
+id = "t6051"
+marketing = "unknown"
+
+# Marketing name of the product a descriptor belongs to. The model id (MacNN,N) is parsed from the
+# descriptor name when it has one; the board product (Jnnn) is the descriptor file name.
+[[device]]
+key = "t6050/j716s"
+marketing = "MacBook Pro (M5 Pro)"
+
+[[device]]
+key = "t6051/j716s"
+marketing = "unknown"

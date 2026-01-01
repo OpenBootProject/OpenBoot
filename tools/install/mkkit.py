@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2026 Sasha Kot
+"""Generate the 1TR install kit (obinstall/) for one volume group.
+
+usage: mkkit.py --object KC [--rollback [TAG=]KC ...] --vgid UUID --volume PATH --out DIR
+A rollback object is required (exit 2). Objects must be exactly 50331648 bytes.
+"""
+import argparse
+import hashlib
+import os
+import re
+import shutil
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KC = os.path.join(HERE, "kc")
+KC_SIZE = 50331648
+UUID_RE = re.compile(r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$")
+TAG_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+OBJ = "openboot-nobx-kc.macho"
+
+
+def die(msg, code=2):
+    print("mkkit: " + msg, file=sys.stderr)
+    sys.exit(code)
+
+
+def digests(path):
+    md5 = hashlib.md5()
+    sha = hashlib.sha256()
+    n = 0
+    with open(path, "rb") as f:
+        while True:
+            b = f.read(1 << 20)
+            if not b:
+                break
+            n += len(b)
+            md5.update(b)
+            sha.update(b)
+    return n, md5.hexdigest(), sha.hexdigest()
+
+
+def render(text, subst):
+    for k, v in subst.items():
+        text = text.replace("@" + k + "@", v)
+    return text
+
+
+def write(path, text, mode=0o644):
+    with open(path, "w") as f:
+        f.write(text)
+    os.chmod(path, mode)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="mkkit.py")
+    ap.add_argument("--object", required=True)
+    ap.add_argument("--rollback", action="append", default=[])
+    ap.add_argument("--vgid", required=True)
+    ap.add_argument("--volume", required=True)
+    ap.add_argument("--out", required=True)
+    a = ap.parse_args(argv)
+
+    if not a.rollback:
+        die("rollback object required")
+    if not UUID_RE.match(a.vgid):
+        die("vgid is not a UUID")
+    if not a.volume.startswith("/") or any(c in a.volume for c in "\"'$`\\\n "):
+        die("volume must be an absolute path without quotes, spaces or shell metacharacters")
+
+    rbs = []
+    for r in a.rollback:
+        tag, sep, path = r.partition("=")
+        if not sep:
+            tag, path = None, r
+        rbs.append((tag, path))
+    objs = [("", a.object)] + [(t or "", p) for t, p in rbs]
+    info = []
+    for tag, path in objs:
+        if not os.path.isfile(path):
+            die("object missing: " + path, 3)
+        n, md5, sha = digests(path)
+        if n != KC_SIZE:
+            die("object %s has size %d, not %d" % (path, n, KC_SIZE), 3)
+        info.append((tag, path, md5, sha))
+    seen = set()
+    rb_info = []
+    for tag, path, md5, sha in info[1:]:
+        tag = tag or md5[:9]
+        if not TAG_RE.match(tag) or tag in seen:
+            die("bad or duplicate rollback tag: " + tag)
+        seen.add(tag)
+        rb_info.append((tag, path, md5, sha))
+
+    out = os.path.join(a.out, "obinstall")
+    os.makedirs(out, exist_ok=True)
+    sums = []
+
+    def add_obj(rel, path, md5, sha):
+        d = os.path.join(out, os.path.dirname(rel))
+        os.makedirs(d, exist_ok=True)
+        shutil.copyfile(path, os.path.join(out, rel))
+        sums.append((rel, md5, sha))
+
+    add_obj(OBJ, info[0][1], info[0][2], info[0][3])
+    for tag, path, md5, sha in rb_info:
+        add_obj("rollback-%s/%s" % (tag, OBJ), path, md5, sha)
+
+    subst = {"OB_VGID": a.vgid.upper(), "OB_VOLUME": a.volume}
+    scripts = []
+    kc = open(os.path.join(KC, "install-kc.sh")).read()
+    scripts.append(("install-kc.sh", render(kc, subst)))
+    scripts.append(("install.sh", open(os.path.join(KC, "install.sh")).read()))
+    rb_tpl = open(os.path.join(KC, "rollback.sh.in")).read()
+    for i, (tag, _, _, _) in enumerate(rb_info):
+        body = render(rb_tpl, {"TAG": tag})
+        scripts.append(("rollback-%s.sh" % tag, body))
+        if i == 0:
+            scripts.append(("rollback.sh", body))
+    for name, body in scripts:
+        write(os.path.join(out, name), body, 0o755)
+        d = hashlib.md5(body.encode()).hexdigest()
+        s = hashlib.sha256(body.encode()).hexdigest()
+        sums.append((name, d, s))
+    write(os.path.join(out, "MD5SUMS"), "".join("%s  %s\n" % (m, n) for n, m, _ in sums))
+    write(os.path.join(out, "SHA256SUMS"), "".join("%s  %s\n" % (s, n) for n, _, s in sums))
+    owner = open(os.path.join(KC, "OWNER-1TR.md.in")).read()
+    write(os.path.join(a.out, "OWNER-1TR.md"), render(owner, subst))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

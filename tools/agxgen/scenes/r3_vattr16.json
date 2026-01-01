@@ -1,0 +1,483 @@
+{
+ "schema": "agxgen-scene/1",
+ "name": "r3_vattr16",
+ "provenance": {
+  "source_file": "tools/agxcap/obcap_render3.h",
+  "source_line": 102,
+  "table": "R3add row in build_r3() (obcap_render3.h:102)",
+  "run_function": "run_r3_geom",
+  "why": "G18: 16 vertex attributes in one MTLVertexDescriptor (float, float2/3/4, half2/4, uchar4n, char4n, ushort2n, short2, int, uint, uint1010102n, uchar4, short4n) + one per-instance attribute stepRate 2",
+  "gate": "18",
+  "table_row": {
+   "fmt": 70,
+   "dfmt": 0,
+   "ns": 1,
+   "w": 64,
+   "h": 64,
+   "cstore": 1,
+   "dstore": 1,
+   "sstore": 1,
+   "geom": 106,
+   "ds": 0,
+   "a2c": 0,
+   "clamp": 0,
+   "occl": 0,
+   "ctex": 0,
+   "rt": 0
+  },
+  "captured_pass": "the scene's only armed render pass",
+  "notes": []
+ },
+ "creation_order": ["queue", "targets", "pipelines", "buffers"],
+ "setup": [],
+ "targets": {
+  "width": 64,
+  "height": 64,
+  "layers": 1,
+  "render_target_array_length": null,
+  "color": [
+   {
+    "index": 0,
+    "format": "rgba8_unorm",
+    "width": 64,
+    "height": 64,
+    "samples": 1,
+    "load": "clear",
+    "store": "store",
+    "clear": [0.06666666666666667, 0.13333333333333333, 0.2, 0.26666666666666666],
+    "texture": {
+     "name": "color0",
+     "type": "2d",
+     "format": "rgba8_unorm",
+     "width": 64,
+     "height": 64,
+     "depth": 1,
+     "array_length": 1,
+     "mip_levels": 1,
+     "samples": 1,
+     "storage": "shared",
+     "usage": ["render_target", "shader_read"],
+     "allow_gpu_optimized_contents": true,
+     "compression": "lossless"
+    },
+    "resolve": null,
+    "level": 0,
+    "slice": 0,
+    "depth_plane": 0,
+    "initial": {
+     "kind": "undefined",
+     "value": null
+    }
+   }
+  ],
+  "depth": null,
+  "stencil": null,
+  "visibility_buffer": null
+ },
+ "resources": {
+  "buffers": [
+   {
+    "name": "vertex",
+    "size": 276,
+    "storage": "shared",
+    "contents": [
+     {
+      "f32": [0.10000000149011612]
+     },
+     {
+      "f32": [0.20000000298023224, 0.30000001192092896]
+     },
+     {
+      "f32": [0.05000000074505806, 0.0, 0.15000000596046448]
+     },
+     {
+      "f32": [-0.800000011920929, -0.800000011920929, 0.5, 1.0]
+     },
+     {
+      "f16": [0.25, 0.125]
+     },
+     {
+      "f16": [0.5, 0.125, 0.375, 0.0625]
+     },
+     {
+      "u8": [10, 20, 30, 255]
+     },
+     {
+      "i8": [-10, 20, -30, 127]
+     },
+     {
+      "u16": [500, 40000]
+     },
+     {
+      "i16": [-100, 200]
+     },
+     {
+      "i32": [-5]
+     },
+     {
+      "u32": [7]
+     },
+     {
+      "u32": [2252546348]
+     },
+     {
+      "u8": [1, 2, 3, 4]
+     },
+     {
+      "i16": [1000, -2000, 3000, 4000]
+     },
+     {
+      "f32": [0.20000000298023224]
+     },
+     {
+      "f32": [0.25, 0.30000001192092896]
+     },
+     {
+      "f32": [0.05000000074505806, 0.10000000149011612, 0.15000000596046448]
+     },
+     {
+      "f32": [0.800000011920929, -0.800000011920929, 0.5, 1.0]
+     },
+     {
+      "f16": [0.25, 0.25]
+     },
+     {
+      "f16": [0.5, 0.125, 0.375, 0.0625]
+     },
+     {
+      "u8": [11, 20, 30, 255]
+     },
+     {
+      "i8": [-9, 20, -30, 127]
+     },
+     {
+      "u16": [1500, 40000]
+     },
+     {
+      "i16": [-99, 200]
+     },
+     {
+      "i32": [-4]
+     },
+     {
+      "u32": [8]
+     },
+     {
+      "u32": [2253595949]
+     },
+     {
+      "u8": [2, 2, 3, 4]
+     },
+     {
+      "i16": [1000, -2000, 3000, 4001]
+     },
+     {
+      "f32": [0.30000001192092896]
+     },
+     {
+      "f32": [0.30000001192092896, 0.30000001192092896]
+     },
+     {
+      "f32": [0.05000000074505806, 0.20000000298023224, 0.15000000596046448]
+     },
+     {
+      "f32": [0.0, 0.800000011920929, 0.5, 1.0]
+     },
+     {
+      "f16": [0.25, 0.375]
+     },
+     {
+      "f16": [0.5, 0.125, 0.375, 0.0625]
+     },
+     {
+      "u8": [12, 20, 30, 255]
+     },
+     {
+      "i8": [-8, 20, -30, 127]
+     },
+     {
+      "u16": [2500, 40000]
+     },
+     {
+      "i16": [-98, 200]
+     },
+     {
+      "i32": [-3]
+     },
+     {
+      "u32": [9]
+     },
+     {
+      "u32": [2254645550]
+     },
+     {
+      "u8": [3, 2, 3, 4]
+     },
+     {
+      "i16": [1000, -2000, 3000, 4002]
+     }
+    ]
+   },
+   {
+    "name": "instance-attr",
+    "size": 16,
+    "storage": "shared",
+    "contents": [
+     {
+      "f32": [0.5, 0.25, 0.75, 0.125]
+     }
+    ]
+   }
+  ],
+  "textures": [],
+  "samplers": [],
+  "acceleration_structures": []
+ },
+ "shaders": {
+  "vs_attr16": {
+   "stage": "vertex",
+   "entry": "vs_attr16",
+   "source": "struct A16 { float a0 [[attribute(0)]]; float2 a1 [[attribute(1)]]; float3 a2 [[attribute(2)]]; float4 a3 [[attribute(3)]]; half2 a4 [[attribute(4)]]; half4 a5 [[attribute(5)]];\n      float4 a6 [[attribute(6)]]; float4 a7 [[attribute(7)]]; float2 a8 [[attribute(8)]]; short2 a9 [[attribute(9)]]; int a10 [[attribute(10)]]; uint a11 [[attribute(11)]]; float4 a12 [[attribute(12)]];\n      uchar4 a13 [[attribute(13)]]; float4 a14 [[attribute(14)]]; float2 a15 [[attribute(15)]]; };\n    vertex VOut vs_attr16(A16 in [[stage_in]]) { VOut o; o.pos = in.a3;\n      float r = in.a0 + in.a1.x + in.a2.x + float(in.a4.x) + float(in.a5.x) + in.a6.x + in.a7.x + in.a8.x + float(in.a9.x) * 0.001f + float(in.a10) * 0.01f + float(in.a11) * 0.01f + in.a12.x + float(in.a13.x) * 0.01f + in.a14.x + in.a15.x;\n      float g = in.a1.y + in.a2.y + float(in.a4.y) + float(in.a5.y) + in.a6.y + in.a7.y + in.a8.y + float(in.a9.y) * 0.001f + in.a12.y + float(in.a13.y) * 0.01f + in.a14.y + in.a15.y;\n      float b = in.a2.z + float(in.a5.z) + in.a6.z + in.a7.z + in.a12.z + float(in.a13.z) * 0.01f + in.a14.z + float(in.a5.w) + in.a6.w + in.a12.w + float(in.a13.w) * 0.01f + in.a14.w + in.a3.x;\n      o.col = float4(fract(abs(r)), fract(abs(g)), fract(abs(b)), 1.0f); o.uv = float2(0.0f); return o; }",
+   "prelude": "#include <metal_stdlib>\n#include <metal_simdgroup>\n#include <metal_simdgroup_matrix>\nusing namespace metal;\nstruct Vtx { float4 pos; float4 col; float2 uv; float2 pad; };\nstruct VOut { float4 pos [[position]]; float4 col; float2 uv; };\nstruct VOutP { float4 pos [[position]]; float4 col; float2 uv; float psize [[point_size]]; };\nstruct VBig { float4 pos [[position]]; float4 a; float4 b; float4 c; float4 d; float4 e; float4 f; float4 g; float4 h; };\n",
+   "language_version": "default",
+   "fast_math": true
+  },
+  "fs_vary": {
+   "stage": "fragment",
+   "entry": "fs_vary",
+   "source": "fragment float4 fs_vary(VOut in [[stage_in]]) { return in.col; }",
+   "prelude": "#include <metal_stdlib>\nusing namespace metal;\nstruct Vtx { float4 pos; float4 col; float2 uv; float2 pad; };\nstruct VOut { float4 pos [[position]]; float4 col; float2 uv; };\nstruct VOutP { float4 pos [[position]]; float4 col; float2 uv; float psize [[point_size]]; };\nstruct VBig { float4 pos [[position]]; float4 a; float4 b; float4 c; float4 d; float4 e; float4 f; float4 g; float4 h; };\n",
+   "language_version": "default",
+   "fast_math": true
+  }
+ },
+ "raster_states": {
+  "rs0": {
+   "viewports": [
+    {
+     "x": 0.0,
+     "y": 0.0,
+     "w": 64.0,
+     "h": 64.0,
+     "znear": 0.0,
+     "zfar": 1.0
+    }
+   ],
+   "scissors": null,
+   "cull": "none",
+   "front_face": "cw",
+   "fill": "fill",
+   "depth_clip": "clip",
+   "depth_bias": null,
+   "rasterization_enabled": true
+  }
+ },
+ "depth_stencil_states": {
+  "ds_default": {
+   "depth_compare": "always",
+   "depth_write": false,
+   "front_stencil": {
+    "compare": "always",
+    "fail_op": "keep",
+    "depth_fail_op": "keep",
+    "pass_op": "keep",
+    "read_mask": 4294967295,
+    "write_mask": 4294967295
+   },
+   "back_stencil": {
+    "compare": "always",
+    "fail_op": "keep",
+    "depth_fail_op": "keep",
+    "pass_op": "keep",
+    "read_mask": 4294967295,
+    "write_mask": 4294967295
+   }
+  }
+ },
+ "pipelines": [
+  {
+   "name": "pso0",
+   "kind": "render",
+   "vs": "vs_attr16",
+   "fs": "fs_vary",
+   "tile_function": null,
+   "vertex_layout": {
+    "attributes": [
+     {
+      "index": 0,
+      "format": "float",
+      "offset": 0,
+      "buffer": 0
+     },
+     {
+      "index": 1,
+      "format": "float2",
+      "offset": 4,
+      "buffer": 0
+     },
+     {
+      "index": 2,
+      "format": "float3",
+      "offset": 12,
+      "buffer": 0
+     },
+     {
+      "index": 3,
+      "format": "float4",
+      "offset": 24,
+      "buffer": 0
+     },
+     {
+      "index": 4,
+      "format": "half2",
+      "offset": 40,
+      "buffer": 0
+     },
+     {
+      "index": 5,
+      "format": "half4",
+      "offset": 44,
+      "buffer": 0
+     },
+     {
+      "index": 6,
+      "format": "uchar4_norm",
+      "offset": 52,
+      "buffer": 0
+     },
+     {
+      "index": 7,
+      "format": "char4_norm",
+      "offset": 56,
+      "buffer": 0
+     },
+     {
+      "index": 8,
+      "format": "ushort2_norm",
+      "offset": 60,
+      "buffer": 0
+     },
+     {
+      "index": 9,
+      "format": "short2",
+      "offset": 64,
+      "buffer": 0
+     },
+     {
+      "index": 10,
+      "format": "int",
+      "offset": 68,
+      "buffer": 0
+     },
+     {
+      "index": 11,
+      "format": "uint",
+      "offset": 72,
+      "buffer": 0
+     },
+     {
+      "index": 12,
+      "format": "uint1010102_norm",
+      "offset": 76,
+      "buffer": 0
+     },
+     {
+      "index": 13,
+      "format": "uchar4",
+      "offset": 80,
+      "buffer": 0
+     },
+     {
+      "index": 14,
+      "format": "short4_norm",
+      "offset": 84,
+      "buffer": 0
+     },
+     {
+      "index": 15,
+      "format": "float2",
+      "offset": 0,
+      "buffer": 1
+     }
+    ],
+    "layouts": [
+     {
+      "buffer": 0,
+      "stride": 92,
+      "step_function": "per_vertex",
+      "step_rate": 1
+     },
+     {
+      "buffer": 1,
+      "stride": 8,
+      "step_function": "per_instance",
+      "step_rate": 2
+     }
+    ]
+   },
+   "color_attachments": [
+    {
+     "index": 0,
+     "format": "rgba8_unorm",
+     "blend": {
+      "enabled": false,
+      "rgb_op": "add",
+      "alpha_op": "add",
+      "src_rgb": "one",
+      "dst_rgb": "zero",
+      "src_alpha": "one",
+      "dst_alpha": "zero"
+     },
+     "write_mask": "rgba"
+    }
+   ],
+   "depth_format": null,
+   "stencil_format": null,
+   "sample_count": 1,
+   "alpha_to_coverage": false,
+   "input_primitive_topology": "unspecified",
+   "tessellation": null,
+   "mesh": null,
+   "threadgroup_size_matches_tile_size": null
+  }
+ ],
+ "draws": [
+  {
+   "kind": "draw",
+   "pipeline": "pso0",
+   "raster": "rs0",
+   "depth_stencil": "ds_default",
+   "stencil_ref": 0,
+   "blend_constant": [0.0, 0.0, 0.0, 0.0],
+   "primitive": "triangles",
+   "vertex_count": 3,
+   "first_vertex": 0,
+   "instance_count": 2,
+   "base_instance": 0,
+   "base_vertex": 0,
+   "index": null,
+   "indirect": null,
+   "visibility": null,
+   "bindings": [
+    {
+     "stage": "vertex",
+     "kind": "buffer",
+     "slot": 0,
+     "resource": "vertex",
+     "offset": 0,
+     "data": null
+    },
+    {
+     "stage": "vertex",
+     "kind": "buffer",
+     "slot": 1,
+     "resource": "instance-attr",
+     "offset": 0,
+     "data": null
+    }
+   ]
+  }
+ ],
+ "after_pass": [],
+ "notes": []
+}

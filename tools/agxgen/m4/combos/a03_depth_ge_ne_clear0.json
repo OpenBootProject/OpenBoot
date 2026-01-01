@@ -1,0 +1,399 @@
+{
+ "schema": "agxgen-scene/1",
+ "name": "a03_depth_ge_ne_clear0",
+ "provenance": {
+  "source_file": "tools/agxgen/m4/make.py",
+  "source_line": 0,
+  "table": "agxgen M4 combination (tier A), base scene r_dep_d32",
+  "run_function": "run_render",
+  "why": "depth compare greater_equal then not_equal (never captured) on a depth buffer cleared to 0.0 (clear depth 0.0 never captured)",
+  "gate": null,
+  "table_row": {},
+  "captured_pass": "none: no capture has this combination; the description has never been run on a GPU",
+  "notes": []
+ },
+ "creation_order": [
+  "buffers",
+  "targets",
+  "pipelines",
+  "queue"
+ ],
+ "setup": [],
+ "targets": {
+  "width": 64,
+  "height": 64,
+  "layers": 1,
+  "render_target_array_length": null,
+  "color": [
+   {
+    "index": 0,
+    "format": "rgba8_unorm",
+    "width": 64,
+    "height": 64,
+    "samples": 1,
+    "load": "clear",
+    "store": "store",
+    "clear": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "texture": {
+     "name": "color0",
+     "type": "2d",
+     "format": "rgba8_unorm",
+     "width": 64,
+     "height": 64,
+     "depth": 1,
+     "array_length": 1,
+     "mip_levels": 1,
+     "samples": 1,
+     "storage": "shared",
+     "usage": [
+      "render_target",
+      "shader_read"
+     ],
+     "allow_gpu_optimized_contents": true,
+     "compression": "lossless"
+    },
+    "resolve": null,
+    "level": 0,
+    "slice": 0,
+    "depth_plane": 0,
+    "initial": {
+     "kind": "undefined",
+     "value": null
+    }
+   }
+  ],
+  "depth": {
+   "format": "depth32_float",
+   "width": 64,
+   "height": 64,
+   "samples": 1,
+   "load": "clear",
+   "store": "store",
+   "clear": 0.0,
+   "texture": {
+    "name": "depth",
+    "type": "2d",
+    "format": "depth32_float",
+    "width": 64,
+    "height": 64,
+    "depth": 1,
+    "array_length": 1,
+    "mip_levels": 1,
+    "samples": 1,
+    "storage": "shared",
+    "usage": [
+     "render_target"
+    ],
+    "allow_gpu_optimized_contents": true,
+    "compression": "lossless"
+   },
+   "initial": {
+    "kind": "undefined",
+    "value": null
+   }
+  },
+  "stencil": null,
+  "visibility_buffer": null
+ },
+ "resources": {
+  "buffers": [
+   {
+    "name": "vertex",
+    "size": 288,
+    "storage": "shared",
+    "contents": [
+     {
+      "f32": [
+       -0.8,
+       -0.8,
+       0.3,
+       1.0,
+       1.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.4,
+       -0.8,
+       0.3,
+       1.0,
+       1.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       -0.2,
+       0.7,
+       0.3,
+       1.0,
+       1.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       -0.4,
+       -0.6,
+       0.3,
+       1.0,
+       0.0,
+       1.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.8,
+       -0.6,
+       0.3,
+       1.0,
+       0.0,
+       1.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.2,
+       0.8,
+       0.3,
+       1.0,
+       0.0,
+       1.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     }
+    ]
+   }
+  ],
+  "textures": [],
+  "samplers": [],
+  "acceleration_structures": []
+ },
+ "shaders": {
+  "vs_main": {
+   "stage": "vertex",
+   "entry": "vs_main",
+   "source": "vertex VOut vs_main(const device Vtx *v [[buffer(0)]], uint vid [[vertex_id]]) { VOut o; o.pos = v[vid].pos; o.col = v[vid].col; o.uv = v[vid].uv; return o; }",
+   "prelude": "#include <metal_stdlib>\nusing namespace metal;\nstruct Vtx { float4 pos; float4 col; float2 uv; float2 pad; };\nstruct VOut { float4 pos [[position]]; float4 col; float2 uv; };\nstruct VOutP { float4 pos [[position]]; float4 col; float2 uv; float psize [[point_size]]; };\nstruct VBig { float4 pos [[position]]; float4 a; float4 b; float4 c; float4 d; float4 e; float4 f; float4 g; float4 h; };\n",
+   "language_version": "default",
+   "fast_math": true
+  },
+  "fs_vary": {
+   "stage": "fragment",
+   "entry": "fs_vary",
+   "source": "fragment float4 fs_vary(VOut in [[stage_in]]) { return in.col; }",
+   "prelude": "#include <metal_stdlib>\nusing namespace metal;\nstruct Vtx { float4 pos; float4 col; float2 uv; float2 pad; };\nstruct VOut { float4 pos [[position]]; float4 col; float2 uv; };\nstruct VOutP { float4 pos [[position]]; float4 col; float2 uv; float psize [[point_size]]; };\nstruct VBig { float4 pos [[position]]; float4 a; float4 b; float4 c; float4 d; float4 e; float4 f; float4 g; float4 h; };\n",
+   "language_version": "default",
+   "fast_math": true
+  }
+ },
+ "raster_states": {
+  "rs0": {
+   "viewports": [
+    {
+     "x": 0.0,
+     "y": 0.0,
+     "w": 64.0,
+     "h": 64.0,
+     "znear": 0.0,
+     "zfar": 1.0
+    }
+   ],
+   "scissors": null,
+   "cull": "none",
+   "front_face": "cw",
+   "fill": "fill",
+   "depth_clip": "clip",
+   "depth_bias": null,
+   "rasterization_enabled": true
+  }
+ },
+ "depth_stencil_states": {
+  "ds_default": {
+   "depth_compare": "always",
+   "depth_write": false,
+   "front_stencil": {
+    "compare": "always",
+    "fail_op": "keep",
+    "depth_fail_op": "keep",
+    "pass_op": "keep",
+    "read_mask": 255,
+    "write_mask": 255
+   },
+   "back_stencil": {
+    "compare": "always",
+    "fail_op": "keep",
+    "depth_fail_op": "keep",
+    "pass_op": "keep",
+    "read_mask": 255,
+    "write_mask": 255
+   }
+  },
+  "ds0": {
+   "depth_compare": "greater_equal",
+   "depth_write": true,
+   "front_stencil": {
+    "compare": "always",
+    "fail_op": "keep",
+    "depth_fail_op": "keep",
+    "pass_op": "keep",
+    "read_mask": 255,
+    "write_mask": 255
+   },
+   "back_stencil": {
+    "compare": "always",
+    "fail_op": "keep",
+    "depth_fail_op": "keep",
+    "pass_op": "keep",
+    "read_mask": 255,
+    "write_mask": 255
+   }
+  },
+  "ds1": {
+   "depth_compare": "not_equal",
+   "depth_write": true,
+   "front_stencil": {
+    "compare": "always",
+    "fail_op": "keep",
+    "depth_fail_op": "keep",
+    "pass_op": "keep",
+    "read_mask": 255,
+    "write_mask": 255
+   },
+   "back_stencil": {
+    "compare": "always",
+    "fail_op": "keep",
+    "depth_fail_op": "keep",
+    "pass_op": "keep",
+    "read_mask": 255,
+    "write_mask": 255
+   }
+  }
+ },
+ "pipelines": [
+  {
+   "name": "pso0",
+   "kind": "render",
+   "vs": "vs_main",
+   "fs": "fs_vary",
+   "tile_function": null,
+   "vertex_layout": null,
+   "color_attachments": [
+    {
+     "index": 0,
+     "format": "rgba8_unorm",
+     "blend": {
+      "enabled": false,
+      "rgb_op": "add",
+      "alpha_op": "add",
+      "src_rgb": "one",
+      "dst_rgb": "zero",
+      "src_alpha": "one",
+      "dst_alpha": "zero"
+     },
+     "write_mask": "rgba"
+    }
+   ],
+   "depth_format": "depth32_float",
+   "stencil_format": null,
+   "sample_count": 1,
+   "alpha_to_coverage": false,
+   "input_primitive_topology": "unspecified",
+   "tessellation": null,
+   "mesh": null,
+   "threadgroup_size_matches_tile_size": null
+  }
+ ],
+ "draws": [
+  {
+   "kind": "draw",
+   "pipeline": "pso0",
+   "raster": "rs0",
+   "depth_stencil": "ds0",
+   "stencil_ref": 0,
+   "blend_constant": [
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "primitive": "triangles",
+   "vertex_count": 3,
+   "first_vertex": 0,
+   "instance_count": 1,
+   "base_instance": 0,
+   "base_vertex": 0,
+   "index": null,
+   "indirect": null,
+   "visibility": null,
+   "bindings": [
+    {
+     "stage": "vertex",
+     "kind": "buffer",
+     "slot": 0,
+     "resource": "vertex",
+     "offset": 0,
+     "data": null
+    }
+   ]
+  },
+  {
+   "kind": "draw",
+   "pipeline": "pso0",
+   "raster": "rs0",
+   "depth_stencil": "ds1",
+   "stencil_ref": 0,
+   "blend_constant": [
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "primitive": "triangles",
+   "vertex_count": 3,
+   "first_vertex": 3,
+   "instance_count": 1,
+   "base_instance": 0,
+   "base_vertex": 0,
+   "index": null,
+   "indirect": null,
+   "visibility": null,
+   "bindings": [
+    {
+     "stage": "vertex",
+     "kind": "buffer",
+     "slot": 0,
+     "resource": "vertex",
+     "offset": 0,
+     "data": null
+    }
+   ]
+  }
+ ],
+ "after_pass": [],
+ "notes": [
+  "M4 combination a03_depth_ge_ne_clear0 (tier A): depth compare greater_equal then not_equal (never captured) on a depth buffer cleared to 0.0 (clear depth 0.0 never captured)",
+  "base captured scene (blob-store key): r_dep_d32"
+ ]
+}

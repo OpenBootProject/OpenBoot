@@ -1,0 +1,6 @@
+nowrite-proof: PASS elf=0123456789ab image=ba9876543210
+nvme: build NO_WRITE=1
+nvme-med: window first=0xa000100 last=0xe7798ff ok (not enabled: NO_WRITE build)
+nvme-reh: armed cap=262144 pages (1024 MiB) window=0..0xe8f5c28 ring=4096 KiB
+nvme-reh: flush seq=1
+nvme-reh: totals PMBR=0/0 PGPT-H=0/0 PGPT-E=0/0 BGPT-E=0/0 BGPT-H=0/0 WIN=9/2 WIN-GAP=0/0 APPLE=0/0 OBLLLOG=0/0 FREE=0/0 flushes=1 used=0/262144 full=0 dropped=0 lines=1

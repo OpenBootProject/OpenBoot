@@ -1,0 +1,7 @@
+#version 450
+// agx3c: grid 64,1,1 local 64,1,1 nout 64 in 72
+// (int)a < (int)in[i+1] ? a*3 : a+i (k07)
+layout(local_size_x = 64) in;
+layout(std430, binding = 0) readonly buffer In { uint in_[]; };
+layout(std430, binding = 1) buffer Out { uint out_[]; };
+void main() { uint i = gl_GlobalInvocationID.x; uint a = in_[i]; uint b = in_[i + 1u]; out_[i] = (int(a) < int(b)) ? a * 3u : a + i; }

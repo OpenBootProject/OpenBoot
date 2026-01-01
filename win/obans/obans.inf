@@ -1,0 +1,54 @@
+; SPDX-License-Identifier: GPL-2.0-or-later
+; SPDX-FileCopyrightText: 2026 Sasha Kot
+;; obans.inf: boot-start Storport miniport for the OpenBoot vANS NVMe window (ACPI\OBNV0001, one memory range and one line interrupt).
+;; Binds by _HID only. Test-signed: needs testsigning on in the BCD that loads it (design 6.6).
+
+[Version]
+Signature   = "$Windows NT$"
+Class       = SCSIAdapter
+ClassGuid   = {4D36E97B-E325-11CE-BFC1-08002BE10318}
+Provider    = %Provider%
+DriverVer   = 11/11/2026,0.0.0.0
+CatalogFile = obans.cat
+PnpLockdown = 1
+
+[DestinationDirs]
+obans.Files = 13                  ; DIRID 13: run from the driver store (PnpLockdown)
+
+[SourceDisksNames]
+1 = %DiskName%
+
+[SourceDisksFiles]
+obans.sys = 1
+
+[Manufacturer]
+%Manufacturer% = obans,NTarm64.10.0...16299
+
+[obans.NTarm64.10.0...16299]
+%DeviceName% = obans_Install, ACPI\OBNV0001
+
+[obans_Install.NTarm64]
+CopyFiles = obans.Files
+
+[obans.Files]
+obans.sys
+
+[obans_Install.NTarm64.Services]
+AddService = obans,0x00000002,obans_Service   ; SPSVCINST_ASSOCSERVICE
+
+[obans_Service]
+ServiceType   = 1                  ; SERVICE_KERNEL_DRIVER
+StartType     = 0                  ; SERVICE_BOOT_START
+ErrorControl  = 1
+LoadOrderGroup = "SCSI miniport"
+ServiceBinary = %13%\obans.sys
+AddReg        = obans_PnpInterface
+
+[obans_PnpInterface]
+HKR, "Parameters\PnpInterface", 17, 0x00010001, 1  ; interface type 17 (ACPIBus): the bus type ACPI.sys reports for the PDO
+
+[Strings]
+Provider     = "OpenBoot"
+Manufacturer = "OpenBoot"
+DiskName     = "obans driver package"
+DeviceName   = "OpenBoot vANS NVMe disk"

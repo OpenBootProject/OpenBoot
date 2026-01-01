@@ -1,0 +1,414 @@
+vdm #1 attempt 1: op native_kis, macvdmtool debugusb; M1 time 2026-11-18T19:23:45Z (local 2026-11-18 13:23:45 -0600); the gate waited 43.9 s
+os guard: {"host": "192.0.2.1", "port": 22, "answers": false, "detail": "TimeoutError: timed out"}
+
+=== ioreg -p IOService -l -w0 -r -n Port-USB-C@1
++-o Port-USB-C@1  <class AppleTCControllerType10, id 0x1000005ae, registered, matched, active, busy 0 (2771 ms), retain 32>
+  | {
+  |   "IOAccessoryActivePowerMode" = 1
+  |   "PortTypeDescription" = "USB-C"
+  |   "FeaturesEnabled" = ("TRM","Power In")
+  |   "IOPersonalityPublisher" = "com.apple.driver.AppleHPM"
+  |   "FW Version" = <00702100>
+  |   "CF VID Status Reg" = <030000048000000000000000000000000001>
+  |   "ActiveCable" = No
+  |   "IOAccessoryPowerMode" = 3
+  |   "IOMatchCategory" = "IODefaultMatchCategory"
+  |   "ConnectionCount" = 54
+  |   "AuthorizationPending" = No
+  |   "IOAccessoryUSBConnectType" = 2
+  |   "Pin Configuration" = {"sbu1"=0,"tx1"=0,"rx2"=4,"tx2"=3,"sbu2"=0,"rx1"=0}
+  |   "IOMatchedAtBoot" = Yes
+  |   "IOProbeScore" = 100
+  |   "IOClass" = "AppleTCControllerType10"
+  |   "IOFunctionParent00000144" = <>
+  |   "IOAccessoryPowerCurrentLimits" = (0,0,0,0,0)
+  |   "IOGeneralInterest" = "IOCommand is not serializable"
+  |   "IOUserClientClass" = "IOAccessoryManagerUserClient"
+  |   "IOAccessoryPrimaryDevicePort" = 1
+  |   "Boot Flags" = <8107001718182a009366b2a0>
+  |   "OpticalCable" = No
+  |   "Description" = "Port-USB-C@1"
+  |   "CFBundleIdentifier" = "com.apple.driver.AppleHPM"
+  |   "BuiltIn" = Yes
+  |   "AppLoaded Count" = 6
+  |   "IOAccessoryManagerType" = 16387
+  |   "TransportsProvisioned" = ("CC","USB2")
+  |   "Overcurrent Count" = 0
+  |   "IOAccessoryUSBSuperSpeedActive" = No
+  |   "IOAccessorySleepPowerCurrentLimit" = 0
+  |   "AuthorizationRequired" = Yes
+  |   "Metadata" = {}
+  |   "IOAccessoryUSBConnectString" = "Host"
+  |   "TransportsSupported" = ("CC","USB2","USB3","CIO","DisplayPort")
+  |   "IOAccessoryUSBConnectTypePublished" = 2
+  |   "CFBundleIdentifierKernel" = "com.apple.driver.AppleHPM"
+  |   "IOAccessoryUSBActive" = Yes
+  |   "IOAccessorySupportedPowerModes" = (1,3)
+  |   "UserAuthorizationStatusDescription" = "No Action"
+  |   "UserAuthorizationPending" = No
+  |   "USB PID" = <73090000>
+  |   "HPDAsserted" = No
+  |   "PortDescription" = "Port-USB-C@1"
+  |   "TransportsUnauthorized" = ()
+  |   "ConnectionActive" = Yes
+  |   "DisplayPortPinAssignment" = 0
+  |   "Data Status Reg" = <9300001000>
+  |   "PortType" = 2
+  |   "AutoMatched" = No
+  |   "PlugOrientation" = 2
+  |   "IOProviderClass" = "AppleHPMDevice"
+  |   "IOAccessoryID" = 80
+  |   "IOAccessoryUSBModeType" = 5
+  |   "IOAccessoryManagerPortAuthentication" = Yes
+  |   "FeaturesSupported" = ("TRM","Power In")
+  |   "IOAccessoryManagerSleepPower" = No
+  |   "IOPowerManagement" = {"ChildrenPowerState"=1,"DevicePowerState"=1,"CurrentPowerState"=1,"CapabilityFlags"=32768,"MaxPowerState"=1}
+  |   "PortNumber" = 1
+  |   "TransportsActive" = ("CC","USB2")
+  |   "Plug Event Count" = 107
+  |   "UserAuthorizationStatus" = 1
+  |   "AccessoryMode" = 0
+  |   "ConnectionUUID" = "5D639CB4-396E-4702-9B02-629DBE531A22"
+  |   "SOP UVDM Update Count" = 0
+  |   "IOAccessoryDetect" = Yes
+  |   "Status Reg" = <1db60010>
+  | }
+  | 
+  +-o Power In  <class IOPortFeaturePowerIn, id 0x100000793, registered, matched, active, busy 0 (4 ms), retain 8>
+  |   {
+  |     "Active" = No
+  |     "ParentPortTypeDescription" = "USB-C"
+  |     "Metadata" = {}
+  |     "Description" = "Port-USB-C@1/Power In"
+  |     "ParentBuiltInPortNumber" = 1
+  |     "IOUserClientClass" = "IOPortFeatureUserClient"
+  |     "FeatureTypeDescription" = "Power In"
+  |     "ParentPortType" = 2
+  |     "ParentBuiltInPortType" = 2
+  |     "ParentPortNumber" = 1
+  |     "FeatureType" = 3
+  |     "ParentBuiltInPortTypeDescription" = "USB-C"
+  |   }
+  |   
+  +-o AppleAuthCPDock  <class AppleAuthCPDock, id 0x1000007bf, registered, matched, active, busy 0 (24 ms), retain 5>
+  |   {
+  |     "IOPropertyMatch" = {"IOAccessoryManagerPortAuthentication"=Yes}
+  |     "CFBundleIdentifier" = "com.apple.driver.AppleAuthCP"
+  |     "IOMatchCategory" = "AUDock"
+  |     "IOClass" = "AppleAuthCPDock"
+  |     "IOPersonalityPublisher" = "com.apple.driver.AppleAuthCP"
+  |     "IOProviderClass" = "IOAccessoryManager"
+  |     "CFBundleIdentifierKernel" = "com.apple.driver.AppleAuthCP"
+  |     "IOProbeScore" = 0
+  |     "IOUserClientClass" = "AppleAuthCPUserClient"
+  |     "IOMatchedAtBoot" = Yes
+  |     "flags" = 262144
+  |   }
+  |   
+  +-o CC  <class IOPortTransportStateCC, id 0x100000804, registered, matched, active, busy 0 (2084 ms), retain 13>
+  | | {
+  | |   "Vendor ID (SOP)" = 1452
+  | |   "TRM_TransportSupervised" = No
+  | |   "ParentPortType" = 2
+  | |   "ParentPortBuiltIn" = Yes
+  | |   "ParentBuiltInPortType" = 2
+  | |   "AuthenticationStatus" = 0
+  | |   "HashStatus" = 0
+  | |   "HashStatusDescription" = "Not Set"
+  | |   "Index" = 0
+  | |   "Tunneled" = No
+  | |   "ParentPortTypeDescription" = "USB-C"
+  | |   "TransportType" = 1
+  | |   "AuthenticationStatusDescription" = "Idle"
+  | |   "ParentBuiltInPortNumber" = 1
+  | |   "IOUserClientClass" = "IOPortTransportUserClient"
+  | |   "ParentPortNumber" = 1
+  | |   "DriverStatusDescription" = "Not Monitored"
+  | |   "AuthorizationRequired" = No
+  | |   "Metadata" = {"Product ID (SOP)"=29470,"Vendor ID (SOP)"=1452}
+  | |   "AuthenticationRequired" = No
+  | |   "TransportTypeDescription" = "CC"
+  | |   "AuthorizationStatus" = 0
+  | |   "ParentBuiltInPortTypeDescription" = "USB-C"
+  | |   "TransportDescription" = "Port-USB-C@1/CC"
+  | |   "DriverStatus" = 0
+  | |   "IOGeneralInterest" = "IOCommand is not serializable"
+  | |   "Product ID (SOP)" = 29470
+  | |   "Active" = Yes
+  | |   "AuthorizationStatusDescription" = "Not Required"
+  | | }
+  | | 
+  | +-o SOP  <class IOPortTransportComponentCCUSBPDSOP, id 0x100005f94, registered, matched, active, busy 0 (6 ms), retain 11>
+  |   | {
+  |   |   "ParentPortTypeDescription" = "USB-C"
+  |   |   "Metadata" = {"Product ID"=29470,"Vendor ID"=1452,"VDO Count"=6,"bcdDevice"=12565,"VDOs"=(<ac0540d5>,<00000000>,<15311e73>,<3c00006d>,<00000000>,<00000047>)}
+  |   |   "AddressDescription" = "SOP"
+  |   |   "Address Description" = "SOP"
+  |   |   "Description" = "Port-USB-C@1/CC/SOP"
+  |   |   "ParentBuiltInPortNumber" = 1
+  |   |   "Specification Revision" = 3
+  |   |   "ComponentName" = "SOP"
+  |   |   "Product ID" = 29470
+  |   |   "ParentTransportType" = 1
+  |   |   "Address" = 1
+  |   |   "ParentPortType" = 2
+  |   |   "ParentTransportTypeDescription" = "Port-USB-C@1/CC"
+  |   |   "ParentPortNumber" = 1
+  |   |   "ParentBuiltInPortType" = 2
+  |   |   "ParentBuiltInPortTypeDescription" = "USB-C"
+  |   |   "Vendor ID" = 1452
+  |   | }
+  |   | 
+  |   +-o AppleUVDM  <class IOPortTransportProtocolAppleUVDM, id 0x100005f95, registered, matched, active, busy 0 (3 ms), retain 10>
+  |     | {
+  |     |   "IOClass" = "IOPortTransportProtocolAppleUVDM"
+  |     |   "ParentPortType" = 2
+  |     |   "ProtocolName" = "AppleUVDM"
+  |     |   "ParentTransportTypeDescription" = "Port-USB-C@1/CC"
+  |     |   "ParentBuiltInPortType" = 2
+  |     |   "IOPersonalityPublisher" = "com.apple.driver.AppleUVDMDriver"
+  |     |   "IOMatchedAtBoot" = Yes
+  |     |   "Number of Data EPs" = 1
+  |     |   "IOPowerManagement" = {"DevicePowerState"=1,"CurrentPowerState"=1,"CapabilityFlags"=32768,"MaxPowerState"=1}
+  |     |   "IOProviderClass" = "IOPortTransportComponentCC"
+  |     |   "Manufacturer" = "Apple Inc."
+  |     |   "Product" = "Macintosh"
+  |     |   "ParentPortTypeDescription" = "USB-C"
+  |     |   "IOProbeScore" = 0
+  |     |   "ParentComponentName" = "SOP"
+  |     |   "ParentPortNumber" = 1
+  |     |   "Serial Number" = "UNKNOWN"
+  |     |   "ParentBuiltInPortNumber" = 1
+  |     |   "Metadata" = {}
+  |     |   "CFBundleIdentifierKernel" = "com.apple.driver.AppleUVDMDriver"
+  |     |   "IOMatchCategory" = "IODefaultMatchCategory"
+  |     |   "CFBundleIdentifier" = "com.apple.driver.AppleUVDMDriver"
+  |     |   "Description" = "Port-USB-C@1/CC/SOP/AppleUVDM"
+  |     |   "ParentBuiltInPortTypeDescription" = "USB-C"
+  |     |   "Vendor ID" = 1452
+  |     |   "Number of VDOs" = 3
+  |     |   "ParentComponentDescription" = "Port-USB-C@1/CC/SOP"
+  |     |   "EP Length" = 46
+  |     |   "Product ID" = 29470
+  |     |   "ParentTransportType" = 1
+  |     | }
+  |     | 
+  |     +-o DataEP1  <class AppleUVDMEndpoint, id 0x100005f97, registered, matched, active, busy 0 (1 ms), retain 5>
+  |         {
+  |           "Number of VDOs" = 0
+  |           "IOCFPlugInTypes" = {"10903A4F-5790-45D3-B1FA-AB3E7585C863"="AppleUVDM.kext/Contents/PlugIns/AppleUVDMLib.plugin"}
+  |           "SOPType" = "SOP"
+  |           "EP Length" = 76
+  |           "IOUserClientClass" = "AppleUVDMUserClient"
+  |           "Protocol Type" = "IECS Protocol"
+  |           "Protocol ID" = 4
+  |         }
+  |         
+  +-o USB2  <class IOPortTransportStateUSB2, id 0x100005f91, registered, matched, active, busy 0 (7 ms), retain 12>
+      {
+        "TRM_GracePeriodReasonDescription" = "Device Unlocked"
+        "GenerationDescription" = "USB 2.0"
+        "DataRate" = 0
+        "IOUserClientClass" = "IOPortTransportUserClient"
+        "ParentBuiltInPortNumber" = 1
+        "TransportTypeDescription" = "USB2"
+        "DriverStatus" = 2
+        "AuthorizationRequired" = Yes
+        "AuthorizationStatus" = 2
+        "Index" = 0
+        "TRM_RelaxedPeriod" = Yes
+        "TRM_DeviceLocked" = No
+        "Generation" = 1
+        "AuthenticationStatus" = 0
+        "TRM_TransportRestricted" = No
+        "TRM_State" = 2
+        "TRM_IdentificationRestricted" = No
+        "TransportDescription" = "Port-USB-C@1/USB2"
+        "ParentPortType" = 2
+        "TRM_TransportSupervised" = Yes
+        "AuthorizationStatusDescription" = "Policy Authorized"
+        "ParentPortBuiltIn" = Yes
+        "ParentPortNumber" = 1
+        "ParentBuiltInPortTypeDescription" = "USB-C"
+        "Metadata" = {}
+        "Active" = Yes
+        "ParentBuiltInPortType" = 2
+        "DriverStatusDescription" = "Ready"
+        "AuthenticationRequired" = No
+        "TRM_ProfileDescription" = "Ask for New Accessories"
+        "HashStatusDescription" = "Not Available"
+        "TRM_CacheMiss" = No
+        "Tunneled" = No
+        "PortDataRole" = 1
+        "TRM_GracePeriodReason" = 4
+        "DataRateDescription" = "None"
+        "NominalSignalingFrequenciesHz" = [6000000,240000000]
+        "DataRoleDescription" = "Device"
+        "DataRole" = 1
+        "PortDataRoleDescription" = "Device"
+        "TransportType" = 2
+        "TRM_StateDescription" = "Limited"
+        "HashStatus" = 1
+        "IOGeneralInterest" = "IOCommand is not serializable"
+        "ParentPortTypeDescription" = "USB-C"
+        "AuthenticationStatusDescription" = "Idle"
+        "TRM_Profile" = 2
+      }
+      
+
+
+=== ioreg ... -n hpm0 -d 1
++-o hpm0  <class AppleHPMBusDevice, id 0x1000004a0, registered, matched, active, busy 0 (3067 ms), retain 9>
+    {
+      "features-supported" = <0100000003000000>
+      "transports-supported" = <0100000002000000030000000400000005000000>
+      "port-location" = <"left-back">
+      "compatible" = <"usbc,cd3217">
+      "acio-parent" = <59000000>
+      "iicProvider" = <c1000000>
+      "AAPL,phandle" = <c2000000>
+      "dock" = <44010000>
+      "rid" = <00000000>
+      "hpm-class-type" = <0a000000>
+      "hpm-iic-addr" = <38000000>
+      "port-type" = <02000000>
+      "usbc-flash-update" = <01000000>
+      "usbc-fw-personality" = <"HPM,33-P01_P-AP">
+      "port-number" = <01000000>
+      "name" = <"hpm0">
+    }
+    
+
+
+=== ioreg ... -n AppleHPMDevice@38 -d 1
++-o AppleHPMDevice@38  <class AppleHPMDevice, id 0x1000005a6, registered, matched, active, busy 0 (9710922 ms), retain 8>
+    {
+      "Version" = 2191360
+      "Revision ID" = 34
+      "RID" = 0
+      "Vendor ID" = 40
+      "Address" = 56
+      "Device ID" = 13447703
+      "I2C Read Failed" = No
+      "UUID" = "424C5320-4B76-7DBA-BF44-9F05AC77968D"
+      "Revision" = 0
+      "HPM Mode Register on Boot" = <04415050>
+    }
+    
+
+
+=== port events of the last 60 s: attached, ConnectionCount=54 for 45.0 s; quiet 45.1 s, watched 46.9 s
+-46.9 s  port-seen  attached, ConnectionCount 53
+-45.1 s  port-bounce  ConnectionCount 53 -> 54
+-0.1 s  port-quiet  attached for 45.0 s, ConnectionCount 54
+
+=== kernel log, process kernel, sender AppleHPM or AppleUVDMDriver, last 10m (taken 2026-11-18T19:24:46Z; stamps are the M1's local time)
+2026-11-18 13:22:26.919 Df kernel[0:2b2] (AppleHPM) AppleTCController::setCurrentModeFlags(0x0@0x38): setCurrentModeFlags -- SOP nub terminating
+2026-11-18 13:22:26.919 Df kernel[0:2b2] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::terminate - [Port-USB-C@1/CC/SOP/AppleUVDM] terminating
+2026-11-18 13:22:26.919 Df kernel[0:2b2] (AppleHPM) AppleTCController::setCurrentModeFlags(0x0@0x38): setCurrentModeFlags -- SOPP nub terminating
+2026-11-18 13:22:26.919 Df kernel[0:2b2] (AppleHPM) AppleTCController::setCurrentModeFlags(0x0@0x38): AppleTCController::setCurrentModeFlags(@0x38) - No plug detected, all flags cleared
+2026-11-18 13:22:27.143 Df kernel[0:2b2] (AppleHPM) AppleTCController::printConnectedTransports(0x0@0x38): AppleTCController::printConnectedTransports(@0x38) - setting USB2 USB3 as DFP |   |  ,   | as connected
+2026-11-18 13:22:28.155 Df kernel[0:2b2] (AppleHPM) AppleTCController::printConnectedTransports(0x0@0x38): AppleTCController::printConnectedTransports(@0x38) - setting USB2   as DFP |   |  ,   | as connected
+2026-11-18 13:22:28.173 Df kernel[0:2b2] (AppleHPM) AppleTCController::printConnectedTransports(0x0@0x38): AppleTCController::printConnectedTransports(@0x38) - setting USB2   as DFP |   |  ,   | as connected
+2026-11-18 13:22:28.724 Df kernel[0:2b2] (AppleHPM) AppleTCController::processModeFlags(0x0@0x38): Attaching and starting SOP
+2026-11-18 13:22:28.732 Df kernel[0:4452e] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::start - [Port-USB-C@1/CC/SOP/AppleUVDM] uvdmlog boot-arg: 0x1, uvdmdebug boot-arg: 0x0
+2026-11-18 13:22:28.732 Df kernel[0:379f0] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::setPowerState - [Port-USB-C@1/CC/SOP/AppleUVDM] Setting power state to 0x1
+2026-11-18 13:22:28.943 Df kernel[0:379f0] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::readAccessForStart - [Port-USB-C@1/CC/SOP/AppleUVDM] Retry2: status=0xE00002BC, failCode=0x1B
+2026-11-18 13:22:28.991 Df kernel[0:379f0] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::readAccessForStart - [Port-USB-C@1/CC/SOP/AppleUVDM] Retry1: status=0xE00002BC, failCode=0x1B
+2026-11-18 13:22:29.314 Df kernel[0:379f0] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::readAccessForStart - [Port-USB-C@1/CC/SOP/AppleUVDM] ERROR: returnLen [0x4] != length2read [0x9]
+2026-11-18 13:22:29.314 Df kernel[0:379f0] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::getAppleVDOs - [Port-USB-C@1/CC/SOP/AppleUVDM] Failed to get VDO2 content, status=0xE0000001, failCode=0x0
+2026-11-18 13:22:29.411 Df kernel[0:379f0] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::poweredStart - [Port-USB-C@1/CC/SOP/AppleUVDM] Start time: 1795029748s,754056us, finish time: 1795029749s,433292us, status=0x0
+2026-11-18 13:22:30.668 Df kernel[0:2b2] (AppleHPM) AppleTCController::handleAppleUVDMEnumUpdated(0x0@0x38): AppleHPM terminating AUVDM
+2026-11-18 13:22:30.668 Df kernel[0:2b2] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::terminate - [Port-USB-C@1/CC/SOP/AppleUVDM] terminating
+2026-11-18 13:22:30.672 Df kernel[0:44535] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::start - [Port-USB-C@1/CC/SOP/AppleUVDM] uvdmlog boot-arg: 0x1, uvdmdebug boot-arg: 0x0
+2026-11-18 13:22:30.672 Df kernel[0:379f0] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::setPowerState - [Port-USB-C@1/CC/SOP/AppleUVDM] Setting power state to 0x1
+2026-11-18 13:22:30.728 Df kernel[0:379f0] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::readAccessForStart - [Port-USB-C@1/CC/SOP/AppleUVDM] Retry3: status=0xE00002BC, failCode=0x1B
+2026-11-18 13:22:30.774 Df kernel[0:379f0] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::readAccessForStart - [Port-USB-C@1/CC/SOP/AppleUVDM] Retry2: status=0xE00002BC, failCode=0x1B
+2026-11-18 13:22:31.195 Df kernel[0:379f0] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::poweredStart - [Port-USB-C@1/CC/SOP/AppleUVDM] Start time: 1795029750s,693947us, finish time: 1795029751s,217398us, status=0x0
+2026-11-18 13:22:39.507 Df kernel[0:2b2] (AppleHPM) AppleTCController::setCurrentModeFlags(0x0@0x38): setCurrentModeFlags -- SOP nub terminating
+2026-11-18 13:22:39.508 Df kernel[0:2b2] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::terminate - [Port-USB-C@1/CC/SOP/AppleUVDM] terminating
+2026-11-18 13:22:39.508 Df kernel[0:2b2] (AppleHPM) AppleTCController::setCurrentModeFlags(0x0@0x38): setCurrentModeFlags -- SOPP nub terminating
+2026-11-18 13:22:39.509 Df kernel[0:2b2] (AppleHPM) AppleTCController::setCurrentModeFlags(0x0@0x38): AppleTCController::setCurrentModeFlags(@0x38) - No plug detected, all flags cleared
+2026-11-18 13:22:40.142 Df kernel[0:2b2] (AppleHPM) AppleTCController::printConnectedTransports(0x0@0x38): AppleTCController::printConnectedTransports(@0x38) - setting USB2 USB3 as DFP |   |  ,   | as connected
+2026-11-18 13:22:40.933 Df kernel[0:2b2] (AppleHPM) AppleTCController::printConnectedTransports(0x0@0x38): AppleTCController::printConnectedTransports(@0x38) - setting USB2   as DFP |   |  ,   | as connected
+2026-11-18 13:22:40.951 Df kernel[0:2b2] (AppleHPM) AppleTCController::printConnectedTransports(0x0@0x38): AppleTCController::printConnectedTransports(@0x38) - setting USB2   as DFP |   |  ,   | as connected
+2026-11-18 13:22:41.495 Df kernel[0:2b2] (AppleHPM) AppleTCController::processModeFlags(0x0@0x38): Attaching and starting SOP
+2026-11-18 13:22:41.499 Df kernel[0:4459e] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::start - [Port-USB-C@1/CC/SOP/AppleUVDM] uvdmlog boot-arg: 0x1, uvdmdebug boot-arg: 0x0
+2026-11-18 13:22:41.499 Df kernel[0:44523] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::setPowerState - [Port-USB-C@1/CC/SOP/AppleUVDM] Setting power state to 0x1
+2026-11-18 13:22:41.561 Df kernel[0:44523] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::readAccessForStart - [Port-USB-C@1/CC/SOP/AppleUVDM] Retry3: status=0xE00002BC, failCode=0x1B
+2026-11-18 13:22:41.603 Df kernel[0:44523] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::readAccessForStart - [Port-USB-C@1/CC/SOP/AppleUVDM] Retry2: status=0xE00002BC, failCode=0x1B
+2026-11-18 13:22:41.644 Df kernel[0:44523] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::readAccessForStart - [Port-USB-C@1/CC/SOP/AppleUVDM] Retry1: status=0xE00002BC, failCode=0x1B
+2026-11-18 13:22:41.687 Df kernel[0:44523] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::readAccessForStart - [Port-USB-C@1/CC/SOP/AppleUVDM] No more retry, status=0xE00002BC, failCode=0x1B
+2026-11-18 13:22:41.687 Df kernel[0:44523] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::getAppleVDOs - [Port-USB-C@1/CC/SOP/AppleUVDM] Failed to fetch the number of VDOs, status=0xE00002BC, failCode=0x1B
+2026-11-18 13:22:41.735 Df kernel[0:44523] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::readAccessForStart - [Port-USB-C@1/CC/SOP/AppleUVDM] Retry2: status=0xE00002BC, failCode=0x1B
+2026-11-18 13:22:41.783 Df kernel[0:44523] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::readAccessForStart - [Port-USB-C@1/CC/SOP/AppleUVDM] Retry1: status=0xE00002BC, failCode=0x1B
+2026-11-18 13:22:42.136 Df kernel[0:44523] (AppleUVDMDriver) AppleUVDMAceInterface::readAccess - atomic4cc failed or couldn't lock
+2026-11-18 13:22:42.136 Df kernel[0:44523] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::readAccessForStart - [Port-USB-C@1/CC/SOP/AppleUVDM] No more retry, status=0xE00002D6, failCode=0x1B
+2026-11-18 13:22:42.136 Df kernel[0:44523] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::getAvailableEPs - [Port-USB-C@1/CC/SOP/AppleUVDM] Failed to get available endpoints, status=0xE00002D6, failCode=0x1B
+2026-11-18 13:22:42.137 Df kernel[0:44523] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::poweredStart - [Port-USB-C@1/CC/SOP/AppleUVDM] Start time: 1795029761s,521414us, finish time: 1795029762s,158640us, status=0x0
+2026-11-18 13:22:42.138 Df kernel[0:2b2] (AppleHPM) AppleTCController::handleAppleUVDMEnumUpdated(0x0@0x38): AppleHPM terminating AUVDM
+2026-11-18 13:22:42.138 Df kernel[0:2b2] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::terminate - [Port-USB-C@1/CC/SOP/AppleUVDM] terminating
+2026-11-18 13:22:42.140 Df kernel[0:445b3] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::start - [Port-USB-C@1/CC/SOP/AppleUVDM] uvdmlog boot-arg: 0x1, uvdmdebug boot-arg: 0x0
+2026-11-18 13:22:42.140 Df kernel[0:44523] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::setPowerState - [Port-USB-C@1/CC/SOP/AppleUVDM] Setting power state to 0x1
+2026-11-18 13:22:42.192 Df kernel[0:44523] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::readAccessForStart - [Port-USB-C@1/CC/SOP/AppleUVDM] Retry3: status=0xE00002BC, failCode=0x1B
+2026-11-18 13:22:42.545 Df kernel[0:44523] (AppleUVDMDriver) AppleUVDMAceInterface::readAccess - atomic4cc failed or couldn't lock
+2026-11-18 13:22:42.545 Df kernel[0:44523] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::readAccessForStart - [Port-USB-C@1/CC/SOP/AppleUVDM] Retry2: status=0xE00002D6, failCode=0x1B
+2026-11-18 13:22:42.600 Df kernel[0:44523] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::readAccessForStart - [Port-USB-C@1/CC/SOP/AppleUVDM] Retry1: status=0xE00002BC, failCode=0x1B
+2026-11-18 13:22:42.660 Df kernel[0:44523] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::readAccessForStart - [Port-USB-C@1/CC/SOP/AppleUVDM] No more retry, status=0xE00002BC, failCode=0x1B
+2026-11-18 13:22:42.660 Df kernel[0:44523] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::getAppleVDOs - [Port-USB-C@1/CC/SOP/AppleUVDM] Failed to fetch the number of VDOs, status=0xE00002BC, failCode=0x1B
+2026-11-18 13:22:43.057 Df kernel[0:44523] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::poweredStart - [Port-USB-C@1/CC/SOP/AppleUVDM] Start time: 1795029762s,162389us, finish time: 1795029763s,79295us, status=0x0
+2026-11-18 13:22:47.848 Df kernel[0:2b2] (AppleHPM) AppleTCController::setCurrentModeFlags(0x0@0x38): setCurrentModeFlags -- SOP nub terminating
+2026-11-18 13:22:47.848 Df kernel[0:2b2] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::terminate - [Port-USB-C@1/CC/SOP/AppleUVDM] terminating
+2026-11-18 13:22:47.849 Df kernel[0:2b2] (AppleHPM) AppleTCController::setCurrentModeFlags(0x0@0x38): setCurrentModeFlags -- SOPP nub terminating
+2026-11-18 13:22:47.849 Df kernel[0:2b2] (AppleHPM) AppleTCController::setCurrentModeFlags(0x0@0x38): AppleTCController::setCurrentModeFlags(@0x38) - No plug detected, all flags cleared
+2026-11-18 13:22:48.509 Df kernel[0:2b2] (AppleHPM) AppleTCController::printConnectedTransports(0x0@0x38): AppleTCController::printConnectedTransports(@0x38) - setting USB2 USB3 as DFP |   |  ,   | as connected
+2026-11-18 13:22:49.286 Df kernel[0:2b2] (AppleHPM) AppleTCController::printConnectedTransports(0x0@0x38): AppleTCController::printConnectedTransports(@0x38) - setting USB2   as DFP |   |  ,   | as connected
+2026-11-18 13:22:49.304 Df kernel[0:2b2] (AppleHPM) AppleTCController::printConnectedTransports(0x0@0x38): AppleTCController::printConnectedTransports(@0x38) - setting USB2   as DFP |   |  ,   | as connected
+2026-11-18 13:22:49.850 Df kernel[0:2b2] (AppleHPM) AppleTCController::processModeFlags(0x0@0x38): Attaching and starting SOP
+2026-11-18 13:22:49.854 Df kernel[0:44747] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::start - [Port-USB-C@1/CC/SOP/AppleUVDM] uvdmlog boot-arg: 0x1, uvdmdebug boot-arg: 0x0
+2026-11-18 13:22:49.854 Df kernel[0:3b3e7] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::setPowerState - [Port-USB-C@1/CC/SOP/AppleUVDM] Setting power state to 0x1
+2026-11-18 13:22:49.910 Df kernel[0:3b3e7] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::readAccessForStart - [Port-USB-C@1/CC/SOP/AppleUVDM] Retry3: status=0xE00002BC, failCode=0x1B
+2026-11-18 13:22:49.970 Df kernel[0:3b3e7] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::readAccessForStart - [Port-USB-C@1/CC/SOP/AppleUVDM] Retry2: status=0xE00002BC, failCode=0x1B
+2026-11-18 13:22:50.324 Df kernel[0:3b3e7] (AppleUVDMDriver) AppleUVDMAceInterface::readAccess - atomic4cc failed or couldn't lock
+2026-11-18 13:22:50.324 Df kernel[0:3b3e7] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::readAccessForStart - [Port-USB-C@1/CC/SOP/AppleUVDM] Retry1: status=0xE00002D6, failCode=0x1B
+2026-11-18 13:22:50.383 Df kernel[0:3b3e7] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::readAccessForStart - [Port-USB-C@1/CC/SOP/AppleUVDM] No more retry, status=0xE00002BC, failCode=0x1B
+2026-11-18 13:22:50.383 Df kernel[0:3b3e7] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::getAppleVDOs - [Port-USB-C@1/CC/SOP/AppleUVDM] Failed to fetch the number of VDOs, status=0xE00002BC, failCode=0x1B
+2026-11-18 13:22:50.432 Df kernel[0:3b3e7] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::readAccessForStart - [Port-USB-C@1/CC/SOP/AppleUVDM] Retry2: status=0xE00002BC, failCode=0x1B
+2026-11-18 13:22:50.469 Df kernel[0:3b3e7] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::readAccessForStart - [Port-USB-C@1/CC/SOP/AppleUVDM] Retry1: status=0xE00002BC, failCode=0x1B
+2026-11-18 13:22:50.517 Df kernel[0:3b3e7] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::readAccessForStart - [Port-USB-C@1/CC/SOP/AppleUVDM] No more retry, status=0xE00002BC, failCode=0x1B
+2026-11-18 13:22:50.517 Df kernel[0:3b3e7] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::getAvailableEPs - [Port-USB-C@1/CC/SOP/AppleUVDM] Failed to get available endpoints, status=0xE00002BC, failCode=0x1B
+2026-11-18 13:22:50.517 Df kernel[0:3b3e7] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::poweredStart - [Port-USB-C@1/CC/SOP/AppleUVDM] Start time: 1795029769s,876165us, finish time: 1795029770s,539104us, status=0x0
+2026-11-18 13:22:50.518 Df kernel[0:2b2] (AppleHPM) AppleTCController::handleAppleUVDMEnumUpdated(0x0@0x38): AppleHPM terminating AUVDM
+2026-11-18 13:22:50.518 Df kernel[0:2b2] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::terminate - [Port-USB-C@1/CC/SOP/AppleUVDM] terminating
+2026-11-18 13:22:50.521 Df kernel[0:4474a] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::start - [Port-USB-C@1/CC/SOP/AppleUVDM] uvdmlog boot-arg: 0x1, uvdmdebug boot-arg: 0x0
+2026-11-18 13:22:50.521 Df kernel[0:3b3e7] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::setPowerState - [Port-USB-C@1/CC/SOP/AppleUVDM] Setting power state to 0x1
+2026-11-18 13:22:50.943 Df kernel[0:3b3e7] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::poweredStart - [Port-USB-C@1/CC/SOP/AppleUVDM] Start time: 1795029770s,542892us, finish time: 1795029770s,964900us, status=0x0
+2026-11-18 13:22:50.944 Df kernel[0:2b2] (AppleHPM) AppleTCController::handleAppleUVDMEnumUpdated(0x0@0x38): AppleHPM terminating AUVDM
+2026-11-18 13:22:50.944 Df kernel[0:2b2] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::terminate - [Port-USB-C@1/CC/SOP/AppleUVDM] terminating
+2026-11-18 13:22:50.946 Df kernel[0:4474e] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::start - [Port-USB-C@1/CC/SOP/AppleUVDM] uvdmlog boot-arg: 0x1, uvdmdebug boot-arg: 0x0
+2026-11-18 13:22:50.947 Df kernel[0:3b3e7] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::setPowerState - [Port-USB-C@1/CC/SOP/AppleUVDM] Setting power state to 0x1
+2026-11-18 13:22:51.291 Df kernel[0:3b3e7] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::poweredStart - [Port-USB-C@1/CC/SOP/AppleUVDM] Start time: 1795029770s,968626us, finish time: 1795029771s,313070us, status=0x0
+2026-11-18 13:22:59.721 Df kernel[0:2b2] (AppleHPM) AppleTCController::setCurrentModeFlags(0x0@0x38): setCurrentModeFlags -- SOP nub terminating
+2026-11-18 13:22:59.721 Df kernel[0:2b2] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::terminate - [Port-USB-C@1/CC/SOP/AppleUVDM] terminating
+2026-11-18 13:22:59.722 Df kernel[0:2b2] (AppleHPM) AppleTCController::setCurrentModeFlags(0x0@0x38): setCurrentModeFlags -- SOPP nub terminating
+2026-11-18 13:22:59.722 Df kernel[0:2b2] (AppleHPM) AppleTCController::setCurrentModeFlags(0x0@0x38): AppleTCController::setCurrentModeFlags(@0x38) - No plug detected, all flags cleared
+2026-11-18 13:23:00.935 Df kernel[0:301fd] (AppleHPM) AppleTCController::printConnectedTransports(0x0@0x38): AppleTCController::printConnectedTransports(@0x38) - setting USB2 USB3 as UFP |   |  ,   | as connected
+2026-11-18 13:23:01.830 Df kernel[0:2b2] (AppleHPM) AppleTCController::printConnectedTransports(0x0@0x38): AppleTCController::printConnectedTransports(@0x38) - setting USB2   as UFP |   |  ,   | as connected
+2026-11-18 13:23:01.844 Df kernel[0:2b2] (AppleHPM) AppleTCController::printConnectedTransports(0x0@0x38): AppleTCController::printConnectedTransports(@0x38) - setting USB2   as UFP |   |  ,   | as connected
+2026-11-18 13:23:02.344 Df kernel[0:2b2] (AppleHPM) AppleTCController::processModeFlags(0x0@0x38): Attaching and starting SOP
+2026-11-18 13:23:02.348 Df kernel[0:448fc] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::start - [Port-USB-C@1/CC/SOP/AppleUVDM] uvdmlog boot-arg: 0x1, uvdmdebug boot-arg: 0x0
+2026-11-18 13:23:02.348 Df kernel[0:40026] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::setPowerState - [Port-USB-C@1/CC/SOP/AppleUVDM] Setting power state to 0x1
+2026-11-18 13:23:02.369 Df kernel[0:40026] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::readAccessForStart - [Port-USB-C@1/CC/SOP/AppleUVDM] Retry3: status=0xE00002BC, failCode=0x1B
+2026-11-18 13:23:02.746 Df kernel[0:40026] (AppleUVDMDriver) IOPortTransportProtocolAppleUVDM::poweredStart - [Port-USB-C@1/CC/SOP/AppleUVDM] Start time: 1795029782s,369892us, finish time: 1795029782s,768142us, status=0x0
+
+=== macvdmtool debugusb: rc=0 Status: APP (M1 2026-11-18T19:23:45Z .. 2026-11-18T19:23:45Z)
+Mac type: J316sAP
+Looking for HPM devices...
+Found: IOService:/AppleARMPE/arm-io/AppleT600xIO/i2c0@9B040000/AppleS5L8940XI2CController/hpmBusManager@6B/AppleHPMBusController/hpm0/AppleHPMARMI2C
+Connection: Sink
+Status: APP 
+Unlocking... OK
+Entering DBMa mode... Status: DBMa
+Switching target into debug USB mode... OK
+Exiting DBMa mode... OK
+

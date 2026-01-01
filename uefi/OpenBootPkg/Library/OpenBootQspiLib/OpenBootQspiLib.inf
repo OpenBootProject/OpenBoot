@@ -1,0 +1,23 @@
+## @file
+# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2026 Sasha Kot
+##
+
+[Defines]
+  INF_VERSION    = 0x00010005
+  BASE_NAME      = OpenBootQspiLib
+  FILE_GUID      = 2fbb0642-eaa4-4b53-b3ad-3f96403a0101
+  MODULE_TYPE    = BASE
+  LIBRARY_CLASS  = OpenBootQspiLib|DXE_DRIVER DXE_RUNTIME_DRIVER
+
+[Sources]
+  OpenBootQspiLib.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  OpenBootPkg/OpenBootPkg.dec
+
+[LibraryClasses]
+  BaseMemoryLib
+  IoLib
+  TimerLib

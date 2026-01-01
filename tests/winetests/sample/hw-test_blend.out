@@ -1,0 +1,5 @@
+WINETESTS-ADAPTER: Apple M5 Pro (AGX) vid=106b did=0001 warp=0 strict=1
+d3d11.c:5120: Test failed: Got unexpected color 0xff00ff00 at (320, 240).
+d3d11.c:5133: Test marked todo: Got unexpected color 0xffffffff at (1, 2).
+d3d11.c:5150: Tests skipped: Dual source blending not supported.
+1a2c:d3d11:0.812 12 tests executed (1 marked as todo, 0 as flaky, 1 failure), 1 skipped.

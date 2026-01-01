@@ -1,0 +1,43 @@
+OpenBoot is licensed under the GNU General Public License, version 2 or
+(at your option) any later version (SPDX: GPL-2.0-or-later), unless a file
+states otherwise. Copyright (c) 2026 Sasha Kot and contributors.
+The full text of the GNU General Public License, version 2, is in the file COPYING.
+
+Exceptions, by SPDX tag in each file or by directory (the tag in each file governs):
+  m1n1-derived files, unmodified or trivially
+    modified ................................... MIT, with the Asahi notice
+  m1n1-derived files that were substantially
+    modified or extended (more than about 15
+    percent of the lines differ, or new
+    functionality) ............................. GPL-2.0-or-later; they keep the Asahi
+                                                 copyright line and carry the note
+                                                 "Portions derived from m1n1, MIT, see
+                                                 openboot/LICENSE.MIT"; the MIT text
+                                                 stays in openboot/LICENSE.MIT
+  openboot/rust/src/gpu ........................ GPL-2.0-only OR MIT (Asahi)
+  uefi/OpenBootPkg is mixed: files written for
+    this project (for example Tools/FinalizeFirmware.py,
+    the DXE drivers and the handoff code) carry
+    GPL-2.0-or-later; files derived from EDK II
+    (the DebugLib, the SEC, memory-init and boot manager
+    adaptations, the platform descriptions) keep
+    BSD-2-Clause-Patent and the notices of the files they
+    derive from; the tag in each file governs, the
+    directory default does not
+  libfdt (incl. m1n1 src/adt.c, adt.h) ........ GPL-2.0-or-later OR BSD-2-Clause
+  Mesa-derived GPU compiler and layout code
+    (tools/agx3c, win/agxumd/agxumd_layout.*) .. MIT (Rosenzweig, Valve, Intel, Collabora,
+                                                 Microsoft), tag in each file
+  tests/winetests/patches (a diff of one Wine
+    test file) ................................. LGPL-2.1-or-later (the Wine project)
+  Documentation (docs-src/) .................... CC-BY-4.0; code snippets inside the documentation
+                                                 remain GPL-2.0-or-later
+  Third-party components ....................... see NOTICE
+
+The tag in each file records the decision; `.reuse/dep5` covers the files that cannot carry
+a tag (images, data, generated files).
+
+Full texts are in LICENSES/ (REUSE layout): GPL-2.0-or-later.txt,
+BSD-2-Clause-Patent.txt, BSD-2-Clause.txt, BSD-3-Clause.txt, MIT.txt,
+Zlib.txt, CC0-1.0.txt, CC-BY-4.0.txt, OFL-1.1.txt, GPL-2.0-only.txt, LGPL-2.1-or-later.txt,
+LicenseRef-Powell-Weiss-snprintf.txt.

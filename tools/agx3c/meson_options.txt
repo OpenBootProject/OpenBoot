@@ -1,0 +1,3 @@
+option('mesa_src', type : 'string', value : './scratch/mesa', description : 'Mesa source tree (read only)')
+option('mesa_build', type : 'string', value : './scratch/agx3c-build/mesa', description : 'a Mesa build dir made by build-mesa.sh (libnir.a, libvtn.a, ..., agx3c_flags.mk)')
+option('repo_root', type : 'string', value : '', description : 'directory that holds tools/agx3c/enc (PYTHONPATH of be/gen_ra_domains.py); default: two levels above this file')

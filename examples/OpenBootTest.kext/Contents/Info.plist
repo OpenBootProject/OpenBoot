@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleExecutable</key>
+    <string>OpenBootTest</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.openboot.auxtest</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>OpenBootTest</string>
+    <key>CFBundlePackageType</key>
+    <string>KEXT</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>IOKitPersonalities</key>
+    <dict>
+        <key>OpenBootTest</key>
+        <dict>
+            <key>CFBundleIdentifier</key>
+            <string>com.openboot.auxtest</string>
+            <key>IOClass</key>
+            <string>OpenBootTest</string>
+            <key>IOMatchCategory</key>
+            <string>OpenBootTest</string>
+            <key>IOPersonalityPublisher</key>
+            <string>com.openboot.auxtest</string>
+            <key>IOProviderClass</key>
+            <string>IOResources</string>
+            <key>IOResourceMatch</key>
+            <string>OpenBootTest</string>
+        </dict>
+    </dict>
+    <key>OSBundleLibraries</key>
+    <dict>
+        <key>com.apple.kpi.libkern</key>
+        <string>9.0.0</string>
+    </dict>
+    <key>OSBundleRequired</key>
+    <string>Auxiliary</string>
+</dict>
+</plist>

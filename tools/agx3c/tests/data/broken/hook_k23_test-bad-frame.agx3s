@@ -1,0 +1,15 @@
+; agx3c S1 k23: ((b*c) ^ b) + a with a, b, c = in[i], in[i+1], in[i+2] under a register limit (one spill)
+; layout ktab (main only); buffers: slot 0 = in, slot 1 = out; 1 thread group of 64
+; info: nbuf=2 frame_words=4 tgmem_bytes=0 num_gprs=3 ninstr=11 code_len=unknown
+; nothing in this listing has run on hardware; the end instruction may need a 2-byte nop in front of it (4-byte alignment) once bytes exist
+op14980 R0, #0x100000, SR_TP_IN_GRID_X, #0x0
+op13555 R1, #0x2001800000, #0x20000812, U0/8, #0x0, R0, #0x0, #0x0, #0x4
+op615 #0x2, #0x0, #0x80700000, R1, #0x10  ; web 1
+op13555 R1, #0x800000, #0x20000812, U0/8, #0x0, R0, #0x0, #0x4, #0x4
+op13555 R2, #0x2000800000, #0x20000812, U0/8, #0x0, R0, #0x0, #0x8, #0x4
+op11756 R2, #0x80000000, R1, #0x20, R2, #0x10, #0x0
+op17880 R1, #0x0, R2, #0x10, R1, #0x10
+op14982 R2, #0x800000, #0x2, #0x0, #0x800000  ; web 1
+op11082 R1, #0x80000000, R1, #0x10, R2, #0x10
+op17333 R1, #0x10, #0x20000812, U2/8, #0x0, R0, #0x10, #0x0, #0x4
+op706 #0x0

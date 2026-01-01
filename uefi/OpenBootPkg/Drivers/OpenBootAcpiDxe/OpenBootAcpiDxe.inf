@@ -1,0 +1,52 @@
+## @file
+# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2026 Sasha Kot
+##
+
+[Defines]
+  INF_VERSION       = 0x00010005
+  BASE_NAME         = OpenBootAcpiDxe
+  FILE_GUID         = 1a08c903-c13e-4f53-872e-3f96403a0101
+  MODULE_TYPE       = DXE_DRIVER
+  ENTRY_POINT       = OpenBootAcpiInitialize
+
+[Sources]
+  AcpiTable.c
+  Gtdt.c
+  OpenBootAcpiDxe.c
+  AcpiDbg2.c
+  Madt.c
+  Ssdt.c
+  SsdtAgx.c
+  SmcTelemSsdt.c
+  CpuSsdt.c
+  Pptt.c
+  WlanPt.c
+
+[Packages]
+  ArmPkg/ArmPkg.dec
+  DynamicTablesPkg/DynamicTablesPkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  MdePkg/MdePkg.dec
+  OpenBootPkg/OpenBootPkg.dec
+
+[LibraryClasses]
+  AmlLib
+  ArmHvcLib
+  UefiLib
+  BaseMemoryLib
+  DebugLib
+  MemoryAllocationLib
+  OpenBootHandoffLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+
+[Protocols]
+  gEfiAcpiTableProtocolGuid ## CONSUMES
+  gEfiSimpleFileSystemProtocolGuid ## CONSUMES
+
+[Guids]
+  gEfiFileInfoGuid ## CONSUMES
+
+[Depex]
+  gEfiAcpiTableProtocolGuid

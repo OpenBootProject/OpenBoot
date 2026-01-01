@@ -1,0 +1,25 @@
+=== monitor cpuperf cppc
+cppc: window live cpus=16 reads=155639 writes=1268 retry=1 bad_access=0 ro_writes=0
+cppc osc: n=9 w0=0x00000001 w1=0x002dde75 w2=0x00004060 w3=0x00000000
+cppc regs: rd[des=416 min=416 max=416 ref=77177 del=77177 guar=16 en=16] wr[des=416 min=416 max=416 en=16]
+cppc guaranteed MHz c0=1992 c1=1992 c2=1980 guard=PASSIVE
+cpu0 c0 en=1 desired=4380 min=1344 max=4380 pl=3
+cpu1 c0 en=1 desired=4380 min=1344 max=4380 pl=3
+cpu2 c0 en=1 desired=4380 min=1344 max=4380 pl=3
+cpu3 c0 en=1 desired=4380 min=1344 max=4380 pl=3
+cpu4 c0 en=1 desired=4380 min=1344 max=4380 pl=3
+cpu5 c0 en=1 desired=4380 min=1344 max=4380 pl=3
+cpu6 c1 en=1 desired=4380 min=1344 max=4380 pl=3
+cpu7 c1 en=1 desired=4380 min=1344 max=4380 pl=3
+cpu8 c1 en=1 desired=4380 min=1344 max=4380 pl=3
+cpu9 c1 en=1 desired=4380 min=1344 max=4380 pl=3
+cpu10 c1 en=1 desired=4380 min=1344 max=4380 pl=3
+cpu11 c1 en=1 desired=4380 min=1344 max=4380 pl=3
+cpu12 c2 en=1 desired=4512 min=1308 max=4512 pl=3
+cpu13 c2 en=1 desired=4512 min=1308 max=4512 pl=3
+cpu14 c2 en=1 desired=4512 min=1308 max=4512 pl=3
+cpu15 c2 en=1 desired=4512 min=1308 max=4512 pl=3
+cluster c0 request idx=14 4380MHz applied idx=2 1992MHz
+cluster c1 request idx=14 4380MHz applied idx=2 1992MHz
+cluster c2 request idx=18 4512MHz applied idx=2 1980MHz
+--- done=True
