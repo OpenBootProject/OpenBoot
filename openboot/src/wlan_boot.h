@@ -17,7 +17,7 @@
  *                       hand-over. ipc_status of the function stays 0: the guest's driver does its own main-stage start. The blob leaves
  *                       stream 1's map when the module is up (WLAN_S3_SUPER=1, a diagnostic build: it stays, and stream 3 maps the blob, the secondary
  *                       memory, the image table and the MSI page exactly as stream 1 does, wlan_plan.h; WLAN_S3_TRAP=1 on top of it: every page of the 40-bit
- *                       space stream 3 does not map goes to an EL2-held scratch page with a marker, which the diagnostics poll watches). One call per boot; it runs on the calling vCPU (about 2 s) and prints nothing:
+ *                       space stream 3 does not map goes to an EL2-held scratch page with a marker, which the diagnostics poll watches). One call per boot; the blob is first copied into the EL2-held block and checked against the slot's pin there (fwpin.h; the guest's pages are never read again), then sent from the copy; it runs on the calling vCPU (about 2 s) and prints nothing:
  *                       its lines go to the log the debug core's monitor reads (`wlanpt`).
  *   wlan_boot_handle_dabort  the guest's ECAM window (one bus, one device: wlan_vcfg.h).
  *
@@ -66,6 +66,7 @@
 #define WLAN_BOOT_E_REENUM  -5 /* the link did not come back, or the function ids are not 1901/1902/1903 */
 #define WLAN_BOOT_E_OS      -6 /* the second image did not reach the os stage */
 #define WLAN_BOOT_E_BT      -7 /* the Bluetooth function is not in its os stage with ipc_status 0 */
+#define WLAN_BOOT_E_PIN     -8 /* the firmware is not the one the measured slot pins (fwpin.h), or the EL2 copy could not be made: nothing was sent */
 
 struct el2_s2;
 struct el2_frame;

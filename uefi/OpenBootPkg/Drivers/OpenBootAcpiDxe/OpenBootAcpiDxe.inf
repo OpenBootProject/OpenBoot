@@ -44,6 +44,7 @@
 [Protocols]
   gEfiAcpiTableProtocolGuid ## CONSUMES
   gEfiSimpleFileSystemProtocolGuid ## CONSUMES
+  gEfiDevicePathProtocolGuid ## CONSUMES
 
 [Guids]
   gEfiFileInfoGuid ## CONSUMES

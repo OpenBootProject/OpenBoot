@@ -208,6 +208,10 @@ typedef struct {
     UINT32 WlanHvcFid;
     UINT32 WlanHasBdAddr;                 // 1: WlanBdAddr holds the ADT's address
     UINT8 WlanBdAddr[6];
+    UINT32 WlanN1Size;                    // the slot's pinned N1 file length, 0 = none (OpenBootHandoff.h OPENBOOT_WLAN_VERSION 2)
+    UINT8 WlanN1Pin[8];                   // sha256[0..7] of it
+    UINT8 WlanEspGuid[16];                // the ESP that holds it (GPT order)
+    UINT32 WlanPinRequired;               // 1: the release profile (OPENBOOT_WLAN_PIN_REQUIRED)
     UINT64 AgxPersistBase;                // AGX_GUEST images (detach / attach): the driver's persistent pool, 16 KiB aligned inside the system memory; 0 = none. Rides slot 6 of the type-18 region table (the ADT has no gfx-data-shared-rw on the M5 Pro), which the FD already publishes as _DSM function 1 pair 6 and reserves when it lies in the system memory
     UINT64 AgxPersistSize;
 } EDK2_HANDOFF_LAYOUT;

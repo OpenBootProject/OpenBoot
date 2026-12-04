@@ -2,9 +2,12 @@
   The N1 module's Bluetooth function, passed through by EL2 (OPENBOOT_EXT_WLAN, WLAN_BOOT images; openboot/src/wlan_boot.h).
 
   1. The firmware blob. EL2 has powered the module and trained its link at the launch; the module waits in its boot ROM for its firmware.
-     At ReadyToBoot (the boot volume is connected by then) this file reads \EFI\OpenBoot\n1-firmware.bin (the ftab with its manifest,
-     ftab-j716s-with-manifest.bin, about 31 MiB) from the first simple file system that has it into 16 KiB-aligned pages, zero-padded to
-     16 KiB, and hands it to EL2 with `hvc #0` (x0 = the record's HvcFid, x1 = address, x2 = length). EL2 boots the module from it (about
+     At ReadyToBoot (the boot volume is connected by then) this file reads the ftab with its manifest (about 31 MiB) into 16 KiB-aligned
+     pages, zero-padded to 16 KiB, and hands it to EL2 with `hvc #0` (x0 = the record's HvcFid, x1 = address, x2 = length).
+     Which file: a record that carries the measured slot's pin (N1Size != 0, record version 2) names it: \EFI\OpenBoot\fw\n1-<16 hex digits of N1Pin>.bin
+     on the file system of the partition whose unique GUID is EspGuid, of exactly N1Size bytes; no other file system is looked at. Without a pin a release
+     image (OPENBOOT_WLAN_PIN_REQUIRED) loads nothing; a gate image keeps the old search for \EFI\OpenBoot\n1-firmware.bin on the first file system that has it.
+     EL2 copies the blob out of the guest's pages and checks its sha256 against the slot before it uses a byte of it; this file decides only where to look. EL2 boots the module from it (about
      2 s) and answers 0 when the Bluetooth function is up. The pages are freed afterwards: EL2 has taken them out of the module's map.
      No file, or a refusal: the boot goes on without Bluetooth.
   2. The tables. MCFG names the record's ECAM window as segment 0, bus 0. The SSDT describes its host bridge and the one device on it:
@@ -41,11 +44,14 @@
 #include <Library/OpenBootHandoffLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/UefiLib.h>
+#include <Protocol/DevicePath.h>
 #include <Protocol/SimpleFileSystem.h>
 
 #define WLAN_EISAID_PNP0A08  0x080AD041U
 #define WLAN_EISAID_PNP0A03  0x030AD041U
 #define WLAN_FW_PATH         L"\\EFI\\OpenBoot\\n1-firmware.bin"
+#define WLAN_FW_DIR_PATH     L"\\EFI\\OpenBoot\\fw\\n1-"   // + 16 hex digits + L".bin"
+#define WLAN_FW_NAME_CHARS   64
 #define WLAN_FW_MAX          0x1ff0000U   // EL2's IOVA room for the blob (wlan_boot.c IO_BLOB_MAX)
 #define WLAN_FW_ALIGN        0x4000U
 
@@ -61,6 +67,17 @@ STATIC CONST EFI_GUID  mDsdUuid = {
 };
 
 STATIC OPENBOOT_WLAN_EXTENSION  mWlan;
+
+STATIC
+BOOLEAN
+WlanGuidIsZero (
+  IN CONST EFI_GUID  *Guid
+  )
+{
+  STATIC CONST EFI_GUID  Zero = { 0, 0, 0, { 0, 0, 0, 0, 0, 0, 0, 0 } };
+
+  return CompareMem (Guid, &Zero, sizeof (Zero)) == 0;
+}
 STATIC EFI_EVENT                mReadyToBoot;
 
 STATIC
@@ -175,7 +192,65 @@ FileHandleGetInfoLocal (
   return Info;
 }
 
-/* The blob from the first file system that has it: 16 KiB-aligned pages, zero past the file. */
+/* TRUE when the handle's device path has a GPT partition node with this unique GUID. */
+STATIC
+BOOLEAN
+WlanFsIsEsp (
+  IN EFI_HANDLE       Handle,
+  IN CONST EFI_GUID  *Esp
+  )
+{
+  EFI_DEVICE_PATH_PROTOCOL  *Path;
+  UINTN                     Length;
+
+  if (EFI_ERROR (gBS->HandleProtocol (Handle, &gEfiDevicePathProtocolGuid, (VOID **)&Path)) || (Path == NULL)) {
+    return FALSE;
+  }
+  while (Path->Type != END_DEVICE_PATH_TYPE) {
+    Length = (UINTN)Path->Length[0] | ((UINTN)Path->Length[1] << 8);
+    if (Length < sizeof (*Path)) {
+      return FALSE;
+    }
+    if ((Path->Type == MEDIA_DEVICE_PATH) && (Path->SubType == MEDIA_HARDDRIVE_DP) && (Length >= sizeof (HARDDRIVE_DEVICE_PATH))) {
+      CONST HARDDRIVE_DEVICE_PATH  *Hd = (CONST VOID *)Path;
+
+      if ((Hd->SignatureType == SIGNATURE_TYPE_GUID) && CompareMem (Hd->Signature, Esp, sizeof (*Esp)) == 0) {
+        return TRUE;
+      }
+    }
+    Path = (EFI_DEVICE_PATH_PROTOCOL *)((UINT8 *)Path + Length);
+  }
+  return FALSE;
+}
+
+/* The firmware file's path from the record's pin: \EFI\OpenBoot\fw\n1-<16 lower-case hex digits>.bin */
+STATIC
+VOID
+WlanPinPath (
+  OUT CHAR16  Path[WLAN_FW_NAME_CHARS]
+  )
+{
+  STATIC CONST CHAR16  Hex[] = L"0123456789abcdef";
+  CHAR16               *P;
+  UINTN                Index;
+
+  P = Path;
+  for (Index = 0; Index < sizeof (WLAN_FW_DIR_PATH) / sizeof (CHAR16) - 1; Index++) {
+    *P++ = WLAN_FW_DIR_PATH[Index];
+  }
+  for (Index = 0; Index < sizeof (mWlan.N1Pin); Index++) {
+    *P++ = Hex[mWlan.N1Pin[Index] >> 4];
+    *P++ = Hex[mWlan.N1Pin[Index] & 15];
+  }
+  *P++ = L'.';
+  *P++ = L'b';
+  *P++ = L'i';
+  *P++ = L'n';
+  *P   = 0;
+}
+
+/* The blob into 16 KiB-aligned pages, zero past the file. With a pin in the record: only the pinned file, only on the ESP the pin names, exactly N1Size bytes.
+ * Without one: nothing in a release image, and in a gate image the old search of the first file system that has the legacy name. */
 STATIC
 EFI_STATUS
 WlanFwRead (
@@ -193,23 +268,39 @@ WlanFwRead (
   EFI_FILE_PROTOCOL                *File;
   EFI_FILE_INFO                    *Info;
   UINTN                            Size;
+  BOOLEAN                          Pinned;
+  CHAR16                           PinPath[WLAN_FW_NAME_CHARS];
+  CONST CHAR16                     *Path;
 
   *Buffer = NULL;
-  Status  = gBS->LocateHandleBuffer (ByProtocol, &gEfiSimpleFileSystemProtocolGuid, NULL, &Count, &Handles);
+  Pinned  = (mWlan.N1Size != 0);
+  if (Pinned) {
+    WlanPinPath (PinPath);
+    Path = PinPath;
+  } else if ((mWlan.Flags & OPENBOOT_WLAN_PIN_REQUIRED) != 0) {
+    DEBUG ((DEBUG_WARN, "OpenBootAcpiDxe: wlan: the install slot pins no N1 firmware: nothing is loaded\n"));
+    return EFI_NOT_FOUND;
+  } else {
+    Path = WLAN_FW_PATH;
+  }
+  Status = gBS->LocateHandleBuffer (ByProtocol, &gEfiSimpleFileSystemProtocolGuid, NULL, &Count, &Handles);
   if (EFI_ERROR (Status)) return Status;
   Status = EFI_NOT_FOUND;
   for (Index = 0; Index < Count && *Buffer == NULL; Index++) {
+    if (Pinned && !WlanFsIsEsp (Handles[Index], &mWlan.EspGuid)) {
+      continue;
+    }
     if (EFI_ERROR (gBS->HandleProtocol (Handles[Index], &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Fs)) ||
         EFI_ERROR (Fs->OpenVolume (Fs, &Vol)))
     {
       continue;
     }
-    if (EFI_ERROR (Vol->Open (Vol, &File, WLAN_FW_PATH, EFI_FILE_MODE_READ, 0))) {
+    if (EFI_ERROR (Vol->Open (Vol, &File, (CHAR16 *)Path, EFI_FILE_MODE_READ, 0))) {
       Vol->Close (Vol);
       continue;
     }
     Info = FileHandleGetInfoLocal (File);
-    if ((Info != NULL) && (Info->FileSize >= WLAN_FW_ALIGN) && (Info->FileSize <= WLAN_FW_MAX)) {
+    if ((Info != NULL) && (Info->FileSize >= WLAN_FW_ALIGN) && (Info->FileSize <= WLAN_FW_MAX) && (!Pinned || (Info->FileSize == mWlan.N1Size))) {
       Size   = (UINTN)Info->FileSize;
       *Pages = EFI_SIZE_TO_PAGES (ALIGN_VALUE (Size, WLAN_FW_ALIGN));
       *Buffer = AllocateAlignedPages (*Pages, WLAN_FW_ALIGN);
@@ -226,7 +317,7 @@ WlanFwRead (
         Status = EFI_OUT_OF_RESOURCES;
       }
     } else {
-      DEBUG ((DEBUG_WARN, "OpenBootAcpiDxe: wlan: %s has a size EL2 does not take\n", WLAN_FW_PATH));
+      DEBUG ((DEBUG_WARN, "OpenBootAcpiDxe: wlan: %s has a size EL2 does not take\n", Path));
     }
     if (Info != NULL) FreePool (Info);
     File->Close (File);
@@ -255,7 +346,7 @@ WlanFwReadyToBoot (
   Length = 0;
   Status = WlanFwRead (&Buffer, &Pages, &Length);
   if (EFI_ERROR (Status)) {
-    DEBUG ((DEBUG_WARN, "OpenBootAcpiDxe: wlan: no firmware at %s (%r): no Bluetooth this boot\n", WLAN_FW_PATH, Status));
+    DEBUG ((DEBUG_WARN, "OpenBootAcpiDxe: wlan: no firmware (%r): no Bluetooth this boot\n", Status));
     return;
   }
   DEBUG ((DEBUG_INFO, "OpenBootAcpiDxe: wlan: firmware %u bytes at 0x%lx, hand-over to EL2\n", (UINT32)Length, (UINT64)(UINTN)Buffer));
@@ -284,7 +375,8 @@ InstallWlanPt (
   }
   if ((Rec->Version != OPENBOOT_WLAN_VERSION) || (Rec->EcamSize != OPENBOOT_WLAN_ECAM_SIZE) || (Rec->EcamBase == 0) ||
       ((Rec->EcamBase & (OPENBOOT_WLAN_ECAM_SIZE - 1)) != 0) || (Rec->BarSize < 16) || ((Rec->BarSize & (Rec->BarSize - 1)) != 0) ||
-      ((Rec->BarBase & (Rec->BarSize - 1)) != 0) || (Rec->HvcFid == 0))
+      ((Rec->BarBase & (Rec->BarSize - 1)) != 0) || (Rec->HvcFid == 0) || (Rec->Reserved2 != 0) || (Rec->N1Size > WLAN_FW_MAX) ||
+      ((Rec->N1Size != 0) && WlanGuidIsZero (&Rec->EspGuid)))
   {
     DEBUG ((DEBUG_WARN, "OpenBootAcpiDxe: wlan: record version %u not taken\n", Rec->Version));
     return EFI_SUCCESS;
