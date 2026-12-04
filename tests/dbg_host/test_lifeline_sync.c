@@ -11,8 +11,8 @@
 #include "lifeline.h"
 #include "lifeline_gpt.h"
 
-#define PF 0xe779900ULL
-#define PL 0xe788bffULL
+#define PF 0xa779900ULL
+#define PL 0xa788bffULL
 #define HEAP_LBAS 8                        /* cluster 2 is the 9th LBA of the partition */
 #define CLUSTERS 62200                     /* PL - PF + 1 - HEAP_LBAS */
 #define BITMAP_LEN 7775                    /* CLUSTERS / 8: clusters 2 and 3 */

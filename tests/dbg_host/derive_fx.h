@@ -14,9 +14,9 @@
 #include "gpt_fixture.h"
 #include "dbg/dbg_util.h"
 
-#define NSZE 0xE8F5C29ull
-#define LOG_FIRST 0xE779900ull /* slot 2 of gfx_m5: OBLLLOG, Basic Data, just behind the Windows area */
-#define LOG_LAST 0xE788BFFull
+#define NSZE 0xA8F5C29ull
+#define LOG_FIRST 0xA779900ull /* slot 2 of gfx_m5: OBLLLOG, Basic Data, just behind the Windows area */
+#define LOG_LAST 0xA788BFFull
 
 struct cx {
     struct gpt_raw r;

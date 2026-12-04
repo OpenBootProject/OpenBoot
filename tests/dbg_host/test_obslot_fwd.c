@@ -598,7 +598,7 @@ static void apple_changed(u8 val[APPLE_ACCEPT_LEN])
     const char *why;
     u8 sha[32];
 
-    st64(E(&c, 3) + 40, 0xE8F5C23 - 0x1000);
+    st64(E(&c, 3) + 40, 0xA8F5C23 - 0x1000);
     reread(&c, true);
     CHECK_EQ(derive_window_live_apple(&c.s, &c.v, &c.g, c.vgid, &w, &w2, NULL, &why, sha), 0);
     apple_accept_value(c.s.install_id, sha, val);
@@ -663,7 +663,7 @@ TEST(accept_never_overrides_geometry_or_another_rule)
     fresh();
     init(false, own, NULL, NULL, c.vgid);
     apple_changed(val);
-    put(&c, 5, GFX_LINUX, "88888888-0000-0000-0000-000000000001", 0xA020100, 0xA02A0FF);
+    put(&c, 5, GFX_LINUX, "88888888-0000-0000-0000-000000000001", 0x6020100, 0x602A0FF);
     reread(&c, true);
     eval(&sh);
     CHECK(!obslot_window_accept(&sh, obslot_boot_get(), &c.v, &c.g, c.vgid, val, sizeof val));

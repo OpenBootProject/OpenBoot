@@ -46,6 +46,6 @@ grep -q '^S6: measured: .*slot 7' "$tmp/winattr.md" || fail "winattr: S6 does no
 
 report winattr --extract-gpt "$tmp/x"
 [ "$(stat -c %s "$tmp/x/r1_gpt_writes.bin")" = $((4 * (4 + 8 + 4096))) ] || fail "r1_gpt_writes.bin is not 4 records"
-want=$'seq 3 0xe8f5c24\nseq 4 0xe8f5c28\nseq 5 0x2\nseq 6 0x1\nseq 1 flush'
+want=$'seq 3 0xa8f5c24\nseq 4 0xa8f5c28\nseq 5 0x2\nseq 6 0x1\nseq 1 flush'
 [ "$(cat "$tmp/x/r1_order.txt")" = "$want" ] || fail "r1_order.txt: $(cat "$tmp/x/r1_order.txt")"
 echo "check_reh_report: PASS"

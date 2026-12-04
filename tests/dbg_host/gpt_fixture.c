@@ -4,7 +4,7 @@
 #include "gpt_fixture.h"
 #include "dbg/dbg_util.h"
 
-#define NSZE 0xE8F5C29ull
+#define NSZE 0xA8F5C29ull
 
 static void st32(u8 *p, u32 v) { memcpy(p, &v, 4); }
 static void st64(u8 *p, u64 v) { memcpy(p, &v, 8); }
@@ -53,7 +53,7 @@ static void header(u8 *h, u64 my, u64 alt, u64 arr_lba)
     st64(h + 24, my);
     st64(h + 32, alt);
     st64(h + 40, 6);
-    st64(h + 48, 0xE8F5C23);
+    st64(h + 48, 0xA8F5C23);
     memset(h + 56, 0x77, 16);
     st64(h + 72, arr_lba);
     st32(h + 80, 128);
@@ -97,22 +97,22 @@ void gfx_m5(struct gpt_raw *r, struct gpt_view *v, bool with_windows)
     static const char apple_apfs[] = "7C3457EF-0000-11AA-AA11-00306543ECAC";
     static const char apple_rec[] = "52637672-7900-11AA-AA11-00306543ECAC";
     memset(r, 0, sizeof(*r));
-    r->bak_arr_lba = 0xE8F5C24;
-    r->bak_hdr_lba = 0xE8F5C28;
+    r->bak_arr_lba = 0xA8F5C24;
+    r->bak_hdr_lba = 0xA8F5C28;
     r->blk[0][446 + 4] = 0xEE; /* protective MBR: one 0xEE partition from LBA 1 to the end */
     st32(r->blk[0] + 446 + 8, 1);
     st32(r->blk[0] + 446 + 12, 0xFFFFFFFF);
     r->blk[0][510] = 0x55;
     r->blk[0][511] = 0xAA;
     put(r, 0, apple_isc, "00000000-0000-0000-0000-0000000000a0", 0x6, 0x22605);
-    put(r, 1, apple_apfs, "00000000-0000-0000-0000-0000000000a1", 0x22606, 0xA0000FF);
-    put(r, 2, GFX_BASIC, "66157636-63d3-40c0-b613-7d47908757f2", 0xE779900, 0xE788BFF);
-    put(r, 3, apple_rec, "00000000-0000-0000-0000-0000000000a3", 0xE7B5C2F, 0xE8F5C23);
+    put(r, 1, apple_apfs, "00000000-0000-0000-0000-0000000000a1", 0x22606, 0x60000FF);
+    put(r, 2, GFX_BASIC, "66157636-63d3-40c0-b613-7d47908757f2", 0xA779900, 0xA788BFF);
+    put(r, 3, apple_rec, "00000000-0000-0000-0000-0000000000a3", 0xA7B5C2F, 0xA8F5C23);
     if (with_windows) {
-        put(r, 4, GFX_ESP, "00000000-0000-0000-0000-0000000000b4", 0xA000100, 0xA0200FF);
-        put(r, 5, GFX_MSR, "00000000-0000-0000-0000-0000000000b5", 0xA020100, 0xA0210FF);
-        put(r, 6, GFX_BASIC, "00000000-0000-0000-0000-0000000000b6", 0xA021100, 0xE7398FF);
-        put(r, 7, GFX_WINRE, "00000000-0000-0000-0000-0000000000b7", 0xE739900, 0xE7798FF);
+        put(r, 4, GFX_ESP, "00000000-0000-0000-0000-0000000000b4", 0x6000100, 0x60200FF);
+        put(r, 5, GFX_MSR, "00000000-0000-0000-0000-0000000000b5", 0x6020100, 0x60210FF);
+        put(r, 6, GFX_BASIC, "00000000-0000-0000-0000-0000000000b6", 0x6021100, 0xA7398FF);
+        put(r, 7, GFX_WINRE, "00000000-0000-0000-0000-0000000000b7", 0xA739900, 0xA7798FF);
     }
     memcpy(r->blk[6], r->blk[2], 4 * 4096);
     header(r->blk[1], 1, r->bak_hdr_lba, 2);

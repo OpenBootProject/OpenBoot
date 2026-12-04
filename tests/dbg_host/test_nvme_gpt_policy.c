@@ -60,11 +60,11 @@ TEST(gpt_policy_apple_byte_changed)
 TEST(gpt_policy_win_moved_into_apple)
 {
     setup();
-    st64(slot(st, 6) + 32, 0xA0000FF);
+    st64(slot(st, 6) + 32, 0x60000FF);
     CHECK_EQ(policy(), -1);
     CHECK_STR(why, "win-range 6");
     setup();
-    st64(slot(st, 7) + 40, 0xE779900);
+    st64(slot(st, 7) + 40, 0xA779900);
     CHECK_EQ(policy(), -1);
     CHECK_STR(why, "win-range 7");
 }
@@ -73,8 +73,8 @@ TEST(gpt_policy_win_moved_into_apple)
 TEST(gpt_policy_new_entry_in_window_allowed)
 {
     setup();
-    st64(slot(st, 6) + 40, 0xE7398FF - 0x40000);
-    gfx_entry(slot(st, 8), GFX_WINRE, "00000000-0000-0000-0000-0000000000b8", 0xE7398FF - 0x3FFFF, 0xE7398FF);
+    st64(slot(st, 6) + 40, 0xA7398FF - 0x40000);
+    gfx_entry(slot(st, 8), GFX_WINRE, "00000000-0000-0000-0000-0000000000b8", 0xA7398FF - 0x3FFFF, 0xA7398FF);
     CHECK_EQ(policy(), 0);
 }
 
@@ -82,7 +82,7 @@ TEST(gpt_policy_new_entry_in_window_allowed)
 TEST(gpt_policy_new_entry_overlaps)
 {
     setup();
-    gfx_entry(slot(st, 8), GFX_WINRE, "00000000-0000-0000-0000-0000000000b8", 0xA021100, 0xA021200);
+    gfx_entry(slot(st, 8), GFX_WINRE, "00000000-0000-0000-0000-0000000000b8", 0x6021100, 0x6021200);
     CHECK_EQ(policy(), -1);
     CHECK_STR(why, "overlap 8");
     setup();
@@ -105,8 +105,8 @@ TEST(gpt_policy_new_entry_overlaps_later_apple_slot)
 TEST(gpt_policy_overlap_boundary)
 {
     setup();
-    st64(slot(st, 6) + 40, 0xE7398FF - 0x40000);
-    gfx_entry(slot(st, 8), GFX_WINRE, "00000000-0000-0000-0000-0000000000b8", 0xE7398FF - 0x40000, 0xE7398FF);
+    st64(slot(st, 6) + 40, 0xA7398FF - 0x40000);
+    gfx_entry(slot(st, 8), GFX_WINRE, "00000000-0000-0000-0000-0000000000b8", 0xA7398FF - 0x40000, 0xA7398FF);
     CHECK_EQ(policy(), -1);
     CHECK_STR(why, "overlap 8");
     setup();
@@ -146,8 +146,8 @@ TEST(gpt_policy_slot_reorder)
 TEST(gpt_policy_dup_guid)
 {
     setup();
-    gfx_entry(slot(st, 8), GFX_WINRE, "00000000-0000-0000-0000-0000000000b6", 0xE7398FF - 0x3FFFF, 0xE7398FF);
-    st64(slot(st, 6) + 40, 0xE7398FF - 0x40000);
+    gfx_entry(slot(st, 8), GFX_WINRE, "00000000-0000-0000-0000-0000000000b6", 0xA7398FF - 0x3FFFF, 0xA7398FF);
+    st64(slot(st, 6) + 40, 0xA7398FF - 0x40000);
     CHECK_EQ(policy(), -1);
     CHECK_STR(why, "dup-guid 8");
 }
@@ -155,7 +155,7 @@ TEST(gpt_policy_dup_guid)
 TEST(gpt_policy_type_outside_allowlist)
 {
     setup();
-    gfx_entry(slot(st, 6), GFX_LINUX, "00000000-0000-0000-0000-0000000000b6", 0xA021100, 0xE7398FF);
+    gfx_entry(slot(st, 6), GFX_LINUX, "00000000-0000-0000-0000-0000000000b6", 0x6021100, 0xA7398FF);
     CHECK_EQ(policy(), -1);
     CHECK_STR(why, "win-type 6");
 }
@@ -179,7 +179,7 @@ TEST(gpt_policy_win_slot_zeroed_allowed)
 TEST(gpt_policy_first_gt_last)
 {
     setup();
-    st64(slot(st, 6) + 32, 0xE7398FF + 1);
+    st64(slot(st, 6) + 32, 0xA7398FF + 1);
     CHECK_EQ(policy(), -1);
     CHECK_STR(why, "win-range 6");
 }

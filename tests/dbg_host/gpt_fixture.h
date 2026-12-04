@@ -7,8 +7,8 @@
 #include <stddef.h>
 #include "nvme_gpt.h"
 
-#define GFX_WIN_FIRST 0xA000100ull
-#define GFX_WIN_LAST 0xE7798FFull
+#define GFX_WIN_FIRST 0x6000100ull
+#define GFX_WIN_LAST 0xA7798FFull
 
 #define GFX_ESP "C12A7328-F81F-11D2-BA4B-00A0C93EC93B"
 #define GFX_MSR "E3C9E316-0B5C-4DB8-817D-F92DF00215AE"
@@ -16,7 +16,7 @@
 #define GFX_WINRE "DE94BBA4-06D1-4D40-A16A-BFD50179D6AC"
 #define GFX_LINUX "0FC63DAF-8483-4772-8E79-3D69D8477DE4"
 
-/* NSZE 0xE8F5C29, backup array 0xE8F5C24, backup header 0xE8F5C28, last usable 0xE8F5C23. Slots 0-3 are Apple (OBLLLOG is the
+/* NSZE 0xA8F5C29, backup array 0xA8F5C24, backup header 0xA8F5C28, last usable 0xA8F5C23. Slots 0-3 are Apple (OBLLLOG is the
  * Basic Data entry in slot 2); with_windows adds ESP, MSR, Basic Data and WinRE in slots 4-7 filling GFX_WIN_FIRST..GFX_WIN_LAST.
  * v is what gpt_read returns for it. */
 void gfx_m5(struct gpt_raw *r, struct gpt_view *v, bool with_windows);

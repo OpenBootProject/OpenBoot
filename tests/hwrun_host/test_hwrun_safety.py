@@ -212,13 +212,13 @@ def test_a_label_that_is_running_is_not_taken_over(tmp_path):
 def test_the_internal_esp_is_seen_in_the_tail_of_a_line_whose_head_was_lost():
     ev = hw.Events()
     ev.console(0.5, "[uptime 3.0] boot: internal esp=184DEB02-559C-4FF4-9451-DC8E645CAD76 part=3")   # the image names its window's ESP before the launch
-    ev.console(1.0, r"/HD(3,GPT,184DEB02-559C-4FF4-9451-DC8E645CAD76,0xA1052F9,0x20000)/\EFI\BOOT\BOOTAA64.EFI.")
+    ev.console(1.0, r"/HD(3,GPT,184DEB02-559C-4FF4-9451-DC8E645CAD76,0x61052F9,0x20000)/\EFI\BOOT\BOOTAA64.EFI.")
     assert "internal-esp" in ev.seen
     ev = hw.Events()   # no ESP known: a line's tail proves nothing (a boot-device line is judged fail closed instead, see test_hwrun_site_config)
-    ev.console(1.0, r"/HD(3,GPT,184DEB02-559C-4FF4-9451-DC8E645CAD76,0xA1052F9,0x20000)/\EFI\BOOT\BOOTAA64.EFI.")
+    ev.console(1.0, r"/HD(3,GPT,184DEB02-559C-4FF4-9451-DC8E645CAD76,0x61052F9,0x20000)/\EFI\BOOT\BOOTAA64.EFI.")
     assert "internal-esp" not in ev.seen
     ev = hw.Events()
-    ev.console(1.0, "[uptime 37.066] gpt: part 2 first=0xa1052f9 type=c12a7328 uniq=184deb02-559c-4ff4-9451-dc8e645cad76 name=")
+    ev.console(1.0, "[uptime 37.066] gpt: part 2 first=0x61052f9 type=c12a7328 uniq=184deb02-559c-4ff4-9451-dc8e645cad76 name=")
     ev.console(1.1, "[uptime 37.154] gpt: uniq slot=2 184deb02-559c-4ff4-9451-dc8e645cad76")
     assert "internal-esp" not in ev.seen                       # OpenBoot's own GPT report names it in every boot
 

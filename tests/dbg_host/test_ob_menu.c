@@ -373,7 +373,7 @@ TEST(banner_empty_when_the_default_is_found_or_none_is_stored)
 static void recovery_shrunk(struct cx *c)
 {
     base(c);
-    st64(E(c, RECOVERY) + 40, 0xE8F5C23 - 0x1000); /* macOS shrank Recovery */
+    st64(E(c, RECOVERY) + 40, 0xA8F5C23 - 0x1000); /* macOS shrank Recovery */
     reread(c, true);
 }
 
@@ -408,7 +408,7 @@ TEST(accept_page_shown_on_apple_mismatch)
 
     /* an added entry and a removed one are lines of their own */
     memset(E(&c, 0), 0, 128);
-    put(&c, 6, GFX_LINUX, "77777777-0000-0000-0000-000000000001", 0xE800000, 0xE80FFFF);
+    put(&c, 6, GFX_LINUX, "77777777-0000-0000-0000-000000000001", 0xA800000, 0xA80FFFF);
     reread(&c, true);
     eval_accept(&a, &c, NULL, 0);
     CHECK_EQ(a.state, OBAC_OFFER);
@@ -488,7 +488,7 @@ TEST(accept_not_offered_when_geometry_fails)
 
     /* the Apple set differs and a foreign entry sits inside the Windows area */
     recovery_shrunk(&c);
-    put(&c, 5, GFX_LINUX, "88888888-0000-0000-0000-000000000001", 0xA020100, 0xA02A0FF);
+    put(&c, 5, GFX_LINUX, "88888888-0000-0000-0000-000000000001", 0x6020100, 0x602A0FF);
     reread(&c, true);
     eval_accept(&a, &c, NULL, 0);
     CHECK_EQ(a.state, OBAC_NOT_OFFERED);

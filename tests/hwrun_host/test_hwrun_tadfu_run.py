@@ -14,7 +14,7 @@ hw, m1 = T.hw, T.m1
 
 OLD_TAG, NEW_TAG = "a2830c6", "136b260"
 HANDING = "sideload image: handing over: tag=%s crc=0x%08x 0x%x bytes to 0x100055cc000, entry 0x100055cc800; the debug core stops, the new image starts\n"
-INTERNAL = "3rd party image[0] can be loaded after EndOfDxe: PciRoot(0x0)/Pci(0x0,0x0)/NVMe/HD(3,GPT,184DEB02-559C-4FF4-9451-DC8E645CAD76,0xA1252F9,0x1000)/\\EFI\\BOOT\\BOOTAA64.EFI"
+INTERNAL = "3rd party image[0] can be loaded after EndOfDxe: PciRoot(0x0)/Pci(0x0,0x0)/NVMe/HD(3,GPT,184DEB02-559C-4FF4-9451-DC8E645CAD76,0x61252F9,0x1000)/\\EFI\\BOOT\\BOOTAA64.EFI"
 STICK = "3rd party image[0] can be loaded after EndOfDxe: PciRoot(0x0)/USB(0x0,0x0)/USB(0x0,0x0)/HD(2,GPT,00000000-0000-4000-8000-000000000003,0x800,0x32000)/\\EFI\\BOOT\\BOOTAA64.EFI"
 
 

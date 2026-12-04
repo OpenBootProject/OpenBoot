@@ -74,10 +74,10 @@ TEST(derive_setup_result_with_new_guids)
 {
     static struct cx c;
     base(&c);
-    put(&c, 4, GFX_ESP, "11111111-0000-0000-0000-000000000001", 0xA000100, 0xA0200FF);
-    put(&c, 5, GFX_MSR, "11111111-0000-0000-0000-000000000002", 0xA020100, 0xA0210FF);
-    put(&c, 6, GFX_BASIC, "11111111-0000-0000-0000-000000000003", 0xA021100, 0xE7398FF);
-    put(&c, 7, GFX_WINRE, "11111111-0000-0000-0000-000000000004", 0xE739900, 0xE7798FF);
+    put(&c, 4, GFX_ESP, "11111111-0000-0000-0000-000000000001", 0x6000100, 0x60200FF);
+    put(&c, 5, GFX_MSR, "11111111-0000-0000-0000-000000000002", 0x6020100, 0x60210FF);
+    put(&c, 6, GFX_BASIC, "11111111-0000-0000-0000-000000000003", 0x6021100, 0xA7398FF);
+    put(&c, 7, GFX_WINRE, "11111111-0000-0000-0000-000000000004", 0xA739900, 0xA7798FF);
     reread(&c, true);
     accepts(&c); /* the slot does not name them */
     CHECK_EQ(c.esp[0], 0x11);
@@ -276,7 +276,7 @@ TEST(derive_windows_only_inside_the_area)
     refuses(&c, "straddle");
 
     base(&c); /* an APFS entry inside the area */
-    put(&c, 6, "7C3457EF-0000-11AA-AA11-00306543ECAC", "22222222-0000-0000-0000-000000000002", 0xA021100, 0xE7398FF);
+    put(&c, 6, "7C3457EF-0000-11AA-AA11-00306543ECAC", "22222222-0000-0000-0000-000000000002", 0x6021100, 0xA7398FF);
     reread(&c, true);
     reslot(&c, GFX_WIN_FIRST, GFX_WIN_LAST, c.v.e[2].uniq);
     refuses(&c, "type");
@@ -287,13 +287,13 @@ TEST(derive_esp_rules)
     static struct cx c;
 
     base(&c);
-    put(&c, 8, GFX_ESP, "22222222-0000-0000-0000-000000000003", 0xA030000, 0xA03FFFF);
+    put(&c, 8, GFX_ESP, "22222222-0000-0000-0000-000000000003", 0x6030000, 0x603FFFF);
     reread(&c, true);
     reslot(&c, GFX_WIN_FIRST, GFX_WIN_LAST, c.v.e[2].uniq);
     refuses(&c, "esp-dup");
 
     base(&c); /* an ESP outside the area, honestly part of the Apple set */
-    put(&c, 8, GFX_ESP, "22222222-0000-0000-0000-000000000004", 0xE790000, 0xE79FFFF);
+    put(&c, 8, GFX_ESP, "22222222-0000-0000-0000-000000000004", 0xA790000, 0xA79FFFF);
     reread(&c, true);
     reslot(&c, GFX_WIN_FIRST, GFX_WIN_LAST, c.v.e[2].uniq);
     refuses(&c, "esp-outside");
@@ -336,12 +336,12 @@ TEST(derive_apple_set_refusals)
     refuses(&c, "apple-entries");
 
     base(&c); /* Recovery rewritten: type and unique GUID of another kind */
-    put(&c, 3, "7C3457EF-0000-11AA-AA11-00306543ECAC", "33333333-0000-0000-0000-000000000001", 0xE7B5C2F, 0xE8F5C23);
+    put(&c, 3, "7C3457EF-0000-11AA-AA11-00306543ECAC", "33333333-0000-0000-0000-000000000001", 0xA7B5C2F, 0xA8F5C23);
     reread(&c, true);
     refuses(&c, "apple-entries");
 
     base(&c); /* an Apple entry added */
-    put(&c, 8, "7C3457EF-0000-11AA-AA11-00306543ECAC", "33333333-0000-0000-0000-000000000002", 0xE790000, 0xE79FFFF);
+    put(&c, 8, "7C3457EF-0000-11AA-AA11-00306543ECAC", "33333333-0000-0000-0000-000000000002", 0xA790000, 0xA79FFFF);
     reread(&c, true);
     refuses(&c, "apple-count");
 
@@ -359,8 +359,8 @@ TEST(derive_log_rules)
     memcpy(log_guid, c.v.e[2].uniq, 16);
     memcpy(E(&c, 8) + 16, log_guid, 16);
     memcpy(E(&c, 8), E(&c, 2), 16);
-    st64(E(&c, 8) + 32, 0xE790000);
-    st64(E(&c, 8) + 40, 0xE79FFFF);
+    st64(E(&c, 8) + 32, 0xA790000);
+    st64(E(&c, 8) + 40, 0xA79FFFF);
     reread(&c, true);
     refuses(&c, "log-dup");
 
@@ -370,7 +370,7 @@ TEST(derive_log_rules)
     refuses(&c, "log-inside");
 
     base(&c); /* the log range grows into Recovery */
-    st64(E(&c, 2) + 40, 0xE7B5C30);
+    st64(E(&c, 2) + 40, 0xA7B5C30);
     reread(&c, true);
     reslot(&c, GFX_WIN_FIRST, GFX_WIN_LAST, c.v.e[2].uniq);
     refuses(&c, "log-overlap");
@@ -568,7 +568,7 @@ TEST(ns_table_lists_every_namespace_and_the_bound_one_first)
     char line[512];
     u32 n;
 
-    idns_page(p1, 0xe8f5c29, 0, 0);
+    idns_page(p1, 0xa8f5c29, 0, 0);
     idns_page(p2, 0x4000, 0xab, 0xcd);
     idns_page(p3, 0, 0, 0);
     nvme_ns_ent_parse(&e[0], 1, p1);
@@ -577,7 +577,7 @@ TEST(ns_table_lists_every_namespace_and_the_bound_one_first)
     n = nvme_ns_table_format(line, sizeof line, e, 3);
     CHECK_EQ(n, strlen(line));
     CHECK_STR(line,
-              "nvme: ns table: nsid=1 nsze=0x000000000e8f5c29 nguid=00000000000000000000000000000000 eui64=0000000000000000"
+              "nvme: ns table: nsid=1 nsze=0x000000000a8f5c29 nguid=00000000000000000000000000000000 eui64=0000000000000000"
               " | nsid=2 nsze=0x0000000000004000 nguid=abababababababababababababababab eui64=cdcdcdcdcdcdcdcd"
               " | nsid=3 nsze=0x0000000000000000 nguid=00000000000000000000000000000000 eui64=0000000000000000 inactive\n");
 }

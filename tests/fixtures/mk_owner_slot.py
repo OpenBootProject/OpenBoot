@@ -22,8 +22,8 @@ import mkslot  # noqa: E402
 
 GPT_DUMP = os.path.join(ROOT, "tests", "dbg_host", "fixtures", "j716s_gpt_raw.bin")
 
-AREA = (168841977, 242083327)       # ESP first LBA .. WinRE last LBA of the fixture GPT
-LOG = (242718976, 242781183)        # the log volume entry
+AREA = (101733113, 174974463)       # ESP first LBA .. WinRE last LBA of the fixture GPT
+LOG = (175610112, 175672319)        # the log volume entry
 DISK_GUID = "bdc37d87-80b2-4e7a-a799-54e9b399789a"
 ESP_GUID = "184deb02-559c-4ff4-9451-dc8e645cad76"
 WIN_GUID = "ec97bba7-1960-41a8-99df-06694926396f"
@@ -32,7 +32,7 @@ WINRE_GUID = "fe25e3b0-7200-4f5f-a261-2c5d163dbcdd"
 LOG_GUID = "66157636-63d3-40c0-b613-7d47908757f2"
 VGID = "5a5a5a5a-5a5a-4a5a-9a5a-5a5a5a5a5a5a"
 INSTALL_ID = bytes.fromhex("00112233445566778899aabbccddeeff")
-NSZE = 244276265
+NSZE = 177167401
 
 
 def build():
