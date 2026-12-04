@@ -2,7 +2,8 @@
 # SPDX-FileCopyrightText: 2026 Sasha Kot
 """Installer entry: subcommands, preflight, plan, typed confirmation, verified backup, stage 1. Runner and prompts are injected.
 
-  obinstall [install] [--dry-run] [--no-log] [--stub-only] [--stop-before-handoff] [--backup-ack] --device <toml>
+  obinstall [install] [--dry-run] [--no-log] [--stub-only] [--stop-before-handoff] [--no-backup] [--shrink-to <size>]
+            [--local <release dir>] [--bundle <dir>] [--keyset <id>] [--device <toml>]
   obinstall update --vgid <install>            update the boot object of an existing OpenBoot group
   obinstall update --legacy-vgid <uuid>        the legacy group (an update target only, never selected by label)
   obinstall check                              derive verdict of every installed slot against the live table (read-only)
@@ -10,8 +11,10 @@
   obinstall handoff | verify                   their own parsers (handoff.py, verify.py)
   rollback, fw-refresh, capture                not in this build (exit 3)
 
-Order of an install: preflight (reads only) -> plan -> `--dry-run` stops here -> hooks available? -> typed `install` ->
-verified backup -> stage 1 steps (partition with the prediction gate first). Nothing is written before the typed word.
+Order of an install: preflight (reads only) -> plan -> partition preview (the exact commands and the prediction) -> `--dry-run`
+stops here -> hooks available? -> typed `install` -> prepare (release object, bundle, firmware, admin users: reads only) -> verified
+backup (or, with `--no-backup`, the loud typed words) -> stage 1 steps: partition (shrink first when asked, prediction gate before,
+re-read and recheck after), stub, seal, ESP, step 2. Nothing is written before the typed word.
 """
 import argparse
 import dataclasses
@@ -24,16 +27,21 @@ import accept  # noqa: E402
 import backup  # noqa: E402
 import diskutil  # noqa: E402
 import entry  # noqa: E402
+import hooks as hooks_mod  # noqa: E402
 import osenum  # noqa: E402
 import partition  # noqa: E402
+import gptread  # noqa: E402
+import predict  # noqa: E402
 import planner  # noqa: E402
 import preflight  # noqa: E402
+import resize as resize_mod  # noqa: E402
 import stage1  # noqa: E402
 import state as state_mod  # noqa: E402
 import sysinfo  # noqa: E402
 import ui  # noqa: E402
 from sysinfo import Refused  # noqa: E402
 
+DEFAULT_DEVICE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "devices", "t6050", "j716s.toml")
 NOT_IN_BUILD = ("rollback", "fw-refresh", "capture")
 SUBCOMMANDS = ("install", "update", "check", "accept-apple", "remove", "handoff", "verify") + NOT_IN_BUILD
 
@@ -61,16 +69,20 @@ def _parser():
     ap.add_argument("--vgid")
     ap.add_argument("--legacy-vgid")
     ap.add_argument("--state", default=None, help="state file (default: %s, or $OB_STATE)" % state_mod.DEFAULT_PATH)
-    ap.add_argument("--device", required=True, help="device descriptor (devices/<soc>/<board>.toml)")
+    ap.add_argument("--device", default=DEFAULT_DEVICE, help="device descriptor (devices/<soc>/<board>.toml; default: the release's)")
     ap.add_argument("--installed-keyset", default=None, help="update: the key-set id sealed in the installed seal.json")
     ap.add_argument("--new-keyset", default=None, help="update: the key-set id of the new object (the manifest's secureboot_keyset)")
-    ap.add_argument("--backup-ack", action="store_true", help="you hold your own verified backup (Time Machine)")
+    ap.add_argument("--backup-ack", action="store_true", help="accepted and ignored (kept for old command lines): the installer takes its own verified backup")
+    ap.add_argument("--no-backup", action="store_true", help="skip the installer's own verified backup (loud typed confirmation)")
+    ap.add_argument("--shrink-to", default=None, metavar="SIZE", help="shrink the running macOS's container to SIZE (300GB, 280GiB, 322122547200B or min) to make room")
+    ap.add_argument("--bundle", default=None, help="a directory that already holds the pinned restore bundle (stub-bundle.json)")
+    ap.add_argument("--keyset", default=None, help="the Secure Boot key-set id of the object (default: the manifest's secureboot_keyset)")
     ap.add_argument("--backup-dir", default=None)
     ap.add_argument("--no-log", action="store_true")
     ap.add_argument("--stub-only", action="store_true")
     ap.add_argument("--stop-before-handoff", action="store_true")
     ap.add_argument("--disk", default="disk0")
-    ap.add_argument("--local", default=None, help="a local release directory instead of the download")
+    ap.add_argument("--local", default=None, help="the release directory (openboot.bin, manifest.json); default $OB_RELEASE_DIR")
     return ap
 
 
@@ -86,7 +98,8 @@ def _collect(run, disk):
     return si, disk_raw, apfs_raw, osenum.groups(conts, texts)
 
 
-def main(argv, run=subprocess.run, ask=input, out=print, hooks=None, env=None, password=None, handoff_fn=None):
+def main(argv, run=subprocess.run, ask=input, out=print, hooks=None, env=None, password=None, handoff_fn=None, ctx_args=None):
+    """ctx_args: overrides of hooks.Ctx fields (tests: ops, esp_ops, transport, sealer, preboot, repair_dir, work_dir)."""
     argv = list(argv)
     if "--version-check" in argv:
         return version_check(out)
@@ -124,12 +137,29 @@ def main(argv, run=subprocess.run, ask=input, out=print, hooks=None, env=None, p
                 raise Refused("no volume group with VGID %s" % a.legacy_vgid)
             grps = [dataclasses.replace(x, legacy=True) if x is g else x for x in grps]
         target = a.vgid or a.legacy_vgid
+        if cmd == "install" and not target:  # an interrupted install of this tool resumes: its own stub is not "an existing install"
+            mine = (state_mod.load(state_path).get("install") or {}).get("vgid")
+            if mine:
+                grps = [x for x in grps if x.vgid.upper() != mine.upper()]
         if a.vgid and (osenum.find_openboot(grps, a.vgid) or osenum.Group("", "", (), "", False, False, False, False)).legacy:
             raise Refused("group %s is the legacy group: give it as --legacy-vgid" % a.vgid)
-        ack = a.backup_ack or a.dry_run
-        choice = {"backup_ack": ack, "vgid": target, "no_log": a.no_log, "stub_only": a.stub_only}
-        hooks = hooks if hooks is not None else entry.default_hooks(run, grps, a.disk)
+        # the installer takes its own verified backup (or `--no-backup` is typed for): the planner's acknowledgement is that
+        choice = {"backup_ack": True, "vgid": target, "no_log": a.no_log, "stub_only": a.stub_only}
+        board = os.path.splitext(os.path.basename(a.device))[0]
+        hctx = None
+        if hooks is None:
+            kw = dict(run=run, state_path=state_path, out=out, disk=a.disk, si=si, board=board,
+                      release_dir=a.local or (env if env is not None else os.environ).get("OB_RELEASE_DIR"),
+                      bundle_dir=a.bundle, groups=grps, keyset=a.keyset)
+            kw.update(ctx_args or {})
+            hctx = hooks_mod.Ctx(**kw)
+            hooks = entry.default_hooks(run, grps, a.disk, ctx=hctx)
         envp = hooks.get("ob:partition")
+        if a.shrink_to and cmd == "install" and not a.stub_only:
+            choice["resize"] = resize_mod.request(run, diskutil.parse_containers(apfs_raw), si.chosen_preboot_uuid, a.shrink_to, grps)
+            out("shrink: %s" % resize_mod.describe(choice["resize"], None))
+        elif a.shrink_to:
+            raise Refused("--shrink-to makes room for a Windows area: it is not used with --stub-only or `%s`" % cmd)
         opts = planner.partition_opts(choice)
 
         def space_check(gpt):
@@ -167,21 +197,32 @@ def main(argv, run=subprocess.run, ask=input, out=print, hooks=None, env=None, p
     ui.show_plan(out, pl.actions)
     if pl.manual_step2:
         out("step 2 is manual in 1TR for this group")
+    if pl.mode == "new" and envp is not None and state_mod.load(state_path).get("partition") is None:
+        try:  # the exact commands and the prediction, before the typed word (read-only)
+            stage1.preview(envp, pl.partition_opts, out)
+        except (partition.PlanRefused, predict.PredictRefused, gptread.GptError, Refused) as e:
+            out("REFUSED: %s" % e)
+            return 2
     if a.dry_run:
         return 0
     if cmd == "update":
         import keyset
         if not keyset.guard(a.installed_keyset, a.new_keyset, ask, out):
             return 2
-    if not a.backup_ack:
-        out("REFUSED: pass --backup-ack after a verified backup")
-        return 2
     for ac in pl.actions:
         if ac.stage == 1 and ac.cmd[0].startswith("ob:") and hooks.get(ac.cmd[0]) is None:
             out("REFUSED: step %s is not available in this build, nothing changed" % ac.cmd[0])
             return 3
     if not ui.confirm_install(ask, out):
         return 1
+    if a.no_backup and not ui.confirm_no_backup(ask, out):
+        return 1
+    if hctx is not None and pl.mode == "new":
+        try:  # every input of stages after the partitioning is read and checked now, while nothing has been written
+            hooks_mod.prepare(hctx)
+        except (hooks_mod.HookError, Refused) as e:
+            out("REFUSED: %s; nothing was written" % e)
+            return 2
     rc = _backup(run, out, state_path, grps, a)
     if rc:
         return rc
@@ -194,7 +235,13 @@ def main(argv, run=subprocess.run, ask=input, out=print, hooks=None, env=None, p
             if rc:
                 return rc
         elif ac.cmd[0].startswith("ob:"):
-            results[ac.cmd[0]] = hooks[ac.cmd[0]](ac)
+            try:
+                results[ac.cmd[0]] = hooks[ac.cmd[0]](ac)
+            except Exception as e:  # a hook failed after earlier steps wrote: say where it stands, never traceback
+                out("STOPPED at %s: %s" % (ac.cmd[0], e))
+                out("the state file records what was done; run the same command again to resume, "
+                    "or `obinstall remove --stub-only` to take back the stub and the ESP")
+                return 4
         else:
             r = run(list(ac.cmd))
             if r.returncode != 0:
@@ -222,6 +269,13 @@ def _backup(run, out, state_path, grps, a):
     rec = st.get("backup")
     if rec and rec.get("verified") and not backup.verify(rec["dir"], rec["files"]):
         out("resuming: the recorded backup in %s still verifies" % rec["dir"])
+        return 0
+    if a.no_backup:
+        state_mod.update(state_path, backup={"skipped": True, "verified": False})
+        out("no backup taken (--no-backup, confirmed)")
+        return 0
+    if rec and rec.get("skipped"):
+        out("resuming: this install runs without the installer's backup (--no-backup was confirmed before)")
         return 0
     if st.get("partition") is not None:
         out("REFUSED: stage 1 already started but its recorded backup is missing or changed; not taking a new one over a half-done disk")

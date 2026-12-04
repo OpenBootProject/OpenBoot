@@ -122,12 +122,24 @@ class T(unittest.TestCase):
 
     def test_nvram_calls_exact_single_install(self):
         self.go()
+        nv = [c for c in self.run.calls if c[0] == "nvram"]
+        self.assertEqual(nv, [["nvram", "FD403708-AA82-4678-8ABD-058176114E5A:ob-default=internal"],
+                              ["nvram", "FD403708-AA82-4678-8ABD-058176114E5A:ob-autoboot=0"]])
+
+    def test_pin_must_match_the_bytes(self):
+        with self.assertRaises(winprep.WinprepError):
+            winprep.run(ESP, N1, None, {"seal.json": b"{}"}, self.ops, None, self.run, None, out=self.out.append, pin=H(OLD))
+        self.assertEqual(self.ops.events, [])  # nothing mounted, nothing written
+        winprep.run(ESP, N1, None, {"seal.json": b"{}"}, self.ops, None, self.run, None, out=self.out.append, pin=H(N1))
+
+    def test_an_explicit_obnvram_writer_is_still_possible(self):
+        winprep.run(ESP, N1, None, {}, self.ops, None, self.run, None, obnvram="obnvram", out=self.out.append)
         nv = [c for c in self.run.calls if c[0] == "obnvram"]
         self.assertEqual(nv, [["obnvram", "set", "default", "internal"], ["obnvram", "set", "autoboot", "off"]])
 
     def test_winprep_no_nvram_when_other_install(self):
         self.go(other="31313131-3131-3131-3131-313131313131")
-        self.assertFalse([c for c in self.run.calls if c[0] == "obnvram"])
+        self.assertFalse([c for c in self.run.calls if c[0] in ("obnvram", "nvram")])
         self.assertIn("nvram: skipped (other install 31313131 owns the ob-* settings)", self.out)
 
     def test_repair_copy_is_root_only(self):

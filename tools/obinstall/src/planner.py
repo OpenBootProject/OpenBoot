@@ -40,10 +40,14 @@ def _align_down(v, a):
 
 def partition_opts(choice: dict) -> dict:
     """The request for partition.plan; preflight uses the same one to decide `no-space`."""
-    return {"stub_bytes": int(choice.get("stub_size", 2_500_000_000)),
-            "esp_bytes": int(choice.get("esp_size", 500_000_000)),
-            "basic_bytes": int(choice.get("windows_min", 64_000_000_000)),
-            "stub_only": bool(choice.get("stub_only")), "no_log": bool(choice.get("no_log"))}
+    o = {"stub_bytes": int(choice.get("stub_size", 2_500_000_000)),
+         "esp_bytes": int(choice.get("esp_size", 500_000_000)),
+         "basic_bytes": int(choice.get("windows_min", 64_000_000_000)),
+         "stub_only": bool(choice.get("stub_only")), "no_log": bool(choice.get("no_log"))}
+    rz = choice.get("resize")
+    if rz:  # the one shrink of the user's container (resize.request): exact bytes, partition.plan rounds to 1 MiB and checks it
+        o["resize"] = {k: rz[k] for k in ("container_guid", "new_bytes", "min_bytes")}
+    return o
 
 
 def plan(si: SysInfo, disk_plist: bytes, apfs_plist: bytes, grps: List[osenum.Group], choice: dict,

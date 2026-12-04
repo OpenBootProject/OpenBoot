@@ -9,7 +9,7 @@ the state on disk is always a complete old or a complete new one.
 import json
 import os
 
-STAGES = ("partitioned", "stub_built", "slot_filled", "step2_written")
+STAGES = ("partitioned", "stub_built", "slot_filled", "esp_prepared", "step2_written")
 DEFAULT_PATH = "/Library/Application Support/OpenBoot/state.json"
 
 

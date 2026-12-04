@@ -72,3 +72,16 @@ to the state before the run. Nothing else on the disk was touched. Device block 
 
 Not measured: that an `ob-*` value **survives a reboot** (the test variable was deleted before the reboot); `resizeContainer`
 on this disk; the hand-off (`bless`, `bputil`, `kmutil`) on a stub group.
+
+## Stub flow and resize on images (macOS 27.3 host, `hdiutil` images, 2026-12-04)
+
+Measured on throw-away disk images only (512-byte blocks, no real disk). Image-only facts are marked.
+
+| # | Fact | Evidence |
+|---|---|---|
+| S1 | `diskutil apfs resizeContainer <container> limits -plist` reports `CurrentSize`, `MinimumSizePreferred`, `MinimumSizeNoGuard` and `MaximumSize`; the installer uses the Preferred minimum as its floor (an empty image container reports Preferred equal to Current, so the image test uses the NoGuard one). | `partition_image_driver.py` scenario E. |
+| S2 | A container made by `addPartition APFS` holds one empty role-less volume. `changeVolumeRole <dev> D` and `rename` turn it into the Data volume; the installer never adds a fifth volume. | Roles `Data, System, Preboot, Recovery` and four volumes after the build. |
+| S3 | `addVolume ... -role S -groupWith <data>` works and prints a spurious error line for some roles; the volume is found again by name and role, not by exit code. | Run output. |
+| S4 | A container takes one volume per 512 MiB: four volumes need a container of at least 2 GiB, else `-69493` "can't add any more APFS Volumes". | A 1000 MiB stub failed at the third volume, a 2200 MiB one passed. |
+| S5 | `diskutil apfs list -plist` carries no `APFSVolumeGroupID` (probe D7): the group id comes from `diskutil info -plist` of each System or Data volume. Query only the stub container; `diskutil info` of a locked volume of another container can hang. | A hang on a real volume of the host, then a pass after the filter. |
+| S6 | The VolBootable fsctl and `chflags schg` need root. The image test runs as a normal user and skips the fsctl (EPERM) and uses `uchg` for the flag; both only on a path of the image. | Test log. |

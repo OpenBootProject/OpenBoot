@@ -26,6 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import devmap  # noqa: E402
 import fwrefresh  # noqa: E402
 
+
 FW_REL = os.path.join("EFI", "OpenBoot", "fw")
 INSTALL_REL = os.path.join("EFI", "OpenBoot", "install")
 NAME_OK = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
@@ -79,10 +80,16 @@ def _confined(root, rel):
 
 
 def run(esp_guid, n1, rollback_pin, install_files, ops, other_install=None, run_cmd=subprocess.run, repair_dir=None,
-        obnvram="obnvram", whole="disk0", out=print):
+        obnvram=None, whole="disk0", out=print, pin=None):
     """n1: the N1 bytes (digest = the slot pin). rollback_pin: sha256 hex of the rollback object's N1 or None.
-    install_files: {name: bytes} for \\EFI\\OpenBoot\\install. other_install: vgid text of another OpenBoot install, or None."""
-    pin = hashlib.sha256(n1).hexdigest()
+    install_files: {name: bytes} for \\EFI\\OpenBoot\\install. other_install: vgid text of another OpenBoot install, or None.
+    pin: the sealed slot's n1_sha256 (hex); the bytes must hash to it, else nothing is written (installer review M5).
+    The NVRAM defaults are written with plain `nvram GUID:name=value` (obnvram is not part of the installer tarball);
+    `obnvram` names another writer, called as `obnvram set default internal`."""
+    pin_n1 = hashlib.sha256(n1).hexdigest()
+    if pin is not None and pin != pin_n1:
+        raise WinprepError("the N1 bytes hash to %s, the slot pins %s; nothing written" % (pin_n1[:16], pin[:16]))
+    pin = pin_n1
     pins = [pin] + ([rollback_pin] if rollback_pin and rollback_pin != pin else [])
     for name in install_files:
         if not NAME_OK.match(name):
@@ -118,12 +125,17 @@ def refresh_set(fw_dir, pins, pin, n1, repair_dir):
 
 
 def nvram_defaults(run_cmd, other_install, obnvram, out):
-    """Exactly two obnvram calls for the only install; none when another install owns the settings."""
+    """Exactly two nvram writes for the only install; none when another install owns the settings."""
     if other_install:
         out("nvram: skipped (other install %s owns the ob-* settings)" % other_install[:8])
         return []
+    import nvkey
+    if obnvram:
+        calls = [[obnvram, "set", "default", "internal"], [obnvram, "set", "autoboot", "off"]]
+    else:
+        calls = [["nvram", "%s=internal" % nvkey.key("ob-default")], ["nvram", "%s=0" % nvkey.key("ob-autoboot")]]
     done = []
-    for argv in ([obnvram, "set", "default", "internal"], [obnvram, "set", "autoboot", "off"]):
+    for argv in calls:
         r = run_cmd(argv)
         if r.returncode != 0:
             raise WinprepError("%s failed" % " ".join(argv[1:]))

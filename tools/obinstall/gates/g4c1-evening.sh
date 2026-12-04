@@ -29,7 +29,7 @@ rollback() {
     gate_finish g4c1-evening
 }
 
-$OBI install --stub-only --no-log --stop-before-handoff --backup-ack > "$GATE_OUT/install.txt" 2>&1 < /dev/null \
+$OBI install --stub-only --no-log --stop-before-handoff > "$GATE_OUT/install.txt" 2>&1 < /dev/null \
     && gate_pass install-stub-only || { gate_fail install-stub-only "rc $?"; rollback; }
 # the prediction after the write must still be window for the new install and window/apple-entries for the others
 if grep -q '^prediction: new -> window$' "$GATE_OUT/install.txt"; then gate_pass prediction-new-window; else gate_fail prediction-new-window "no 'prediction: new -> window' line"; rollback; fi

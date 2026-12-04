@@ -179,15 +179,27 @@ class T(unittest.TestCase):
         rc = obmain.main(["--backup-ack", "--stub-only", "--no-log", "--device", self.devfile()], run=r, ask=lambda _: "no", out=lines.append, hooks=stub_hooks())
         self.assertEqual(rc, 1)
         self.assertFalse(any(a[0] in ("newfs_msdos",) or a[:2] == ("diskutil", "addPartition") for a in r.log))
-        # without --backup-ack: refused before the prompt
-        rc = obmain.main(["--device", self.devfile()], run=self.runner(), ask=lambda _: self.fail("prompted"),
-                         out=lines.append)
-        self.assertEqual(rc, 2)
+        # no flag is needed for the backup any more: the installer takes its own (or --no-backup is typed for); the prompt comes
+        r2 = self.runner()
+        rc = obmain.main(["--stub-only", "--no-log", "--device", self.devfile()], run=r2, ask=lambda _: "no", out=lines.append, hooks=stub_hooks())
+        self.assertEqual(rc, 1)
+        self.assertFalse(any(a[:2] == ("diskutil", "addPartition") for a in r2.log))
 
     def test_confirmed_run_without_partition_support_refuses_before_any_write(self):
+        import entry
         r = self.runner()
-        rc = obmain.main(["--backup-ack", "--stub-only", "--no-log", "--device", self.devfile()], run=r, ask=lambda _: "install", out=lambda x: None)
+        # an entry table that has only `ob:partition` (no ctx): the other steps have no hook, so nothing may start
+        rc = obmain.main(["--stub-only", "--no-log", "--device", self.devfile()], run=r, ask=lambda _: "install", out=lambda x: None,
+                         hooks=entry.default_hooks(r, [], "disk0"))
         self.assertEqual(rc, 3)
+        self.assertFalse(any(a[:2] == ("diskutil", "addPartition") for a in r.log))
+
+    def test_real_hooks_without_a_release_dir_refuse_before_any_write(self):
+        r = self.runner()
+        lines = []
+        rc = obmain.main(["--stub-only", "--no-log", "--device", self.devfile()], run=r, ask=lambda _: "install", out=lines.append, env={})
+        self.assertEqual(rc, 2, lines)
+        self.assertTrue(any("nothing was written" in x for x in lines), lines)
         self.assertFalse(any(a[:2] == ("diskutil", "addPartition") for a in r.log))
 
     def test_real_device_descriptor_gate(self):
