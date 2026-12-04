@@ -7,7 +7,7 @@
 #include "cpuperf_guard.h"
 #include "cpuperf_raise.h"
 #include "tsens_gts.h"
-#include "tsens_t6050.h"
+#include "soc/t6050/tsens_t6050.h"
 #include <string.h>
 
 /* the state of an armed, healthy guard on fresh G-TS data, cluster 1 at idx 0 */

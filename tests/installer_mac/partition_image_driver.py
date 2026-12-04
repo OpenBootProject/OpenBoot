@@ -5,22 +5,19 @@
 ESP content, step 2 staging) and `remove --stub-only` on a DISK IMAGE. Every disk-writing command is checked first: its target must be a slice, container or disk of the
 test image (diskutil: Virtual, Disk Image), otherwise the driver aborts. Needs OB_TEST_IMAGE=1 (512-byte LBAs: hdiutil
 cannot make 4096-byte images). Python 3.9 compatible. Usage: partition_image_driver.py <repo-root>"""
-import contextlib
 import hashlib
 import os
 import plistlib
-import re
-import shutil
 import subprocess
 import sys
-import tempfile
 
 ROOT = sys.argv[1]
 os.environ["OB_TEST_IMAGE"] = "1"
 for sub in ("tools/obinstall/src", "tools/slot"):
     sys.path.insert(0, os.path.join(ROOT, sub))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from imgtools import Guard, guarded_fsctl, image, info, make_bundle, sh, table  # noqa: E402
 import accept  # noqa: E402
-import gptread  # noqa: E402
 import hooks  # noqa: E402
 import resize  # noqa: E402
 import step2gen  # noqa: E402
@@ -39,118 +36,6 @@ def check(cond, msg):
     print(("ok   " if cond else "FAIL ") + msg)
     if not cond:
         FAILS.append(msg)
-
-
-def sh(*a):
-    r = subprocess.run(list(a), capture_output=True)
-    return r.returncode, r.stdout, r.stderr
-
-
-def info(tok):
-    rc, o, _ = sh("diskutil", "info", "-plist", tok)
-    return plistlib.loads(o) if rc == 0 and o else {}
-
-
-def is_image_disk(whole):
-    d = info(whole)
-    return d.get("VirtualOrPhysical") == "Virtual" and d.get("BusProtocol") == "Disk Image"
-
-
-def on_image(tok, disk):
-    """True when `tok` (slice, container reference, disk, /dev/ or /dev/r form) belongs to the test image `disk`."""
-    t = re.sub(r"^/dev/r?", "", str(tok))
-    d = info(t)
-    if not d:
-        return False
-    if is_image_disk(disk) is False:
-        return False
-    stores = d.get("APFSPhysicalStores") or []
-    if stores:  # a synthesized container: its physical stores must be slices of the image
-        return all(info(x["APFSPhysicalStore"]).get("ParentWholeDisk") == disk for x in stores)
-    return d.get("ParentWholeDisk", d.get("DeviceIdentifier")) == disk
-
-
-def mount_of(path):
-    """The mount point that holds `path` (diskutil answers for mount points, not for files)."""
-    p = os.path.realpath(path)
-    while not os.path.ismount(p):
-        p = os.path.dirname(p)
-    return p
-
-
-class Guard:
-    """Runner for the code under test: lets reads through, refuses any write whose target is not on the image."""
-
-    def __init__(self, disk):
-        self.disk = disk
-        self.writes = []
-
-    def __call__(self, argv, **kw):
-        a = list(argv)
-        tok = None
-        if a[:2] == ["diskutil", "addPartition"]:
-            tok = a[2]
-        elif a[:3] == ["diskutil", "apfs", "resizeContainer"] and a[4:5] == ["limits"]:
-            tok = None  # read only
-        elif a[:3] == ["diskutil", "apfs", "resizeContainer"] or a[:3] == ["diskutil", "apfs", "deleteContainer"]:
-            tok = a[3]
-        elif a[:3] in (["diskutil", "apfs", "addVolume"], ["diskutil", "apfs", "changeVolumeRole"]):
-            tok = a[3]
-        elif a[:2] == ["diskutil", "rename"]:
-            tok = a[2]
-        elif a[:2] == ["diskutil", "mount"]:
-            tok = a[-1]
-        elif a[:2] == ["diskutil", "unmount"]:
-            tok = a[2]
-        elif a[0] == "chflags":
-            # `schg` needs root; the test runs as a normal user, so the user flag stands in for it, on a path of the image only
-            if not on_image(mount_of(a[-1]), self.disk):
-                sys.exit("REFUSED: chflags target %s is not on the test disk image" % a[-1])
-            self.writes.append(a)
-            return subprocess.run(["chflags", "uchg" if a[1] == "schg" else a[1], a[-1]], **kw)
-        elif a[:2] == ["diskutil", "eraseVolume"]:
-            tok = a[4]
-        elif a[0] == "newfs_msdos":
-            tok = a[-1]
-        elif a[:2] == ["bless", "--getBoot"]:
-            pass  # read only
-        elif a[0] in ("bless", "nvram", "rm", "bputil", "kmutil"):
-            sys.exit("REFUSED: the image driver never runs %s" % a[0])
-        elif a[0] == "diskutil" and a[1] not in ("info", "list", "apfs") or a[:2] == ["diskutil", "apfs"] and a[2] not in ("list", "resizeContainer"):
-            sys.exit("REFUSED: unexpected diskutil verb %s" % a[1])
-        if tok is not None:
-            if not on_image(tok, self.disk):
-                sys.exit("REFUSED: %s is not on the test disk image %s" % (tok, self.disk))
-            self.writes.append(a)
-        return subprocess.run(a, **kw)
-
-
-@contextlib.contextmanager
-def image(layout):
-    w = tempfile.mkdtemp(prefix="obpart.")
-    disk = None
-    try:
-        img = os.path.join(w, "t.sparseimage")
-        rc, o, e = sh("hdiutil", "create", "-size", "8g", "-layout", "NONE", "-type", "SPARSE", img)
-        assert rc == 0, e
-        rc, o, e = sh("hdiutil", "attach", "-nomount", "-noverify", img)
-        assert rc == 0, e
-        disk = o.decode().split()[0].replace("/dev/", "")
-        d = info(disk)
-        assert d.get("VirtualOrPhysical") == "Virtual" and d.get("BusProtocol") == "Disk Image", "not an image"
-        assert d.get("DeviceBlockSize") == 512
-        rc, o, e = sh("diskutil", "partitionDisk", "/dev/" + disk, "GPT", *layout)
-        assert rc == 0, e
-        yield disk, w
-    finally:
-        if disk and info(disk).get("BusProtocol") == "Disk Image":
-            sh("hdiutil", "detach", "/dev/" + disk, "-force")
-        shutil.rmtree(w, ignore_errors=True)
-
-
-def table(disk):
-    g = accept.read_gpt(subprocess.run, disk)
-    return g, {e.unique.hex(): e.raw.hex() for e in g.entries}
 
 
 def ask_yes(prompt):
@@ -275,29 +160,6 @@ def scenario_protected_tail():
         check(rc in (0, 2), "stage 1 either refused or completed (rc %d)" % rc)
 
 
-def guarded_fsctl(disk):
-    """The VolBootable call of MacOps, allowed only on a path of the test image."""
-    import ctypes
-
-    def call(path, val):
-        if not on_image(mount_of(path), disk):
-            sys.exit("REFUSED: fsctl target %s is not on the test disk image" % path)
-        lib = ctypes.CDLL("libSystem.B.dylib", use_errno=True)
-        fn = lib.fsctl
-        fn.restype = ctypes.c_int
-        fn.argtypes = (ctypes.c_char_p, ctypes.c_ulong, ctypes.POINTER(ctypes.c_int), ctypes.c_uint)
-        v = ctypes.c_int(val)
-        if fn(os.fsencode(path), stub.MacOps.APFSIOC_VOL_BOOTABLE, ctypes.byref(v), 0) == -1:
-            if ctypes.get_errno() == 1 and os.geteuid() != 0:  # EPERM: the flag needs root; this test runs as a normal user
-                print("SKIP VolBootable fsctl: needs root (EPERM as uid %d); the call itself is made on a path of the image" % os.geteuid())
-                return None
-            raise stub.StubError("VolBootable fsctl failed, errno %d" % ctypes.get_errno())
-        back = ctypes.c_int(0)
-        fn(os.fsencode(path), stub.MacOps.APFSIOC_VOL_BOOTABLE, ctypes.byref(back), 0)
-        return back.value
-    return call
-
-
 def scenario_full_stage1():
     print("== E: the whole of stage 1 on an image: resize, partitions, stub volumes, sealed object, ESP, step 2, then rollback")
     import getpass
@@ -308,12 +170,7 @@ def scenario_full_stage1():
         guard = Guard(disk)
         user = getpass.getuser()
         # inputs (synthetic): bundle with a BaseSystem member, admin info, a release object, firmware bytes
-        bundle = os.path.join(w, "bundle")
-        os.makedirs(os.path.join(bundle, "BaseSystem"))
-        with open(os.path.join(bundle, "BaseSystem", "arm64eBaseSystem.dmg"), "wb") as f:
-            f.write(b"base system " * 100)
-        with open(os.path.join(bundle, "stub-bundle.json"), "w") as f:
-            f.write('{"build": "TESTBUILD", "version": "26.3", "members": {"BaseSystem/arm64eBaseSystem.dmg": "x"}}')
+        bundle = make_bundle(os.path.join(w, "bundle"))
         obj = bytearray(step2gen.KC_SIZE)
         obj[step2gen.PKG_OFF:step2gen.PKG_OFF + 8] = b"OBFDPKG1"
         n1 = b"synthetic n1 " * 50
@@ -326,7 +183,7 @@ def scenario_full_stage1():
                                 window_line="window=synthetic", n1_sha256=hashlib.sha256(prep.n1).hexdigest(), mode=1, vgid=vgid)
         st_path = os.path.join(w, "state.json")
         other = SimpleNamespace(vgid="EEEEEEEE-0000-0000-0000-0000000000AA", coih=True)  # keeps nvram out of the test
-        ctx = hooks.Ctx(run=guard, state_path=st_path, out=print, disk=disk, board="tboard", work_dir=os.path.join(w, "work"),
+        ctx = hooks.Ctx(run=guard, state_path=st_path, out=print, disk=disk, board="tboard", si=SimpleNamespace(chip_id=0x6050, board_id=0x0C), work_dir=os.path.join(w, "work"),
                         groups=[other], ops=stub.MacOps(guard, fsctl=guarded_fsctl(disk)), esp_ops=winprep.DiskutilOps(guard), sealer=sealer,
                         repair_dir=None, read_gpt=lambda: accept.read_gpt(subprocess.run, disk))
         ctx.prepared = hooks.Prepared(bytes(obj), b"synthetic tp", n1, bundle, "TESTBUILD", "26.3",

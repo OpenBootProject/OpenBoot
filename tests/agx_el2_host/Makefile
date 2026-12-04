@@ -57,7 +57,7 @@ SRC_restart := ../../win/agxkmd/core/agx_restart.c
 build/test_restart: CFLAGS += -I../../win/agxkmd/core
 SRC_reserve := $(S)/agx_reserve.c
 SRC_agxmap := $(S)/el2_agx_map.c $(S)/tz_map.c ../dbg_host/adt_shim.c ../dbg_host/ob_layout_stub.c
-SRC_agxmem := $(S)/dbg/dbg_hwprobe.c $(S)/dbg/dbg_util.c agxpwr_host.c $(S)/ptd_decode.c $(S)/tsens_t6050.c ../dbg_host/adt_shim.c ../../win/agxkmd/core/agx_diag_fmt.c ../../win/agxkmd/core/agx_crash.c
+SRC_agxmem := $(S)/dbg/dbg_hwprobe.c $(S)/dbg/dbg_util.c agxpwr_host.c $(S)/ptd_decode.c $(S)/soc/t6050/tsens_t6050.c ../dbg_host/adt_shim.c ../../win/agxkmd/core/agx_diag_fmt.c ../../win/agxkmd/core/agx_crash.c
 build/test_agxmem: CFLAGS += -DDBG_HOST -I../../include -I../../win/agxkmd/core
 # agxstat: the `hwprobe agxstat` resolver (dbg_hwprobe.c, the S1-H2-INIT gate): ps_gfx first, the three H1 rows only
 # when GFX is on, factual stop on off/fault/SError, no write path. Same objects as agxmem (the resolver file is shared).

@@ -9,7 +9,7 @@
 #define APCIE_SMCFN_H
 
 #include "types.h"
-#include "apcie_t6050_params.h"
+#include "soc/t6050/apcie_t6050_params.h"
 
 #define APCIE_TAG_PKW4 0x704b5734u /* 'pKW4' read as a little-endian u32 of the ADT bytes (record word 1) */
 

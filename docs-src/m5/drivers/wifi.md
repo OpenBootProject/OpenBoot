@@ -19,7 +19,7 @@ default image does not boot the module.
 ## How the code reaches it
 
 The boot code has a bounded bring-up engine for the PCIe root complex of this
-SoC (`openboot/src/apcie_t6050_*.c`: power-management rows, a controller stage
+SoC (`openboot/src/soc/t6050/apcie_t6050_*.c`: power-management rows, a controller stage
 and a module power write), driven by `openboot/src/wlan_boot.c`. EL2 boots the
 module from the firmware it is given (see below). The Windows driver
 (`win/obwlan`) then talks to the module over its ring transport as described on

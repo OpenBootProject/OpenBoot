@@ -44,7 +44,7 @@
 #endif
 #include "cpuperf_status.h"
 #include "cpuperf_svc.h"
-#include "cpuperf_t6050.h"
+#include "soc/t6050/cpuperf_t6050.h"
 #include "cpuperf_tick.h"
 #ifdef CPUPERF_FANS
 #include "fanctl.h"

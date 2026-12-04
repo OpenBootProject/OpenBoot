@@ -114,30 +114,30 @@ SRC_smcprobe := ../../openboot/src/smc_probe.c ../../openboot/src/smc_engine.c .
 SRC_cpuguard := ../../openboot/src/cpuperf_guard.c
 SRC_cpupsc := ../../openboot/src/cpuperf_psc.c fake_psc.c
 SRC_cpuaccw := ../../openboot/src/cpuperf_accw.c
-SRC_cpudata := ../../openboot/src/cpuperf_t6050.c ../../openboot/src/cpuperf_guard.c
-SRC_cpuperf := ../../openboot/src/cpuperf_policy.c ../../openboot/src/cpuperf_plan.c ../../openboot/src/cpuperf_psc.c ../../openboot/src/cpuperf_guard.c ../../openboot/src/cpuperf_t6050.c fake_psc.c
-SRC_cpusvc := ../../openboot/src/cpuperf_svc.c ../../openboot/src/cpuperf_raise.c ../../openboot/src/cpuperf_greq.c ../../openboot/src/cpuperf_policy.c ../../openboot/src/cpuperf_plan.c ../../openboot/src/cpuperf_psc.c ../../openboot/src/cpuperf_guard.c ../../openboot/src/cpuperf_t6050.c ../../openboot/src/smc_engine.c ../../openboot/src/smc_proto.c ../../openboot/src/smc_value.c fake_smc.c fake_psc.c ../../openboot/src/tsens_gts.c ../../openboot/src/tsens_t6050.c
+SRC_cpudata := ../../openboot/src/soc/t6050/cpuperf_t6050.c ../../openboot/src/cpuperf_guard.c
+SRC_cpuperf := ../../openboot/src/cpuperf_policy.c ../../openboot/src/cpuperf_plan.c ../../openboot/src/cpuperf_psc.c ../../openboot/src/cpuperf_guard.c ../../openboot/src/soc/t6050/cpuperf_t6050.c fake_psc.c
+SRC_cpusvc := ../../openboot/src/cpuperf_svc.c ../../openboot/src/cpuperf_raise.c ../../openboot/src/cpuperf_greq.c ../../openboot/src/cpuperf_policy.c ../../openboot/src/cpuperf_plan.c ../../openboot/src/cpuperf_psc.c ../../openboot/src/cpuperf_guard.c ../../openboot/src/soc/t6050/cpuperf_t6050.c ../../openboot/src/smc_engine.c ../../openboot/src/smc_proto.c ../../openboot/src/smc_value.c fake_smc.c fake_psc.c ../../openboot/src/tsens_gts.c ../../openboot/src/soc/t6050/tsens_t6050.c
 SRC_probeui :=
 SRC_cpuplan := ../../openboot/src/cpuperf_plan.c
-SRC_cpucppc := ../../openboot/src/cpuperf_policy.c ../../openboot/src/cpuperf_plan.c ../../openboot/src/cpuperf_psc.c ../../openboot/src/cpuperf_guard.c ../../openboot/src/cpuperf_t6050.c ../../openboot/src/cppc_model.c ../../openboot/src/cppc_ctr.c
-SRC_cpuraise := $(SRC_cpusvc) ../../openboot/src/tsens_gts.c ../../openboot/src/tsens_t6050.c
+SRC_cpucppc := ../../openboot/src/cpuperf_policy.c ../../openboot/src/cpuperf_plan.c ../../openboot/src/cpuperf_psc.c ../../openboot/src/cpuperf_guard.c ../../openboot/src/soc/t6050/cpuperf_t6050.c ../../openboot/src/cppc_model.c ../../openboot/src/cppc_ctr.c
+SRC_cpuraise := $(SRC_cpusvc) ../../openboot/src/tsens_gts.c ../../openboot/src/soc/t6050/tsens_t6050.c
 SRC_smcval := ../../openboot/src/smc_value.c
 SRC_el2cppc := ../../openboot/src/cppc_model.c ../../openboot/src/cppc_ctr.c
 SRC_el2cppcctr := ../../openboot/src/cppc_ctr.c ../../openboot/src/cppc_model.c
 SRC_ptddec := ../../openboot/src/ptd_decode.c
-SRC_tsens := ../../openboot/src/tsens_t6050.c
+SRC_tsens := ../../openboot/src/soc/t6050/tsens_t6050.c
 # B8-GUARD / plan BU4-2: the pure G-TS round over the 63 cluster sites and its seqlock carrier
-SRC_tsensgts := ../../openboot/src/tsens_gts.c ../../openboot/src/tsens_t6050.c ../../openboot/src/cpuperf_guard.c
+SRC_tsensgts := ../../openboot/src/tsens_gts.c ../../openboot/src/soc/t6050/tsens_t6050.c ../../openboot/src/cpuperf_guard.c
 # the G-TS producer of the EL2 service core (cpuperf_gts_host.c); its hardware glue is the test's recorders
-SRC_gtshost := ../../openboot/src/cpuperf_gts_host.c ../../openboot/src/tsens_gts.c ../../openboot/src/tsens_t6050.c ../../openboot/src/cpuperf_guard.c
+SRC_gtshost := ../../openboot/src/cpuperf_gts_host.c ../../openboot/src/tsens_gts.c ../../openboot/src/soc/t6050/tsens_t6050.c ../../openboot/src/cpuperf_guard.c
 GPUDIAG_SRC := ../../win/agxkmd/core/agx_crash.c ../../win/agxkmd/core/agx_diag_fmt.c
-SRC_hwprobe := $(GPUDIAG_SRC) $(D)/dbg_hwprobe.c $(D)/dbg_util.c fake_mem.c ../../openboot/src/ptd_decode.c ../../openboot/src/tsens_t6050.c adt_shim.c
+SRC_hwprobe := $(GPUDIAG_SRC) $(D)/dbg_hwprobe.c $(D)/dbg_util.c fake_mem.c ../../openboot/src/ptd_decode.c ../../openboot/src/soc/t6050/tsens_t6050.c adt_shim.c
 # M5A (plan 2026-11-15-pmp-m5a.md): the pure read-only resolver behind `hwprobe pmp`
 SRC_pmp_m5a := $(D)/dbg_pmp_m5a.c $(D)/dbg_util.c fake_mem.c
 # M5B (plan 2026-11-15-pmp-m5b.md): the pure patch/span/policy/write-set of `pmp-m5b`
 SRC_pmp_m5b := $(D)/dbg_pmp_m5b.c $(D)/dbg_util.c fake_mem.c
 # agxlog: the `hwprobe agxlog` reader (H2-INIT6 P-LOG) as a pure formatter over its own fixture (fake_mem for dbg_dmb)
-SRC_agxlog := $(GPUDIAG_SRC) $(D)/dbg_hwprobe.c $(D)/dbg_util.c fake_mem.c ../../openboot/src/ptd_decode.c ../../openboot/src/tsens_t6050.c adt_shim.c
+SRC_agxlog := $(GPUDIAG_SRC) $(D)/dbg_hwprobe.c $(D)/dbg_util.c fake_mem.c ../../openboot/src/ptd_decode.c ../../openboot/src/soc/t6050/tsens_t6050.c adt_shim.c
 SRC_cpuperfmon := $(D)/dbg_cpuperf.c $(D)/dbg_util.c fake_mem.c
 # B8-TICK (design.md section 26): the tick host and the dead-man of both hosts; built three times, without a switch (svc host),
 # with this stream's switch and with the svc-tick branch's switch (the test checks which host the headers select)
@@ -221,19 +221,19 @@ SRC_smcrestart := ../../openboot/src/smc_restart_core.c ../../openboot/src/smc_e
 SRC_mon_restart := $(SRC_mon) $(D)/dbg_cpuperf.c
 build/test_mon_restart: CFLAGS += -DCPUPERF_GUARD -DCPUPERF_RAISE -DSMC_PROBE_UI -DSMC_RESTART -DNVME_NO_WRITE=1
 build/test_mon_restart: SKIP := test_mon.c
-SRC_hwprobe_mon := $(SRC_mon) $(GPUDIAG_SRC) $(D)/dbg_hwprobe.c $(D)/dbg_pmp_m5a.c ../../openboot/src/ptd_decode.c ../../openboot/src/tsens_t6050.c adt_shim.c
+SRC_hwprobe_mon := $(SRC_mon) $(GPUDIAG_SRC) $(D)/dbg_hwprobe.c $(D)/dbg_pmp_m5a.c ../../openboot/src/ptd_decode.c ../../openboot/src/soc/t6050/tsens_t6050.c adt_shim.c
 build/test_hwprobe_mon: CFLAGS += -DHWPROBE -DNVME_NO_WRITE=1
 build/test_hwprobe_mon: SKIP := test_mon.c # the -MM pass names the included test_mon.c as a prerequisite; it is part of the one TU
 # M5C1: the pure ApplePMPv2 protocol engine and the six-tag write set
-SRC_pmp_m5c := ../../openboot/src/pmp_m5c.c ../../openboot/src/pmp_m5b_main.c $(D)/dbg_pmp_m5c.c $(D)/dbg_pmp_m5b.c $(D)/dbg_util.c fake_mem.c
+SRC_pmp_m5c := ../../openboot/src/soc/t6050/pmp_m5c.c ../../openboot/src/soc/t6050/pmp_m5b_main.c $(D)/dbg_pmp_m5c.c $(D)/dbg_pmp_m5b.c $(D)/dbg_util.c fake_mem.c
 build/test_pmp_m5c: CFLAGS += -DPMP_M5C -DPMP_M5B
 # M5C1 monitor group: the real command plus the real main-core run over a scripted fake firmware
-SRC_pmp_m5c_mon := $(SRC_mon) $(D)/dbg_pmp_m5c.c $(D)/dbg_pmp_m5b.c ../../openboot/src/pmp_m5c.c ../../openboot/src/pmp_m5b_main.c
+SRC_pmp_m5c_mon := $(SRC_mon) $(D)/dbg_pmp_m5c.c $(D)/dbg_pmp_m5b.c ../../openboot/src/soc/t6050/pmp_m5c.c ../../openboot/src/soc/t6050/pmp_m5b_main.c
 build/test_pmp_m5c_mon: CFLAGS += -DPMP_M5C -DPMP_M5B -DNVME_NO_WRITE=1
 build/test_pmp_m5c_mon: SKIP := test_mon.c
-# M5B: the monitor binding of `pmp-m5b`; the main-core half (src/pmp_m5b_main.c) runs with its ASC/RTKit/DART/IOVA
+# M5B: the monitor binding of `pmp-m5b`; the main-core half (src/soc/t6050/pmp_m5b_main.c) runs with its ASC/RTKit/DART/IOVA
 # calls stubbed by the test, and the test serves the posted DBG_CMD_PMP_M5B_START like dbg_main.c's dispatcher
-SRC_pmp_m5b_mon := $(SRC_mon) $(D)/dbg_pmp_m5b.c ../../openboot/src/pmp_m5b_main.c
+SRC_pmp_m5b_mon := $(SRC_mon) $(D)/dbg_pmp_m5b.c ../../openboot/src/soc/t6050/pmp_m5b_main.c
 build/test_pmp_m5b_mon: CFLAGS += -DPMP_M5B -DNVME_NO_WRITE=1
 build/test_pmp_m5b_mon: SKIP := test_mon.c
 # the HELLO/EPMAP-timeout partial path: the same test with a failing rtkit_boot_bounded

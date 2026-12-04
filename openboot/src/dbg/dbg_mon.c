@@ -21,7 +21,7 @@
 #ifdef HWPROBE
 #include "dbg/dbg_hwprobe.h"
 #include "dbg/dbg_pmp_m5a.h"
-#include "tsens_t6050.h"
+#include "soc/t6050/tsens_t6050.h"
 #include "adt.h"
 #include "memory.h"
 #endif
@@ -3442,7 +3442,7 @@ static int cmd_hwprobe(int argc, char **argv, struct dbg_mon_out *out)
  * PMP (plan 2026-11-15-pmp-m5b.md stage M5B). The
  * debug core validates the M5A layout (refuse a changed or malformed one), stores at most the two bootargs tags
  * DIDB/DIVD when different and takes the latch; the DART adoption, rtkit_boot_bounded (10 s, the sole RUN writer)
- * and the witnesses run on the MAIN CORE through the debug mailbox (DBG_CMD_PMP_M5B_START, src/pmp_m5b_main.c),
+ * and the witnesses run on the MAIN CORE through the debug mailbox (DBG_CMD_PMP_M5B_START, src/soc/t6050/pmp_m5b_main.c),
  * because the debug core may reference no ASC/RTKit/DART/IOVA code (check_boundary.sh). No mailbox write of our own
  * (the enable bits are already set), no asc_cpu_stop, no retry, no chainload; a timeout leaves a factual partial
  * result. One attempt per image: the latch below is taken before the first store. */
@@ -3729,7 +3729,7 @@ static int cmd_pmp_m5b(struct dbg_mon *m, int argc, char **argv, struct dbg_mon_
  * 2026-11-15-pmp-m5c1.md). The
  * debug core validates the M5A layout (refuse a changed or malformed one), stores at most the six macOS-parity
  * bootargs tags when different and takes the latch; the M5B preparation, the sole RUN, the endpoint-0x20 pump and
- * the witnesses run on the MAIN CORE through the debug mailbox (DBG_CMD_PMP_M5C_START, src/pmp_m5c.c), because the
+ * the witnesses run on the MAIN CORE through the debug mailbox (DBG_CMD_PMP_M5C_START, src/soc/t6050/pmp_m5c.c), because the
  * debug core may reference no ASC/RTKit/DART/IOVA code (check_boundary.sh). No v1 protocol, no 0x46 host registry
  * set, no CLPC vote, no mailbox write of our own, no asc_cpu_stop, no retry, no chainload; a timeout leaves a
  * factual partial result. One attempt per image: the latch below is taken before the first store. */

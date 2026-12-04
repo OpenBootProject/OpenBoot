@@ -7,7 +7,7 @@
 #include "dbg_test.h"
 #include "cpuperf_guard.h"
 #include "tsens_gts.h"
-#include "tsens_t6050.h"
+#include "soc/t6050/tsens_t6050.h"
 #include <pthread.h>
 #include <string.h>
 

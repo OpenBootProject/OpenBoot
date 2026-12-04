@@ -36,8 +36,8 @@
 #include "memory.h"
 #include "adt.h"
 #include "pmgr.h"
-#include "pmp_m5b_main.h"
-#include "pmp_m5c.h"
+#include "soc/t6050/pmp_m5b_main.h"
+#include "soc/t6050/pmp_m5c.h"
 #include "wlan_up.h"
 
 #if defined(PMP_M5B) && !defined(RELEASE)
@@ -985,7 +985,7 @@ void dbg_mbox_service(void)
             break;
 #if defined(PMP_M5B) && !defined(RELEASE)
         case DBG_CMD_PMP_M5B_START: {
-            /* the main-core half of `pmp-m5b` (src/pmp_m5b_main.c): dart adoption, the sole RUN through
+            /* the main-core half of `pmp-m5b` (src/soc/t6050/pmp_m5b_main.c): dart adoption, the sole RUN through
              * rtkit_boot_bounded and the witnesses. ASC/RTKit/DART/IOVA run here, never on the debug core. */
             static char text[sizeof ((struct dbg_mbox *)0)->rsp_text];
 
@@ -997,7 +997,7 @@ void dbg_mbox_service(void)
 #endif
 #if defined(PMP_M5C) && !defined(RELEASE)
         case DBG_CMD_PMP_M5C_START: {
-            /* the main-core half of `pmp-m5c` (src/pmp_m5c.c): the M5B preparation, the sole RUN, the endpoint-0x20
+            /* the main-core half of `pmp-m5c` (src/soc/t6050/pmp_m5c.c): the M5B preparation, the sole RUN, the endpoint-0x20
              * ApplePMPv2 pump and the witnesses. ASC/RTKit/DART/IOVA run here, never on the debug core. */
             static char text[sizeof ((struct dbg_mbox *)0)->rsp_text];
             struct pmp_m5c_io *iop = &pmp_m5c_io_main;

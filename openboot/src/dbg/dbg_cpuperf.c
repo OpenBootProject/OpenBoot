@@ -6,7 +6,7 @@
 #include "cpuperf_guard.h"
 #include "el2_lat.h"
 #include "cpuperf_policy.h"
-#include "cpuperf_t6050.h"
+#include "soc/t6050/cpuperf_t6050.h"
 #include "dbg/dbg_guard.h"
 #include "dbg/dbg_hw.h"
 #include "dbg/dbg_mbox.h"

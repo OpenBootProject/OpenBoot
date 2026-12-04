@@ -105,6 +105,8 @@ Generated images, device firmware, research artifacts and local work logs are no
 
 Questions and bring-up chat: [Discord](https://discord.gg/UFf2WC3HTv). Please do not share firmware, keys or other vendor files there or anywhere else.
 
+If you would like to support the work, see [Support the project](docs-src/project/support.md).
+
 ## Documentation and contributing
 
 Read the documentation at **[openbootproject.github.io/OpenBoot/](https://openbootproject.github.io/OpenBoot/)**, build the site locally (see Quick start) or start at [`docs-src/index.md`](docs-src/index.md); the builder is described in `tools/docs/CONTRACT.md`.

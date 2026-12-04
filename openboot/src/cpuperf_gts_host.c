@@ -4,7 +4,7 @@
  * native Windows driver. */
 #include "cpuperf_gts_host.h"
 #include "tsens_gts.h"
-#include "tsens_t6050.h"
+#include "soc/t6050/tsens_t6050.h"
 
 /* In .bss, not in the debug region: nothing here depends on the debug core, and a DARK boot has none. */
 struct tsens_gts_pub g_gts_pub;

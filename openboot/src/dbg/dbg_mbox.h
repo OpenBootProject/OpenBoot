@@ -311,10 +311,10 @@ enum dbg_cmd {
     DBG_CMD_CPUPERF_BIAS,   /* arg[0]: a signed offset in milli-C, as an s64 (CPUPERF_RAISE=1 builds): TEST ONLY, added to every guard reading */
     DBG_CMD_CPUPERF_FANS_HYBRID, /* no args (CPUPERF_FANS=1 builds): manual test mode: SMC auto until hot, then the curve (appended after BIAS: no command value moves) */
     DBG_CMD_PMP_M5B_START, /* no args (PMP_M5B=1, non-RELEASE builds): the main-core half of `pmp-m5b` — dart adopt,
-                            * rtkit_boot_bounded, witnesses (src/pmp_m5b_main.c); appended last: no command value moves */
+                            * rtkit_boot_bounded, witnesses (src/soc/t6050/pmp_m5b_main.c); appended last: no command value moves */
     DBG_CMD_PMP_M5C_START, /* no args (PMP_M5C=1, non-RELEASE builds): the main-core half of `pmp-m5c` — the M5B
                             * preparation, endpoint 0x20 start, the ApplePMPv2 pump and the PTD witnesses
-                            * (src/pmp_m5c.c); appended last: no command value moves */
+                            * (src/soc/t6050/pmp_m5c.c); appended last: no command value moves */
     DBG_CMD_TSOH2A, /* no args (TSO_GUEST=1 builds): the H2a read-only per-core D0 probe before any guest launch (tso_h2a.h); appended: no command value moves */
     DBG_CMD_ACTLR_TRY, /* no args (TSO_GUEST=1 builds): the transient H2 ACTLR write-and-restore attempt on the serving core's EL2 bank (tso_actlr_try.h); appended: no command value moves */
     DBG_CMD_NVME_S1_KC_START, /* no args (NVME_S1_KC_START=1 builds): the one-shot KC/arex ANS start with the BOOT_STATUS precheck deliberately bypassed, served by the main core only while it is parked in the halting image's wfe loop (nvme_s1.c); appended: no command value moves */

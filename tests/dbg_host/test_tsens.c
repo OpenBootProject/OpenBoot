@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Sasha Kot
 /* tsens_t6050.c: T6050 cluster temperature-sensor sites and decode (plan Task BU3-1). */
 #include "dbg_test.h"
-#include "tsens_t6050.h"
+#include "soc/t6050/tsens_t6050.h"
 #include <string.h>
 
 static int basefor(u32 c, u32 s)

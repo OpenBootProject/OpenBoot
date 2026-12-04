@@ -7,7 +7,7 @@
 #include "cpuperf_gts_host.h"
 #include "cpuperf_guard.h"
 #include "tsens_gts.h"
-#include "tsens_t6050.h"
+#include "soc/t6050/tsens_t6050.h"
 #include <string.h>
 
 #define MAXLOG 4096

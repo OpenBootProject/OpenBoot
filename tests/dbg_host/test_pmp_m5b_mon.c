@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Sasha Kot
 /* The monitor binding of `pmp-m5b` (dbg_mon.c under PMP_M5B, not RELEASE): the group is built with -DPMP_M5B and
  * includes test_mon.c for its fixture, so the real command runs over fake_mem.c. The main-core half is the real
- * src/pmp_m5b_main.c linked into the group; its ASC/RTKit/DART/IOVA calls are the stubs below (they record the
+ * src/soc/t6050/pmp_m5b_main.c linked into the group; its ASC/RTKit/DART/IOVA calls are the stubs below (they record the
  * calls and never touch memory), so the test drives the exact production split: the debug core validates, stores
  * and posts DBG_CMD_PMP_M5B_START, the test then runs pmp_m5b_main_run as the main core would and answers the
  * mailbox. rtkit_boot_bounded is the sole RUN and its result is a compile-time choice (the pmp_m5b_mon_fail group
@@ -18,7 +18,7 @@
 #include "asc.h"
 #include "dart.h"
 #include "iova.h"
-#include "pmp_m5b_main.h"
+#include "soc/t6050/pmp_m5b_main.h"
 #include "rtkit.h"
 
 static u8 mb_sram[0x100000];

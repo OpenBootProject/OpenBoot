@@ -8,7 +8,7 @@
 #include "dbg_test.h"
 #include "dbg/dbg_pmp_m5c.h"
 #include "pmp_m5a_span.h"
-#include "pmp_m5c.h"
+#include "soc/t6050/pmp_m5c.h"
 #include <stdio.h>
 #include <string.h>
 

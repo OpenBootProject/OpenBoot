@@ -12,7 +12,7 @@
 #include "cppc_model.h"
 #include "cpuperf_psc.h"
 #include "cpuperf_status.h"
-#include "cpuperf_t6050.h"
+#include "soc/t6050/cpuperf_t6050.h"
 #include "el2_guest_cfg.h" /* el2_resume_elr */
 #include "el2_mmio.h"
 #include "el2_vcpu.h"
