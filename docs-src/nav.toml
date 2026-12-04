@@ -74,6 +74,7 @@ title = "For Users"
 pages = [
   "users/index.md",
   "users/windows-setup.md",
+  "users/secure-boot.md",
   "start/prerequisites.md",
 ]
 
