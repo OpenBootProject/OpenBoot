@@ -5,6 +5,7 @@
 # and its adt.bin analysed by the host analyser equals the committed analysis.txt; every supported
 # descriptor has its fixture. Run without --devices it also proves the check can fail.
 set -eu
+self="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$root"
 devices=devices
@@ -73,18 +74,18 @@ if [ "$selftest" = 1 ]; then
     a="$tmp/devices/t6050/j716s/analysis.txt"
     cp "$a" "$tmp/a.orig"
     printf 'x' >>"$a"
-    if bash "$0" --devices "$tmp/devices" >/dev/null 2>&1; then
+    if bash "$self" --devices "$tmp/devices" >/dev/null 2>&1; then
         echo "FAIL: self-test: a changed golden was accepted"; exit 1
     fi
     echo "self-test: changed golden rejected"
     cp "$tmp/a.orig" "$a"
     mv "$tmp/devices/t6050/j716s.toml" "$tmp/j716s.toml"
-    if bash "$0" --devices "$tmp/devices" >/dev/null 2>&1; then
+    if bash "$self" --devices "$tmp/devices" >/dev/null 2>&1; then
         echo "FAIL: self-test: a missing descriptor was accepted"; exit 1
     fi
     echo "self-test: missing descriptor rejected"
     mv "$tmp/j716s.toml" "$tmp/devices/t6050/j716s.toml"
-    bash "$0" --devices "$tmp/devices" >/dev/null || { echo "FAIL: self-test: restored copy rejected"; exit 1; }
+    bash "$self" --devices "$tmp/devices" >/dev/null || { echo "FAIL: self-test: restored copy rejected"; exit 1; }
     echo "self-test: restored copy accepted"
 fi
 echo "check_device_fixtures: PASS"

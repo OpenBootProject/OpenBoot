@@ -99,6 +99,6 @@ jobs:
             exit 0
           fi
           export OB_IDENTITY_DIR="$RUNNER_TEMP/identity"
-          tools/repro/identity.sh build "$from" a --profiles G1,G2,G3,G3p
-          tools/repro/identity.sh build "$to" b --profiles G1,G2,G3,G3p
-          tools/repro/identity.sh compare a b
+          tools/repro/identity.sh build "$from" "$RUNNER_TEMP/a" --profiles G1,G2,G3,G3p
+          tools/repro/identity.sh build "$to" "$RUNNER_TEMP/b" --profiles G1,G2,G3,G3p
+          tools/repro/identity.sh compare "$RUNNER_TEMP/a" "$RUNNER_TEMP/b"

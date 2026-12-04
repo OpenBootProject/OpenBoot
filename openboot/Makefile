@@ -1914,7 +1914,7 @@ build-mtfw build/mtfw_sel &:
 	( mv -f build/mtfw_sel.tmp build/mtfw_sel && echo "  MTFW  build/mtfw_sel" )
 
 # src/dbg/../../build/dbg_cfg.h is how the .d files spell the header that src/dbg/dbg_config.h includes
-build-dbgcfg build/dbg_cfg.h src/dbg/../../build/dbg_cfg.h &:
+build-dbgcfg build/dbg_cfg.h src/dbg/../../build/dbg_cfg.h &: always_rebuild
 	$(QUIET)mkdir -p build
 	$(QUIET)( for i in $(DBG_CFG); do echo "#define $$i"; done; \
 	  for i in $(DBG_CFG_VAL); do echo "#define $${i%%=*} $${i#*=}"; done ) > build/dbg_cfg.tmp
