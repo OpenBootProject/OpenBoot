@@ -35,6 +35,24 @@ def safe_member(name):
     return name
 
 
+def relative_link_target(root, link):
+    """The target of the symlink `link` when it is relative and every step of it stays inside `root`, else None.
+    Checked twice: the lexical path (a '..' that climbs out of the tree) and the real path (a chain of links)."""
+    try:
+        target = os.readlink(link)
+    except OSError:
+        return None
+    if not target or target.startswith("/") or "\\" in target or "\0" in target:
+        return None
+    base = os.path.realpath(root)
+    lexical = os.path.normpath(os.path.join(os.path.realpath(os.path.dirname(link)), target))
+    if os.path.commonpath([lexical, base]) != base:
+        return None
+    if os.path.commonpath([os.path.realpath(link), base]) != base:
+        return None
+    return target
+
+
 class UrllibTransport:
     """Real transport. https only; refuses a server that ignores Range."""
 

@@ -282,15 +282,36 @@ class Stub(unittest.TestCase):
         self.setUp()
         stub.build("disk9", self.bundle, stub.AdminInfo("alice", admin_plist()), self.ops, out=self.out.append, chip_id=CHIP, board_id=BOARD)
         ps = plistlib.load(open(os.path.join(self.vols, "S", "System/Library/CoreServices/PlatformSupport.plist"), "rb"))
-        self.assertEqual(ps["SupportedBoardIds"], ["j999ap"])  # derived from the BuildManifest DeviceClass
+        self.assertEqual(ps["SupportedBoardIds"], ["J999AP"])  # derived from the BuildManifest DeviceClass
 
-    def test_real_platform_support_is_written_verbatim(self):
-        raw = plistlib.dumps({"SupportedBoardIds": ["a", "b"], "SupportedModelProperties": ["m"]})
-        self.build(platform_support=raw)
-        self.assertEqual(open(os.path.join(self.vols, "S", "System/Library/CoreServices/PlatformSupport.plist"), "rb").read(), raw)
+    def ps_bytes(self):
+        return open(os.path.join(self.vols, "S", "System/Library/CoreServices/PlatformSupport.plist"), "rb").read()
 
-    def test_empty_platform_support_refused_before_any_volume(self):
-        for raw in (plistlib.dumps({"SupportedBoardIds": []}), b"not a plist", plistlib.dumps([1])):
+    def test_platform_board_id_spelling(self):
+        self.assertEqual(stub.platform_board_id("j716sap"), "J716sAP")
+        self.assertEqual(stub.platform_board_id("j999ap"), "J999AP")
+        self.assertEqual(stub.platform_board_id("J716sAP"), "J716sAP")
+        self.assertEqual(stub.platform_board_id("odd"), "odd")  # not a <letter><digits...>ap class: unchanged
+
+    def test_real_platform_support_with_the_target_is_written_verbatim(self):
+        for ids in (["J999AP", "b"], ["j999ap"]):  # the match ignores case
+            self.setUp()
+            raw = plistlib.dumps({"SupportedBoardIds": ids, "SupportedModelProperties": ["m"]})
+            stub.build("disk9", self.bundle, stub.AdminInfo("alice", admin_plist()), self.ops, out=self.out.append, chip_id=CHIP, board_id=BOARD,
+                       platform_support=raw)
+            self.assertEqual(self.ps_bytes(), raw)
+
+    def test_real_platform_support_without_the_target_is_not_passed_through(self):
+        # the running macOS 27.3 file lists only VMM-x86_64
+        raw = plistlib.dumps({"SupportedBoardIds": ["VMM-x86_64"], "SupportedModelProperties": []})
+        for r in (raw, plistlib.dumps({"SupportedBoardIds": []})):
+            self.setUp()
+            stub.build("disk9", self.bundle, stub.AdminInfo("alice", admin_plist()), self.ops, out=self.out.append, chip_id=CHIP, board_id=BOARD,
+                       platform_support=r)
+            self.assertEqual(plistlib.loads(self.ps_bytes())["SupportedBoardIds"], ["J999AP"])
+
+    def test_unparsable_platform_support_refused_before_any_volume(self):
+        for raw in (b"not a plist", plistlib.dumps([1])):
             with self.assertRaises(stub.StubError):
                 self.build(platform_support=raw)
             self.assertEqual(self.ops.calls, [])

@@ -18,7 +18,7 @@ import test_hooks as TH  # noqa: E402
 import test_stub as TS  # noqa: E402
 
 NSIH = "ABCDEF0123456789"
-REAL_PS = plistlib.dumps({"SupportedBoardIds": ["j716sap", "j999ap"], "SupportedModelProperties": ["x"]})
+REAL_PS = plistlib.dumps({"SupportedBoardIds": ["J716sAP", "J999AP"], "SupportedModelProperties": ["x"]})
 
 
 class LocalFlow(TH.Flow):
@@ -70,9 +70,16 @@ class LocalFlow(TH.Flow):
         self.assertNotEqual(rc, 0)
         self.assertEqual(len(self.mac.vols), 0)
 
-    def test_empty_platform_list_refused(self):
+    def test_platform_list_without_the_target_is_derived_from_the_manifest(self):
         with open(self.ps, "wb") as f:
-            f.write(plistlib.dumps({"SupportedBoardIds": []}))
+            f.write(plistlib.dumps({"SupportedBoardIds": ["VMM-x86_64"]}))
+        rc = self.go(["--bundle", self.exp], platform_support_path=self.ps)
+        self.assertEqual(rc, 0, self.text())
+        self.assertEqual(plistlib.loads(self.stub_ps())["SupportedBoardIds"], ["J999AP"])
+
+    def test_unparsable_platform_file_refused(self):
+        with open(self.ps, "wb") as f:
+            f.write(b"junk")
         rc = self.go(["--bundle", self.exp], platform_support_path=self.ps)
         self.assertNotEqual(rc, 0)
         self.assertEqual(len(self.mac.vols), 0)

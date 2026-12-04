@@ -62,7 +62,7 @@ class Tree:
         r = self.vg + "/restore"
         write(r, "BuildManifest.plist", plistlib.dumps(manifest()))
         write(r, "SystemVersion.plist", plistlib.dumps(TS.SYSVER | {"ProductBuildVersion": BUILD}))
-        write(r, "RestoreVersion.plist", plistlib.dumps({"RestoreLongVersion": "26.3.1.2.3"}))
+        write(r, "RestoreVersion.plist", plistlib.dumps({"RestoreLongVersion": "26.3.1.2.3,0"}))
         write(r, "bootcaches.plist", b"restore-root-bootcaches")
         write(r, "Firmware/all_flash/iBoot.im4p", b"iboot")
         write(r, "kernelcache.release.t1", b"kc" * 100)
@@ -114,8 +114,27 @@ class Consistency(Base):
     def test_love_mismatch(self):
         self.refuses("local-source-mismatch", self.consistent, love="26.4.0.0.1,0")
 
-    def test_staged_update_refused(self):
-        write(self.t.pre, "staging/x", b"y")
+    def test_love_dotted_part_compared_on_both_sides(self):
+        # real Mac: the policy's love and RestoreLongVersion both read '26.3.35.5.18,0'; the old code split only love
+        self.assertEqual(self.consistent(love="26.3.1.2.3,0")["long_version"], "26.3.1.2.3,0")
+        write(self.t.vg + "/restore", "RestoreVersion.plist", plistlib.dumps({"RestoreLongVersion": "26.3.1.2.3"}))
+        self.consistent(love="26.3.1.2.3,0")
+
+    def test_staged_update_is_reported_not_refused(self):
+        # staged != applied: the running build stays authoritative while the active restore/ is the running build
+        write(self.t.pre, "staging/x/boot/NEW/f", b"y")
+        write(self.t.vg, "restore-staged/BuildManifest.plist", plistlib.dumps({"ProductBuildVersion": "NEWER"}))
+        r = self.consistent()
+        self.assertEqual(r["build"], BUILD)
+        self.assertEqual(r["staged_build"], "NEWER")
+        self.assertIn("Preboot/staging", r["staged"])
+        self.assertIn("Preboot/restore-staged", r["staged"])
+
+    def test_applied_update_refused(self):
+        # the active restore/ was replaced by the newer build: it no longer equals the running build
+        write(self.t.pre, "staging/x/boot/NEW/f", b"y")
+        write(self.t.vg + "/restore", "BuildManifest.plist", plistlib.dumps(dict(manifest(), ProductBuildVersion="NEWER")))
+        write(self.t.vg + "/restore", "SystemVersion.plist", plistlib.dumps(TS.SYSVER | {"ProductBuildVersion": "NEWER"}))
         self.refuses("local-source-mismatch", self.consistent)
 
     def test_active_nsih_not_the_policy_one(self):
@@ -160,6 +179,31 @@ class Members(Base):
     def test_stray_symlink_anywhere_refused(self):
         os.symlink("/etc", self.t.path("Firmware/stray"))
         self.refuses("local-source-symlink", self.check)
+
+    def test_relative_symlinks_inside_the_tree_accepted(self):
+        self.framework()
+        self.assertIn("Firmware/all_flash/iBoot.im4p", self.check()["present"])
+
+    def test_relative_escape_refused(self):
+        os.symlink("../../outside", self.t.path("Firmware/up"))
+        self.refuses("local-source-symlink", self.check)
+
+    def test_chain_escaping_through_a_link_refused(self):
+        os.symlink("a", self.t.path("b"))
+        os.symlink("../../x", self.t.path("a"))
+        self.refuses("local-source-symlink", self.check)
+
+    def test_absolute_symlink_refused(self):
+        os.symlink(self.t.path("meta.bin"), self.t.path("abs"))
+        self.refuses("local-source-symlink", self.check)
+
+    def framework(self):
+        fw = "Bootability/BootabilityBrain.framework"
+        write(self.t.vg + "/restore", fw + "/Versions/A/BootabilityBrain", b"bin")
+        write(self.t.vg + "/restore", fw + "/Versions/A/Resources/Info.plist", b"i")
+        os.symlink("A", self.t.path(fw + "/Versions/Current"))
+        os.symlink("Versions/Current/Resources", self.t.path(fw + "/Resources"))
+        os.symlink("Versions/Current/BootabilityBrain", self.t.path(fw + "/BootabilityBrain"))
 
     def test_path_escape_refused(self):
         m = manifest({"Evil": {"Info": {"Path": "../outside.bin"}}})
@@ -249,6 +293,41 @@ class Sizes(Base):
         self.assertEqual(LS.fit_verdict(b, usable=int(b * 0.5)), "D-L5")
 
 
+class Staging(Base):
+    def stage(self):
+        write(self.t.pre, "staging/%s/boot/NEW/f" % VG, b"s" * 1000)
+        write(self.t.vg, "restore-staged/BuildManifest.plist", b"r" * 300)
+        write(self.t.vg, "boot/NEWNSIH/x", b"n" * 200)
+        write(self.t.rec, "arm64eBaseSystem.dmg.staged", b"z" * 5000)
+        recvg = LS.os.path.join(LS.recovery_root_of(self.t.rec), VG)
+        write(recvg, "boot/NEWNSIH/y", b"q" * 700)
+        write(LS.recovery_root_of(self.t.rec), "staging/%s/z" % VG, b"w" * 40)
+
+    def test_sizes_exclude_staged_and_report_it_separately(self):
+        base = LS.measure(self.t.vg, NSIH, LS.find_basesystem(self.t.rec), LS.recovery_root_of(self.t.rec))
+        self.stage()
+        s = LS.measure(self.t.vg, NSIH, LS.find_basesystem(self.t.rec), LS.recovery_root_of(self.t.rec))
+        for k in ("restore", "boot", "recovery", "basesystem"):
+            self.assertEqual(s[k]["logical"], base[k]["logical"], k)
+        self.assertEqual(LS.budget(s), LS.budget(base))
+        st = s["staged"]
+        self.assertEqual(st["Preboot/staging"]["logical"], 1000)
+        self.assertEqual(st["Preboot/restore-staged"]["logical"], 300)
+        self.assertEqual(st["Preboot/boot/NEWNSIH"]["logical"], 200)
+        self.assertEqual(st["Recovery/arm64eBaseSystem.dmg.staged"]["logical"], 5000)
+        self.assertEqual(st["Recovery/boot/NEWNSIH"]["logical"], 700)
+        self.assertEqual(st["Recovery/staging"]["logical"], 40)
+
+    def test_inventory_prints_staged_line(self):
+        self.stage()
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = LS.main(["--inventory", "--vgid", VG, "--preboot", self.t.pre, "--recovery", self.t.rec, "--chip", hex(CHIP),
+                          "--board-id", hex(BOARD), "--running-build", BUILD, "--nsih", NSIH])
+        self.assertEqual(rc, 0)
+        self.assertIn("staged (not in budget)", buf.getvalue())
+
+
 class Export(Base):
     def export(self, **kw):
         self.out = os.path.join(self.tmp.name, "export")
@@ -271,7 +350,23 @@ class Export(Base):
                        chip_id=CHIP, board_id=BOARD)
         self.assertEqual(s.vgid, TS.GROUP)
         ps = plistlib.load(open(os.path.join(vols, "S", "System/Library/CoreServices/PlatformSupport.plist"), "rb"))
-        self.assertEqual(ps["SupportedBoardIds"], ["j999ap"])
+        self.assertEqual(ps["SupportedBoardIds"], ["J999AP"])
+
+    def test_export_keeps_symlinks_as_symlinks_and_stub_recreates_them(self):
+        Members.framework(self)
+        rec = self.export()
+        fw = "Bootability/BootabilityBrain.framework"
+        self.assertEqual(os.readlink(os.path.join(self.out, fw, "Resources")), "Versions/Current/Resources")
+        self.assertEqual(os.readlink(os.path.join(self.out, fw, "Versions", "Current")), "A")
+        self.assertEqual(rec["symlinks"][fw + "/Versions/Current"], "A")
+        self.assertNotIn(fw + "/Resources", rec["members"])
+        vols = os.path.join(self.tmp.name, "vols")
+        os.makedirs(vols)
+        stub.build("disk9", self.out, stub.AdminInfo("alice", TS.admin_plist()), TS.FakeOps(vols), out=lambda *_: None,
+                   chip_id=CHIP, board_id=BOARD)
+        rd = [os.path.join(r, d) for r, ds, _ in os.walk(os.path.join(vols, "B")) for d in ds if d == "BootabilityBrain.framework"][0]
+        self.assertEqual(os.readlink(os.path.join(rd, "Resources")), "Versions/Current/Resources")
+        self.assertTrue(os.path.isfile(os.path.join(rd, "Resources", "Info.plist")))
 
     def test_record_has_no_admin_data_and_no_boot_objects(self):
         write(self.t.vg, "var/db/AdminUserRecoveryInfo.plist", b"secret-user")

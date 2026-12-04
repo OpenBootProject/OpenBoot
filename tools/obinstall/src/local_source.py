@@ -13,6 +13,12 @@ the shape of the pinned bundle (`stub-bundle.json` + members), so `stub.build` a
 It reads and copies only. It never mounts anything read-write and has no network code. Refusals are LocalSourceError whose
 first word (`reason`) is stable: local-source-mismatch, -incomplete, -ambiguous, -symlink, -output, local-basesystem.
 Never copied or recorded: AdminUserRecoveryInfo.plist, boot/<nsih> objects (bless makes new ones for the stub).
+Symlinks: a relative link that stays inside restore/ (a framework's Versions/Current) is accepted and exported as a link,
+recorded under "symlinks" in stub-bundle.json; an absolute link or one that leaves the tree is refused.
+Staging: staged != applied. Preboot/staging, Preboot/<VGID>/restore-staged, boot/<nsih> of a not-active nsih (Preboot and
+Recovery), Recovery/staging and *.staged files are an update macOS downloaded but did not apply. They are not part of the
+size budget and are reported separately. The running build stays authoritative; the only refusal is an applied update, that
+is an active restore/ tree whose build differs from the running build (or a boot/active that is not the policy's nsih).
 [SECURITY-CRITICAL: refusal order, symlink and path confinement, read-only Recovery mount. Opus review.]
 """
 import argparse
@@ -23,6 +29,8 @@ import os
 import plistlib
 import shutil
 import sys
+
+import urlcache
 
 PREBOOT = "/System/Volumes/Preboot"
 SKIP_KEYS = ("BaseSystem", "OS", "Ap,SystemVolumeCanonicalMetadata", "RestoreRamDisk", "RestoreTrustCache")
@@ -60,7 +68,12 @@ def _build_matches(running, restore, extra):
 
 
 def check_consistency(preboot, vgid, running_build, love=None, nsih=None, version_extra=""):
-    """Step 0: one build everywhere, no staged update. -> {build, version, long_version, rsr_extra}. Reads only."""
+    """Step 0: one build everywhere, no applied update. -> {build, version, long_version, rsr_extra, staged, staged_build}. Reads only.
+
+    Identity of the build = ProductBuildVersion, which must be the same in the active restore/BuildManifest.plist, the active
+    restore/SystemVersion.plist and the running `sw_vers` (the RSR rule below aside); boot/active must be the policy's nsih
+    when given. `love` (bputil, e.g. '26.3.35.5.18,0') is only a cross-check: it and RestoreLongVersion (the same shape on a
+    real Mac) are compared on the dotted part before the comma, on both sides. A staged update is reported, not refused."""
     vg = os.path.join(preboot, vgid)
     r = os.path.join(vg, "restore")
     man = _load(os.path.join(r, "BuildManifest.plist"), "restore/BuildManifest.plist")
@@ -72,11 +85,9 @@ def check_consistency(preboot, vgid, running_build, love=None, nsih=None, versio
     if not _build_matches(running_build, mb, version_extra):
         raise LocalSourceError("local-source-mismatch", "running build %r, restore tree %r" % (running_build, mb))
     long_v = rv.get("RestoreLongVersion")
-    if love is not None and (not isinstance(long_v, str) or love.split(",")[0] != long_v):
+    if love is not None and (not isinstance(long_v, str) or love.split(",")[0] != long_v.split(",")[0]):
         raise LocalSourceError("local-source-mismatch", "policy version %r, restore tree %r" % (love, long_v))
-    staging = os.path.join(preboot, "staging")
-    if os.path.isdir(staging) and os.listdir(staging):
-        raise LocalSourceError("local-source-mismatch", "an update is staged (Preboot/staging is not empty); finish or discard it")
+    staged, staged_build = _staged(preboot, vg)
     if nsih is not None:
         try:
             with open(os.path.join(vg, "boot", "active"), "rb") as f:
@@ -85,7 +96,30 @@ def check_consistency(preboot, vgid, running_build, love=None, nsih=None, versio
             active = ""
         if active != nsih.upper():
             raise LocalSourceError("local-source-mismatch", "boot/active %r is not the policy's nsih %r (an update is prepared)" % (active, nsih))
-    return {"build": mb, "version": sv.get("ProductVersion", ""), "long_version": long_v, "rsr_extra": version_extra or ""}
+    return {"build": mb, "version": sv.get("ProductVersion", ""), "long_version": long_v, "rsr_extra": version_extra or "",
+            "staged": staged, "staged_build": staged_build}
+
+
+def _nonempty(p):
+    return os.path.isdir(p) and bool(os.listdir(p))
+
+
+def _staged(preboot, vg):
+    """Names of the staged-update leftovers present in Preboot, and the staged build when restore-staged names one."""
+    found = []
+    if _nonempty(os.path.join(preboot, "staging")):
+        found.append("Preboot/staging")
+    rs = os.path.join(vg, "restore-staged")
+    if _nonempty(rs):
+        found.append("Preboot/restore-staged")
+    build = None
+    try:
+        with open(os.path.join(rs, "BuildManifest.plist"), "rb") as f:
+            b = plistlib.load(f).get("ProductBuildVersion")
+        build = b if isinstance(b, str) else None
+    except (OSError, ValueError, AttributeError, plistlib.InvalidFileException):
+        pass
+    return found, build
 
 
 def _identity(manifest, chip_id, board_id):
@@ -118,13 +152,26 @@ def _safe_rel(rel):
         not any(p in ("", ".", "..") for p in rel.split("/"))
 
 
+def symlinks(restore):
+    """Every symlink under `restore` -> {relative path: target}. Relative links that stay inside the tree only (a framework's
+    Resources -> Versions/Current/Resources); an absolute link, or one that leaves the tree, is refused."""
+    out = {}
+    for root, dirs, files in os.walk(restore):
+        for n in dirs + files:
+            p = os.path.join(root, n)
+            if os.path.islink(p):
+                rel = os.path.relpath(p, restore).replace(os.sep, "/")
+                tgt = urlcache.relative_link_target(restore, p)
+                if tgt is None:
+                    raise LocalSourceError("local-source-symlink", rel)
+                out[rel] = tgt
+    return out
+
+
 def check_members(restore, manifest, chip_id, board_id):
     """Step 1: every component of the chip/board identity exists under `restore`. -> {present, restore_only_missing, variant}."""
     ident = _identity(manifest, chip_id, board_id)
-    for root, dirs, files in os.walk(restore):
-        for n in dirs + files:
-            if os.path.islink(os.path.join(root, n)):
-                raise LocalSourceError("local-source-symlink", os.path.relpath(os.path.join(root, n), restore))
+    symlinks(restore)
     present, only = [], []
     base = os.path.realpath(restore)
     for key, comp in sorted(ident.get("Manifest", {}).items()):
@@ -181,11 +228,16 @@ def recovery_mounted(run, dev):
         run(("diskutil", "unmount", dev), capture_output=True)
 
 
-def _tree_size(root, skip_prefix=None):
+def _tree_size(root, skip_prefix=None, skip=None):
+    """Logical and allocated bytes of the files under `root`, without `skip_prefix*` names and the directories `skip(path)` names."""
     logical = alloc = 0
-    for r, _d, files in os.walk(root):
+    for r, dirs, files in os.walk(root):
+        if skip:
+            dirs[:] = [d for d in dirs if not skip(os.path.join(r, d))]
         for n in files:
             if skip_prefix and n.startswith(skip_prefix):
+                continue
+            if skip and skip(os.path.join(r, n)):
                 continue
             st = os.lstat(os.path.join(r, n))
             logical += st.st_size
@@ -201,13 +253,49 @@ def recovery_root_of(firmware_dir):
     return d
 
 
+def _path_size(p):
+    if os.path.isdir(p):
+        return _tree_size(p)
+    st = os.lstat(p)
+    return {"logical": st.st_size, "allocated": getattr(st, "st_blocks", st.st_size // 512) * 512}
+
+
 def measure(vg_dir, nsih, basesystem, recovery_root):
-    """The four sizes of the budget: restore/, boot/<nsih> without kernelcache.custom.*, Recovery/<VGID>/, the BaseSystem file."""
+    """The sizes of the budget: restore/, boot/<nsih> without kernelcache.custom.*, Recovery/<VGID>/ of the ACTIVE build (no
+    boot/<other nsih>, no *.staged), the BaseSystem file. "staged" lists what a downloaded-but-not-applied update occupies
+    (Preboot/staging, restore-staged, boot/<other nsih> in Preboot and Recovery, Recovery/staging, *.staged); it is not in any
+    budget."""
     st = os.stat(basesystem)
+    vgname = os.path.basename(vg_dir)
+    rvg = os.path.join(recovery_root, vgname)
+    staged = {}
+
+    def other_boot(p):
+        return os.path.basename(os.path.dirname(p)) == "boot" and os.path.basename(p).upper() != nsih.upper() and \
+            os.path.basename(p) != "active"
+
+    def not_active(p):
+        return other_boot(p) or p.endswith(".staged")
+    cand = (("Preboot/staging", os.path.join(os.path.dirname(vg_dir), "staging")),
+            ("Preboot/restore-staged", os.path.join(vg_dir, "restore-staged")),
+            ("Recovery/staging", os.path.join(recovery_root, "staging")))
+    for label, p in cand:
+        if os.path.exists(p):
+            staged[label] = _path_size(p)
+    for label, base in (("Preboot", vg_dir), ("Recovery", rvg)):
+        bd = os.path.join(base, "boot")
+        for n in sorted(os.listdir(bd)) if os.path.isdir(bd) else ():
+            if n.upper() != nsih.upper() and n != "active" and os.path.isdir(os.path.join(bd, n)):
+                staged["%s/boot/%s" % (label, n)] = _path_size(os.path.join(bd, n))
+    for r, _d, files in os.walk(rvg):
+        for n in files:
+            if n.endswith(".staged"):
+                staged["Recovery/" + n] = _path_size(os.path.join(r, n))
     return {"restore": _tree_size(os.path.join(vg_dir, "restore")),
             "boot": _tree_size(os.path.join(vg_dir, "boot", nsih), "kernelcache.custom."),
-            "recovery": _tree_size(os.path.join(recovery_root, os.path.basename(vg_dir))),
-            "basesystem": {"logical": st.st_size, "allocated": getattr(st, "st_blocks", st.st_size // 512) * 512}}
+            "recovery": _tree_size(rvg, skip=not_active),
+            "basesystem": {"logical": st.st_size, "allocated": getattr(st, "st_blocks", st.st_size // 512) * 512},
+            "staged": staged}
 
 
 def budget(sizes, objects=2 * OBJECT_BYTES):
@@ -232,6 +320,12 @@ def _sha256_copy(src, dst):
     return h.hexdigest()
 
 
+def _copy_link(restore, out, rel, target):
+    dst = os.path.join(out, *rel.split("/"))
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    os.symlink(target, dst)
+
+
 def _prepare(vgid, preboot, recovery_dir, chip_id, board_id, running_build, love, nsih, version_extra):
     """All the checks, in order; nothing is written. -> (consistency, members, basesystem path)."""
     vg = os.path.join(preboot, vgid)
@@ -249,17 +343,23 @@ def export(vgid, preboot, recovery_dir, bootcaches, out, chip_id, board_id, boar
         raise LocalSourceError("local-source-output", "%s is not empty" % out)
     restore = os.path.join(preboot, vgid, "restore")
     members = {}
+    links = symlinks(restore)   # already validated by check_members; copied as links, not followed
     os.makedirs(out, exist_ok=True)
     for r, dirs, files in os.walk(restore):
         dirs.sort()
         for n in sorted(files):
             src = os.path.join(r, n)
+            if os.path.islink(src):
+                continue
             rel = os.path.relpath(src, restore).replace(os.sep, "/")
             members[rel] = _sha256_copy(src, os.path.join(out, *rel.split("/")))
+    for rel in sorted(links):
+        _copy_link(restore, out, rel, links[rel])
     members["usr/standalone/bootcaches.plist"] = _sha256_copy(bootcaches, os.path.join(out, "usr", "standalone", "bootcaches.plist"))
     members[BASE_MEMBER] = _sha256_copy(base, os.path.join(out, *BASE_MEMBER.split("/")))
     rec = {"build": c["build"], "version": c["version"], "board": board, "source": "local:" + vgid, "variant": m["variant"],
            "restore_only_missing": m["restore_only_missing"], "rsr_extra": c["rsr_extra"],
+           "symlinks": {k: links[k] for k in sorted(links)},
            "members": {k: members[k] for k in sorted(members)}, "firmware_src": {}}
     tmp = os.path.join(out, "stub-bundle.json.tmp")
     with open(tmp, "w") as f:
@@ -301,6 +401,10 @@ def main(argv=None):
             for k in ("restore", "boot", "recovery", "basesystem"):
                 print("size %-10s logical %d allocated %d" % (k, s[k]["logical"], s[k]["allocated"]))
             print("budget %d" % budget(s))
+            if c["staged"] or s["staged"]:
+                print("staged (not in budget) %s" % ", ".join("%s %d" % (k, v["logical"]) for k, v in sorted(s["staged"].items())))
+                if c["staged_build"]:
+                    print("staged build %s, running build %s stays authoritative" % (c["staged_build"], c["build"]))
         return 0
     except LocalSourceError as e:
         print("refused: %s" % e, file=sys.stderr)
