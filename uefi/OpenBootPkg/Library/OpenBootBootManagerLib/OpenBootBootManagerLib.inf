@@ -47,6 +47,5 @@
   gEfiSimpleFileSystemProtocolGuid
 
 [Pcd]
-  gOpenBootPkgTokenSpaceGuid.PcdOpenBootWindowsEspGuid  ## CONSUMES
   gOpenBootPkgTokenSpaceGuid.PcdOpenBootVansWinFirst    ## CONSUMES
   gOpenBootPkgTokenSpaceGuid.PcdOpenBootVansWinLast     ## CONSUMES

@@ -8,7 +8,6 @@
 #include <PiDxe.h>
 #include <Library/OpenBootHandoffLib.h>
 #include "../../openboot/src/edk2_handoff.h"
-#include "../../openboot/src/nvme_window_cfg.h"
 #include "../../openboot/src/psci.h"
 
 int boot_cpu_idx;
@@ -1520,7 +1519,7 @@ int main(void)
     /* bootpolicy: an EL2 layout with the BOOTPOLICY flag, the vANS window and target INTERNAL writes one type-17 record, the size of the extension, with the ESP GUID of the
      * layout (the chosen entry's); the validator accepts the handoff; without the flag there is no record */
     {
-        static const UINT8 esp[16] = NVME_WINDOW_ESP_GUID;
+        static const UINT8 esp[16] = {0x02, 0xeb, 0x4d, 0x18, 0x9c, 0x55, 0xf4, 0x4f, 0x94, 0x51, 0xdc, 0x8e, 0x64, 0x5c, 0xad, 0x76}; /* a synthetic ESP GUID */
         static const UINT8 stick[16] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
         OPENBOOT_BOOTPOLICY_EXTENSION *policy;
         EDK2_HANDOFF_LAYOUT saved = layout;
@@ -1566,6 +1565,30 @@ int main(void)
         layout.BootTarget = OPENBOOT_BOOT_TARGET_INTERNAL; /* INTERNAL names an ESP: a zero GUID is a build failure, never a guess */
         memset(layout.BootEspGuid, 0, 16);
         assert(edk2_handoff_build(adt, adt_size, &layout, handoff, 0x10000) != 0);
+        /* ESP pending: the ESP of the internal Windows is found in the window decided after the handoff is built. The record is written with a zero GUID (the validator
+         * refuses it as it stands) and edk2_handoff_set_boot_esp fills it and seals the CRC again, or downgrades the target to AUTO when the window holds no ESP */
+        layout.Flags |= EDK2_HANDOFF_LAYOUT_BOOT_ESP_PENDING;
+        assert(edk2_handoff_build(adt, adt_size, &layout, handoff, 0x10000) == 0);
+        assert(OpenBootHandoffValidate(handoff) != EFI_SUCCESS);
+        assert(edk2_handoff_set_boot_esp(handoff, esp));
+        assert(OpenBootHandoffValidate(handoff) == EFI_SUCCESS);
+        policy = (VOID *)OpenBootHandoffFindExtension(handoff, OPENBOOT_EXT_BOOTPOLICY);
+        assert(policy != NULL && policy->Target == OPENBOOT_BOOT_TARGET_INTERNAL && memcmp(&policy->EspGuid, esp, 16) == 0);
+        assert(!edk2_handoff_set_boot_esp(handoff, stick)); /* not pending any more: nothing changes */
+        assert(memcmp(&policy->EspGuid, esp, 16) == 0);
+        assert(edk2_handoff_build(adt, adt_size, &layout, handoff, 0x10000) == 0);
+        assert(edk2_handoff_set_boot_esp(handoff, NULL)); /* no ESP in the window: AUTO, still a valid handoff */
+        assert(OpenBootHandoffValidate(handoff) == EFI_SUCCESS);
+        policy = (VOID *)OpenBootHandoffFindExtension(handoff, OPENBOOT_EXT_BOOTPOLICY);
+        assert(policy != NULL && policy->Target == OPENBOOT_BOOT_TARGET_AUTO && policy->Flags == 0);
+        strcpy((char *)layout.BootLoader, "\\EFI\\debian\\grubaa64.efi"); /* a loader path pending with the ESP is dropped when the ESP is not found */
+        assert(edk2_handoff_build(adt, adt_size, &layout, handoff, 0x10000) == 0);
+        assert(edk2_handoff_set_boot_esp(handoff, (const UINT8[16]){0}));
+        assert(OpenBootHandoffValidate(handoff) == EFI_SUCCESS);
+        policy = (VOID *)OpenBootHandoffFindExtension(handoff, OPENBOOT_EXT_BOOTPOLICY);
+        assert(policy != NULL && policy->Target == OPENBOOT_BOOT_TARGET_AUTO && policy->Flags == 0 && policy->LoaderPath[0] == 0);
+        memset(layout.BootLoader, 0, sizeof(layout.BootLoader));
+        layout.Flags &= ~EDK2_HANDOFF_LAYOUT_BOOT_ESP_PENDING;
         memcpy(layout.BootEspGuid, esp, 16);
         layout.BootTarget = 4;
         assert(edk2_handoff_build(adt, adt_size, &layout, handoff, 0x10000) != 0);

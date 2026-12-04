@@ -48,6 +48,18 @@ clang "${CFLAGS[@]}" -I"$ROOT/openboot/src" \
   "$ROOT/openboot/src/edid.c" \
   "$ROOT/openboot/src/psci.c" \
   "$ROOT/openboot/src/agx_ext.c" \
+  "$ROOT/uefi/tests/test_handoff_bootesp.c" -o "$OUT/test_handoff_bootesp"
+"$OUT/test_handoff_bootesp"
+clang "${CFLAGS[@]}" -I"$ROOT/openboot/src" \
+  "$ROOT/uefi/OpenBootPkg/Library/OpenBootHandoffLib/HandoffValidate.c" \
+  "$ROOT/uefi/OpenBootPkg/Library/OpenBootPMURtcLib/OpenBootPMURtcLib.c" \
+  "$ROOT/openboot/src/edk2_handoff.c" \
+  "$ROOT/openboot/src/devtopo.c" \
+  "$ROOT/openboot/src/edk2_usbpt.c" \
+  "$ROOT/openboot/src/cpuspeed.c" \
+  "$ROOT/openboot/src/edid.c" \
+  "$ROOT/openboot/src/psci.c" \
+  "$ROOT/openboot/src/agx_ext.c" \
   "$ROOT/uefi/tests/test_handoff_producer.c" -o "$OUT/test_handoff_producer"
 "$OUT/test_handoff_producer"
 clang -std=c11 -Wall -Wextra -Werror -I"$ROOT/uefi/OpenBootPkg/Include" \

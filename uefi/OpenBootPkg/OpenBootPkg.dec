@@ -34,7 +34,3 @@
   # The vANS window [first, last] OpenBootNvmeDxe read from the mediator's info page; last 0 = none published.
   gOpenBootPkgTokenSpaceGuid.PcdOpenBootVansWinFirst|0|UINT64|0x00000003
   gOpenBootPkgTokenSpaceGuid.PcdOpenBootVansWinLast|0|UINT64|0x00000004
-
-[PcdsFixedAtBuild]
-  # GPT partition GUID of the one internal ESP the boot manager may offer; the zero GUID offers none.
-  gOpenBootPkgTokenSpaceGuid.PcdOpenBootWindowsEspGuid|{0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}|VOID*|0x00000002

@@ -2,9 +2,9 @@
   OpenBoot BDS policy: use the EDK II boot manager and register Windows only
   after its real loader has been found through SimpleFileSystem. Volumes are
   ranked: the internal ESP wholly inside the vANS window the mediator publishes
-  (or, with no window, the one whose GPT partition GUID is
-  PcdOpenBootWindowsEspGuid) first, then removable install media; other
-  internal volumes are not offered.
+  first (with no window, no internal volume is offered: nothing about the disk is
+  configured in the firmware), then removable install media; other internal
+  volumes are not offered.
 
   Only the options this file registers may boot. EDK II's own "UEFI ..." options (EfiBootManagerRefreshAllBootOption makes one per
   volume, e.g. "UEFI Misc Device" for the internal ESP's \EFI\BOOT\BOOTAA64.EFI) are deleted after every refresh and never tried:
@@ -159,8 +159,7 @@ GuidsEqual (
   Rank of a volume holding \EFI\Microsoft\Boot\bootmgfw.efi; lower first;
   MAX_UINT32 = not offered.
   0: an internal ESP-type volume wholly inside [WinFirst, WinLast]; with
-     WinLast == 0 (no window published), the internal volume whose GPT
-     partition GUID equals a non-zero ConfiguredEspGuid.
+     WinLast == 0 (no window published) no internal volume is offered.
   1: removable media with \OBMEDIA or a BCD (install stick).
   2: other removable media.
   3: with a Target of AUTO and a non-zero PolicyEspGuid, another internal ESP inside the window.
@@ -180,7 +179,6 @@ OpenBootWindowsBootRank (
   IN UINT64           WinFirst,
   IN UINT64           WinLast,
   IN CONST EFI_GUID  *GptPartGuid,
-  IN CONST EFI_GUID  *ConfiguredEspGuid,
   IN UINT32          Target,
   IN CONST EFI_GUID  *PolicyEspGuid
   )
@@ -212,10 +210,6 @@ OpenBootWindowsBootRank (
       return MAX_UINT32;
     }
     return ((PolicyEspGuid == NULL) || GuidIsZero (PolicyEspGuid) || PolicyMatch) ? 0 : 3;
-  }
-  if ((GptPartGuid != NULL) && (ConfiguredEspGuid != NULL) &&
-      !GuidIsZero (ConfiguredEspGuid) && GuidsEqual (GptPartGuid, ConfiguredEspGuid)) {
-    return 0;
   }
   return MAX_UINT32;
 }
@@ -805,7 +799,6 @@ RegisterWindowsBootOptions (
                           WinFirst,
                           WinLast,
                           Guid,
-                          (CONST EFI_GUID *)PcdGetPtr (PcdOpenBootWindowsEspGuid),
                           EffectiveTarget (Policy),
                           (Policy != NULL) ? &Policy->EspGuid : NULL
                           );

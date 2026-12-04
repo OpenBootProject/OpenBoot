@@ -26,9 +26,7 @@ EFI_GUID gEfiEndOfDxeEventGroupGuid;
 EFI_GUID gEfiBlockIoProtocolGuid;
 EFI_GUID gEfiPartTypeSystemPartGuid;
 
-static EFI_GUID test_esp_guid;
 static UINT64 test_win_first, test_win_last;
-#define _PCD_GET_MODE_PTR_PcdOpenBootWindowsEspGuid ((VOID *)&test_esp_guid)
 #define _PCD_GET_MODE_64_PcdOpenBootVansWinFirst test_win_first
 #define _PCD_GET_MODE_64_PcdOpenBootVansWinLast test_win_last
 
@@ -493,7 +491,6 @@ static void reset(unsigned SuccessOnCall)
     memset(block_io, 0, sizeof(block_io));
     memset(added_path, 0, sizeof(added_path));
     memset(added_position, 0, sizeof(added_position));
-    memset(&test_esp_guid, 0, sizeof(test_esp_guid));
     test_win_first = test_win_last = 0;
     end_path.Type = END_DEVICE_PATH_TYPE;
     end_path.SubType = END_ENTIRE_DEVICE_PATH_SUBTYPE;
@@ -620,47 +617,43 @@ static const EFI_GUID guid_zero;
 static void boot_rank_stick_only(void)
 {
     /* no internal candidate: the stick with install markers is first, a bare removable volume after it */
-    assert(OpenBootWindowsBootRank(TRUE, TRUE, FALSE, FALSE, 0, 0, 0, 0, NULL, &guid_zero, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == 1);
-    assert(OpenBootWindowsBootRank(TRUE, FALSE, TRUE, FALSE, 0, 0, 0, 0, NULL, &guid_zero, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == 1);
-    assert(OpenBootWindowsBootRank(TRUE, TRUE, TRUE, FALSE, 0, 0, WIN_FIRST, WIN_LAST, &guid_a, &guid_a, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == 1);
-    assert(OpenBootWindowsBootRank(TRUE, FALSE, FALSE, FALSE, 0, 0, 0, 0, NULL, &guid_zero, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == 2);
+    assert(OpenBootWindowsBootRank(TRUE, TRUE, FALSE, FALSE, 0, 0, 0, 0, NULL, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == 1);
+    assert(OpenBootWindowsBootRank(TRUE, FALSE, TRUE, FALSE, 0, 0, 0, 0, NULL, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == 1);
+    assert(OpenBootWindowsBootRank(TRUE, TRUE, TRUE, FALSE, 0, 0, WIN_FIRST, WIN_LAST, &guid_a, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == 1);
+    assert(OpenBootWindowsBootRank(TRUE, FALSE, FALSE, FALSE, 0, 0, 0, 0, NULL, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == 2);
 }
 
 static void boot_rank_internal_esp_inside_window_first(void)
 {
     /* the window ends are inside; media markers do not matter on a fixed disk */
-    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, TRUE, 1100, 1999, WIN_FIRST, WIN_LAST, &guid_b, &guid_zero, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == 0);
-    assert(OpenBootWindowsBootRank(FALSE, TRUE, TRUE, TRUE, WIN_FIRST, WIN_LAST, WIN_FIRST, WIN_LAST, &guid_b, &guid_zero, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == 0);
+    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, TRUE, 1100, 1999, WIN_FIRST, WIN_LAST, &guid_b, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == 0);
+    assert(OpenBootWindowsBootRank(FALSE, TRUE, TRUE, TRUE, WIN_FIRST, WIN_LAST, WIN_FIRST, WIN_LAST, &guid_b, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == 0);
 }
 
 static void boot_rank_esp_outside_window_never(void)
 {
-    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, TRUE, 10, 500, WIN_FIRST, WIN_LAST, &guid_b, &guid_zero, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == MAX_UINT32);
-    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, TRUE, 3000, 4000, WIN_FIRST, WIN_LAST, &guid_b, &guid_zero, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == MAX_UINT32);
+    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, TRUE, 10, 500, WIN_FIRST, WIN_LAST, &guid_b, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == MAX_UINT32);
+    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, TRUE, 3000, 4000, WIN_FIRST, WIN_LAST, &guid_b, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == MAX_UINT32);
     /* straddling either end, and a volume that has no HARDDRIVE node (first > last) */
-    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, TRUE, 900, 1500, WIN_FIRST, WIN_LAST, &guid_b, &guid_zero, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == MAX_UINT32);
-    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, TRUE, 1500, 2001, WIN_FIRST, WIN_LAST, &guid_b, &guid_zero, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == MAX_UINT32);
-    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, TRUE, 1, 0, WIN_FIRST, WIN_LAST, NULL, &guid_zero, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == MAX_UINT32);
+    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, TRUE, 900, 1500, WIN_FIRST, WIN_LAST, &guid_b, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == MAX_UINT32);
+    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, TRUE, 1500, 2001, WIN_FIRST, WIN_LAST, &guid_b, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == MAX_UINT32);
+    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, TRUE, 1, 0, WIN_FIRST, WIN_LAST, NULL, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == MAX_UINT32);
     /* with a window configured the ESP GUID does not offer a volume outside it */
-    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, TRUE, 10, 500, WIN_FIRST, WIN_LAST, &guid_a, &guid_a, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == MAX_UINT32);
+    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, TRUE, 10, 500, WIN_FIRST, WIN_LAST, &guid_a, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == MAX_UINT32);
 }
 
 static void boot_rank_internal_non_esp_never(void)
 {
-    assert(OpenBootWindowsBootRank(FALSE, FALSE, TRUE, FALSE, 1100, 1999, WIN_FIRST, WIN_LAST, &guid_b, &guid_zero, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == MAX_UINT32);
+    assert(OpenBootWindowsBootRank(FALSE, FALSE, TRUE, FALSE, 1100, 1999, WIN_FIRST, WIN_LAST, &guid_b, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == MAX_UINT32);
 }
 
-static void boot_rank_no_window_configured_guid(void)
+static void boot_rank_no_window_offers_no_internal_volume(void)
 {
-    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, FALSE, 0, 0, 0, 0, &guid_a, &guid_a, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == 0);
-    /* media markers do not matter on a fixed disk */
-    assert(OpenBootWindowsBootRank(FALSE, TRUE, TRUE, FALSE, 0, 0, 0, 0, &guid_a, &guid_a, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == 0);
-    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, FALSE, 0, 0, 0, 0, &guid_a, &guid_zero, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == MAX_UINT32);
-    /* a zero partition GUID must not match the zero default */
-    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, FALSE, 0, 0, 0, 0, &guid_zero, &guid_zero, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == MAX_UINT32);
-    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, FALSE, 0, 0, 0, 0, NULL, &guid_zero, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == MAX_UINT32);
-    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, FALSE, 0, 0, 0, 0, &guid_b, &guid_a, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == MAX_UINT32);
-    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, FALSE, 0, 0, 0, 0, NULL, &guid_a, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == MAX_UINT32);
+    /* with no window published (WinLast == 0) no internal volume is offered, whatever its GPT GUID or type: nothing about the disk is configured in the firmware */
+    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, FALSE, 0, 0, 0, 0, &guid_a, OPENBOOT_BOOT_TARGET_AUTO, &guid_a) == MAX_UINT32);
+    assert(OpenBootWindowsBootRank(FALSE, TRUE, TRUE, TRUE, 1100, 1999, 0, 0, &guid_a, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == MAX_UINT32);
+    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, FALSE, 0, 0, 0, 0, &guid_zero, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == MAX_UINT32);
+    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, FALSE, 0, 0, 0, 0, NULL, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == MAX_UINT32);
 }
 
 static void boot_order_internal_inside_window_before_stick(void)
@@ -745,21 +738,21 @@ static void unable_to_boot_registers_a_volume_once(void)
 static void boot_rank_policy_targets(void)
 {
     /* INTERNAL: only the in-window ESP whose GUID is the policy's */
-    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, TRUE, 1100, 1999, WIN_FIRST, WIN_LAST, &guid_a, &guid_zero, OPENBOOT_BOOT_TARGET_INTERNAL, &guid_a) == 0);
-    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, TRUE, 1100, 1999, WIN_FIRST, WIN_LAST, &guid_b, &guid_zero, OPENBOOT_BOOT_TARGET_INTERNAL, &guid_a) == MAX_UINT32);
-    assert(OpenBootWindowsBootRank(TRUE, TRUE, TRUE, FALSE, 0, 0, WIN_FIRST, WIN_LAST, NULL, &guid_zero, OPENBOOT_BOOT_TARGET_INTERNAL, &guid_a) == MAX_UINT32);
+    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, TRUE, 1100, 1999, WIN_FIRST, WIN_LAST, &guid_a, OPENBOOT_BOOT_TARGET_INTERNAL, &guid_a) == 0);
+    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, TRUE, 1100, 1999, WIN_FIRST, WIN_LAST, &guid_b, OPENBOOT_BOOT_TARGET_INTERNAL, &guid_a) == MAX_UINT32);
+    assert(OpenBootWindowsBootRank(TRUE, TRUE, TRUE, FALSE, 0, 0, WIN_FIRST, WIN_LAST, NULL, OPENBOOT_BOOT_TARGET_INTERNAL, &guid_a) == MAX_UINT32);
     /* REMOVABLE: removable media as today, no internal volume; a policy GUID names the one stick (a default that is a stick), none names any */
-    assert(OpenBootWindowsBootRank(TRUE, FALSE, TRUE, FALSE, 0, 0, WIN_FIRST, WIN_LAST, NULL, &guid_zero, OPENBOOT_BOOT_TARGET_REMOVABLE, &guid_zero) == 1);
-    assert(OpenBootWindowsBootRank(TRUE, FALSE, TRUE, FALSE, 0, 0, WIN_FIRST, WIN_LAST, &guid_b, &guid_zero, OPENBOOT_BOOT_TARGET_REMOVABLE, &guid_zero) == 1);
-    assert(OpenBootWindowsBootRank(TRUE, FALSE, TRUE, FALSE, 0, 0, WIN_FIRST, WIN_LAST, &guid_b, &guid_zero, OPENBOOT_BOOT_TARGET_REMOVABLE, &guid_b) == 1);
-    assert(OpenBootWindowsBootRank(TRUE, TRUE, TRUE, FALSE, 0, 0, WIN_FIRST, WIN_LAST, &guid_a, &guid_zero, OPENBOOT_BOOT_TARGET_REMOVABLE, &guid_b) == MAX_UINT32);
-    assert(OpenBootWindowsBootRank(TRUE, FALSE, TRUE, FALSE, 0, 0, WIN_FIRST, WIN_LAST, NULL, &guid_zero, OPENBOOT_BOOT_TARGET_REMOVABLE, &guid_b) == MAX_UINT32);
-    assert(OpenBootWindowsBootRank(TRUE, FALSE, TRUE, FALSE, 0, 0, WIN_FIRST, WIN_LAST, &guid_a, &guid_zero, OPENBOOT_BOOT_TARGET_AUTO, &guid_b) == 1);   /* only REMOVABLE names a stick */
-    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, TRUE, 1100, 1999, WIN_FIRST, WIN_LAST, &guid_a, &guid_zero, OPENBOOT_BOOT_TARGET_REMOVABLE, &guid_a) == MAX_UINT32);
+    assert(OpenBootWindowsBootRank(TRUE, FALSE, TRUE, FALSE, 0, 0, WIN_FIRST, WIN_LAST, NULL, OPENBOOT_BOOT_TARGET_REMOVABLE, &guid_zero) == 1);
+    assert(OpenBootWindowsBootRank(TRUE, FALSE, TRUE, FALSE, 0, 0, WIN_FIRST, WIN_LAST, &guid_b, OPENBOOT_BOOT_TARGET_REMOVABLE, &guid_zero) == 1);
+    assert(OpenBootWindowsBootRank(TRUE, FALSE, TRUE, FALSE, 0, 0, WIN_FIRST, WIN_LAST, &guid_b, OPENBOOT_BOOT_TARGET_REMOVABLE, &guid_b) == 1);
+    assert(OpenBootWindowsBootRank(TRUE, TRUE, TRUE, FALSE, 0, 0, WIN_FIRST, WIN_LAST, &guid_a, OPENBOOT_BOOT_TARGET_REMOVABLE, &guid_b) == MAX_UINT32);
+    assert(OpenBootWindowsBootRank(TRUE, FALSE, TRUE, FALSE, 0, 0, WIN_FIRST, WIN_LAST, NULL, OPENBOOT_BOOT_TARGET_REMOVABLE, &guid_b) == MAX_UINT32);
+    assert(OpenBootWindowsBootRank(TRUE, FALSE, TRUE, FALSE, 0, 0, WIN_FIRST, WIN_LAST, &guid_a, OPENBOOT_BOOT_TARGET_AUTO, &guid_b) == 1);   /* only REMOVABLE names a stick */
+    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, TRUE, 1100, 1999, WIN_FIRST, WIN_LAST, &guid_a, OPENBOOT_BOOT_TARGET_REMOVABLE, &guid_a) == MAX_UINT32);
     /* AUTO with a policy GUID: the match first, another in-window ESP after the removable media */
-    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, TRUE, 1100, 1999, WIN_FIRST, WIN_LAST, &guid_a, &guid_zero, OPENBOOT_BOOT_TARGET_AUTO, &guid_a) == 0);
-    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, TRUE, 1100, 1999, WIN_FIRST, WIN_LAST, &guid_b, &guid_zero, OPENBOOT_BOOT_TARGET_AUTO, &guid_a) == 3);
-    assert(OpenBootWindowsBootRank(TRUE, FALSE, FALSE, FALSE, 0, 0, WIN_FIRST, WIN_LAST, NULL, &guid_zero, OPENBOOT_BOOT_TARGET_AUTO, &guid_a) == 2);
+    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, TRUE, 1100, 1999, WIN_FIRST, WIN_LAST, &guid_a, OPENBOOT_BOOT_TARGET_AUTO, &guid_a) == 0);
+    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, TRUE, 1100, 1999, WIN_FIRST, WIN_LAST, &guid_b, OPENBOOT_BOOT_TARGET_AUTO, &guid_a) == 3);
+    assert(OpenBootWindowsBootRank(TRUE, FALSE, FALSE, FALSE, 0, 0, WIN_FIRST, WIN_LAST, NULL, OPENBOOT_BOOT_TARGET_AUTO, &guid_a) == 2);
 }
 
 static void boot_order_internal_policy_offers_only_the_named_esp(void)
@@ -1824,7 +1817,7 @@ int main(void)
     boot_rank_internal_esp_inside_window_first();
     boot_rank_esp_outside_window_never();
     boot_rank_internal_non_esp_never();
-    boot_rank_no_window_configured_guid();
+    boot_rank_no_window_offers_no_internal_volume();
     boot_order_internal_inside_window_before_stick();
     boot_rank_policy_targets();
     boot_order_internal_policy_offers_only_the_named_esp();
