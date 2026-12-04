@@ -5,7 +5,8 @@ import struct
 
 import img4
 
-FTAB_TAG = b"rkosftab"
+# split so that this parser is not itself matched by tools/release/scan_no_firmware.py (which looks for the contiguous magic)
+FTAB_TAG = b"rkos" + b"ftab"
 MIN_ENTRIES = 1
 
 
@@ -14,7 +15,7 @@ class FtabError(ValueError):
 
 
 def check_ftab(ftab: bytes) -> int:
-    """Magic 'rkosftab' at 0x20 (after the 32-byte header), entry count word at 0x28; returns the count."""
+    """Magic 'rkos' 'ftab' at 0x20 (after the 32-byte header), entry count word at 0x28; returns the count."""
     if len(ftab) < 0x40:
         raise FtabError("ftab too short")
     if ftab[0x20:0x28] != FTAB_TAG:

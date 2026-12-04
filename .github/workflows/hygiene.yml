@@ -67,10 +67,10 @@ jobs:
       - name: SPDX headers on sources
         run: |
           missing=0
-          for f in $(git ls-files '*.c' '*.h' '*.S' '*.rs' '*.py' '*.sh' '*.ld'); do
+          while IFS= read -r -d '' f; do
             case "$f" in uefi/edk2/*|tests/*/fixtures/*) continue;; esac   # fixtures are byte-exact copies, covered by .reuse/dep5
             # REUSE-IgnoreStart
             head -n 40 "$f" | grep -q 'SPDX-License-Identifier:' || { echo "no SPDX: $f"; missing=1; }
             # REUSE-IgnoreEnd
-          done
+          done < <(git ls-files -z '*.c' '*.h' '*.S' '*.rs' '*.py' '*.sh' '*.ld')
           exit $missing
