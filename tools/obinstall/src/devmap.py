@@ -20,8 +20,9 @@ def guid_text(g) -> str:
     return str(uuid.UUID(g)).upper()
 
 
-def resolve(guid, run=subprocess.run, whole="disk0") -> str:
-    """Fresh `diskutil info -plist <GUID>` per call. Refuses when diskutil does not report that GUID for a slice of `whole`."""
+def resolve(guid, run=subprocess.run, whole="disk0", size=None) -> str:
+    """Fresh `diskutil info -plist <GUID>` per call. Refuses when diskutil does not report that GUID for a slice of `whole`
+    (the key must be present), or, when `size` (bytes) is given, when the slice size differs from it."""
     want = guid_text(guid)
     r = run(["diskutil", "info", "-plist", want], capture_output=True)
     if r.returncode != 0 or not r.stdout:
@@ -33,6 +34,8 @@ def resolve(guid, run=subprocess.run, whole="disk0") -> str:
     dev = d.get("DeviceIdentifier", "")
     if not DEV_RE.match(dev):
         raise DevmapError("%s is not a partition slice" % dev)
-    if d.get("ParentWholeDisk", whole) != whole:
-        raise DevmapError("%s is not on %s" % (dev, whole))
+    if d.get("ParentWholeDisk") != whole:
+        raise DevmapError("%s is not on %s (ParentWholeDisk=%r)" % (dev, whole, d.get("ParentWholeDisk")))
+    if size is not None and d.get("TotalSize") != size:
+        raise DevmapError("%s has %r bytes, the partition table says %d" % (dev, d.get("TotalSize"), size))
     return dev

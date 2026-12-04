@@ -6,7 +6,6 @@ from dataclasses import dataclass, field
 from typing import List, Optional
 
 MIB = 1 << 20
-GPT_RESERVE = 1 * MIB  # tail kept for the backup GPT and alignment slack
 
 
 @dataclass(frozen=True)
@@ -58,12 +57,6 @@ def internal_disk(disks: List[Disk], dev: str = "disk0") -> Disk:
         if d.device == dev:
             return d
     raise KeyError(dev)
-
-
-def free_tail(disk: Disk) -> int:
-    """Bytes after the last partition, minus the GPT reserve; 0 when nothing usable is left."""
-    used = sum(p.size for p in disk.parts)
-    return max(0, disk.size - used - GPT_RESERVE - 24 * 1024)
 
 
 def parse_containers(raw: bytes) -> List[Container]:

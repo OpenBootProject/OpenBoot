@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import diskutil  # noqa: E402
 import osenum  # noqa: E402
 import planner  # noqa: E402
+import stage1  # noqa: E402
 import state as state_mod  # noqa: E402
 import sysinfo  # noqa: E402
 from sysinfo import Refused  # noqa: E402
@@ -38,11 +39,12 @@ def main(argv, run=subprocess.run, ask=input, out=print, hooks=None):
     ap = argparse.ArgumentParser(prog="obinstall")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--vgid")
-    ap.add_argument("--state", default="obinstall-state.json")
+    ap.add_argument("--state", default=None, help="state file (default: %s, or $OB_STATE)" % state_mod.DEFAULT_PATH)
     ap.add_argument("--device", required=True, help="device descriptor (devices/<soc>/<board>.toml)")
     ap.add_argument("--backup-ack", action="store_true")
     a = ap.parse_args(argv)
     hooks = hooks or {}
+    state_path = a.state or state_mod.default_path()
     try:
         device = sysinfo.load_device(a.device)
         si = sysinfo.collect(run)
@@ -55,7 +57,7 @@ def main(argv, run=subprocess.run, ask=input, out=print, hooks=None):
         grps = osenum.groups(conts, texts)
         ack = a.backup_ack or a.dry_run
         choice = {"backup_ack": ack, "vgid": a.vgid}
-        pl = planner.plan(si, disk_raw, apfs_raw, grps, choice, device, state_mod.load(a.state))
+        pl = planner.plan(si, disk_raw, apfs_raw, grps, choice, device, state_mod.load(state_path))
     except Refused as e:
         out("REFUSED: %s" % e)
         return 2
@@ -73,22 +75,19 @@ def main(argv, run=subprocess.run, ask=input, out=print, hooks=None):
     if ask('Type "install" to continue: ').strip() != "install":
         out("not confirmed, nothing changed")
         return 1
-    resolve = hooks.get("resolve")
     for ac in pl.actions:
-        if ac.stage == 1 and not ac.cmd[0].startswith("ob:") and any("{" in c for c in ac.cmd) and resolve is None:
-            out("REFUSED: device placeholders cannot be resolved in this build, nothing changed")
+        if ac.stage == 1 and ac.cmd[0].startswith("ob:") and hooks.get(ac.cmd[0]) is None:
+            out("REFUSED: step %s is not available in this build, nothing changed" % ac.cmd[0])
             return 3
     for ac in pl.actions:
         if ac.stage != 1:
             continue
-        if resolve is not None:
-            ac = resolve(ac)
-        if ac.cmd[0].startswith("ob:"):
-            h = hooks.get(ac.cmd[0])
-            if h is None:
-                out("REFUSED: step %s is not available in this build" % ac.cmd[0])
-                return 3
-            h(ac)
+        if ac.cmd[0] == "ob:partition":
+            rc = stage1.run_partition(run, hooks["ob:partition"], state_path, pl.partition_opts, out)
+            if rc:
+                return rc
+        elif ac.cmd[0].startswith("ob:"):
+            hooks[ac.cmd[0]](ac)
         else:
             r = run(list(ac.cmd))
             if r.returncode != 0:

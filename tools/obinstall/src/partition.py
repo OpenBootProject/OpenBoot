@@ -3,19 +3,26 @@
 """Multi-gap partition planner for installer stage 1 (everything in bytes and LBAs, nothing is run by `plan`).
 
 The stub container and the Windows area may sit in different gaps; the area is contiguous (ESP + MSR + Basic + WinRE, or
-the ESP alone with stub_only). Gaps touching an existing install's area or log are never used. `apply` runs a plan with
-every device resolved from the partition GUID right before its command, re-reads the GPT after each command and checks
-the planned first/last LBA; it resumes an interrupted run from the stored plan.
+the ESP alone with stub_only). Gaps touching an existing install's area or log are never used.
+
+Where diskutil puts a partition is not chosen by us: `addPartition <anchor> <type> ... <n>B` carves it from the free
+extent right after the anchor, and the start and length depend on the type (measured on a disk image, see
+tests/installer_mac/FACTS.md; `expected_range`). `plan` only uses placements that follow that rule, `check_placement`
+asserts it at plan time and again on the freshly read table before every command, so a partition can only land at its
+planned LBAs. `apply` resolves every device from the partition GUID right before its command, re-reads the GPT after
+each command, records the GUID of what was created (durably, through the `record` callback) before the next command
+and resumes an interrupted run from the stored plan.
 """
 import hashlib
 import re
+import signal
 import subprocess
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Tuple
 
 import devmap
 import gptread
-from gptread import Entry, Gpt, LBA, MIB_LBAS
+from gptread import Entry, Gpt, LBA, MIB_LBAS  # LBA/MIB_LBAS: the 4096-byte defaults
 
 G = gptread.G
 ESP_T = "C12A7328-F81F-11D2-BA4B-00A0C93EC93B"
@@ -24,8 +31,13 @@ BASIC_T = "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7"
 WINRE_T = "DE94BBA4-06D1-4D40-A16A-BFD50179D6AC"
 APFS_T = "7C3457EF-0000-11AA-AA11-00306543ECAC"
 TYPES = {"stub": APFS_T, "esp": ESP_T, "msr": MSR_T, "basic": BASIC_T, "winre": WINRE_T, "log": BASIC_T}
-NAMES = {"stub": "OpenBoot", "esp": "EFI", "msr": "", "basic": "", "winre": "", "log": "OBLLLOG"}
+# GPT names diskutil gives (measured: every partition made with addPartition has an EMPTY GPT name, also with %noformat%;
+# the log is found by its GUID, never by name). The APFS volume name is a separate thing, passed to addPartition.
+NAMES = {"stub": "", "esp": "", "msr": "", "basic": "", "winre": "", "log": ""}
+APFS_VOLUME_NAME = "OpenBoot"
 LOG_BYTES = 256 << 20
+ESP_MIN_BYTES = 260 << 20  # FAT32 needs >= 65,525 clusters; Windows asks for 260 MB on 4Kn
+BASIC_MIN_BYTES = 1 << 20
 MSR_BYTES = 16 << 20
 WINRE_BYTES = 1 << 30
 SIZE_RE = re.compile(r"^\d+B$")
@@ -39,21 +51,54 @@ class ApplyError(Exception):
     pass
 
 
+class ApplyInterrupted(ApplyError):
+    """Ctrl-C arrived while a disk command ran; it was let finish, its result recorded, and nothing further was started."""
+
+
+class PlacementError(Exception):
+    pass
+
+
 def tguid(s):
     return G.guid_bytes(s)
 
 
-def _size(name, v, minimum=MIB_LBAS * LBA):
+# Measured with diskutil on a disk image (tests/installer_mac/FACTS.md, 512-byte LBAs; 4096-byte behaviour unverified):
+# these types start exactly at anchor.last+1 and have exactly n/lba blocks; a Microsoft Basic Data partition has its
+# start rounded up and its end rounded down to 1 MiB, inside [anchor.last+1, anchor.last+1+n).
+EXACT_TYPES = frozenset(tguid(t).hex() for t in (ESP_T, MSR_T, WINRE_T, APFS_T))
+
+
+def _round_up(v, m):
+    return (v + m - 1) // m * m
+
+
+def expected_range(type_hex, cur, sent_bytes, lba=LBA, exact_types=None):
+    """(first, last) diskutil produces for `addPartition <anchor> <type> %noformat% <sent_bytes>B` when the free extent
+    starts at `cur` (= anchor.last + 1); None when nothing is left after rounding."""
+    exact = EXACT_TYPES if exact_types is None else exact_types
+    n = sent_bytes // lba
+    if type_hex in exact:
+        return (cur, cur + n - 1) if n > 0 else None
+    m = (1 << 20) // lba
+    first = _round_up(cur, m)
+    end1 = (cur + n) // m * m
+    return (first, end1 - 1) if end1 > first else None
+
+
+def _size(name, v, minimum=1 << 20):
     if isinstance(v, bool) or not isinstance(v, int):
         raise PlanRefused("size-units: %s must be an integer number of bytes, got %r" % (name, v))
     if v < minimum:
-        raise PlanRefused("size-units: %s = %d bytes is below 1 MiB; sizes are bytes (not GB or GiB counts)" % (name, v))
+        raise PlanRefused("size-units: %s = %d bytes is below %d bytes; sizes are bytes (not GB or GiB counts)"
+                          % (name, v, minimum))
     return v
 
 
-def _lbas(nbytes):
+def _lbas(nbytes, lba=LBA):
     """Bytes -> LBAs rounded up to 1 MiB."""
-    return (nbytes + (1 << 20) - 1) // (1 << 20) * MIB_LBAS
+    m = (1 << 20) // lba
+    return (nbytes + (1 << 20) - 1) // (1 << 20) * m
 
 
 @dataclass(frozen=True)
@@ -62,10 +107,11 @@ class Planned:
     type_guid: bytes
     first: int
     last: int
+    lba: int = LBA
 
     @property
     def nbytes(self):
-        return (self.last - self.first + 1) * LBA
+        return (self.last - self.first + 1) * self.lba
 
 
 @dataclass(frozen=True)
@@ -87,19 +133,24 @@ class PartPlan:
     resize: Optional[dict]
     before: Dict[str, str]  # unique hex -> raw entry hex, the table the plan was made for
     warnings: List[str] = field(default_factory=list)
+    protected: List[Tuple[int, int]] = field(default_factory=list)  # other installs' areas and logs
+    lba: int = LBA
 
     def to_dict(self):
         return {"steps": [[s.id, s.kind, list(s.cmd), s.target, list(s.expect) if s.expect else None] for s in self.steps],
                 "parts": [[p.name, p.type_guid.hex(), p.first, p.last] for p in self.parts],
                 "stub_gap": self.stub_gap, "area": self.area, "log": self.log, "resize": self.resize,
-                "before": self.before, "warnings": self.warnings}
+                "before": self.before, "warnings": self.warnings, "protected": [list(x) for x in self.protected],
+                "lba": self.lba}
 
     @staticmethod
     def from_dict(d):
+        lba = d.get("lba", LBA)
         return PartPlan([Step(s[0], s[1], tuple(s[2]), s[3], tuple(s[4]) if s[4] else None) for s in d["steps"]],
-                        [Planned(p[0], bytes.fromhex(p[1]), p[2], p[3]) for p in d["parts"]],
+                        [Planned(p[0], bytes.fromhex(p[1]), p[2], p[3], lba) for p in d["parts"]],
                         tuple(d["stub_gap"]) if d["stub_gap"] else None, tuple(d["area"]) if d["area"] else None,
-                        tuple(d["log"]) if d["log"] else None, d["resize"], d["before"], list(d["warnings"]))
+                        tuple(d["log"]) if d["log"] else None, d["resize"], d["before"], list(d["warnings"]),
+                        [tuple(x) for x in d.get("protected", [])], lba)
 
 
 def _protected(slots):
@@ -127,67 +178,85 @@ def _subtract(gaps, prot):
                 if pl < b:
                     nxt.append((pl + 1, b))
             pieces = nxt
-        for a, b in pieces:
-            aa = (a + MIB_LBAS - 1) // MIB_LBAS * MIB_LBAS
-            bb = (b + 1) // MIB_LBAS * MIB_LBAS - 1
-            if bb >= aa:
-                out.append((aa, bb))
+        out += pieces
     return out
 
 
-def _take(gaps, n):
-    """Best fit: the smallest gap with n LBAs (lowest first on a tie). Returns (start, remaining gaps) or None."""
-    fits = [g for g in gaps if g[1] - g[0] + 1 >= n]
-    if not fits:
-        return None
-    g = min(fits, key=lambda g: (g[1] - g[0], g[0]))
-    rest = [x for x in gaps if x != g]
-    if g[0] + n <= g[1]:
-        rest.append((g[0] + n, g[1]))
-    return g[0], g, sorted(rest)
+def check_placement(table, prot, anchor_last, type_hex, sent_bytes, expect, lba, usable_hi, exact_types=None):
+    """The F1 gate. `table`: [(first, last)] of every entry that exists when the command runs. `expect`: (first, last) the
+    plan says. Raises PlacementError unless diskutil's measured start rule puts the partition exactly there, nothing
+    that exists is in the way (a longer request would be silently shortened or fail), the anchor really is the entry
+    right before it, and no other install's area or log lies between the anchor and the partition."""
+    got = expected_range(type_hex, anchor_last + 1, sent_bytes, lba, exact_types)
+    if got != tuple(expect[:2]):
+        raise PlacementError("placement-rule: diskutil would place this partition at %s, the plan says %s"
+                             % (got, tuple(expect[:2])))
+    first, last = got
+    if last > usable_hi:
+        raise PlacementError("placement-range: the partition would end at %d, past the usable range" % last)
+    if any(not (l < anchor_last + 1 or f > last) for f, l in table):
+        raise PlacementError("placement-overlap: an existing entry lies in [%d, %d], where the command would write"
+                             % (anchor_last + 1, last))
+    for pf, pl in prot:
+        if not (pl < anchor_last + 1 or pf > last):
+            raise PlacementError("placement-protected: another install's area or log (%d-%d) lies in [%d, %d], "
+                                 "where the command would write" % (pf, pl, anchor_last + 1, last))
 
 
-def _alloc(gaps, stub_n, area_ns, want_log):
-    """area_ns: list of (name, nlbas) placed contiguously. Returns (stub_first, stub_gap, area_first, log_first, why)."""
-    area_total = sum(n for _, n in area_ns)
-    for order in ("area", "stub"):
-        g = list(gaps)
-        res = {}
-        ok = True
-        for what in (("area", "stub") if order == "area" else ("stub", "area")):
-            n = area_total if what == "area" else stub_n
-            if what == "area" and not area_ns:
-                continue
-            t = _take(g, n)
-            if t is None:
-                ok = False
-                break
-            res[what] = t[0]
-            if what == "stub":
-                res["stub_gap"] = t[1]
-            g = t[2]
-        if not ok:
-            continue
-        log = None
-        if want_log:
-            t = _take(g, LOG_BYTES // LBA)
-            if t:
-                log = t[0]
-        return res.get("stub"), res.get("stub_gap"), res.get("area"), log
-    return None
+def _layout(gap, seq, lba):
+    """Place `seq` [(name, type_hex, nbytes)] one after the other from the start of `gap` by diskutil's rule.
+    Returns [(name, first, last, sent_bytes)] or None when they do not fit."""
+    cur, end = gap
+    m = (1 << 20) // lba
+    out = []
+    for name, th, nbytes in seq:
+        nl = _lbas(nbytes, lba)
+        first = cur if th in EXACT_TYPES else _round_up(cur, m)
+        last = first + nl - 1
+        if last > end:
+            return None
+        sent = (nl if th in EXACT_TYPES else last + 1 - cur) * lba
+        if expected_range(th, cur, sent, lba) != (first, last):  # internal consistency of the rule helpers
+            return None
+        out.append((name, first, last, sent))
+        cur = last + 1
+    return out
+
+
+def _alloc(gaps, groups, lba):
+    """groups: ordered [(key, seq)] to place, each wholly inside one gap (best fit: the smallest gap that holds it).
+    Returns {key: layout} or None."""
+    g = list(gaps)
+    res = {}
+    for key, seq in groups:
+        fits = []
+        for gap in g:
+            lay = _layout(gap, seq, lba)
+            if lay:
+                fits.append((gap, lay))
+        if not fits:
+            return None
+        gap, lay = min(fits, key=lambda x: (x[0][1] - x[0][0], x[0][0]))
+        g = [x for x in g if x != gap]
+        if lay[-1][2] + 1 <= gap[1]:
+            g.append((lay[-1][2] + 1, gap[1]))
+        res[key] = (lay, gap)
+    return res
 
 
 def plan(gpt: Gpt, slots_of_existing_installs: List[dict], opts: dict) -> PartPlan:
+    lba = gpt.lba
+    mib = gpt.mib
     stub_b = _size("stub_bytes", opts["stub_bytes"])
     stub_only = bool(opts.get("stub_only"))
-    esp_b = _size("esp_bytes", opts.get("esp_bytes", 500_000_000))
-    area_ns = [("esp", _lbas(esp_b))]
+    esp_b = _size("esp_bytes", opts.get("esp_bytes", 500_000_000), ESP_MIN_BYTES)
+    area_seq = [("esp", TYPES["esp"], esp_b)]
     if not stub_only:
-        area_ns += [("msr", _lbas(_size("msr_bytes", opts.get("msr_bytes", MSR_BYTES)))),
-                    ("basic", _lbas(_size("basic_bytes", opts["basic_bytes"]))),
-                    ("winre", _lbas(_size("winre_bytes", opts.get("winre_bytes", WINRE_BYTES))))]
-    stub_n = _lbas(stub_b)
-    if gpt.nsze * LBA < 1 << 30:
+        area_seq += [("msr", TYPES["msr"], _size("msr_bytes", opts.get("msr_bytes", MSR_BYTES))),
+                     ("basic", TYPES["basic"], _size("basic_bytes", opts["basic_bytes"], BASIC_MIN_BYTES)),
+                     ("winre", TYPES["winre"], _size("winre_bytes", opts.get("winre_bytes", WINRE_BYTES)))]
+    area_seq = [(n, tguid(t).hex(), b) for n, t, b in area_seq]
+    if gpt.nsze * lba < 1 << 30:
         raise PlanRefused("geometry: disk implausibly small")
     ents = {e.unique.hex(): e for e in gpt.entries}
     before = {k: e.raw.hex() for k, e in ents.items()}
@@ -205,10 +274,10 @@ def plan(gpt: Gpt, slots_of_existing_installs: List[dict], opts: dict) -> PartPl
             raise PlanRefused("resize: the chosen entry is not an APFS container of this disk")
         new_b = _size("resize.new_bytes", r["new_bytes"])
         min_b = _size("resize.min_bytes", r["min_bytes"])
-        new_n = _lbas(new_b)
+        new_n = _lbas(new_b, lba)
         if new_b < min_b:
             raise PlanRefused("resize: %d bytes is below the container's -limits minimum %d" % (new_b, min_b))
-        if new_n * LBA <= 0 or e.first + new_n - 1 >= e.last:
+        if new_n * lba <= 0 or e.first + new_n - 1 >= e.last:
             raise PlanRefused("resize: new size does not shrink the container")
         for pf, pl in prot:
             if not (e.last < pf or e.first > pl):
@@ -219,61 +288,85 @@ def plan(gpt: Gpt, slots_of_existing_installs: List[dict], opts: dict) -> PartPl
         virt = [Entry(x.index, bytes(nraw)) if x is e else x for x in virt]
         rz = {"container_guid": guid.hex(), "old_last": e.last, "new_last": new_last}
         steps.append(Step("resize", "resize", ("diskutil", "apfs", "resizeContainer", "{dev:%s}" % guid.hex(),
-                                               "%dB" % (new_n * LBA)), guid.hex(),
+                                               "%dB" % (new_n * lba)), guid.hex(),
                           (e.type_guid.hex(), e.first, new_last)))
     vgpt = gptread.with_entries(gpt, virt)
-    gaps = _subtract(gptread.free_gaps(vgpt), prot)
+    ends = {e.last + 1 for e in virt}
+    raw_gaps = _subtract(gptread.free_gaps(vgpt), prot)
+    # diskutil can only carve right after an existing entry: a gap that does not start where an entry ends is not reachable
+    gaps = [g for g in raw_gaps if g[0] in ends]
     if not gaps:
-        raise PlanRefused("no-space: no free gap outside the existing installs' areas and logs")
+        raise PlanRefused("no-space: no free gap outside the existing installs' areas and logs that starts right after an entry")
     want_log = not opts.get("no_log")
-    al = _alloc(gaps, stub_n, area_ns, want_log)
+    log_seq = [("log", tguid(TYPES["log"]).hex(), LOG_BYTES)]
+    stub_seq = [("stub", tguid(APFS_T).hex(), stub_b)]
+    al = None
+    for with_log in ((True, False) if want_log else (False,)):
+        for first_group in ("area", "stub"):
+            order = [("area", area_seq), ("stub", stub_seq)]
+            if first_group == "stub":
+                order.reverse()
+            al = _alloc(gaps, order + ([("log", log_seq)] if with_log else []), lba)
+            if al is not None:
+                break
+        if al is not None:
+            break
     if al is None:
-        sizes = ", ".join("%d MiB" % ((g[1] - g[0] + 1) // MIB_LBAS) for g in gaps)
+        sizes = ", ".join("%d MiB" % ((g[1] - g[0] + 1) // mib) for g in gaps)
         raise PlanRefused("no-fit: stub %d MiB and area %d MiB do not fit the free gaps (%s)"
-                          % (stub_n // MIB_LBAS, sum(n for _, n in area_ns) // MIB_LBAS, sizes or "none"))
-    stub_first, stub_gap, area_first, log_first = al
+                          % (stub_b >> 20, sum(b for _, _, b in area_seq) >> 20, sizes or "none"))
     warnings = []
-    parts = [Planned("stub", tguid(APFS_T), stub_first, stub_first + stub_n - 1)]
-    cur = area_first
-    for name, n in area_ns:
-        parts.append(Planned(name, tguid(TYPES[name]), cur, cur + n - 1))
-        cur += n
-    area = (area_first, cur - 1)
+    parts = []
+    sent = {}
+    for key in ("stub", "area", "log"):
+        if key not in al:
+            continue
+        for name, first, last, sb in al[key][0]:
+            parts.append(Planned(name, tguid(TYPES[name]), first, last, lba))
+            sent[name] = sb
+    parts.sort(key=lambda p: p.first)
+    stub_gap = al["stub"][1]
+    area = (al["area"][0][0][1], al["area"][0][-1][2])
     log = None
-    if log_first is not None:
-        log = (log_first, log_first + LOG_BYTES // LBA - 1)
-        parts.append(Planned("log", tguid(TYPES["log"]), *log))
+    if "log" in al:
+        log = (al["log"][0][0][1], al["log"][0][0][2])
     elif want_log:
         warnings.append("no-log: no gap holds a 256 MiB log after the rest; installing without it")
     lo, hi = gptread.usable_range(gpt)
     taken = [(e.first, e.last) for e in virt]
     for p in parts:
-        if p.first < lo or p.last > hi or p.first % MIB_LBAS or (p.last + 1) % MIB_LBAS:
-            raise PlanRefused("geometry: planned %s is outside the usable range or unaligned" % p.name)
+        if p.first < lo or p.last > hi:
+            raise PlanRefused("geometry: planned %s is outside the usable range" % p.name)
         if any(not (p.last < f or p.first > l) for f, l in taken + prot):
             raise PlanRefused("geometry: planned %s overlaps an existing entry" % p.name)
         taken.append((p.first, p.last))
-    # add steps in LBA order, each anchored on the entry right before it
+    # add steps in LBA order, each anchored on the entry right before it; every one is checked against the start rule now
     known = [(e.last, ("guid", e.unique.hex())) for e in virt]
-    for p in sorted(parts, key=lambda p: p.first):
+    table = [(e.first, e.last) for e in virt]
+    for p in parts:
         prev = max((k for k in known if k[0] < p.first), default=None)
         if prev is None:
             raise PlanRefused("geometry: nothing precedes planned %s to anchor on" % p.name)
         anchor = "{dev:%s}" % prev[1][1] if prev[1][0] == "guid" else "{dev:@%s}" % prev[1][1]
-        size = "%dB" % p.nbytes
+        size = "%dB" % sent[p.name]
         if p.name == "stub":
-            cmd = ("diskutil", "addPartition", anchor, "APFS", NAMES["stub"], size)
+            cmd = ("diskutil", "addPartition", anchor, "APFS", APFS_VOLUME_NAME, size)
         else:
             cmd = ("diskutil", "addPartition", anchor, "%" + TYPES[p.name] + "%", "%noformat%", size)
+        try:
+            check_placement(table, prot, prev[0], p.type_guid.hex(), sent[p.name], (p.first, p.last), lba, hi)
+        except PlacementError as e:
+            raise PlanRefused("geometry: %s: %s" % (p.name, e))
         steps.append(Step("add-" + p.name, "add", cmd, p.name, (p.type_guid.hex(), p.first, p.last)))
         if p.name == "esp":
             steps.append(Step("format-esp", "format", ("newfs_msdos", "-F", "32", "-v", "EFI", "/dev/r{dev:@esp}"), "esp"))
         known.append((p.last, ("planned", p.name)))
+        table.append((p.first, p.last))
     for s in steps:
         for t in s.cmd:
             if re.match(r"^\d+[A-Za-z]+$", t) and not SIZE_RE.match(t):
                 raise PlanRefused("size-units: %r is not a byte count" % t)
-    return PartPlan(steps, parts, stub_gap, area, log, rz, before, warnings)
+    return PartPlan(steps, parts, stub_gap, area, log, rz, before, warnings, prot, lba)
 
 
 # ---- compare and simulate -------------------------------------------------------------------------------------
@@ -349,18 +442,41 @@ def _overlaps(g: Gpt, first, last, ignore=None):
     return [e for e in g.entries if e is not ignore and not (e.last < first or e.first > last)]
 
 
+def _guarded(run, argv):
+    """Run one disk command in its own session (a Ctrl-C in the terminal does not reach diskutil) and let it finish when
+    SIGINT arrives meanwhile. Returns (result, interrupted)."""
+    flag = []
+    old = None
+    try:
+        old = signal.signal(signal.SIGINT, lambda *_: flag.append(1))
+    except ValueError:  # not the main thread
+        pass
+    try:
+        r = run(argv, capture_output=True, start_new_session=True)
+    finally:
+        if old is not None:
+            signal.signal(signal.SIGINT, old)
+    return r, bool(flag)
+
+
 def apply(pp: PartPlan, read_gpt: Callable[[], Gpt], run=subprocess.run, resolve=None,
-          done: Optional[set] = None, on_step: Optional[Callable[[str], None]] = None) -> Gpt:
+          done: Optional[set] = None, on_step: Optional[Callable[[str], None]] = None,
+          record: Optional[Callable[[str, str], None]] = None, exact_types=None, whole: str = "disk0") -> Gpt:
     """Run the plan. Safe to call again after an interruption with the same stored plan: steps already visible in the GPT
-    are skipped, anything else in the way stops the run. Returns the final GPT."""
-    resolve = resolve or (lambda guid: devmap.resolve(guid, run))
+    are skipped, anything else in the way stops the run. Returns the final GPT.
+
+    `record(part name, raw entry hex)` must make the created partition's entry durable; it is called as soon as the entry
+    is seen in the re-read table (also for one found at its planned type and LBAs from an interrupted earlier run) and
+    always before the next command. A new entry that is not one of the plan's parts, or a part at the wrong LBAs, stops
+    the run. `on_step(id)` is called after each finished step (durably remembers the format step)."""
+    resolve = resolve or (lambda guid, size=None: devmap.resolve(guid, run, whole, size))
     done = done if done is not None else set()
-    start = read_gpt()
-    # the stored 'before' table is the baseline for the "nothing else changed" check
     base = {bytes.fromhex(k): bytes.fromhex(v) for k, v in pp.before.items()}
     rz_guid = bytes.fromhex(pp.resize["container_guid"]) if pp.resize else None
+    by_loc = {(p.type_guid.hex(), p.first, p.last): p for p in pp.parts}
+    seen_raw = {}
 
-    def check(g, final_step_ok=True):
+    def check(g):
         a = {e.unique: e for e in g.entries}
         for u, raw in base.items():
             n = a.get(u)
@@ -372,21 +488,42 @@ def apply(pp: PartPlan, read_gpt: Callable[[], Gpt], run=subprocess.run, resolve
                     continue
                 raise ApplyError("existing entry %s changed" % u.hex())
 
-    g = start
+    def sync(g):
+        """The set of plan parts present in `g`; records each new one. Anything new that is not a plan part stops the run."""
+        created = {}
+        for e in g.entries:
+            if e.unique in base:
+                continue
+            p = by_loc.get((e.type_guid.hex(), e.first, e.last))
+            if p is None or p.name in created:
+                raise ApplyError("unknown new partition %s (type %s, LBAs %d-%d) is not in the plan; inspect the disk or "
+                                 "run `obinstall remove --stub-only`" % (e.unique.hex(), e.type_guid.hex(), e.first, e.last))
+            created[p.name] = e
+            if seen_raw.get(p.name) != e.raw:
+                if record:
+                    record(p.name, e.raw.hex())
+                seen_raw[p.name] = e.raw
+        return created
+
+    g = read_gpt()
     check(g)
+    created = sync(g)
+    added = set(created)
     for s in pp.steps:
         if s.kind == "resize":
             e = g.by_unique(rz_guid)
             if e.last == pp.resize["new_last"]:
                 continue
         elif s.kind == "add":
-            if _find(g, *s.expect):
+            if s.target in created:
                 continue
             if _overlaps(g, s.expect[1], s.expect[2]):
                 raise ApplyError("something else occupies the LBAs planned for %s" % s.target)
         elif s.kind == "format":
             if s.id in done:
                 continue
+            if s.target not in created:
+                raise ApplyError("planned %s is not in the GPT yet" % s.target)
 
         def sub(tok):
             m = re.search(r"\{dev:(@?)([0-9a-f]+|[a-z]+)\}", tok)
@@ -397,30 +534,57 @@ def apply(pp: PartPlan, read_gpt: Callable[[], Gpt], run=subprocess.run, resolve
                 e = _find(g, p.type_guid.hex(), p.first, p.last)
                 if e is None:
                     raise ApplyError("planned %s is not in the GPT yet" % p.name)
-                guid = e.unique
             else:
-                guid = bytes.fromhex(m.group(2))
-                if g.by_unique(guid) is None:
-                    raise ApplyError("anchor %s is not in the GPT" % guid.hex())
-            return tok.replace(m.group(0), resolve(guid))
+                e = g.by_unique(bytes.fromhex(m.group(2)))
+                if e is None:
+                    raise ApplyError("anchor %s is not in the GPT" % m.group(2))
+            return tok.replace(m.group(0), resolve(e.unique, (e.last - e.first + 1) * g.lba))
+
+        if s.kind == "add":
+            # F1: assert the measured start rule on the table as it is right now
+            m = re.search(r"\{dev:(@?)([0-9a-f]+|[a-z]+)\}", s.cmd[2])
+            if m.group(1):
+                pa = next(x for x in pp.parts if x.name == m.group(2))
+                anchor = _find(g, pa.type_guid.hex(), pa.first, pa.last)
+            else:
+                anchor = g.by_unique(bytes.fromhex(m.group(2)))
+            if anchor is None:
+                raise ApplyError("anchor of %s is not in the GPT" % s.target)
+            sent = int(s.cmd[-1][:-1])
+            try:
+                check_placement([(e.first, e.last) for e in g.entries], pp.protected, anchor.last, s.expect[0], sent,
+                                s.expect[1:], g.lba, gptread.usable_range(g)[1], exact_types)
+            except PlacementError as e:
+                raise ApplyError("%s: %s" % (s.id, e))
 
         argv = [sub(t) for t in s.cmd]
-        r = run(argv, capture_output=True)
-        if r.returncode != 0:
-            raise ApplyError("%s failed (rc %s)" % (s.id, r.returncode))
+        r, intr = _guarded(run, argv)
         if s.kind == "format":
+            if r.returncode != 0:
+                raise ApplyError("%s failed (rc %s)" % (s.id, r.returncode))
             done.add(s.id)
         else:
+            # whatever the command did (also on failure), look at the table and record before anything else happens
             g = read_gpt()
             check(g)
+            created = sync(g)
+            if r.returncode != 0:
+                raise ApplyError("%s failed (rc %s)" % (s.id, r.returncode))
             if s.kind == "resize":
                 if g.by_unique(rz_guid).last != pp.resize["new_last"]:
                     raise ApplyError("resize ended at %d, planned %d" % (g.by_unique(rz_guid).last, pp.resize["new_last"]))
-            elif not _find(g, *s.expect):
-                raise ApplyError("%s: the new entry is not at the planned LBAs %d-%d" % (s.id, s.expect[1], s.expect[2]))
+            else:
+                added.add(s.target)
+                if s.target not in created:
+                    raise ApplyError("%s: the new entry is not at the planned LBAs %d-%d" % (s.id, s.expect[1], s.expect[2]))
+                if set(created) != added:
+                    raise ApplyError("%s: unexpected set of new entries %s" % (s.id, sorted(set(created) ^ added)))
         if on_step:
             on_step(s.id)
+        if intr:
+            raise ApplyInterrupted("interrupted after %s; the result is recorded, re-run to continue or remove --stub-only" % s.id)
         g = read_gpt() if s.kind == "format" else g
     final = read_gpt()
     check(final)
+    sync(final)
     return final

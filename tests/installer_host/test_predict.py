@@ -94,7 +94,9 @@ class Predict(unittest.TestCase):
         d = F.FakeDisk(g, tamper=tamper)
         with drop_r6():
             pre = PR.run(post, slots_for(g, pp, post))
-            real = P.apply(pp, d.read_gpt, d)
+            with self.assertRaises(P.ApplyError):  # apply itself now refuses the unplanned new entry
+                P.apply(pp, d.read_gpt, d)
+            real = d.read_gpt()  # the prediction gate on that table is a stop as well
             with self.assertRaises((PR.PredictRefused, PR.PredictChanged)) as c:
                 PR.recheck(pre, real, slots_for(g, pp, real))
         self.assertIn("after-write", str(c.exception)) if isinstance(c.exception, PR.PredictRefused) else \
