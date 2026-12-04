@@ -58,6 +58,12 @@ jobs:
           fi
           git ls-files | grep -iE '\.(whl|efi|pdb|pem|pfx|key|dll|sys|exe|ipsw|dmg)$' && bad=1
           exit $bad
+      - name: No private disk geometry in the tree
+        # The deny list (numbers of a real disk) lives in the repository secret OB_HYGIENE_DENY and is never in the tree. Pull requests from forks
+        # have no secret: the step then reports "skipped" and the maintainer runs it before merge.
+        env:
+          OB_HYGIENE_DENY: ${{ secrets.OB_HYGIENE_DENY }}
+        run: python3 -I tools/hygiene/denycheck.py
       - name: SPDX headers on sources
         run: |
           missing=0
