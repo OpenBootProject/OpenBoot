@@ -241,7 +241,7 @@ TEST(wrong_magic)
 TEST(wrong_version)
 {
     good();
-    put32(slot + OBSLOT_OFF_VERSION, 2);
+    put32(slot + OBSLOT_OFF_VERSION, 3);
     seal(OBSLOT_FIXED_SIZE + 32);
     expect(OBSLOT_BAD_VERSION, "slot-version");
 }
@@ -481,4 +481,101 @@ TEST(out_untouched_on_refusal)
     slot[3] ^= 0x20;
     CHECK_EQ(parse(&v), OBSLOT_BAD_MAGIC);
     CHECK_EQ(v.mode, 0xeeeeeeeeu);
+}
+
+/* ---- version 2: pinned N1 digest and ESP (installer plan 4.6) ---- */
+
+static void good_v2(void)
+{
+    good();
+    put32(slot + OBSLOT_OFF_VERSION, 2);
+    put32(slot + OBSLOT_OFF_N1SIZE, 0x1234);
+    for (u32 i = 0; i < 32; i++)
+        slot[OBSLOT_OFF_N1SHA + i] = (u8)(0x90 + i);
+    for (u32 i = 0; i < 16; i++)
+        slot[OBSLOT_OFF_ESPGUID + i] = (u8)(0xa0 + i);
+    seal(OBSLOT_FIXED_SIZE + 32);
+}
+
+TEST(good_v2_with_n1)
+{
+    struct obslot_view v;
+
+    good_v2();
+    CHECK_EQ(parse(&v), OBSLOT_OK);
+    CHECK_EQ(v.version, 2);
+    CHECK_EQ(v.n1_size, 0x1234);
+    CHECK_EQ(v.n1_sha256[31], 0x90 + 31);
+    CHECK_EQ(v.esp_guid[15], 0xa0 + 15);
+}
+
+TEST(v2_without_n1_is_ok)
+{
+    struct obslot_view v;
+
+    good();
+    put32(slot + OBSLOT_OFF_VERSION, 2);
+    seal(OBSLOT_FIXED_SIZE + 32);
+    CHECK_EQ(parse(&v), OBSLOT_OK);
+    CHECK_EQ(v.n1_size, 0);
+}
+
+TEST(v1_still_ok)
+{
+    struct obslot_view v;
+
+    good();
+    CHECK_EQ(parse(&v), OBSLOT_OK);
+    CHECK_EQ(v.version, 1);
+    CHECK_EQ(v.n1_size, 0);
+    CHECK_EQ(v.esp_guid[0], 0);
+}
+
+TEST(v1_with_bytes_at_the_v2_fields_is_refused)
+{
+    good();
+    slot[OBSLOT_OFF_N1SIZE] = 1; /* the v1 reserved area is zero */
+    seal(OBSLOT_FIXED_SIZE + 32);
+    expect(OBSLOT_BAD_FIELD, "slot-field");
+}
+
+TEST(n1_size_without_digest)
+{
+    good_v2();
+    memset(slot + OBSLOT_OFF_N1SHA, 0, 32);
+    seal(OBSLOT_FIXED_SIZE + 32);
+    expect(OBSLOT_BAD_FIELD, "slot-field");
+}
+
+TEST(n1_without_esp_guid)
+{
+    good_v2();
+    memset(slot + OBSLOT_OFF_ESPGUID, 0, 16);
+    seal(OBSLOT_FIXED_SIZE + 32);
+    expect(OBSLOT_BAD_FIELD, "slot-field");
+}
+
+TEST(digest_or_esp_without_n1_size_is_refused)
+{
+    good_v2();
+    put32(slot + OBSLOT_OFF_N1SIZE, 0);
+    seal(OBSLOT_FIXED_SIZE + 32);
+    expect(OBSLOT_BAD_FIELD, "slot-field");
+    good_v2();
+    put32(slot + OBSLOT_OFF_N1SIZE, 0);
+    memset(slot + OBSLOT_OFF_N1SHA, 0, 32);
+    seal(OBSLOT_FIXED_SIZE + 32);
+    expect(OBSLOT_BAD_FIELD, "slot-field");
+}
+
+TEST(reserved_after_v2_nonzero)
+{
+    good_v2();
+    slot[OBSLOT_OFF_RSV3] = 1;
+    seal(OBSLOT_FIXED_SIZE + 32);
+    expect(OBSLOT_BAD_FIELD, "slot-field");
+    good_v2();
+    slot[OBSLOT_FIXED_SIZE - 1] = 1;
+    seal(OBSLOT_FIXED_SIZE + 32);
+    expect(OBSLOT_BAD_FIELD, "slot-field");
 }

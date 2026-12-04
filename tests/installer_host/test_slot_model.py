@@ -72,6 +72,33 @@ class Slot(unittest.TestCase):
         self.assertEqual(b[2288:2288 + 6], b"test 1")
         self.assertEqual(b[O.FIXED_SIZE + 0:O.FIXED_SIZE + 32], hashlib.sha256(b[:O.FIXED_SIZE]).digest())
 
+    def test_v2_layout_and_round_trip(self):
+        n1 = hashlib.sha256(b"n1").digest()
+        f = fields(version=2, n1_size=777, n1_sha256=n1, esp_guid=b"\xa1" * 16)
+        b = O.pack(f)
+        self.assertEqual(struct.unpack_from("<I", b, 8)[0], 2)
+        self.assertEqual(struct.unpack_from("<I", b, 2320)[0], 777)
+        self.assertEqual(b[2324:2356], n1)
+        self.assertEqual(b[2356:2372], b"\xa1" * 16)
+        s = O.parse(b)
+        self.assertEqual((s["version"], s["n1_size"], s["n1_sha256"], s["esp_guid"]), (2, 777, n1, b"\xa1" * 16))
+        self.assertEqual(O.parse(O.pack(fields()))["n1_size"], 0)  # v1 reads as no N1
+
+    def test_v2_rules(self):
+        n1 = hashlib.sha256(b"n1").digest()
+        good = fields(version=2, n1_size=777, n1_sha256=n1, esp_guid=b"\xa1" * 16)
+        for name, off, val, want in (
+                ("digest_zero", 2324, bytes(32), "slot-field"),
+                ("esp_zero", 2356, bytes(16), "slot-field"),
+                ("size_zero_with_digest", 2320, bytes(4), "slot-field"),
+                ("reserved_after_v2", 2372, b"\1", "slot-field"),
+                ("reserved_tail", O.FIXED_SIZE - 1, b"\1", "slot-field")):
+            self.assertEqual(O.parse(self.mut(off, val, f=good)), want, name)
+        v1 = fields()
+        self.assertEqual(O.parse(self.mut(2320, b"\1", f=v1)), "slot-field")  # v1: the v2 area is reserved zero
+        with self.assertRaises(ValueError):
+            O.pack(fields(version=1, n1_size=5))  # n1 fields on a v1 slot
+
     def mut(self, off, val, size=None, f=None):
         b = bytearray(O.pack(f or fields()))
         b[off:off + len(val)] = val
@@ -84,7 +111,7 @@ class Slot(unittest.TestCase):
         good = O.pack(fields())
         cases = [
             ("wrong_magic", b"OBSLOX01" + good[8:], "slot-magic"),
-            ("wrong_version", self.mut(8, u32(2)), "slot-version"),
+            ("wrong_version", self.mut(8, u32(3)), "slot-version"),
             ("bad_trailer_hash", good[:O.FIXED_SIZE] + b"\xaa" + good[O.FIXED_SIZE + 1:], "slot-hash"),
             ("covered_byte_changed", good[:108] + u32(0) + good[112:], "slot-hash"),
             ("size_over_region", good[:12] + u32(O.REGION_SIZE + 16) + good[16:], "slot-size"),

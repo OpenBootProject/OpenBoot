@@ -111,8 +111,14 @@ def evaluate(slot, gpt, derive_mod=None):
 
 def read_slot(path):
     import obslot
+    import im4p
     with open(path, "rb") as f:
         data = f.read()
+    if im4p.is_der(data):  # an installed kernelcache.custom file
+        try:
+            data = im4p.payload(data)
+        except im4p.Im4pError as e:
+            raise Refused("installed object unreadable: %s" % e)
     if len(data) > obslot.REGION_SIZE and data[:8] != obslot.MAGIC:  # a whole install object
         data = data[OBJECT_SLOT_OFF:OBJECT_SLOT_OFF + obslot.REGION_SIZE]
     s = obslot.parse(data)
