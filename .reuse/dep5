@@ -164,3 +164,8 @@ License: GPL-2.0-or-later
 Files: CODE_OF_CONDUCT.md
 Copyright: 2014 Coraline Ada Ehmke
 License: CC-BY-4.0
+
+# Installer and release metadata: plain data lists without a comment syntax of their own to carry a tag.
+Files: tools/obinstall/CONTENTS tools/release/release-inputs.lock tools/release/release-seq
+Copyright: 2026 Sasha Kot
+License: GPL-2.0-or-later
