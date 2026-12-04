@@ -246,3 +246,27 @@ TEST(upload_words_are_the_bytes_padded_with_zeros)
     CHECK(!memcmp(out + TPLEN, "\0\0\0\0", 4)); /* zero padding past the end */
     CHECK_EQ(mtfw_word(&s, (TPLEN + 7) / 8), 0); /* nothing past the end */
 }
+
+/* the release profile (installer plan 5.1) offers the selection no embedded blob at all */
+TEST(release_slot_only)
+{
+    struct mtfw_sel s;
+
+    boot_with(slot_blob, TPLEN, true);
+    mtfw_select(&s, obslot_boot_get(), NULL, 0, 0);
+    CHECK_EQ(s.src, MTFW_SRC_SLOT);
+    CHECK(!memcmp(s.ptr, slot_blob, TPLEN));
+}
+
+TEST(release_without_slot_blob_none)
+{
+    struct mtfw_sel s;
+
+    boot_with(NULL, 0, true); /* a slot with no trackpad blob */
+    mtfw_select(&s, obslot_boot_get(), NULL, 0, 0);
+    CHECK_EQ(s.src, MTFW_SRC_NONE);
+    CHECK(s.ptr == NULL && s.len == 0 && s.rejected == NULL);
+    boot_with(slot_blob, TPLEN, false); /* no valid slot at all */
+    mtfw_select(&s, obslot_boot_get(), NULL, 0, 0);
+    CHECK_EQ(s.src, MTFW_SRC_NONE);
+}

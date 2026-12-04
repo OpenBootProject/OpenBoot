@@ -18,6 +18,7 @@
 #include "fd_embed.h"
 #include "ob_cmdline.h"
 #include "ob_menu.h"
+#include "obslot_boot.h"
 #include "obslot_boot_hw.h"
 #include "ob_settings_write.h"
 #include "ob_standalone.h"
@@ -879,6 +880,20 @@ static int uefi_prepare_once(u64 fd_base, u64 fd_size, u64 entry, u64 fv_base, u
                 layout.WlanDmaOffset = WLAN_BOOT_DMA_OFFSET;
                 layout.WlanHvcFid = EL2_HVC_FID_WLAN_FW;
                 layout.WlanHasBdAddr = wlan_boot_bdaddr(layout.WlanBdAddr);
+                /* the N1 firmware file is named by the measured slot (installer plan 5.2), whether or not the window opens; EL2 checks the digest of the bytes it gets */
+                obslot_boot_hw_init();
+                {
+                    const struct obslot_view *sv = obslot_boot_get();
+
+                    if (sv && sv->version >= 2 && sv->n1_size) {
+                        layout.WlanN1Size = sv->n1_size;
+                        memcpy(layout.WlanN1Pin, sv->n1_sha256, sizeof layout.WlanN1Pin);
+                        memcpy(layout.WlanEspGuid, sv->esp_guid, sizeof layout.WlanEspGuid);
+                    }
+                }
+#ifdef OB_RELEASE_PROFILE
+                layout.WlanPinRequired = 1;
+#endif
             }
         }
 #endif

@@ -1067,7 +1067,7 @@ static bool produce_wlan(CONST OPENBOOT_UEFI_HANDOFF *core, CONST EDK2_HANDOFF_L
     extension.Header.Size = sizeof(extension);
     extension.Version = OPENBOOT_WLAN_VERSION;
     /* a WLAN_BOOT image always serves the GICv2m frame above the ECAM window (wlan_boot.h WLAN_BOOT_MSI_*) */
-    extension.Flags = (layout->WlanHasBdAddr ? OPENBOOT_WLAN_HAS_BDADDR : 0) | OPENBOOT_WLAN_HAS_MSI_FRAME;
+    extension.Flags = (layout->WlanHasBdAddr ? OPENBOOT_WLAN_HAS_BDADDR : 0) | OPENBOOT_WLAN_HAS_MSI_FRAME | (layout->WlanPinRequired ? OPENBOOT_WLAN_PIN_REQUIRED : 0);
     extension.EcamBase = base;
     extension.EcamSize = OPENBOOT_WLAN_ECAM_SIZE;
     extension.HvcFid = layout->WlanHvcFid;
@@ -1076,6 +1076,15 @@ static bool produce_wlan(CONST OPENBOOT_UEFI_HANDOFF *core, CONST EDK2_HANDOFF_L
     extension.DmaOffset = layout->WlanDmaOffset;
     if (layout->WlanHasBdAddr)
         memcpy(extension.BdAddr, layout->WlanBdAddr, sizeof(extension.BdAddr));
+    if (layout->WlanN1Size) {
+        static const UINT8 zero[16] = {0};
+
+        if (!memcmp(layout->WlanEspGuid, zero, 16))
+            return false; /* a pin without its ESP: the slot parser refuses this too */
+        extension.N1Size = layout->WlanN1Size;
+        memcpy(extension.N1Pin, layout->WlanN1Pin, sizeof(extension.N1Pin));
+        memcpy(&extension.EspGuid, layout->WlanEspGuid, 16);
+    }
     return emit(output, capacity, offset, &extension, sizeof(extension));
 }
 #endif

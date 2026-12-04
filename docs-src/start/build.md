@@ -46,7 +46,7 @@ Options worth knowing:
 | `CHAINLOADING=1` | additionally enables loading a chainload image from NVMe |
 | `OB_STANDALONE=1` | the image reads the boot menu settings from NVRAM; it needs the NVMe mediator or the native ANS path to be enabled |
 | `OB_SETTINGS_WRITE=1` | lets the settings writer store OpenBoot's own `ob-` variables; with `0` (the default) nothing is written |
-| `MTFW_NONE=1` | builds without the trackpad firmware; the keyboard still works |
+| `MTFW_NONE=1` | builds without the trackpad firmware; the keyboard still works. Forced by `OB_PROFILE=release`, which also refuses `MTFW_PLIST` (the release image takes the firmware from the install slot) |
 | `MTFW_PLIST=<path>` | the trackpad firmware file, taken from your own machine, from which the build generates the firmware blob |
 
 The build embeds the output of `git describe --tags --always --dirty`, so

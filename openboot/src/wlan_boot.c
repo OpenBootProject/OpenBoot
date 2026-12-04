@@ -21,10 +21,14 @@
 #include "el2_stage2.h"
 #include "el2_vcpu.h"
 #include "el2_vgic.h"
+#include "fwpin.h"
 #include "exception.h"
 #include "malloc.h"
+#include "obslot_boot.h"
+#include "obslot_boot_hw.h"
 #include "memory.h"
 #include "pmgr.h"
+#include "sha256.h"
 #include "smc_engine.h"
 #include "string.h"
 #include "ui_mtp.h"
@@ -86,6 +90,8 @@ static u8 *g_held;
 static u64 g_held_size, g_bt_tbl_bytes, g_win_base, g_win_size; /* g_bt_tbl_bytes: the stream 3 table's buffer (WLAN_S3_TRAP: with the catch-all's room, wlan_plan_bt_bytes) */
 static u32 g_state;
 static bool g_called, g_unmapped;
+#define FW_COPY_SIZE ((IO_BLOB_MAX + BLOCK - 1) & ~(BLOCK - 1)) /* the EL2-held copy of the firmware blob (installer plan 5.2); the guest never sees these pages */
+static u64 g_fw_off;    /* its offset in the held block (after the stream table, and after the Wi-Fi working copy with WLAN_FN1) */
 static u64 g_wwc_off;   /* WLAN_FN1: the Wi-Fi working copy's offset in the held block (after the stream table) */
 static bool g_fn1_up;   /* the Wi-Fi function is the guest's (device 00:01.0) */
 static u32 g_fn1_msi;   /* offset of its real MSI capability, 0: none */
@@ -699,6 +705,8 @@ int wlan_boot_reserve(u64 win_base, u64 win_size)
         g_wwc_off = g_held_size;
         g_held_size += H_WWC_MAX;
     }
+    g_fw_off = g_held_size;
+    g_held_size += FW_COPY_SIZE;
     g_held = memalign(BLOCK, g_held_size);
     g_log = malloc(sizeof(*g_log) + LOG_CAP + POLL_CAP);
     if (!g_held || !g_log) {
@@ -2063,6 +2071,59 @@ void wlan_boot_poll(u64 now_us)
     spin_unlock(&g_lock);
 }
 
+/* The firmware as the module will get it (installer plan 5.2, D3): the guest's blob is copied into the EL2-held block first, so no later write by the guest
+ * (another vCPU, a DMA master) can change what is checked; everything after this reads the copy, never the guest's pages. 0: the copy could not be made. */
+static u64 fw_copy_in(u64 pa, u64 len)
+{
+    u8 *dst;
+
+    if (!g_held || !g_fw_off || len > IO_BLOB_MAX)
+        return 0;
+    dst = g_held + g_fw_off;
+    dc_civac_range((void *)(uintptr_t)pa, (len + 0x3fff) & ~0x3fffull); /* the guest's cached writes reach memory before EL2 reads them */
+    memcpy(dst, (const void *)(uintptr_t)pa, len);
+    dc_civac_range(dst, len);
+    return HP(g_fw_off);
+}
+
+/* The copy is zeroed when the load has ended, whatever came out of it: the held block stays EL2's (the exit path is a stage-2 map back, listed in the 5.2 report). */
+static void fw_copy_out(void)
+{
+    if (!g_held || !g_fw_off)
+        return;
+    memset(g_held + g_fw_off, 0, FW_COPY_SIZE);
+    dc_civac_range(g_held + g_fw_off, FW_COPY_SIZE);
+}
+
+/* The pin policy on the copy (cpa, len): true when the module may boot from it. The slot is the boot's authoritative one (measured, or the parent's); `fw ok` needs the pin.
+ * The release profile accepts nothing else. A gate (test) image with no slot or a slot without a pin may load an unpinned blob (the monitor path of the sideload runs): the line
+ * says so (`fw gate unpinned`); a pin that is there but does not match is refused in every profile. */
+static bool fw_policy(u64 cpa, u64 len, const char **why)
+{
+    const struct obslot_view *s = obslot_boot_get();
+    u8 esp[16], sha[32];
+    int rc;
+
+    *why = "";
+    rc = fwpin_check(s, (const u8 *)(uintptr_t)cpa, len, why);
+    if (rc == FWPIN_OK && obslot_boot_hw_window_esp(esp)) /* a window opened: it must be on the slot's ESP; no window: the slot's esp_guid alone names the file system */
+        rc = fwpin_esp(s, esp, why);
+    if (rc == FWPIN_OK) {
+        say("wlan: fw ok src=esp pin=slot sha=%02x%02x%02x%02x\n", s->n1_sha256[0], s->n1_sha256[1], s->n1_sha256[2], s->n1_sha256[3]);
+        return true;
+    }
+#ifndef OB_RELEASE_PROFILE
+    if (rc == FWPIN_NO_SLOT || rc == FWPIN_NO_PIN) {
+        sha256((const u8 *)(uintptr_t)cpa, len, sha);
+        say("wlan: fw gate unpinned src=monitor sha=%02x%02x%02x%02x\n", sha[0], sha[1], sha[2], sha[3]);
+        return true;
+    }
+#endif
+    (void)sha;
+    say("wlan: fw refused %s\n", *why);
+    return false;
+}
+
 s64 wlan_boot_fw(u64 pa, u64 len)
 {
     u64 t0 = get_ticks();
@@ -2081,9 +2142,20 @@ s64 wlan_boot_fw(u64 pa, u64 len)
         say("wlan-boot: blob [%lx, +%lx) is not 16 KiB aligned guest RAM\n", pa, len);
         rc = WLAN_BOOT_E_ARGS;
     } else {
+        const char *why;
+        u64 cpa = fw_copy_in(pa, len);
+
         g_guard = false;
         g_stop = false;
-        rc = boot(pa, len);
+        if (!cpa) {
+            say("wlan: fw refused no-copy\n");
+            rc = WLAN_BOOT_E_PIN;
+        } else if (!fw_policy(cpa, len, &why)) {
+            rc = WLAN_BOOT_E_PIN;
+        } else {
+            rc = boot(cpa, len);
+        }
+        fw_copy_out();
         g_state = rc == WLAN_BOOT_OK ? WLAN_BOOT_ST_UP : WLAN_BOOT_ST_FAILED;
         g_t_up = get_ticks();
         g_stage_seen = 2;

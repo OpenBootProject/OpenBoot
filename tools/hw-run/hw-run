@@ -613,6 +613,33 @@ def release_banner_problem(run_class, banner):
     return None
 
 
+# The firmware gate lines of an installed-object run (installer plan 5.4): the trackpad blob and the N1 firmware both came from the measured slot, and the Secure Boot
+# key set is the expected one. The wlan line is printed by EL2 into the `wlanpt` log (a hypercall prints nothing to the console), the other two to the console.
+FW_MTFW_LINE = re.compile(r"^mtfw: load ok src=slot\b")
+FW_WLAN_LINE = re.compile(r"^wlan: fw ok src=esp pin=slot\b")
+FW_KEYSET_LINE = re.compile(r"^sb: keyset\b\s*(.*)$")
+FW_WLAN_REFUSED = re.compile(r"^wlan: fw refused\b")
+
+
+def fw_gate_problem(lines, expect_keyset=None):
+    """What the firmware gate lines owe an installed-object run (None when they are as they must be). lines: dict with `mtfw`, `wlan` (True when seen), `keyset` (the text after
+    `sb: keyset`, or None when not seen) and `wlan_refused` (the refusal line, if any). A refusal names the reason in the message."""
+    missing = []
+    if not lines.get("mtfw"):
+        missing.append("`mtfw: load ok src=slot`")
+    if not lines.get("wlan"):
+        r = lines.get("wlan_refused")
+        missing.append("`wlan: fw ok src=esp pin=slot`" + (" (the firmware said: %s)" % r if r else ""))
+    ks = lines.get("keyset")
+    if ks is None:
+        missing.append("`sb: keyset ..`")
+    elif expect_keyset is not None and ks.strip() != expect_keyset:
+        return "the Secure Boot key set is `%s`, the run expects `%s`" % (ks.strip(), expect_keyset)
+    if missing:
+        return "the installed-object run did not show: %s" % ", ".join(missing)
+    return None
+
+
 def classify_flags(flag_list):
     """(class, None) with class `gate` (the compile-time-proof class: NVME_NO_WRITE=1, the default) or `release` (OB_PROFILE=release, the one write-capable build), else (None, (kind, message)).
     The gate ids are retired (M2): NVME_WRITE_GATE, and NVME_NO_WRITE=0 outside the release profile, are refused with the migration pointer."""
@@ -1005,6 +1032,7 @@ class Events:
         self.shadow_ctx = []      # the console lines the model reads (nvme idns, gpt, obslot)
         self.shadow_n = 0         # `slot: window=` lines of the console
         self.obslot_n = 0         # `obslot:` lines of the console (the slot boot path ran)
+        self.fw_gate = {}            # the firmware gate lines (fw_gate_problem): mtfw, wlan, wlan_refused, keyset
         self.release_banner = None   # (slot, window) of `nvme: build WRITE-CAPABLE profile=release slot=<empty|id> window=<f>-<l>|refused <why>` (a release image's slot decision)
         self.shadow_verdicts = []
         self.esp_known = {ESP_PREFIX.lower()} if ESP_PREFIX else set()   # GUIDs / prefixes of the installed Windows' ESP: the site hint, then what this run learned
@@ -1093,6 +1121,16 @@ class Events:
         must not be the failing one (refused), and with --shadow-slot its window must equal the host model's (tools/slot/expect.py) on the console's own GPT lines.
         A bad line is the event `shadow-bad` (the run stops on it); the console counts, the ring only judges."""
         text = re.sub(r"^\[[^\]]*\]\s*", "", line.strip())
+        if FW_MTFW_LINE.match(text):
+            self.fw_gate["mtfw"] = True
+        elif FW_WLAN_LINE.match(text):
+            self.fw_gate["wlan"] = True
+        elif FW_WLAN_REFUSED.match(text):
+            self.fw_gate["wlan_refused"] = text[:120]
+        else:
+            km = FW_KEYSET_LINE.match(text)
+            if km and "keyset" not in self.fw_gate:
+                self.fw_gate["keyset"] = km.group(1)
         m = RELEASE_BANNER.match(text)
         if m:
             self.release_banner = (m.group(1), m.group(2))
@@ -2941,6 +2979,8 @@ class Run:
         problem = SHADOW.end_problem(bool(getattr(a, "shadow_slot", None)), self.ev.shadow_n, self.ev.seen["shadow-bad"][1] if "shadow-bad" in self.ev.seen else None,
                                  bool(getattr(a, "require_shadow", False)), self.ev.obslot_n)
         problem = problem or release_banner_problem(self.run_class, self.ev.release_banner)
+        if getattr(a, "require_fw_gates", False) and kind == "OK":
+            problem = problem or fw_gate_problem(self.ev.fw_gate, getattr(a, "expect_keyset", None))
         if kind == "OK" and problem:
             kind, reason = "EXPECT", problem
         if self.ev.shadow_n and kind == "OK" and "shadow-bad" not in self.ev.seen:
@@ -3422,6 +3462,10 @@ def build_parser():
                          "caller is kept); the image is never counted as verified no-write, so the teardown never power-cuts its guest. Still required: image layout, no rehearsal overlay, KC link, EL2 XN "
                          "check, the pack-kc/verify-kc byte check, SAFE_FDS / --fd-ok, the reviewed TADFU tool, --first-contact-at, the hardware lock, the debug host fitness check. The reason and the "
                          "authorisation are recorded in result.json and the lock" % WRITE_OWNER_AUTH)
+    ap.add_argument("--require-fw-gates", action="store_true",
+                    help="an installed-object run (installer plan 5.4): the run fails unless the console or the `wlanpt` log shows `mtfw: load ok src=slot`, `wlan: fw ok src=esp pin=slot` and an `sb: keyset` line "
+                         "(with --expect-keyset NAME, equal to NAME). A refused firmware (`wlan: fw refused <why>`) is named in the failure")
+    ap.add_argument("--expect-keyset", metavar="NAME", default=None, help="with --require-fw-gates: the text the `sb: keyset` line must carry")
     ap.add_argument("--no-parent-slot", action="store_true",
                     help="release profile with an empty or read-only slot (class release-readonly, the read-only hardware gate): the handover is `sideload image ... noslot`, so the installed OpenBoot leaves the "
                          "new image no install slot (needs an installed OpenBoot built from the commit that added `noslot`); the run fails unless the image reports `nvme: build WRITE-CAPABLE profile=release "

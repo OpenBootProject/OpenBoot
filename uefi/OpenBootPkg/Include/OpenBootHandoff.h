@@ -489,9 +489,15 @@ STATIC_ASSERT (sizeof (OPENBOOT_VXHCI_EXTENSION) == 40, "OpenBoot vxhci extensio
 //   `hvc #0`, x0 = HvcFid, x1 = blob address (16 KiB aligned, in SystemMemory), x2 = length; x0 = 0 back when the module is up. Before that, and
 //   when the boot failed, the bus is empty. BdAddr is the machine's Bluetooth address from the ADT (valid with OPENBOOT_WLAN_HAS_BDADDR), in
 //   the byte order the controller's Write_BD_ADDR (0xfc06) takes it.
-#define OPENBOOT_WLAN_VERSION      1U
+//   Version 2 (installer plan 5.2): the firmware file is named by the measured install slot, not searched for. N1Size is the pinned file's length (0 = the slot pins none),
+//   N1Pin the first 8 bytes of its sha256 (the file is \EFI\OpenBoot\fw\n1-<16 lower-case hex digits of N1Pin>.bin), EspGuid the unique GUID of the ESP that holds it
+//   (GPT byte order); both come from the slot of this boot whether or not the install window opened. EL2 checks the full digest of what it receives (a copy it holds,
+//   not the guest's pages), so these fields only say where to look; a wrong one costs the boot its Wi-Fi/Bluetooth, nothing more. OPENBOOT_WLAN_PIN_REQUIRED: the release
+//   profile: with N1Size 0 the firmware loads no file (a gate image falls back to \EFI\OpenBoot\n1-firmware.bin on the first file system that has it).
+#define OPENBOOT_WLAN_VERSION      2U
 #define OPENBOOT_WLAN_ECAM_SIZE    0x100000U
 #define OPENBOOT_WLAN_HAS_BDADDR   BIT0
+#define OPENBOOT_WLAN_PIN_REQUIRED BIT2
 // EL2 serves a GICv2m MSI frame for the function's MSI (openboot/src/wlan_msi.h): 4 KiB at EcamBase + EcamSize, SPIs
 // OPENBOOT_WLAN_MSI_SPI_BASE .. + OPENBOOT_WLAN_MSI_SPI_COUNT - 1. The firmware publishes it as the MADT's GIC MSI Frame.
 #define OPENBOOT_WLAN_HAS_MSI_FRAME BIT1
@@ -510,9 +516,13 @@ typedef struct {
   UINT64                     DmaOffset;  // device address = guest PA - DmaOffset
   UINT8                      BdAddr[6];
   UINT8                      Reserved[2];
+  UINT32                     N1Size;     // the pinned firmware file's length, 0 = none
+  UINT32                     Reserved2;  // 0
+  UINT8                      N1Pin[8];   // sha256[0..7] of that file
+  EFI_GUID                   EspGuid;    // the ESP that holds it; all zero when N1Size is 0
 } OPENBOOT_WLAN_EXTENSION;
 
-STATIC_ASSERT (sizeof (OPENBOOT_WLAN_EXTENSION) == 72, "OpenBoot wlan extension ABI size");
+STATIC_ASSERT (sizeof (OPENBOOT_WLAN_EXTENSION) == 104, "OpenBoot wlan extension ABI size");
 
 // vANS: the 256 KiB window above DRAM that faults to EL2 (the mediated ANS NVMe register shape of include/vans_regs.h) and one level SPI. Only with
 // EXT_EL2. With it present the record of the real ANS (EXT_NVME) and EXT_ANS_START are absent: the firmware never touches the real coprocessor.
