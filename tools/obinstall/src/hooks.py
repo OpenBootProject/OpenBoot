@@ -38,6 +38,7 @@ import state as state_mod  # noqa: E402
 import step2gen  # noqa: E402
 import stub as stub_mod  # noqa: E402
 import urlcache  # noqa: E402
+import vgroups  # noqa: E402
 import winprep  # noqa: E402
 
 OBJECT_NAME = "openboot.bin"
@@ -258,34 +259,19 @@ def _stub_container(ctx, p):
     return container_of_store(ctx.run, ctx.disk, _created_guid(p, "stub"))
 
 
-def _info(run, dev):
-    r = run(["diskutil", "info", "-plist", dev], capture_output=True)
-    try:
-        return plistlib.loads(r.stdout) if r.returncode == 0 and r.stdout else {}
-    except Exception:
-        return {}
-
-
 def find_stub_volumes(run, vgid, container=None):
     """(system dev, data dev) of the volume group `vgid`: exactly one System and one Data volume, else HookError."""
     r = run(["diskutil", "apfs", "list", "-plist"], capture_output=True)
     if r.returncode != 0 or not r.stdout:
         raise HookError("diskutil apfs list failed")
-    sysv, data = [], []
-    for c in diskutil.parse_containers(r.stdout):
-        if container and c.ref != container:  # never query volumes of other containers (a locked one can hang `diskutil info`)
-            continue
-        for v in c.volumes:
-            if not ({"System", "Data"} & set(v.roles)):
-                continue
-            # `diskutil apfs list` carries no group id on a real macOS (probe D7): ask `diskutil info` per System/Data volume
-            grp = v.group or _info(run, v.device).get("APFSVolumeGroupID", "")
-            if (grp or "").upper() != vgid.upper():
-                continue
-            if "System" in v.roles:
-                sysv.append(v.device)
-            if "Data" in v.roles:
-                data.append(v.device)
+    # never query volumes of other containers (a locked one can hang `diskutil info`)
+    conts = [c for c in diskutil.parse_containers(r.stdout) if not container or c.ref == container]
+    try:
+        # `diskutil apfs list` carries no group id on a real macOS (probe D7): vgroups asks `diskutil info` per System/Data volume
+        g = vgroups.volume_groups(run, conts).get(vgid.upper(), {})
+    except vgroups.VGroupError as e:
+        raise HookError(str(e))
+    sysv, data = g.get("systems", []), g.get("datas", [])
     if len(sysv) != 1 or len(data) != 1:
         raise HookError("volume group %s has %d System and %d Data volumes (one each expected)" % (vgid, len(sysv), len(data)))
     return sysv[0], data[0]

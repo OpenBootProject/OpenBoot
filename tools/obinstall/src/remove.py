@@ -19,6 +19,7 @@ import uuid
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import diskutil  # noqa: E402
 import nvkey  # noqa: E402
+import vgroups  # noqa: E402
 import state as state_mod  # noqa: E402
 import sysinfo  # noqa: E402
 
@@ -59,14 +60,21 @@ def dev_of(entries, guid):
     return None
 
 
+def _vgmap(run, conts):
+    """Real group ids (`diskutil info`; `apfs list` carries none on macOS 27.3). An unreadable one stops the removal."""
+    try:
+        return vgroups.volume_groups(run, conts)
+    except vgroups.VGroupError as e:
+        raise Stop("%s; nothing was deleted" % e)
+
+
 def container_of_vgid(run, vgid):
     """(container ref, store device) of the APFS container holding volume group `vgid`, or None."""
-    raw = run(["diskutil", "apfs", "list", "-plist"], capture_output=True).stdout
-    for c in diskutil.parse_containers(raw):
-        for v in c.volumes:
-            if v.group.upper() == vgid.upper():
-                return c.ref, c.store
-    return None
+    conts = diskutil.parse_containers(run(["diskutil", "apfs", "list", "-plist"], capture_output=True).stdout)
+    g = _vgmap(run, conts).get(vgid.upper())
+    if g is None:
+        return None
+    return g["container"], next(c.store for c in conts if c.ref == g["container"])
 
 
 def container_of_store(run, store_dev):
@@ -74,7 +82,8 @@ def container_of_store(run, store_dev):
     raw = run(["diskutil", "apfs", "list", "-plist"], capture_output=True).stdout
     for c in diskutil.parse_containers(raw):
         if c.store == store_dev:
-            return c.ref, [(v.device, v.group.upper()) for v in c.volumes]
+            vg = _vgmap(run, [c])  # only this container's System/Data volumes are asked about
+            return c.ref, [(v.device, vgroups.group_of_volume(vg, v.device)) for v in c.volumes]
     return None
 
 
@@ -365,13 +374,14 @@ def real_predict(run, disk="disk0", own_vgid=None):
                     raise accept.Refused("cannot read: %s" % " ".join(argv))
                 return r.stdout
             conts = du.parse_containers(out(["diskutil", "apfs", "list", "-plist"]))
+            vgmap = _vgmap(run, conts)
             texts = {}
-            for g in osenum.groups(conts, {}):
+            for g in osenum.groups(conts, {}, vgmap):
                 r = osenum.bputil_d(run, g.vgid)
                 if r.returncode != 0 or not r.stdout:
                     raise accept.Refused("cannot read: bputil -d -v %s" % g.vgid)
                 texts[g.vgid] = r.stdout.decode("utf-8", "replace")
-            groups = [g for g in osenum.groups(conts, texts) if g.coih and g.vgid.upper() != str(own_vgid or "").upper()]
+            groups = [g for g in osenum.groups(conts, texts, vgmap) if g.coih and g.vgid.upper() != str(own_vgid or "").upper()]
             slots = entry.existing_slots(groups)
             if not slots:
                 return "no remaining OpenBoot install to check"

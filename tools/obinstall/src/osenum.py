@@ -47,23 +47,39 @@ def parse_bputil(text: str) -> dict:
     }
 
 
-def groups(containers, bputil_texts: Dict[str, str]) -> List[Group]:
-    """One Group per volume-group id. VGID = APFSVolumeGroupID of the volumes, else the System volume UUID
-    (to be confirmed against the Phase 0 capture)."""
+def groups(containers, bputil_texts: Dict[str, str], vgmap=None) -> List[Group]:
+    """One Group per volume-group id. `vgmap` is vgroups.volume_groups(...): the System and Data volumes of a group are kept
+    together under its real APFSVolumeGroupID, and the label is the System volume's name. Without it only a group id the
+    list itself carries is used (old shape; macOS 27.3 has none), and a volume with no id is in no group: the group id is never
+    taken from the System volume UUID."""
+    vols = {v.device: (c, v) for c in containers for v in c.volumes}
     out = []
-    for c in containers:
-        by: Dict[str, list] = {}
-        for v in c.volumes:
-            vg = (v.group or (v.uuid if "System" in v.roles else "")).upper()
-            if vg:
-                by.setdefault(vg, []).append(v)
-        for vg, vols in by.items():
-            roles = tuple(sorted({r for v in vols for r in v.roles}))
-            label = next((v.name for v in vols if "System" in v.roles), vols[0].name)
-            pol = parse_bputil(bputil_texts.get(vg, ""))
-            out.append(Group(vg, c.ref, roles, label, pol["coih"], pol["paired"], pol["permissive"],
-                             label == LEGACY_LABEL))
+    if vgmap is None:
+        for c in containers:
+            by: Dict[str, list] = {}
+            for v in c.volumes:
+                if v.group:
+                    by.setdefault(v.group.upper(), []).append(v)
+            for vg, vs in by.items():
+                out.append(_group(vg, c.ref, vs, bputil_texts))
+        return out
+    for vg, g in vgmap.items():
+        vs = [vols[d][1] for d in g["systems"] + g["datas"] if d in vols]
+        out.append(_group(vg, g["container"], vs, bputil_texts))
     return out
+
+
+def _group(vg, ref, vs, bputil_texts):
+    roles = tuple(sorted({r for v in vs for r in v.roles}))
+    label = next((v.name for v in vs if "System" in v.roles), vs[0].name)
+    pol = parse_bputil(bputil_texts.get(vg, ""))
+    return Group(vg, ref, roles, label, pol["coih"], pol["paired"], pol["permissive"], label == LEGACY_LABEL)
+
+
+def live_groups(run, containers, bputil_texts: Dict[str, str]) -> List[Group]:
+    """groups() with the real group ids read from the system (vgroups); raises vgroups.VGroupError."""
+    import vgroups
+    return groups(containers, bputil_texts, vgroups.volume_groups(run, containers))
 
 
 def find_openboot(grps: List[Group], vgid: str) -> Optional[Group]:

@@ -18,6 +18,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bootvol  # noqa: E402
+import diskutil  # noqa: E402
+import vgroups  # noqa: E402
 import state as state_mod  # noqa: E402
 
 DEV_RE = re.compile(r"^disk\d+s\d+$")
@@ -96,15 +98,15 @@ def resolve_system_dev(run, vgid):
     """The device of the stub's System volume NOW: the volume with role System in volume group `vgid` (`diskutil apfs list -plist`).
     APFS synthesized diskN numbers change across reboots and when other storage attaches, so the name recorded by stage 1 is never
     used for bless. Exactly one such volume, else Refused."""
-    d = _plist(run, ["diskutil", "apfs", "list", "-plist"])
-    if d is None:
+    r = run(["diskutil", "apfs", "list", "-plist"], capture_output=True)
+    if r.returncode != 0 or not r.stdout:
         raise Refused("cannot read the APFS volumes (diskutil apfs list)")
-    found = []
-    for c in d.get("Containers", []):
-        for v in c.get("Volumes", []):
-            grp = str(v.get("APFSVolumeGroupID") or "").upper()
-            if "System" in v.get("Roles", []) and grp == vgid.upper():
-                found.append(v.get("DeviceIdentifier", ""))
+    try:
+        # `apfs list` has no group id on macOS 27.3: the group of each System/Data volume comes from `diskutil info` (vgroups)
+        vg = vgroups.volume_groups(run, diskutil.parse_containers(r.stdout))
+    except (vgroups.VGroupError, ValueError, KeyError, plistlib.InvalidFileException) as e:
+        raise Refused("cannot establish the volume groups (%s); nothing was blessed" % e)
+    found = list(vg.get(vgid.upper(), {}).get("systems", []))
     if len(found) != 1 or not DEV_RE.match(found[0]):
         raise Refused("%d System volumes found in the stub's volume group (exactly one expected); nothing was blessed" % len(found))
     return found[0]
