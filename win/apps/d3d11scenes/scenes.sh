@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Sasha Kot
 # scenes.sh OUTDIR : build d3d11scenes (x64 + arm64) on the build host (AGX_BUILD_HOST), make the WARP references (x64), run WARP against them, copy exe + ref to OUTDIR.
 set -euo pipefail
-. "$(cd "$(dirname "$0")" && pwd)/../../tools/agxpkg/buildhost.sh"; agx_begin
+. "$(cd "$(dirname "$0")" && pwd)/../../../tools/agxpkg/buildhost.sh"; agx_begin
 here=$(cd "$(dirname "$0")" && pwd); out=${1:?outdir}; mkdir -p "$out"
 D=${D11_VMDIR:-"$AGX_BROOT\\d3d11scenes"}; Df=${D//\\//}
 agx_ssh "if not exist $D mkdir $D & if not exist $D\\ref mkdir $D\\ref" >/dev/null
