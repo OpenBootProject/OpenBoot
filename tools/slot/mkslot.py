@@ -5,15 +5,12 @@
 
   mkslot.py --from-gpt <dump> --vgid <uuid> --area <first>:<last> [--log-guid <guid>] [--tp <blob>] [--nguid <hex>] [--eui64 <hex>]
             --install-id random|<hex> [--sealed-by <text>] -o slot.bin
-  mkslot.py --from-cfg openboot/src/nvme_window_cfg.h --from-gpt <dump> --vgid <uuid> ... -o slot.bin     (migration M0 and dual enforcement only:
-            the area and the log GUID come from the compiled constants, and the dump's disk GUID must be the cfg's)
 
 <dump>: the 11 GPT blocks of the disk (gptmodel.load_raw). The Apple entries are every used entry that does not touch the area, in table order,
 except the log entry, which is the one with --log-guid (mode 2 when found, mode 1 without --log-guid). Nothing is read from a live disk here.
 """
 import argparse
 import os
-import re
 import sys
 import uuid
 
@@ -37,28 +34,6 @@ def hexbytes(s, n):
     if len(b) != n:
         raise MkslotError("%r is not %d bytes" % (s, n))
     return b
-
-
-def parse_cfg(path):
-    """first, last, disk_guid, scratch_guid from nvme_window_cfg.h (the byte initialisers are on-disk byte order)."""
-    text = open(path).read()
-
-    def num(name):
-        m = re.search(r"#define\s+%s\s+(\d+|0x[0-9a-fA-F]+)ull" % name, text)
-        if not m:
-            raise MkslotError("%s not in %s" % (name, path))
-        return int(m.group(1), 0)
-
-    def guid(name):
-        m = re.search(r"#define\s+%s\s+\{([^}]*)\}" % name, text)
-        if not m:
-            raise MkslotError("%s not in %s" % (name, path))
-        b = bytes(int(x, 16) for x in m.group(1).split(","))
-        if len(b) != 16:
-            raise MkslotError("%s is not 16 bytes" % name)
-        return b
-
-    return num("NVME_WINDOW_FIRST"), num("NVME_WINDOW_LAST"), guid("NVME_WINDOW_DISK_GUID"), guid("NVME_WINDOW_SCRATCH_GUID")
 
 
 def used_entries(arr):
@@ -110,7 +85,6 @@ def build(dump, vgid, area, log_guid=None, tp=None, nguid=None, eui64=None, inst
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="mkslot")
     ap.add_argument("--from-gpt", required=True)
-    ap.add_argument("--from-cfg")
     ap.add_argument("--vgid", required=True)
     ap.add_argument("--area")
     ap.add_argument("--log-guid")
@@ -123,20 +97,14 @@ def main(argv=None):
     ap.add_argument("-o", "--output", required=True)
     a = ap.parse_args(argv)
     try:
-        cfg_disk = None
-        if a.from_cfg:
-            first, last, cfg_disk, scratch = parse_cfg(a.from_cfg)
-            area = (first, last)
-            log = scratch if a.log_guid is None else guid_arg(a.log_guid)
-        else:
-            if not a.area:
-                raise MkslotError("--area <first>:<last> or --from-cfg is required")
-            f, l = a.area.split(":")
-            area = (int(f, 0), int(l, 0))
-            log = guid_arg(a.log_guid) if a.log_guid else None
+        if not a.area:
+            raise MkslotError("--area <first>:<last> is required")
+        f, l = a.area.split(":")
+        area = (int(f, 0), int(l, 0))
+        log = guid_arg(a.log_guid) if a.log_guid else None
         iid = os.urandom(16) if a.install_id == "random" else hexbytes(a.install_id, 16)
         data = build(open(a.from_gpt, "rb").read(), guid_arg(a.vgid), area, log, open(a.tp, "rb").read() if a.tp else None,
-                     hexbytes(a.nguid, 16) if a.nguid else None, hexbytes(a.eui64, 8) if a.eui64 else None, iid, a.sealed_by, cfg_disk, a.no_nguid)
+                     hexbytes(a.nguid, 16) if a.nguid else None, hexbytes(a.eui64, 8) if a.eui64 else None, iid, a.sealed_by, None, a.no_nguid)
     except (MkslotError, ValueError, OSError) as e:
         print("mkslot: FAIL %s" % e, file=sys.stderr)
         return 1

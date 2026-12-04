@@ -35,3 +35,4 @@ uefi/OpenBootPkg/Drivers/OpenBootSecureBootDxe/SecureBootCerts.inc
 # Built documentation site (python3 tools/docs/build.py)
 site/
 CLAUDE.local.md
+tests/fixtures/owner_fx.h

@@ -48,9 +48,9 @@ static void run_commit(void)
     }
 }
 
-static void after_last_commit(const struct gpt_raw *s1, struct gpt_win win, const struct med_window_cfg *cfg, struct r1_result *out)
+static void after_last_commit(const struct gpt_raw *s1, struct gpt_win win, const struct r1_window_chk *chk, struct r1_result *out)
 {
-    struct med_window w;
+    struct med_window w = {0}, w2 = {0};
     const char *why;
     u64 nsze = s1->bak_hdr_lba + 1;
     bool ok = gpt_read(disk_rd, &disk, 4096, nsze, &view, scratch, sizeof(scratch)) == 0;
@@ -63,10 +63,10 @@ static void after_last_commit(const struct gpt_raw *s1, struct gpt_win win, cons
             if (memcmp(s1->blk[blk] + off, disk.blk[blk] + off, 128))
                 out->apple_same = false;
         }
-    out->window_ok = !cfg || (ok && med_window_check(&view, cfg, &w, &why) == 0);
+    out->window_ok = !chk || (ok && derive_window(chk->slot, &view, &chk->geo, chk->vgid, &w, &w2, NULL, &why) == 0 && w.first == win.first && w.last == win.last);
 }
 
-int r1_replay(const struct gpt_raw *s1, struct gpt_win win, const struct med_window_cfg *cfg, const u8 *rec, size_t rec_len, const char *order, struct r1_result *out)
+int r1_replay(const struct gpt_raw *s1, struct gpt_win win, const struct r1_window_chk *chk, const u8 *rec, size_t rec_len, const char *order, struct r1_result *out)
 {
     struct med_window guard = {.first = win.first, .last = win.last, .enabled = true};
     size_t pos = 0;
@@ -120,7 +120,7 @@ int r1_replay(const struct gpt_raw *s1, struct gpt_win win, const struct med_win
     }
     if (pos != rec_len)
         return -1;
-    after_last_commit(s1, win, cfg, out);
+    after_last_commit(s1, win, chk, out);
     out->outcome = !out->writes ? "refuse" : out->refused || out->reverts ? "owner" : "validate";
     return 0;
 }

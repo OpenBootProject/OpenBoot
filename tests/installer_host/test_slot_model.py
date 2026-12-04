@@ -19,8 +19,11 @@ import mkslot  # noqa: E402
 import obslot as O  # noqa: E402
 
 OWNER_GPT = os.path.join(ROOT, "tests", "dbg_host", "fixtures", "j716s_gpt_raw.bin")
-CFG = os.path.join(ROOT, "openboot", "src", "nvme_window_cfg.h")
 VG = bytes(range(0x20, 0x30))
+sys.path.insert(0, os.path.join(ROOT, "tests", "fixtures"))
+import mk_owner_slot as OWNER  # noqa: E402  (the synthetic values of the fixture slot)
+OWNER_AREA = OWNER.AREA
+OWNER_LOG_GUID = OWNER.LOG_GUID
 
 
 def ent(i, f=1000, l=2000):
@@ -132,11 +135,11 @@ class Mkslot(unittest.TestCase):
         with open(OWNER_GPT, "rb") as f:
             cls.dump = f.read()
 
-    def test_owner_layout_from_cfg_derives_the_compiled_window(self):
-        """M0: mkslot --from-cfg on the maintainer's GPT, then derive, gives today's window and the OBLLLOG second window."""
+    def test_owner_layout_derives_the_slot_window(self):
+        """mkslot on the synthetic owner GPT, then derive, gives the slot's area and the log volume as the second window."""
         with tempfile.TemporaryDirectory() as d:
             out = os.path.join(d, "slot.bin")
-            r = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tools", "slot", "mkslot.py"), "--from-cfg", CFG, "--from-gpt", OWNER_GPT,
+            r = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tools", "slot", "mkslot.py"), "--from-gpt", OWNER_GPT, "--area", "%d:%d" % OWNER_AREA, "--log-guid", OWNER_LOG_GUID,
                                 "--vgid", "11111111-2222-3333-4444-555555555555", "--install-id", "00112233445566778899aabbccddeeff", "--no-nguid", "-o", out],
                                capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
@@ -144,27 +147,27 @@ class Mkslot(unittest.TestCase):
                 slot_bytes = f.read()
         s = O.parse(slot_bytes.ljust(O.REGION_SIZE, b"\0"))
         self.assertIsInstance(s, dict)
-        self.assertEqual((s["area_first"], s["area_last"]), (168841977, 242083327))
+        self.assertEqual((s["area_first"], s["area_last"]), OWNER_AREA)
         self.assertEqual(s["mode"], 2)
         self.assertEqual(len(s["apple_entries"]), 3)             # ISC, APFS, Recovery: the log entry is the fourth Apple-set slot
         view, nsze = G.load_raw(self.dump)
         w = derive.derive(s, view, G.Geometry(nsze, 4096, 1, s["nguid"], s["eui64"]), s["vgid"])
         self.assertIsInstance(w, derive.Window, w)
-        self.assertEqual((w.first, w.last), (168841977, 242083327))
-        self.assertEqual((w.log_first, w.log_last), (0xE779900, 0xE788BFF))
+        self.assertEqual((w.first, w.last), OWNER_AREA)
+        self.assertEqual((w.log_first, w.log_last), OWNER.LOG)
         self.assertIsNotNone(w.esp_guid)
 
     def test_another_vgid_is_refused(self):
-        s = O.parse(mkslot.build(self.dump, VG, (168841977, 242083327), None, no_nguid=True))
+        s = O.parse(mkslot.build(self.dump, VG, OWNER_AREA, None, no_nguid=True))
         view, nsze = G.load_raw(self.dump)
         self.assertEqual(derive.derive(s, view, G.Geometry(nsze, 4096, 1, s["nguid"], s["eui64"]), b"\0" * 16), "slot-vgid")
 
-    def test_cfg_disk_guid_must_match_the_dump(self):
+    def test_disk_guid_check_must_match_the_dump(self):
         with self.assertRaises(mkslot.MkslotError):
             mkslot.build(self.dump, VG, (1, 2), None, disk_guid_check=b"\0" * 16, no_nguid=True)
 
     def test_nguid_must_be_explicit_or_waived_and_the_waiver_is_recorded(self):
-        area = (168841977, 242083327)
+        area = OWNER_AREA
         with self.assertRaises(mkslot.MkslotError):
             mkslot.build(self.dump, VG, area, None)
         with self.assertRaises(mkslot.MkslotError):

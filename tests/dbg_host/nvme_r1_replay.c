@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
-/* usage: nvme_r1_replay <s1-gpt-hex.txt> <r1 dir> <report.md> [--window <first-hex>,<last-hex>]
+/* usage: nvme_r1_replay <s1-gpt-hex.txt> <r1 dir> <report.md> (--slot <slot.bin> | --window <first-hex>,<last-hex>)
  * Replays <r1 dir>/r1_gpt_writes.bin and r1_order.txt (nvme_reh_report.py --extract-gpt) on the S1 GPT through the window guard (refuse policy) and
- * the validate policy, and compares the outcome with the verdict on the last line of the report. The window is the one built into nvme_window_cfg.h,
- * and the disk after the replay must still pass med_window_check with those constants; --window replaces both (for fixtures of another disk). */
+ * the validate policy, and compares the outcome with the verdict on the last line of the report. --slot: the window is the install slot's area, and the
+ * disk after the replay must still derive exactly that window from the slot (derive_window); --window replaces both (for fixtures of another disk). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "r1_replay.h"
-#include "nvme_window_cfg.h"
 
 static struct gpt_raw s1;
 
@@ -89,11 +88,10 @@ static bool report_names_reason(const char *rep, const struct r1_result *r)
 
 int main(int argc, char **argv)
 {
-    struct med_window_cfg cfg = {.first = NVME_WINDOW_FIRST, .last = NVME_WINDOW_LAST, .disk_guid = NVME_WINDOW_DISK_GUID, .esp = NVME_WINDOW_ESP_GUID,
-                                 .win = NVME_WINDOW_WIN_GUID, .msr = NVME_WINDOW_MSR_GUID, .winre = NVME_WINDOW_WINRE_GUID,
-                                 .apple_digest = NVME_WINDOW_APPLE_DIGEST, .apple_count = NVME_WINDOW_APPLE_COUNT, .lba_bytes = 4096};
-    struct gpt_win win = {NVME_WINDOW_FIRST, NVME_WINDOW_LAST};
-    const struct med_window_cfg *use_cfg = &cfg;
+    static struct obslot_view slot;
+    static struct r1_window_chk chk;
+    struct gpt_win win = {0, 0};
+    const struct r1_window_chk *use_chk = NULL;
     struct r1_result r;
     size_t n, nrep, nord;
     char dir[512], *rep, *verdict;
@@ -102,18 +100,34 @@ int main(int argc, char **argv)
     int rc;
     bool pass;
 
-    if (argc != 4 && argc != 6) {
-        fprintf(stderr, "usage: nvme_r1_replay <s1-gpt-hex.txt> <r1 dir> <report.md> [--window <first-hex>,<last-hex>]\n");
+    if (argc != 6) {
+        fprintf(stderr, "usage: nvme_r1_replay <s1-gpt-hex.txt> <r1 dir> <report.md> (--slot <slot.bin> | --window <first-hex>,<last-hex>)\n");
         return 2;
     }
-    if (argc == 6) {
+    parse_s1(argv[1]);
+    if (!strcmp(argv[4], "--window")) {
         unsigned long long f, l;
-        if (strcmp(argv[4], "--window") || sscanf(argv[5], "%llx,%llx", &f, &l) != 2)
+        if (sscanf(argv[5], "%llx,%llx", &f, &l) != 2)
             return 2;
         win = (struct gpt_win){f, l};
-        use_cfg = NULL;
+    } else if (!strcmp(argv[4], "--slot")) {
+        size_t sn;
+        u8 *sb = slurp(argv[5], &sn);
+
+        if (obslot_parse(sb, sn, &slot) != OBSLOT_OK) {
+            fprintf(stderr, "nvme_r1_replay: %s is not a valid install slot\n", argv[5]);
+            return 2;
+        }
+        win = (struct gpt_win){slot.area_first, slot.area_last};
+        chk.slot = &slot;
+        chk.geo = (struct nvme_geom){.nsze = s1.bak_hdr_lba + 1, .lba_bytes = 4096, .nn = 1, .nsid = 1};
+        memcpy(chk.geo.nguid, slot.nguid, 16);
+        memcpy(chk.geo.eui64, slot.eui64, 8);
+        memcpy(chk.vgid, slot.vgid, 16);
+        use_chk = &chk;
+    } else {
+        return 2;
     }
-    parse_s1(argv[1]);
     snprintf(dir, sizeof(dir), "%s/r1_gpt_writes.bin", argv[2]);
     recs = slurp(dir, &n);
     snprintf(dir, sizeof(dir), "%s/r1_order.txt", argv[2]);
@@ -126,7 +140,7 @@ int main(int argc, char **argv)
     }
     verdict += strlen("reh-report: verdict=");
     verdict[strcspn(verdict, " \n")] = 0;
-    rc = r1_replay(&s1, win, use_cfg, recs, n, order, &r);
+    rc = r1_replay(&s1, win, use_chk, recs, n, order, &r);
     if (rc) {
         printf("r1-replay: FAIL the writes file and the order file do not agree\n");
         return 1;

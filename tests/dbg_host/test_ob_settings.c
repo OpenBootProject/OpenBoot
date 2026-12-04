@@ -6,14 +6,14 @@
 #include <stdlib.h>
 #include <string.h>
 #include "dbg_test.h"
-#include "nvme_window_cfg.h"
+#include "owner_fx.h"
 #include "ob_settings.h"
 
 #define BANK 0x10000
 
 static const u8 OB[16] = OB_NV_GUID;
 static const u8 COM[16] = {0x7C, 0x43, 0x61, 0x10, 0xAB, 0x2A, 0x4B, 0xBB, 0xA8, 0x80, 0xFE, 0x41, 0x99, 0x5C, 0x9F, 0x82};
-static const u8 esp_window[16] = NVME_WINDOW_ESP_GUID;
+static const u8 esp_window[16] = OWNER_FX_ESP_GUID;
 
 struct row {
     u8 state;
@@ -151,7 +151,7 @@ TEST(values)
     parse1(OB, "ob-default", "esp:184deb02-559c-4ff4-9451-dc8e645cad76");
     CHECK(s.has_default);
     CHECK_EQ(s.state[OBV_DEFAULT], OBVS_OK);
-    CHECK_MEM(s.default_esp, esp_window, 16); /* = NVME_WINDOW_ESP_GUID */
+    CHECK_MEM(s.default_esp, esp_window, 16); /* = OWNER_FX_ESP_GUID */
     parse1(OB, "ob-default", "esp:184DEB02-559C-4FF4-9451-F887FD55473");  /* 35 characters */
     CHECK_EQ(s.state[OBV_DEFAULT], OBVS_BAD);
     CHECK(!s.has_default);

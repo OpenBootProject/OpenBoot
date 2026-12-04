@@ -5,7 +5,7 @@ D := ../../openboot/src/dbg
 
 CC := clang
 CFLAGS := -DOBLINK -DDBG_USB_AUTORECOVER=1 -std=gnu11 -O1 -g -Wall -Wextra -Werror -Wno-unused-parameter -Wno-unused-function \
-	-fsanitize=undefined -fsanitize-trap=undefined -pthread -DDBG_HOST -I../../openboot/src -I../../win/agxkmd/core -I../../include -I../../uefi/OpenBootPkg/Include -I. -Ibuild
+	-fsanitize=undefined -fsanitize-trap=undefined -pthread -DDBG_HOST -I../../openboot/src -I../../win/agxkmd/core -I../../include -I../../uefi/OpenBootPkg/Include -I. -Ibuild -I../fixtures
 
 # SAN=1: build with gcc and AddressSanitizer + UBSan (clang here has no ASan runtime) (make SAN=1 build/test_devanalyze); not part of the default run
 ifdef SAN
@@ -42,7 +42,7 @@ SRC_nvme_wlog := ../../openboot/src/nvme_med_wlog.c $(SRC_nvme_gpt)
 SRC_nvme_med_gpt := ../../openboot/src/nvme_med_gpt.c ../../openboot/src/nvme_gpt_policy.c $(SRC_nvme_gpt)
 SRC_nvme_reh := ../../openboot/src/nvme_med_reh.c $(D)/dbg_util.c fake_mem.c
 SRC_nvme_guard := ../../openboot/src/nvme_med_guard.c $(SRC_nvme_gpt)
-SRC_nvme_replay := r1_replay.c ../../openboot/src/nvme_med_gpt.c ../../openboot/src/nvme_gpt_policy.c $(SRC_nvme_guard)
+SRC_nvme_replay := r1_replay.c ../../openboot/src/nvme_derive.c ../../openboot/src/obslot.c ../../openboot/src/sha256.c ../../openboot/src/nvme_med_gpt.c ../../openboot/src/nvme_gpt_policy.c $(SRC_nvme_guard)
 SRC_nvme_bench := ../../openboot/src/nvme_bench_core.c ../../openboot/src/nvme_tcb.c
 SRC_nvme_med := ../../openboot/src/nvme_tcb.c ../../openboot/src/nvme_med.c ../../openboot/src/nvme_med_io.c ../../openboot/src/nvme_med_guard.c ../../openboot/src/nvme_med_wlog.c ../../openboot/src/nvme_med_gpt.c ../../openboot/src/nvme_gpt_policy.c $(SRC_nvme_gpt) fake_ans.c
 SRC_med_ram := ../../openboot/src/med_ram.c $(SRC_nvme_med)
@@ -351,7 +351,13 @@ define compile_and_depend
 	@$(CC) $(CFLAGS) -MM -MP -MT $@ $(filter-out $(SKIP),$(filter %.c,$^)) > $@.d
 endef
 
-build/test_%: test_%.c dbg_test_main.c $$(SRC_$$*) | build/quirk_ids.h
+# the fixture slot of the synthetic owner disk (tests/fixtures/mk_owner_slot.py): generated here from synthetic values, never tracked
+../fixtures/slot-m5pro-owner.bin: ../fixtures/mk_owner_slot.py ../../tools/slot/mkslot.py ../../tools/slot/obslot.py ../../tools/slot/gptmodel.py fixtures/j716s_gpt_raw.bin
+	python3 -I ../fixtures/mk_owner_slot.py ../fixtures/slot-m5pro-owner.bin ../fixtures/owner_fx.h
+../fixtures/owner_fx.h: ../fixtures/slot-m5pro-owner.bin
+	@test -s $@
+
+build/test_%: test_%.c dbg_test_main.c $$(SRC_$$*) | build/quirk_ids.h ../fixtures/owner_fx.h
 	$(compile_and_depend)
 
 build/fixture_%: fixture_%.c dbg_test_main.c
@@ -371,7 +377,7 @@ build/rsp_pty: rsp_pty.c $(SRC_rsp_pty)
 
 # the one-command replay of an R1 run (tools/nvme_r1_replay.sh)
 build/nvme_r1_replay: CFLAGS += -DNVME_NO_WRITE=1
-build/nvme_r1_replay: nvme_r1_replay.c $(SRC_nvme_replay)
+build/nvme_r1_replay: nvme_r1_replay.c $(SRC_nvme_replay) | ../fixtures/owner_fx.h
 	$(compile_and_depend)
 
 # check_boundary.sh must fail on an object that calls printf, and its source scan must flag the
