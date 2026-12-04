@@ -300,7 +300,7 @@ TEST(outside_esp_in_sealed_set_window)
     static struct cx c;
 
     base(&c); /* a second install's ESP, there when this install's slot was sealed: part of the Apple set */
-    put(&c, 8, GFX_ESP, "22222222-0000-0000-0000-000000000004", 0xE790000, 0xE79FFFF);
+    put(&c, 8, GFX_ESP, "22222222-0000-0000-0000-000000000004", 0xA790000, 0xA79FFFF);
     reread(&c, true);
     reslot(&c, GFX_WIN_FIRST, GFX_WIN_LAST, c.v.e[2].uniq);
     accepts(&c);
@@ -313,7 +313,7 @@ TEST(outside_esp_never_in_window)
     static struct cx c;
 
     base(&c);
-    put(&c, 8, GFX_ESP, "22222222-0000-0000-0000-000000000004", 0xE790000, 0xE79FFFF);
+    put(&c, 8, GFX_ESP, "22222222-0000-0000-0000-000000000004", 0xA790000, 0xA79FFFF);
     reread(&c, true);
     reslot(&c, GFX_WIN_FIRST, GFX_WIN_LAST, c.v.e[2].uniq);
     accepts(&c);
@@ -324,7 +324,7 @@ TEST(outside_esp_never_in_window)
     for (int i = 0; i < GPT_MAX_ENTRIES; i++)
         if (gpt_entry_used(&c.v.e[i]) && !memcmp(c.v.e[i].uniq, c.esp, 16))
             memset(E(&c, i), 0, 128); /* the ESP inside the area is gone */
-    put(&c, 8, GFX_ESP, "22222222-0000-0000-0000-000000000004", 0xE790000, 0xE79FFFF);
+    put(&c, 8, GFX_ESP, "22222222-0000-0000-0000-000000000004", 0xA790000, 0xA79FFFF);
     reread(&c, true);
     reslot(&c, GFX_WIN_FIRST, GFX_WIN_LAST, c.v.e[2].uniq);
     CHECK_EQ(run(&c), 0);
@@ -338,7 +338,7 @@ TEST(new_outside_esp_is_an_apple_set_difference)
     u8 sha[32];
 
     base(&c); /* the slot was sealed before a second install added an ESP outside the area */
-    put(&c, 8, GFX_ESP, "22222222-0000-0000-0000-000000000004", 0xE790000, 0xE79FFFF);
+    put(&c, 8, GFX_ESP, "22222222-0000-0000-0000-000000000004", 0xA790000, 0xA79FFFF);
     reread(&c, true);
     refuses(&c, "apple-count"); /* one more Apple-set entry than the slot sealed: the accept path (apple-count|apple-entries) */
     CHECK_EQ(derive_window_live_apple(&c.s, &c.v, &c.g, c.vgid, &c.w, &c.w2, c.esp, &c.why, sha), 0); /* every other rule passes: the accept page is offered */
