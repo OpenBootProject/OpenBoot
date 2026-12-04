@@ -425,6 +425,27 @@ class TestRemoveCreated(unittest.TestCase):
         self.assertEqual(rc, 2)
         self.assertEqual(writes(s), [])
 
+    def test_state_is_retired_after_a_successful_remove_only(self):
+        import json
+        import tempfile
+        import state as state_mod
+        with tempfile.TemporaryDirectory() as d:
+            sp = os.path.join(d, "state.json")
+            full = {"partition": {"status": "complete"}, "partitioned": True, "ready_for_handoff": True, "stub": {"vgid": VG_NEW},
+                    "keep": 1}
+            state_mod.save(sp, dict(full))
+            s = FakeSystem(entries(), boot="disk3s1")
+            rc, out = self.go(s, Ask(""), created_install(s), stub_only=True, other=None, predict=lambda: "window", state_path=sp)
+            self.assertEqual(rc, 1)                                   # not confirmed: nothing changed, state kept
+            self.assertEqual(state_mod.load(sp), full)
+            rc, out = self.go(s, Ask("remove"), created_install(s), stub_only=True, other=None, predict=lambda: "window", state_path=sp)
+            self.assertEqual(rc, 0, out)
+            st = state_mod.load(sp)
+            self.assertEqual(st["keep"], 1)
+            for k in ("partition", "partitioned", "ready_for_handoff", "stub"):
+                self.assertNotIn(k, st)
+            self.assertEqual(st["history"][0]["partition"], {"status": "complete"})
+
     def test_state_record_is_assembled_from_the_stage1_state(self):
         st = {"partition": {"plan": {"before": {"aa": "bb"}, "protected": [[1, 2]]},
                             "created": {"stub": {"guid": "cc", "raw": "dd"}}}}

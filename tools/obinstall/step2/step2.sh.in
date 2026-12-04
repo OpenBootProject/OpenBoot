@@ -1,0 +1,246 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2026 Sasha Kot
+# 1TR step 2 for a stub install (Task 4.11). Runs in the stub's recoveryOS: sh step2.sh
+# POSIX sh and 1TR tools only (md5 -q is the only checksum tool recoveryOS has; openssl is used for sha256 when it is there).
+# Order: digests -> volume by volume group id -> Paired + one true recoveryOS -> [bputil -n] -> print digests -> kmutil
+#   -> [on kmutil's refusal naming the policy/kexts: typed "retry-with-kexts", bputil -n -k, kmutil once more]
+#   -> coih equals the installed suffix -> installed payload md5 -> restore SystemVersion.plist, remove .IAPhysicalMedia
+#   -> OpenBoot/step2-result.txt on the stub System volume -> Enter -> reboot.
+# On the final kmutil failure the rollback object is offered (typed "rollback"), when this install has one.
+# OB_DRYRUN=1 prints what would run and writes nothing. Exit: 0 ok, 2 refused (not 1TR, not paired, not generated),
+#   3 digest mismatch, 4 no Enter / not typed, 5 volume or installed object not identified, 6 kmutil failed, 7 post-check failed.
+# Knobs for the host tests only: OB_NO_OPENSSL (act as if recoveryOS had no openssl), OB_VOLROOT (default /Volumes), OB_KCDIR_GLOB (see ob-common.sh), OB_REBOOT (default reboot).
+set -u
+PATH=$PATH:/usr/bin:/bin:/usr/sbin:/sbin
+export PATH
+here=$(cd "$(dirname "$0")" && pwd)
+VGID=@OB_VGID@
+OBJ_MD5=@OB_OBJ_MD5@
+OBJ_SHA256=@OB_OBJ_SHA256@
+RB_MD5=@OB_RB_MD5@
+RB_SHA256=@OB_RB_SHA256@
+RB_TAG=@OB_RB_TAG@
+STUB_VER='@OB_STUB_VER@'
+REST_VER='@OB_RESTORED_VER@'
+case "$VGID" in *@*) echo "REFUSED: step 2 not generated (VGID unset)"; exit 2 ;; esac
+. "$here/ob-common.sh"
+O=openboot-nobx-kc.macho
+DRY=${OB_DRYRUN:-}
+TMPD=/tmp/ob-step2.$$
+trap 'rm -f "$TMPD".*' EXIT
+
+ask_enter() { # prompt: exits 4 without an Enter
+    echo "$1"
+    read -r _ || { echo "REFUSED: no Enter"; res status no-enter; exit 4; }
+}
+ask_typed() { # word prompt: returns 0 only when the typed line equals word exactly
+    echo "$2"
+    read -r ans || return 1
+    [ "$ans" = "$1" ]
+}
+res() { [ -n "${RESF:-}" ] && [ -z "$DRY" ] && echo "$1=$2" >> "$RESF"; return 0; }
+die() { # code message
+    echo "$2"; res status "$2"; exit "$1"
+}
+sha_of() { openssl dgst -sha256 -r "$1" 2>/dev/null | awk '{print $1}'; }
+
+# check_obj <file> <md5> <sha256>: size, md5 -q, layout-3 package header, filled slot, sha256 when openssl is present
+check_obj() {
+    [ -f "$1" ] || die 3 "REFUSED: $1 is missing"
+    sz=$(wc -c < "$1" | tr -d ' ')
+    [ "$sz" = $OB_PAYLOAD ] || die 3 "REFUSED: $1 has size $sz, not $OB_PAYLOAD (truncated copy?)"
+    got=$(lc "$(md5 -q "$1")")
+    [ "$got" = "$2" ] || die 3 "REFUSED: $1 md5 $got, expected $2"
+    ob_magic_at "$1" $OB_PKG_OFF OBFDPKG1 || die 3 "REFUSED: $1 has no OBFDPKG1 package header"
+    ob_magic_at "$1" $((OB_PKG_OFF + 16384)) OBSLOT01 || die 3 "REFUSED: $1 has no filled OBSLOT01 install slot"
+    if [ -z "${OB_NO_OPENSSL:-}" ] && command -v openssl >/dev/null 2>&1; then
+        gs=$(lc "$(sha_of "$1")")
+        [ "$gs" = "$3" ] || die 3 "REFUSED: $1 sha256 $gs, expected $3"
+        CHK="md5 + sha256"
+    else
+        CHK="md5 only (no openssl in this recoveryOS)"
+    fi
+}
+
+# find the System volume of this volume group by its group id, never by its name
+ob_find_vol() {
+    OB_VOL=; vn=0
+    root=${OB_VOLROOT:-/Volumes}
+    for m in "$root"/*; do
+        [ -d "$m/System/Library/CoreServices" ] || continue
+        g=$(diskutil info -plist "$m" 2>/dev/null | awk '/<key>APFSVolumeGroupID<\/key>/{getline; gsub(/<[^>]*>/,""); gsub(/[ \t]/,""); print toupper($0)}')
+        [ "$g" = "$VGID" ] || continue
+        OB_VOL=$m; vn=$((vn + 1))
+    done
+    [ $vn = 1 ]
+}
+
+# retry <description> <cmd...>: up to 3 attempts, the tool asks for the credentials itself
+retry() {
+    d=$1; shift
+    a=1
+    while :; do
+        "$@"; r=$?
+        [ $r = 0 ] && return 0
+        echo "$d failed (rc $r), attempt $a of 3"
+        a=$((a + 1))
+        [ $a -le 3 ] || return $r
+        ask_typed retry "Type retry to try again, anything else stops:" || return $r
+    done
+}
+
+# kmutil_once <object>: prints its output, keeps it in $TMPD.kmu, sets KMU_RC
+kmutil_once() {
+    kmutil configure-boot -c "$1" -v "$OB_VOL" > "$TMPD.kmu" 2>&1
+    KMU_RC=$?
+    cat "$TMPD.kmu"
+    res kmutil_rc "$KMU_RC"
+    return $KMU_RC
+}
+
+POLRE='kext|kernel extension|security policy|permissive|reduced security'
+
+# do_kmutil <object>: 0 ok, 9 kmutil refused naming the policy / kexts requirement, 1 other failure (after up to 3 attempts)
+do_kmutil() {
+    a=1
+    while :; do
+        kmutil_once "$1" && return 0
+        if grep -Eqi "$POLRE" "$TMPD.kmu"; then return 9; fi
+        a=$((a + 1))
+        [ $a -le 3 ] || return 1
+        ask_typed retry "kmutil failed, attempt $((a - 1)) of 3. Type retry to try again, anything else stops:" || return 1
+    done
+}
+
+# final kmutil failure: offer the rollback object when this install has one
+offer_rollback() {
+    res branch failed
+    if [ $have_rb = 1 ]; then
+        echo "kmutil did not install the object. The rollback object ($RB_TAG, md5 $RB_MD5) is on this volume."
+        if ask_typed rollback "Type rollback to install it, anything else leaves the volume as it is:"; then
+            if kmutil_once "$OBJDIR/rollback/$O"; then res rollback ok; echo "rollback object installed. Reboot."; else res rollback failed; echo "ROLLBACK FAILED: check by hand"; fi
+        else
+            res rollback declined
+        fi
+    else
+        echo "This is a first install: there is no rollback object. Nothing else was changed by this script."
+    fi
+    res status kmutil-failed
+    exit 6
+}
+
+say "step 1/8: volume of volume group $VGID"
+ob_find_vol || die 5 "REFUSED: no unique System volume with group id $VGID under ${OB_VOLROOT:-/Volumes} (found $vn). Nothing was changed."
+OBJDIR=$OB_VOL/OpenBoot
+RESF=$OBJDIR/step2-result.txt
+if [ -z "$DRY" ]; then
+    mkdir -p "$OBJDIR" && : > "$RESF" || die 5 "REFUSED: cannot write $RESF"
+fi
+res vgid "$VGID"
+res volume "$OB_VOL"
+say "volume: $OB_VOL"
+
+say "step 2/8: digests of the objects"
+check_obj "$OBJDIR/$O" "$OBJ_MD5" "$OBJ_SHA256"
+say "object md5 $OBJ_MD5 sha256 $OBJ_SHA256 (checked: $CHK)"
+res object_md5 "$OBJ_MD5"
+res object_sha256 "$OBJ_SHA256"
+have_rb=0
+if [ -n "$RB_MD5" ]; then
+    check_obj "$OBJDIR/rollback/$O" "$RB_MD5" "$RB_SHA256"
+    have_rb=1
+    say "rollback object $RB_TAG md5 $RB_MD5 checked"
+fi
+
+say "step 3/8: recoveryOS and pairing"
+pol=$(bputil -d -v "$VGID" 2>&1)
+echo "$pol" | grep Paired | grep -vq 'Not Paired' || die 2 "REFUSED: this volume group is not Paired. Nothing was changed."
+echo "$pol" | grep -q 'one true recoveryOS' || die 2 "REFUSED: not the one true recoveryOS of this volume group. Nothing was changed."
+
+say "step 4/8: installed object"
+skip_kmutil=0
+if ob_find_installed; then
+    cls=$(ob_classify "$OB_CUR")
+    say "installed: $OB_CUR ($cls)"
+    case $cls in
+        new) say "already installed (payload md5 $OBJ_MD5): kmutil is skipped"; skip_kmutil=1 ;;
+        known:*) ;;
+        *) die 5 "REFUSED: the installed object is not one this install knows ($cls). Nothing was changed." ;;
+    esac
+elif [ "${n:-0}" != 0 ]; then
+    die 5 "REFUSED: $n kernelcache.custom files match the coih of $VGID; cannot tell which is installed. Nothing was changed."
+else
+    say "no custom object installed yet (first install)"
+fi
+
+say "step 5/8: security policy"
+res branch plain
+if [ $skip_kmutil = 1 ]; then
+    say "nothing to configure"
+elif echo "$pol" | grep -qi permissive; then
+    say "policy is already Permissive: bputil -n is skipped"
+    res bputil_n skipped
+else
+    echo "About to run: bputil -n -v $VGID  (Permissive; it recreates the policy with only this option)"
+    ask_enter "Press Enter to go on or Ctrl-C to stop:"
+    if [ -n "$DRY" ]; then echo "OB_DRYRUN=1, not run"; else
+        retry "bputil -n" bputil -n -v "$VGID" || die 6 "FAILED: bputil -n. The object was not installed."
+        res bputil_n done
+    fi
+fi
+
+say "step 6/8: kmutil"
+if [ $skip_kmutil = 0 ]; then
+    echo "object $OBJDIR/$O"
+    echo "size $OB_PAYLOAD md5 $OBJ_MD5 sha256 $OBJ_SHA256"
+    echo "About to run: kmutil configure-boot -c \"$OBJDIR/$O\" -v $OB_VOL"
+    ask_enter "Press Enter to go on or Ctrl-C to stop:"
+    if [ -n "$DRY" ]; then
+        echo "OB_DRYRUN=1, not run"
+    else
+        do_kmutil "$OBJDIR/$O"; krc=$?
+        if [ $krc = 9 ]; then
+            echo "kmutil refused because of the boot policy or kernel extensions (see above)."
+            echo "A second branch exists: bputil -n -k -v $VGID allows kernel extensions for this stub, then kmutil runs once more."
+            if ask_typed retry-with-kexts "Type retry-with-kexts to take it, anything else stops:"; then
+                retry "bputil -n -k" bputil -n -k -v "$VGID" || offer_rollback
+                res branch kexts
+                kmutil_once "$OBJDIR/$O" || offer_rollback
+            else
+                offer_rollback
+            fi
+        elif [ $krc != 0 ]; then
+            offer_rollback
+        fi
+    fi
+fi
+
+say "step 7/8: post-check"
+if [ -z "$DRY" ]; then
+    coih=$(bputil -d -v "$VGID" 2>&1 | grep coih)
+    res coih "$coih"
+    if ! ob_find_installed; then
+        res status coih-mismatch
+        echo "COIH MISMATCH: the policy says [$coih] but no single kernelcache.custom file carries that suffix (found ${n:-0}). Check by hand; do not reboot into it."
+        exit 7
+    fi
+    nc=$(ob_classify "$OB_CUR")
+    [ "$nc" = new ] || die 7 "POST-CHECK FAILED: $OB_CUR is $nc, expected the new object. Do not reboot."
+    say "POST-CHECK OK: $OB_CUR carries the object (payload md5 $OBJ_MD5), $coih"
+
+    say "step 8/8: finish"
+    sv=$OB_VOL/System/Library/CoreServices/SystemVersion.plist
+    if [ -f "$sv" ]; then
+        sed "s|<string>$STUB_VER</string>|<string>$REST_VER</string>|" "$sv" > "$sv.new" && mv "$sv.new" "$sv" || die 7 "FAILED: SystemVersion.plist restore"
+        grep -q "<string>$REST_VER</string>" "$sv" || die 7 "FAILED: SystemVersion.plist does not carry $REST_VER"
+    fi
+    rm -f "$OB_VOL/.IAPhysicalMedia"
+    res status ok
+else
+    echo "OB_DRYRUN=1: dry run complete, nothing changed"
+    exit 0
+fi
+ask_enter "Step 2 done. Press Enter to reboot:"
+${OB_REBOOT:-reboot}
+exit 0

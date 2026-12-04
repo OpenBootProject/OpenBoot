@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2026 Sasha Kot
+# Shared helpers of the installer hardware-gate scripts (sourced). POSIX sh. These scripts are written and host-tested with
+# fakes; they are run on hardware only under the gate's own approval (docs-src/testing/installer-gates.md).
+GATE_FAILS=0
+gate_say() { echo "[gate] $*"; }
+gate_pass() { echo "PASS $1${2:+ ($2)}" >> "$GATE_OUT/report.txt"; gate_say "PASS $1${2:+ ($2)}"; }
+gate_fail() { echo "FAIL $1${2:+ ($2)}" >> "$GATE_OUT/report.txt"; gate_say "FAIL $1${2:+ ($2)}"; GATE_FAILS=$((GATE_FAILS + 1)); }
+gate_usage() { echo "usage: $1" >&2; exit 64; }
+
+# gate_need_ack <id>: gates that change the disk run only with the owner's approval line exported by the person who runs them
+gate_need_ack() {
+    [ "${OB_GATE_ACK:-}" = "$1" ] || { echo "REFUSED: gate $1 changes the machine; export OB_GATE_ACK=$1 only after the approval is in the journal" >&2; exit 2; }
+}
+
+# gate_out <dir>: a new, empty output directory (never an existing one: a report must not mix two runs)
+gate_out() {
+    GATE_OUT=$1
+    [ -n "$GATE_OUT" ] || gate_usage "--out DIR is required"
+    if [ -e "$GATE_OUT" ] && [ -n "$(ls -A "$GATE_OUT" 2>/dev/null)" ]; then echo "REFUSED: $GATE_OUT exists and is not empty" >&2; exit 2; fi
+    mkdir -p "$GATE_OUT" || exit 2
+    : > "$GATE_OUT/report.txt"
+}
+
+# gate_snap <tag>: the two read-only snapshots compared before and after a read-only gate
+gate_snap() {
+    diskutil list -plist > "$GATE_OUT/$1.diskutil.plist" 2>&1
+    nvram -p > "$GATE_OUT/$1.nvram.txt" 2>&1
+}
+
+gate_finish() { # gate id
+    if [ $GATE_FAILS = 0 ]; then echo "GATE $1: PASS" | tee -a "$GATE_OUT/report.txt"; exit 0; fi
+    echo "GATE $1: FAIL ($GATE_FAILS)" | tee -a "$GATE_OUT/report.txt"
+    exit 1
+}

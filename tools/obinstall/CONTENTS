@@ -5,6 +5,8 @@ file VERSION
 file logo.icns
 file devices/t6050/j716s.toml
 tree step2/
+file install/mkkit.py
+tree install/kc/
 tree src/
 tree obfwextract/
 tree slot/

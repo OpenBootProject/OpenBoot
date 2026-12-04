@@ -83,6 +83,8 @@ pages = [
   "start/build.md",
   "testing/host-tests.md",
   "testing/hw-run-standard.md",
+  "testing/installer-gates.md",
+  "testing/installer-owner-sessions.md",
   "devices/add-a-device.md",
   "developers/add-a-generation.md",
   "developers/help-wanted.md",

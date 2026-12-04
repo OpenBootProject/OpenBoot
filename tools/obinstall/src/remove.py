@@ -104,8 +104,24 @@ def _delete_guid(run, out, guid, what, disk="disk0"):
     return True
 
 
+# State keys that belong to one install; they are moved to `history` when the install has been removed, so a later
+# `install` does not see a finished partitioning and `handoff` does not resume a removed stub.
+INSTALL_KEYS = ("partition", "install", "stub", "ready_for_handoff", "handoff_done") + state_mod.STAGES
+
+
+def retire_state(path):
+    """Move the removed install's state under `history` (atomic save). Returns False when there was nothing to move."""
+    st = state_mod.load(path)
+    gone = {k: st.pop(k) for k in INSTALL_KEYS if k in st}
+    if not gone:
+        return False
+    st.setdefault("history", []).append(gone)
+    state_mod.save(path, st)
+    return True
+
+
 def run_remove(run, ask, out, install, stub_only=False, legacy_vgid=None, other=None, predict=None, raw_reader=None,
-               disk="disk0"):
+               disk="disk0", state_path=None):
     """install: the record written at install time (vgid, stub_store_guid, esp_guid, log_guid, windows_guids,
     nvram_set {name: previous value or None}); for a partitioning that stage 1 recorded also `created`
     ({part: {"guid", "raw"}}), `before` (unique GUIDs of the table before) and `protected` (other installs' areas/logs).
@@ -114,10 +130,17 @@ def run_remove(run, ask, out, install, stub_only=False, legacy_vgid=None, other=
     raw_reader: callable returning the raw whole-disk GPT (gptread.Gpt); required with `created`.
     Returns 0 ok, 2 refused, 3 stopped before a write, 4 command failed, 5 verification failed."""
     try:
-        return _remove(run, ask, out, install, stub_only, legacy_vgid, other, predict, raw_reader, disk)
+        rc = _remove(run, ask, out, install, stub_only, legacy_vgid, other, predict, raw_reader, disk)
     except Stop as e:
         out("STOPPED: %s" % e)
         return 3
+    if rc == 0 and state_path:
+        try:
+            if retire_state(state_path):
+                out("the install record was moved to the state file's history")
+        except state_mod.StateError as e:
+            out("note: state file not updated: %s" % e)
+    return rc
 
 
 WINDOWS_PARTS = ("msr", "basic", "winre")
@@ -337,7 +360,7 @@ def main(argv, run=subprocess.run, ask=input, out=print, predict=None, raw_reade
         import accept
         raw_reader = lambda: accept.read_gpt(run, a.disk)  # noqa: E731
     other = {"mount": a.other_mount, "dev": a.other_dev} if a.other_mount and a.other_dev else None
-    return run_remove(run, ask, out, install, a.stub_only, a.legacy_vgid, other, predict, raw_reader, a.disk)
+    return run_remove(run, ask, out, install, a.stub_only, a.legacy_vgid, other, predict, raw_reader, a.disk, a.state or state_mod.default_path())
 
 
 if __name__ == "__main__":
