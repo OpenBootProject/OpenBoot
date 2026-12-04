@@ -1,0 +1,221 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2026 Sasha Kot
+"""obinstall accept-apple: accept the current Apple partition set of this Mac for one install, from macOS.
+
+Stored form of the value (openboot/src/apple_accept.c): NVRAM variable `ob-apple-accept` of the OpenBoot vendor GUID,
+108 upper-case hex characters = "OBACC1" || install_id[16] || live_sha256[32], where live_sha256 is the digest of the raw
+Apple entries (those not touching the install's area, minus the log entry) in table order, as tools/slot/derive.py
+computes it. The value is bound to the install and to exactly that set. It is a convenience control, not a security
+boundary: anyone with root on the Mac can write it.
+
+The command reads the install's slot (read-only), the live raw GPT, runs the independent derive model in live-Apple mode
+(it skips only the Apple-set rule R3) and refuses unless every other rule passes. It prints what changed, needs the typed
+word `accept`, and needs `replace-accept` to overwrite a value that belongs to another install. It writes with one
+`nvram` call and reads the value back.
+"""
+import argparse
+import os
+import plistlib
+import re
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, "..", "..", "slot"))
+import gptread  # noqa: E402
+
+NV_GUID = "FD403708-AA82-4678-8ABD-058176114E5A"
+NV_NAME = "ob-apple-accept"
+TAG = b"OBACC1"
+VALUE_CHARS = 108
+OBJECT_SLOT_OFF = 41664512  # install slot inside the layout-3 object (tools/install/install-object.sh)
+FIELDS = (("type", 0, 16), ("unique", 16, 32), ("first", 32, 40), ("last", 40, 48), ("attr", 48, 56), ("name", 56, 128))
+ZERO16 = bytes(16)
+
+
+class Refused(Exception):
+    pass
+
+
+def accept_value(install_id: bytes, live_sha: bytes) -> str:
+    if len(install_id) != 16 or len(live_sha) != 32:
+        raise ValueError("install_id is 16 bytes, live_sha is 32 bytes")
+    return (TAG + install_id + live_sha).hex().upper()
+
+
+def parse_value(text):
+    """(install_id, sha) of a stored value, or None when it is not a well formed OBACC1 value."""
+    if not isinstance(text, str) or len(text) != VALUE_CHARS or not re.fullmatch(r"[0-9A-F]+", text):
+        return None
+    raw = bytes.fromhex(text)
+    if raw[:6] != TAG:
+        return None
+    return raw[6:22], raw[22:54]
+
+
+def _guid(raw16):
+    b = raw16
+    return "%08X-%04X-%04X-%s-%s" % (int.from_bytes(b[0:4], "little"), int.from_bytes(b[4:6], "little"),
+                                      int.from_bytes(b[6:8], "little"), b[8:10].hex().upper(), b[10:16].hex().upper())
+
+
+def live_apple(slot, gpt):
+    """The Apple entries of the live table in table order: used, not touching the area, not the log entry."""
+    af, al = slot["area_first"], slot["area_last"]
+    lg = slot.get("log_guid", ZERO16)
+    return [e for e in gpt.entries if (e.last < af or e.first > al) and not (lg != ZERO16 and e.unique == lg)]
+
+
+def diff_lines(slot, gpt):
+    """Differences between the sealed Apple set and the live one, keyed by unique GUID; a pure order change is a line too."""
+    old = {r[16:32]: r for r in slot["apple_entries"]}
+    live = live_apple(slot, gpt)
+    new = {e.unique: e.raw for e in live}
+    out = []
+    for u, r in old.items():
+        if u not in new:
+            out.append("REMOVED %s" % _guid(u))
+    for e in live:
+        if e.unique not in old:
+            out.append("ADDED   %s" % _guid(e.unique))
+        elif old[e.unique] != e.raw:
+            for name, a, b in FIELDS:
+                if old[e.unique][a:b] != e.raw[a:b]:
+                    out.append("CHANGED %s %s: %s -> %s" % (_guid(e.unique), name, old[e.unique][a:b].hex(), e.raw[a:b].hex()))
+    kept_old = [u for u in old if u in new]
+    kept_new = [e.unique for e in live if e.unique in old]
+    if kept_old != kept_new:
+        out.append("ORDER   table order of the Apple entries changed")
+    return out
+
+
+def evaluate(slot, gpt, derive_mod=None):
+    """(live_sha, diff lines). Raises Refused unless the table is acceptable: every rule but R3 passes and R3 is what differs."""
+    d = derive_mod
+    if d is None:
+        import derive as d  # noqa: F811
+    geo = d.Geometry(gpt.nsze, slot["lba_bytes"], 1, slot["nguid"], slot["eui64"], 1)
+    view = gptread.to_view(gpt)
+    r = d.derive(slot, view, geo, slot["vgid"])
+    if not isinstance(r, str):
+        raise Refused("nothing to accept: the Apple set equals the sealed one (verdict: window)")
+    live = d.derive(slot, view, geo, slot["vgid"], skip_r3=True)
+    if isinstance(live, str):
+        raise Refused("not acceptable: rule %s fails and is not the Apple-set rule" % live)
+    sha = live[1]
+    return sha, diff_lines(slot, gpt)
+
+
+# ---- macOS side (every command goes through the injected runner) ----
+
+def read_slot(path):
+    import obslot
+    with open(path, "rb") as f:
+        data = f.read()
+    if len(data) > obslot.REGION_SIZE and data[:8] != obslot.MAGIC:  # a whole install object
+        data = data[OBJECT_SLOT_OFF:OBJECT_SLOT_OFF + obslot.REGION_SIZE]
+    s = obslot.parse(data)
+    if isinstance(s, str):
+        raise Refused("install slot unreadable: %s" % s)
+    return s
+
+
+def read_gpt(run, disk="disk0"):
+    """Raw head (LBA 0-5) and tail (last 5 LBA) through dd; the size from diskutil. Read only."""
+    r = run(["diskutil", "info", "-plist", disk], capture_output=True)
+    if r.returncode != 0:
+        raise Refused("diskutil info %s failed" % disk)
+    size = plistlib.loads(r.stdout).get("TotalSize")
+    if not size or size % gptread.LBA:
+        raise Refused("disk size unknown or not a multiple of 4096")
+    nsze = size // gptread.LBA
+    raw = "/dev/r" + disk
+    head = run(["dd", "if=" + raw, "bs=4096", "count=%d" % gptread.HEAD_LBAS], capture_output=True)
+    tail = run(["dd", "if=" + raw, "bs=4096", "skip=%d" % (nsze - gptread.TAIL_LBAS), "count=%d" % gptread.TAIL_LBAS],
+               capture_output=True)
+    if head.returncode != 0 or tail.returncode != 0:
+        raise Refused("raw GPT read failed")
+    try:
+        return gptread.parse(head.stdout, tail.stdout, nsze)
+    except gptread.GptError as e:
+        raise Refused("GPT unreadable: %s" % e)
+
+
+def nv_get(run):
+    """Stored value text, None when absent. Raises Refused when nvram itself fails."""
+    r = run(["nvram", "-p"], capture_output=True)
+    if r.returncode != 0:
+        raise Refused("nvram -p failed")
+    for line in r.stdout.decode("utf-8", "replace").splitlines():
+        key, _, val = line.partition("\t")
+        g, _, n = key.partition(":")
+        if g.upper() == NV_GUID and n == NV_NAME:
+            return val.strip()
+    return None
+
+
+def run_accept(run, ask, out, slot, gpt):
+    iid = slot["install_id"]
+    try:
+        sha, lines = evaluate(slot, gpt)
+    except Refused as e:
+        out("REFUSED: %s" % e)
+        return 2
+    out("Apple partition entries differ from the set sealed with install %s:" % iid.hex())
+    for ln in lines:
+        out("  " + ln)
+    want = accept_value(iid, sha)
+    try:
+        cur = nv_get(run)
+    except Refused as e:
+        out("REFUSED: %s" % e)
+        return 2
+    if cur == want:
+        out("already accepted: the stored value matches this install and this exact set; nothing written")
+        return 0
+    word = "accept"
+    if cur is not None:
+        p = parse_value(cur.upper() if isinstance(cur, str) else cur)
+        if p is None or p[0] != iid:
+            out("a value for %s is already stored (another install or unreadable); it will be overwritten"
+                % NV_NAME)
+            word = "replace-accept"
+    if ask('Type "%s" to store the acceptance: ' % word).strip() != word:
+        out("not confirmed, nothing changed")
+        return 1
+    r = run(["nvram", "%s:%s=%s" % (NV_GUID, NV_NAME, want)])
+    if r.returncode != 0:
+        out("FAILED: nvram refused the write")
+        return 4
+    try:
+        back = nv_get(run)
+    except Refused as e:
+        out("VERIFY FAILED: %s" % e)
+        return 5
+    if back != want:
+        out("VERIFY FAILED: the value read back differs from the one written")
+        return 5
+    out("accepted: %s stored and read back" % NV_NAME)
+    return 0
+
+
+def main(argv, run=subprocess.run, ask=input, out=print, slot_reader=read_slot, gpt_reader=read_gpt):
+    ap = argparse.ArgumentParser(prog="obinstall accept-apple")
+    ap.add_argument("--vgid", required=True, help="volume group of the install to accept for")
+    ap.add_argument("--object", required=True, help="the install's object (or raw slot file) read from its Preboot volume")
+    ap.add_argument("--disk", default="disk0")
+    a = ap.parse_args(argv)
+    try:
+        slot = slot_reader(a.object)
+        if _guid(slot["vgid"]).upper() != a.vgid.upper():
+            raise Refused("the slot belongs to volume group %s, not %s" % (_guid(slot["vgid"]), a.vgid.upper()))
+        gpt = gpt_reader(run, a.disk)
+    except Refused as e:
+        out("REFUSED: %s" % e)
+        return 2
+    return run_accept(run, ask, out, slot, gpt)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
