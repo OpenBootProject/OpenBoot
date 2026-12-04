@@ -1,7 +1,7 @@
 # Build and host-test workflow on every pull request and push to main: the host suites, the two image builds (default and
 # release profile, hashes printed), and the identity check, which rebuilds the profiles at the start and the end of the
 # pushed range and compares them whenever the range holds a commit whose subject starts with "layout:". No secrets, no keys,
-# read-only token. The image job runs in the same digest-pinned container as the release build.
+# read-only token. The Rust toolchain is installed with rustup at a pinned version, with the bare-metal AArch64 target.
 name: build
 on:
   pull_request:
@@ -18,7 +18,11 @@ jobs:
       - name: Toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends clang lld llvm make python3 python3-venv cargo rustc python3-pytest python3-pil python3-cairosvg python3-fonttools python3-serial
+          sudo apt-get install -y --no-install-recommends clang lld llvm make python3 python3-venv python3-pytest python3-pil python3-cairosvg python3-fonttools python3-serial
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal --target aarch64-unknown-none-softfloat
+          rustup default 1.99.1
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: Device descriptors and generator tests
         run: |
@@ -26,13 +30,12 @@ jobs:
           python3 -I -m unittest discover -s tools/devgen/tests -q
           python3 -I -m unittest discover -s tools/adtsan/tests -q
       - name: Debug host suite
-        run: make -C tests/dbg_host -j"$(nproc)" test
+        run: make -C tests/dbg_host test
       - name: UI and link host suites
         run: python3 -m pytest -q tests/ui_host tests/oblink_host
 
   image:
     runs-on: ubuntu-24.04
-    container: ubuntu@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
     env:
       TZ: UTC
       LC_ALL: C
@@ -41,8 +44,12 @@ jobs:
     steps:
       - name: Toolchain
         run: |
-          apt-get update
-          apt-get install -y --no-install-recommends git ca-certificates curl make clang lld llvm python3 python3-venv cargo rustc python3-pil python3-cairosvg python3-fonttools
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang lld llvm make python3 python3-venv python3-pil python3-cairosvg python3-fonttools
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal --target aarch64-unknown-none-softfloat
+          rustup default 1.99.1
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: Default image hash
         run: |
@@ -60,7 +67,11 @@ jobs:
       - name: Toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends clang lld llvm make python3 python3-venv cargo rustc python3-pil python3-cairosvg python3-fonttools python3-serial
+          sudo apt-get install -y --no-install-recommends clang lld llvm make python3 python3-venv python3-pil python3-cairosvg python3-fonttools python3-serial
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal --target aarch64-unknown-none-softfloat
+          rustup default 1.99.1
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
