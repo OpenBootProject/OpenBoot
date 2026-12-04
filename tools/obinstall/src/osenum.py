@@ -20,6 +20,7 @@ class Group:
     paired: bool
     permissive: bool
     legacy: bool
+    coih_words: tuple = ()  # hex words of the policy's coih lines: they pick the installed object (entry.installed_object)
 
 
 BPUTIL_TIMEOUT = 30  # seconds: a failure bound, not a wait (the call is local and read-only)
@@ -39,10 +40,19 @@ def bputil_d(run, vgid, timeout=BPUTIL_TIMEOUT):
         return SimpleNamespace(returncode=124, stdout=b"")
 
 
+def coih_words(text):
+    out = []
+    for ln in text.splitlines():
+        if "coih" in ln:
+            out += [w.upper() for w in re.split(r"[^0-9A-Za-z]+", ln) if len(w) >= 8 and re.fullmatch(r"[0-9A-Fa-f]+", w)]
+    return tuple(out)
+
+
 def parse_bputil(text: str) -> dict:
     return {
         "paired": bool(re.search(r"\bPaired\b", text)) and "Not Paired" not in text,
         "coih": any("coih" in ln for ln in text.splitlines()),
+        "coih_words": coih_words(text),
         "permissive": "Permissive" in text,
     }
 
@@ -73,7 +83,8 @@ def _group(vg, ref, vs, bputil_texts):
     roles = tuple(sorted({r for v in vs for r in v.roles}))
     label = next((v.name for v in vs if "System" in v.roles), vs[0].name)
     pol = parse_bputil(bputil_texts.get(vg, ""))
-    return Group(vg, ref, roles, label, pol["coih"], pol["paired"], pol["permissive"], label == LEGACY_LABEL)
+    return Group(vg, ref, roles, label, pol["coih"], pol["paired"], pol["permissive"], label == LEGACY_LABEL,
+                 pol["coih_words"])
 
 
 def live_groups(run, containers, bputil_texts: Dict[str, str]) -> List[Group]:

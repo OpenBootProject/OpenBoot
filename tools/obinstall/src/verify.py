@@ -16,7 +16,6 @@ Every check is independent; one failing check never hides another. Mode-1 instal
 Nothing is written. The OBLLLOG text, the installed object and the Apple-set state come from injected readers.
 """
 import argparse
-import glob
 import json
 import os
 import subprocess
@@ -38,25 +37,29 @@ class Check:
     detail: str = ""
 
 
-def installed_payload_md5(vgid, coih_words):
-    """md5 of the payload of the single kernelcache.custom.<coih> file of this volume group, or None. [Preboot path unproven.]"""
+def installed_payload_md5(vgid, coih_words, run=subprocess.run, preboot=None):
+    """md5 of the payload of the one kernelcache.custom.<coih> file of this volume group (entry.installed_object), or None.
+    The group's own Preboot is used: the running container's, or another container's mounted read-only (entry.preboot_of_vgid).
+    `preboot` is a ready path (tests)."""
     import hashlib
-    pat = os.path.join(PREBOOT, vgid.upper(), "boot", "*", "System", "Library", "Caches", "com.apple.kernelcaches", "kernelcache.custom.*")
-    hits = []
-    for f in glob.glob(pat):
-        s = f.rsplit("kernelcache.custom.", 1)[1].upper()
-        if any(w.upper().startswith(s) or s.startswith(w.upper()) for w in coih_words if len(w) >= 8):
-            hits.append(f)
-    if len(hits) != 1:
+    import entry
+    try:
+        if preboot is not None:
+            path = entry.installed_object(vgid, coih_words, preboot)
+            with open(path, "rb") as fh:
+                b = fh.read()
+        else:
+            with entry.preboot_of_vgid(run, vgid) as pre:
+                with open(entry.installed_object(vgid, coih_words, pre), "rb") as fh:
+                    b = fh.read()
+    except (entry.EntryError, OSError):
         return None
-    with open(hits[0], "rb") as fh:
-        b = fh.read()
     if len(b) < WRAP + PAYLOAD:
         return None
     return hashlib.md5(b[WRAP:WRAP + PAYLOAD]).hexdigest()
 
 
-def run_verify(seal, run=subprocess.run, read_log=None, read_installed=installed_payload_md5, apple_state=None, out=print):
+def run_verify(seal, run=subprocess.run, read_log=None, read_installed=None, apple_state=None, out=print):
     """Returns (exit code, [Check]). read_log() -> OBLLLOG text of the last boot (root, raw read); apple_state() -> (equal: bool, accept_present: bool)."""
     checks = []
     vgid = seal["vgid"]
@@ -67,7 +70,9 @@ def run_verify(seal, run=subprocess.run, read_log=None, read_installed=installed
     coih = [l for l in ctext.splitlines() if "coih" in l]
     checks.append(Check("coih", "pass" if coih else "fail", coih[0].strip() if coih else "no coih line in the policy"))
 
-    words = ["".join(c for c in w if c.isalnum()) for l in coih for w in l.replace(":", " ").split()]
+    words = osenum.coih_words(ctext)
+    if read_installed is None:
+        read_installed = lambda v, w: installed_payload_md5(v, w, run)  # noqa: E731
     md5 = read_installed(vgid, words) if coih else None
     if md5 is None:
         checks.append(Check("installed-object", "fail", "installed object not identified"))
@@ -127,7 +132,7 @@ def run_verify(seal, run=subprocess.run, read_log=None, read_installed=installed
     return (1 if failed else 0), checks
 
 
-def main(argv, run=subprocess.run, out=print, read_log=None, apple_state=None, read_installed=installed_payload_md5):
+def main(argv, run=subprocess.run, out=print, read_log=None, apple_state=None, read_installed=None):
     ap = argparse.ArgumentParser(prog="obinstall verify")
     ap.add_argument("--seal", required=True, help="seal.json of the install")
     a = ap.parse_args(argv)
