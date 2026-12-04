@@ -7,6 +7,7 @@
 #include "obslot_boot.h"
 #include "sha256.h"
 #include "utils.h"
+#include "apple_accept.h"
 #if defined(DBG_HOST) || !defined(NVME_NO_WRITE)
 #include "nvme_wlatch.h"
 #endif
@@ -240,6 +241,27 @@ static void wres_from(struct obslot_wres *r, int rc, const char *why, const stru
     }
 }
 
+static void shadow_verdict(struct obslot_shadow *out)
+{
+    if (!strcmp(out->newr.why, "slot-empty"))
+        out->verdict = "slot-empty";
+    else if (!strcmp(out->newr.why, "slot-readonly"))
+        out->verdict = "slot-readonly";
+    else if (out->oldr.rc && out->newr.rc)
+        out->verdict = "both-refused";
+    else if (out->newr.rc)
+        out->verdict = "new-refused";
+    else if (out->oldr.rc)
+        out->verdict = "old-refused";
+    else {
+        bool same = out->oldr.first == out->newr.first && out->oldr.last == out->newr.last;
+
+        if (same && out->old_has_win2)
+            same = out->oldr.has2 == out->newr.has2 && (!out->oldr.has2 || (out->oldr.first2 == out->newr.first2 && out->oldr.last2 == out->newr.last2));
+        out->verdict = same ? "agree" : "disagree";
+    }
+}
+
 void obslot_shadow_eval(struct obslot_shadow *out, int old_rc, const char *old_why, const struct med_window *old_w, const struct med_window *old_w2,
                         bool old_has_win2, const struct obslot_view *slot, enum obslot_src src, const struct gpt_view *v, const struct nvme_geom *g_,
                         const u8 *vgid)
@@ -258,23 +280,26 @@ void obslot_shadow_eval(struct obslot_shadow *out, int old_rc, const char *old_w
         rc = derive_window(slot, v, g_, vgid, &w, &w2, NULL, &why);
         wres_from(&out->newr, rc, why, &w, &w2, true);
     }
-    if (!strcmp(out->newr.why, "slot-empty"))
-        out->verdict = "slot-empty";
-    else if (!strcmp(out->newr.why, "slot-readonly"))
-        out->verdict = "slot-readonly";
-    else if (out->oldr.rc && out->newr.rc)
-        out->verdict = "both-refused";
-    else if (out->newr.rc)
-        out->verdict = "new-refused";
-    else if (out->oldr.rc)
-        out->verdict = "old-refused";
-    else {
-        bool same = out->oldr.first == out->newr.first && out->oldr.last == out->newr.last;
+    shadow_verdict(out);
+}
 
-        if (same && old_has_win2)
-            same = out->oldr.has2 == out->newr.has2 && (!out->oldr.has2 || (out->oldr.first2 == out->newr.first2 && out->oldr.last2 == out->newr.last2));
-        out->verdict = same ? "agree" : "disagree";
-    }
+bool obslot_shadow_accept(struct obslot_shadow *s, const struct obslot_view *slot, const struct gpt_view *v, const struct nvme_geom *g_, const u8 *vgid, const u8 *nv,
+                          u32 nv_len)
+{
+    struct med_window w = {0}, w2 = {0};
+    const char *why = "";
+    u8 sha[32];
+
+    s->accepted = false;
+    if (!slot || !v || !g_ || !vgid || !nv || !s->newr.rc || (strcmp(s->newr.why, "apple-count") && strcmp(s->newr.why, "apple-entries")))
+        return false;
+    memset(sha, 0, sizeof sha);
+    if (derive_window_live_apple(slot, v, g_, vgid, &w, &w2, NULL, &why, sha) != 0 || !apple_accept_ok(sha, slot->install_id, nv, nv_len))
+        return false;
+    wres_from(&s->newr, 0, "", &w, &w2, true);
+    s->accepted = true;
+    shadow_verdict(s);
+    return true;
 }
 
 static u32 wtext(char *buf, u32 max, const struct obslot_wres *r)

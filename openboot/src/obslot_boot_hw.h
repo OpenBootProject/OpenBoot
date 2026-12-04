@@ -12,6 +12,8 @@
 #include "dbg/dbg_config.h" /* OB_DUAL_ENFORCE */
 #endif
 
+struct ob_accept;
+
 #ifndef OB_DUAL_ENFORCE
 #define OB_DUAL_ENFORCE 0
 #endif
@@ -32,5 +34,10 @@ void obslot_boot_hw_forward(void);
  * path: "nvme-med" or "ans-native". idns: the Identify Namespace page (NGUID at +104, EUI-64 at +120). */
 int obslot_boot_hw_window(const char *path, int old_rc, const char **why, struct med_window *w, struct med_window *w2, bool old_has_win2, u64 nsze, u32 lba_bytes,
                           const u8 *idns);
+
+/* The Apple-entry accept state of the last window decision (ob_menu_accept_eval on the live GPT S1 read, the stored ob-apple-accept read once): what the menu shows when
+ * the launch of the internal system was refused. NULL before any window decision. The stored digest also feeds that same decision (obslot_shadow_accept): the next boot
+ * after an accept opens the slot's window, and the old check, while it exists, must still agree in a dual build. */
+const struct ob_accept *obslot_boot_hw_accept(void);
 
 #endif

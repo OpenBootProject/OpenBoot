@@ -5,6 +5,7 @@
 #include "derive_fx.h"
 #include "lifeline_gpt.h"
 #include "nvme_wlatch.h"
+#include "apple_accept.h"
 #include "obslot_boot.h"
 
 static void p32(u8 *p, u32 v)
@@ -630,4 +631,109 @@ TEST(fwd_dual_empty_slot_never_opens)
 TEST(fwd_nn_is_assumed_one)
 {
     CHECK_EQ(OBSLOT_NN_ASSUMED, 1);
+}
+
+/* ---- the accepted Apple-entry digest (ob-apple-accept) in the boot-time decision ---- */
+
+/* macOS shrank Recovery (slot 3 of the fixture): the live Apple set is no longer the slot's; returns the accept value of exactly this live set */
+static void apple_changed(u8 val[APPLE_ACCEPT_LEN])
+{
+    struct med_window w, w2;
+    const char *why;
+    u8 sha[32];
+
+    st64(E(&c, 3) + 40, 0xE8F5C23 - 0x1000);
+    reread(&c, true);
+    CHECK_EQ(derive_window_live_apple(&c.s, &c.v, &c.g, c.vgid, &w, &w2, NULL, &why, sha), 0);
+    apple_accept_value(c.s.install_id, sha, val);
+}
+
+TEST(accept_stored_digest_opens_the_slot_window_on_the_next_boot)
+{
+    struct obslot_shadow sh;
+    struct med_window a = W(c.s.area_first, c.s.area_last), b = W(c.s.log_first, c.s.log_last), w, w2;
+    u8 val[APPLE_ACCEPT_LEN];
+    char why[64];
+
+    fresh();
+    init(false, own, NULL, NULL, c.vgid);
+    apple_changed(val);
+    eval(&sh, 0, "", &a, &b, true);
+    CHECK_STR(sh.newr.why, "apple-entries"); /* without the stored digest: refused, as before */
+    CHECK(!obslot_shadow_accept(&sh, obslot_boot_get(), &c.v, &c.g, c.vgid, NULL, 0));
+    CHECK(sh.newr.rc != 0 && !sh.accepted);
+    CHECK(obslot_shadow_accept(&sh, obslot_boot_get(), &c.v, &c.g, c.vgid, val, sizeof val));
+    CHECK(sh.accepted && sh.newr.rc == 0);
+    CHECK(sh.newr.first == a.first && sh.newr.last == a.last && sh.newr.has2 && sh.newr.first2 == b.first);
+    CHECK_STR(sh.verdict, "agree");
+    CHECK(obslot_dual_decide(&sh, &w, &w2, why, sizeof why)); /* the old check agrees on the window: it opens */
+    obslot_boot_latch(&w, &w2);
+    CHECK(nvme_wlatch_allows(false, NVME_WLATCH_OP_WRITE, a.first, 8));
+}
+
+TEST(accept_wrong_digest_or_install_id_or_set_refuses)
+{
+    struct obslot_shadow sh;
+    struct med_window a = W(c.s.area_first, c.s.area_last), b = W(c.s.log_first, c.s.log_last), w, w2;
+    u8 val[APPLE_ACCEPT_LEN], bad[APPLE_ACCEPT_LEN];
+    char why[64];
+
+    fresh();
+    init(false, own, NULL, NULL, c.vgid);
+    apple_changed(val);
+    eval(&sh, 0, "", &a, &b, true);
+    memcpy(bad, val, sizeof bad);
+    bad[APPLE_ACCEPT_LEN - 1] ^= 1; /* a digest of another set */
+    CHECK(!obslot_shadow_accept(&sh, obslot_boot_get(), &c.v, &c.g, c.vgid, bad, sizeof bad));
+    memcpy(bad, val, sizeof bad);
+    bad[6] ^= 1; /* another install id */
+    CHECK(!obslot_shadow_accept(&sh, obslot_boot_get(), &c.v, &c.g, c.vgid, bad, sizeof bad));
+    CHECK(!obslot_shadow_accept(&sh, obslot_boot_get(), &c.v, &c.g, c.vgid, val, sizeof val - 1)); /* truncated */
+    CHECK(sh.newr.rc != 0 && !sh.accepted);
+    CHECK(!obslot_dual_decide(&sh, &w, &w2, why, sizeof why));
+    /* the digest of this set no longer matches once macOS changes the set again */
+    st64(E(&c, 0) + 40, 0x500000);
+    reread(&c, true);
+    eval(&sh, 0, "", &a, &b, true);
+    CHECK(!obslot_shadow_accept(&sh, obslot_boot_get(), &c.v, &c.g, c.vgid, val, sizeof val));
+}
+
+TEST(accept_never_overrides_geometry_or_the_old_check)
+{
+    struct obslot_shadow sh;
+    struct med_window a = W(c.s.area_first, c.s.area_last), b = W(c.s.log_first, c.s.log_last), w, w2;
+    u8 val[APPLE_ACCEPT_LEN];
+    char why[64];
+
+    /* the old check refuses: the accepted digest does not excuse it */
+    fresh();
+    init(false, own, NULL, NULL, c.vgid);
+    apple_changed(val);
+    eval(&sh, -1, "apple-entries", NULL, NULL, true);
+    CHECK(obslot_shadow_accept(&sh, obslot_boot_get(), &c.v, &c.g, c.vgid, val, sizeof val));
+    CHECK_STR(sh.verdict, "old-refused");
+    CHECK(!obslot_dual_decide(&sh, &w, &w2, why, sizeof why));
+    CHECK(has(why, "refused old=apple-entries"));
+
+    /* a foreign entry inside the area: another rule fails on the live set, nothing is accepted */
+    fresh();
+    init(false, own, NULL, NULL, c.vgid);
+    apple_changed(val);
+    put(&c, 5, GFX_LINUX, "88888888-0000-0000-0000-000000000001", 0xA020100, 0xA02A0FF);
+    reread(&c, true);
+    eval(&sh, 0, "", &a, &b, true);
+    CHECK(!obslot_shadow_accept(&sh, obslot_boot_get(), &c.v, &c.g, c.vgid, val, sizeof val));
+    /* another disk size */
+    fresh();
+    init(false, own, NULL, NULL, c.vgid);
+    apple_changed(val);
+    c.g.nsze += 1;
+    eval(&sh, 0, "", &a, &b, true);
+    CHECK(!obslot_shadow_accept(&sh, obslot_boot_get(), &c.v, &c.g, c.vgid, val, sizeof val));
+    /* an empty slot has nothing to accept */
+    fresh();
+    memset(own, 0, sizeof own);
+    init(false, own, NULL, NULL, c.vgid);
+    eval(&sh, 0, "", &a, &b, true);
+    CHECK(!obslot_shadow_accept(&sh, obslot_boot_get(), &c.v, &c.g, c.vgid, val, sizeof val));
 }

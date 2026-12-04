@@ -19,6 +19,7 @@
 #include "fd_embed.h"
 #include "ob_cmdline.h"
 #include "ob_menu.h"
+#include "obslot_boot_hw.h"
 #include "ob_settings_write.h"
 #include "ob_standalone.h"
 #include "adt.h"
@@ -1951,6 +1952,7 @@ int ui_boot_hook(int idx)
             case BOOT_START_WINDOW_REFUSED:
                 snprintf(msg, sizeof(msg), "launch refused: window %s", reason && *reason ? reason : "not ok");
                 ui_log(UIL_ERROR, "boot", msg);
+                ui_boot_show_accept(); /* only when the live GPT differs from the slot in the Apple entries and every other rule passes */
                 break;
             default:
                 break;
@@ -1963,6 +1965,11 @@ int ui_boot_hook(int idx)
 }
 
 /* The menu's NVRAM settings: the ones of this boot with this boot's writes applied, and the one writer. */
+const struct ob_accept *ui_boot_accept(void)
+{
+    return obslot_boot_hw_accept();
+}
+
 const struct ob_settings *ui_boot_settings(void)
 {
     return ob_settings_now();

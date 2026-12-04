@@ -13,7 +13,7 @@ cd "$here" || exit 2
 root=$here/../..
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 cflags=(-DDBG_HOST -DOBLINK -std=gnu11 -O1 -w -I"$tmp/openboot/src" -I"$here/build" -I"$root/win/agxkmd/core" -I"$root/include" -I"$root/uefi/OpenBootPkg/Include" -I"$here")
-csrcs=(obslot_boot.c nvme_wlatch.c fdpkg.c lifeline_gpt.c nvme_derive.c obslot.c sha256.c nvme_med_guard.c nvme_gpt.c dbg/dbg_util.c)
+csrcs=(apple_accept.c obslot_boot.c nvme_wlatch.c fdpkg.c lifeline_gpt.c nvme_derive.c obslot.c sha256.c nvme_med_guard.c nvme_gpt.c dbg/dbg_util.c)
 fix=("$here/fake_mem.c" "$here/gpt_fixture.c")
 n=0; bad=0
 
@@ -61,6 +61,7 @@ mut_c "a shadow slot is not forwarded"                 'if (!obslot_boot_get() |
 mut_c "dual: only an authoritative slot"               'if (s->src != OBSLOT_SRC_MEASURED && s->src != OBSLOT_SRC_PARENT) {' 'if (0) {'
 mut_c "dual: neither side refused"                     'if (s->oldr.rc || s->newr.rc) {' 'if (s->newr.rc) {'
 mut_c "dual: the windows must agree"                   'if (strcmp(s->verdict, "agree")) {' 'if (0) {'
+mut_c "accept: the digest must match"                  '!apple_accept_ok(sha, slot->install_id, nv, nv_len)' '0'
 mut_c "parent src is not trusted from the record"      'g.src = OBSLOT_SRC_PARENT; /* the record' 'g.src = (enum obslot_src)f.src; /* the record'
 
 mut_py "failing verdicts fail"            tools/slot/expect.py 'if d["verdict"] in FAIL_VERDICTS:' 'if False:'

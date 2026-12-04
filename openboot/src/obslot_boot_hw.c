@@ -9,6 +9,8 @@
 #include "lifeline_gpt.h"
 #include "memory.h"
 #include "nvme_s1.h"
+#include "ob_menu.h"
+#include "ob_settings.h"
 #include "obslot_boot.h"
 #include "sideload_main.h"
 #include "sideload_rec.h"
@@ -26,6 +28,8 @@ _Static_assert(DBG_SLOTFWD_SIZE == OBSLOT_REGION_SIZE, "the forward area holds o
 _Static_assert(DBG_SLOTFWD_OFF >= DBG_MTP_STATE_OFF + DBG_MTP_STATE_SIZE && DBG_SLOTFWD_OFF + DBG_SLOTFWD_SIZE <= DBG_PARK_OFF && DBG_SLOTFWD_OFF >= DBG_MTP_OFF,
                "the forward area lies in the part of the debug region a start does not clear, clear of the MTP state and the park page");
 
+static struct ob_accept g_accept;
+static bool g_accept_set;
 static bool g_init;
 static u8 g_vgid[16];
 static bool g_vgid_ok;
@@ -132,8 +136,21 @@ int obslot_boot_hw_window(const char *path, int old_rc, const char **why, struct
         memcpy(geo.nguid, idns + 104, 16);
         memcpy(geo.eui64, idns + 120, 8);
     }
-    obslot_shadow_eval(&sh, old_rc, old_rc ? *why : "", old_rc ? NULL : w, old_rc ? NULL : w2, old_has_win2, slot, src, nvme_s1_gpt_view(), &geo,
+    {
+        /* the stored accept digest, read once and used for this decision only; a slot that is not authoritative is never offered or accepted */
+        u8 nv[OB_APPLE_ACCEPT_LEN];
+        bool have_nv = ob_settings_boot_apple_accept(nv);
+        const struct obslot_view *aslot = src == OBSLOT_SRC_MEASURED || src == OBSLOT_SRC_PARENT ? slot : NULL;
+
+        ob_menu_accept_eval(&g_accept, aslot, nvme_s1_gpt_view(), &geo, g_vgid_ok ? g_vgid : NULL, have_nv ? nv : NULL, sizeof nv);
+        g_accept_set = true;
+        obslot_shadow_eval(&sh, old_rc, old_rc ? *why : "", old_rc ? NULL : w, old_rc ? NULL : w2, old_has_win2, slot, src, nvme_s1_gpt_view(), &geo,
                        g_vgid_ok ? g_vgid : NULL);
+        if (have_nv && aslot)
+            obslot_shadow_accept(&sh, aslot, nvme_s1_gpt_view(), &geo, g_vgid_ok ? g_vgid : NULL, nv, sizeof nv);
+    }
+    if (g_accept.state != OBAC_NONE)
+        printf("accept: %s why=%s diffs=%d\n", g_accept.state == OBAC_OFFER ? "offer" : g_accept.state == OBAC_ACCEPTED ? "accepted" : "not-offered", g_accept.why, g_accept.ndiff);
     obslot_shadow_format(line, sizeof line, &sh, path);
     printf("%s", line);
 #if OB_DUAL_ENFORCE
@@ -164,4 +181,9 @@ int obslot_boot_hw_window(const char *path, int old_rc, const char **why, struct
 #endif
     return old_rc;
 #endif
+}
+
+const struct ob_accept *obslot_boot_hw_accept(void)
+{
+    return g_accept_set ? &g_accept : NULL;
 }

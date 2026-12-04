@@ -99,6 +99,7 @@ struct obslot_shadow {
     struct obslot_wres oldr, newr;
     enum obslot_src src;    /* where the slot of newr came from, none when there was no slot */
     bool old_has_win2;      /* the old path of this image has a second window at all (ans-native yes, the mediator no): win2 is judged only then */
+    bool accepted;          /* the slot refused only on the Apple set and the stored accept digest (this install, this live set) opened the live window (obslot_shadow_accept) */
     const char *verdict;    /* agree | disagree | slot-empty | slot-readonly | both-refused | new-refused | old-refused */
 };
 
@@ -107,6 +108,13 @@ struct obslot_shadow {
 void obslot_shadow_eval(struct obslot_shadow *out, int old_rc, const char *old_why, const struct med_window *old_w, const struct med_window *old_w2,
                         bool old_has_win2, const struct obslot_view *slot, enum obslot_src src, const struct gpt_view *v, const struct nvme_geom *g,
                         const u8 *vgid);
+/* The accept path (ob-apple-accept, installer plan 3.2). After obslot_shadow_eval: when the slot refused only on the Apple set (apple-count / apple-entries), every other
+ * rule passes on the live disk (derive_window_live_apple) and nv (nv_len bytes, NULL when nothing is stored) is exactly "OBACC1" || install_id || live digest, newr becomes the
+ * live window (the slot's area and log entry) and s->accepted is set. Any other state, a digest of another live set and an install id of another install change nothing. In a
+ * dual build the old check still has to agree. */
+bool obslot_shadow_accept(struct obslot_shadow *s, const struct obslot_view *slot, const struct gpt_view *v, const struct nvme_geom *g, const u8 *vgid, const u8 *nv,
+                          u32 nv_len);
+
 /* `shadow: window old=<w> new=<w> verdict=<v> src=<s> path=<path>\n`; w is `<first>-<last>[+<first2>-<last2>]` in decimal LBAs or `refused:<why>`. Returns the length. */
 u32 obslot_shadow_format(char *buf, u32 max, const struct obslot_shadow *s, const char *path);
 

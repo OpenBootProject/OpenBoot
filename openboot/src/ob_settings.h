@@ -85,5 +85,7 @@ u32 ob_settings_show(const struct ob_settings *s, char *out, u32 cap);
 
 /* ob_settings_adt.c (device): parses /chosen nvram-proxy-data once, in place (no copy); later calls return the same */
 const struct ob_settings *ob_settings_boot(void);
+/* the stored ob-apple-accept of that same bank (ob_settings_apple_accept), read once; false when absent or not exactly the value */
+bool ob_settings_boot_apple_accept(u8 out[OB_APPLE_ACCEPT_LEN]);
 
 #endif
