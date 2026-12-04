@@ -4030,7 +4030,7 @@ static void stage_u(struct ctx *c, const struct val *v, unsigned n, const unsign
 }
 
 /* The coordinate window of a texture instruction.  Compute: U0/8 and U2/8 alternately (INTEGRATION.md 015: U16.. failed on hardware, Apple's U0 passed).  Pixel (general texture path): U0/8 and U2/8 alternately, the words Apple stages every pixel
- * sample's coordinates in (oracle: tx2_ps / txc_ps / txl_ps of win/d3d12tri/scenes, and the captured fs_tex template itself: `U0/4, U1/4 <- coordinates`, then the sample with the window U0/8);
+ * sample's coordinates in (oracle: tx2_ps / txc_ps / txl_ps of win/apps/d3d12tri/scenes, and the captured fs_tex template itself: `U0/4, U1/4 <- coordinates`, then the sample with the window U0/8);
  * the texture / sampler operands U0/8, U2/8 name the descriptor arrays, they do not read these words.  U16.. of a pixel program is not a usable window (hardware run M2-PREP 48: every
  * general-path scene sampled black).  A program that reads the blend constant (U3..U6) keeps U0/8 only. */
 static unsigned next_coord_window(struct ctx *c)

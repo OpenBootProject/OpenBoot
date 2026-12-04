@@ -5,7 +5,7 @@
 
   build_corpus.py OUTDIR [--dxgs DIR] [--dxc PATH] [--jobs N]
 
-Sources (HLSL):  coverage/hlsl/*.hlsl (own + gpubench), the scene shaders of the repo (win/d3d12tri/scenes, win/agxumd/m2,
+Sources (HLSL):  coverage/hlsl/*.hlsl (own + gpubench), the scene shaders of the repo (win/apps/d3d12tri/scenes, win/agxumd/m2,
 tools/agxdxil/hlsl, tests/agxumd_host/data) and, when --dxgs is given, Microsoft DirectX-Graphics-Samples (MIT; fetch_dxgs.sh pins the commit).
 Entry points are found by trying every function name of a file as vs / ps / cs (SM 6.0, default optimisation); dxc's own semantic validation
 rejects helpers and wrong stages.  Output: OUTDIR/dxil/<group>__<file>__<entry>.<stage>.dxbc and OUTDIR/manifest.tsv (id, stage, group, source, entry).
@@ -75,7 +75,7 @@ def collect(dxgs):
                 if f.endswith((".hlsl",)):
                     jobs.append((group, os.path.join(root, f), [root] + list(incs)))
     add("own", os.path.join(HERE, "hlsl"))
-    for d in ("win/d3d12tri/scenes", "win/agxumd/m2", "tools/agxdxil/hlsl", "tests/agxumd_host/data"):
+    for d in ("win/apps/d3d12tri/scenes", "win/agxumd/m2", "tools/agxdxil/hlsl", "tests/agxumd_host/data"):
         add("scene", os.path.join(REPO, d))
     if dxgs:
         mini = os.path.join(dxgs, "MiniEngine")

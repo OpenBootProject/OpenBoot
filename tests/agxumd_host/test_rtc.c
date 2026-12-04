@@ -900,7 +900,7 @@ TEST(several_threads_creating_the_same_pipeline_compile_once)
 }
 
 #if AGXUMD_VENDOR_DATA /* held-back vendor data: not in the public tree */
-/* ---- general vertex mode (VARYINGS.md): fixtures = dxc 1.9 SM6.0 -Od DXIL of win/d3d12tri/scenes/{v4_vs,v4_ps,an_vs}.hlsl ---- */
+/* ---- general vertex mode (VARYINGS.md): fixtures = dxc 1.9 SM6.0 -Od DXIL of win/apps/d3d12tri/scenes/{v4_vs,v4_ps,an_vs}.hlsl ---- */
 TEST(general_vertex_mode_links_five_attributes_to_four_varyings_by_pixel_slot)
 {
     size_t nvs, nps;
@@ -995,7 +995,7 @@ TEST(general_vertex_mode_links_five_attributes_to_four_varyings_by_pixel_slot)
 }
 #endif
 
-/* INTEGRATION.md 015 / 026: data-dependent discard (win/d3d12tri/scenes/da_ps.hlsl, the DXIL part of the scene shader): Apple's alpha-test frame, the keep half 0x0100, the frame flag */
+/* INTEGRATION.md 015 / 026: data-dependent discard (win/apps/d3d12tri/scenes/da_ps.hlsl, the DXIL part of the scene shader): Apple's alpha-test frame, the keep half 0x0100, the frame flag */
 #if AGXUMD_VENDOR_DATA /* captured or vendor-compiled bytes: not in the public tree */
 TEST(a_discard_alpha_pixel_program_has_apples_coverage_frame_and_the_keep_half)
 {
@@ -1041,7 +1041,7 @@ TEST(a_discard_alpha_pixel_program_has_apples_coverage_frame_and_the_keep_half)
 }
 #endif
 
-/* flat / noperspective pixel programs (VARYINGS.md 2.3, 2.4): fixtures = dxc 1.9 SM6.0 -Od DXIL of win/d3d12tri/scenes/{fl_vs,fl_ps,np_vs,np_ps}.hlsl */
+/* flat / noperspective pixel programs (VARYINGS.md 2.3, 2.4): fixtures = dxc 1.9 SM6.0 -Od DXIL of win/apps/d3d12tri/scenes/{fl_vs,fl_ps,np_vs,np_ps}.hlsl */
 /* MSCOLOR (needs the compiler library: make rtc_lib): Wine's draw_color_quad pixel shader (multisample_resolve, `return color`, RGBA8 target) compiled for a 4x pipeline behind the MSAA bit carries Apple's coverage
  * form: the coverage read (rld SR_CVGINFO, bytes of the M1 oracle fs_col_s4: ?? 82 01 ?? 20 00 b0 02) in front and op13973 for the store instead of op13971 (14 bytes, `05 08 21 01 ad 02` at bytes 2..7, byte 11 = 0x44 where the 1x store has 0x5c);
  * the one-sample program of the same shader has neither, and the program with the MSAA bit clear is the one-sample program */
@@ -1200,7 +1200,7 @@ TEST(the_export_copy_form_equals_captured_rows)
 }
 #endif
 
-/* The general pixel texture path stages every sample's coordinates in U0/8 (and U2/8 for the next one), as Apple's pixel programs and the fs_tex template do (oracle of win/d3d12tri/scenes txl_ps /
+/* The general pixel texture path stages every sample's coordinates in U0/8 (and U2/8 for the next one), as Apple's pixel programs and the fs_tex template do (oracle of win/apps/d3d12tri/scenes txl_ps /
  * tx2_ps, 2026-11-24: `U0/4, U1/4 <- coordinates`, sample window U0/8); U16.. (the compute window) sampled black on the M5 (M2-PREP 48).  Bytes: the copy rows of the compiled programs
  * (agx3c op612 `U<w>/4 <- R`, decoded with capg/disbin.py), psload: U0 <- R4, U1 <- R5; ps2tex: U0 <- R1, U1 <- R2, then U2 <- R1, U3 <- R2. */
 TEST(general_pixel_textures_stage_their_coordinates_in_u0_and_u2)

@@ -8,7 +8,7 @@
 //
 // Compare: a pixel mismatches when a channel differs by more than the scene tolerance.  A mismatch whose WARP neighbourhood (4 neighbours) is not flat is an edge mismatch (rasterisation rule,
 // filter, blend edge), anything else is a hard mismatch: any hard mismatch fails, edge mismatches fail above 1% of the picture.  Exit 0 = all PASS, 1 = a FAIL, 2 = could not run.
-// The shaders are win/d3d12tri/scenes/*.hlsl through gen_scene_shaders.sh (scene_shaders.h).
+// The shaders are win/apps/d3d12tri/scenes/*.hlsl through gen_scene_shaders.sh (scene_shaders.h).
 #define _CRT_SECURE_NO_WARNINGS
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -834,7 +834,7 @@ static uint32_t cs_consttab_want(uint32_t i)
     return W[(i * 0x9e3779b1u ^ 0x1000u) >> 28] + S[(i & 1) + ((i >> 1) & 1)];
 }
 
-// csnest_* (section 18): the CPU reference of the three nest kernels (win/d3d12tri/scenes/csnest_*_cs.hlsl), every word of the buffer; tools/agx3c/capg/tests/test_nest_apple.py has the same model
+// csnest_* (section 18): the CPU reference of the three nest kernels (win/apps/d3d12tri/scenes/csnest_*_cs.hlsl), every word of the buffer; tools/agx3c/capg/tests/test_nest_apple.py has the same model
 static void cs_nest_ref(CsForm f, uint32_t *o)
 {
     for (UINT i = 0; i < CS_NEST_WORDS + CS_PAD; i++) o[i] = CS_SENT;

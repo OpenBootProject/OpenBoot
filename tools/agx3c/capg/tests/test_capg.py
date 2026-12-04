@@ -94,8 +94,8 @@ class Capg(unittest.TestCase):
         lines = [l for l in t.splitlines() if re.search(r'\bop602\b', l)]
         self.assertTrue(any('FLAGTRUE' in l for l in lines) and sum('FLAG0, #0x1' in l for l in lines) >= 2, t)
 
-    def test_cstexread_staging_equals_apples(self):                # INTEGRATION.md 015: the compute Load of win/d3d12tri/scenes/cstexread_cs.hlsl = Apple's program (oracle) in window, tokens and forms
-        s, t = ids(os.path.join('..', '..', '..', '..', 'win', 'd3d12tri', 'scenes', 'cstexread_cs.hlsl'), 'cs_6_0')
+    def test_cstexread_staging_equals_apples(self):                # INTEGRATION.md 015: the compute Load of win/apps/d3d12tri/scenes/cstexread_cs.hlsl = Apple's program (oracle) in window, tokens and forms
+        s, t = ids(os.path.join('..', '..', '..', '..', 'win', 'apps', 'd3d12tri', 'scenes', 'cstexread_cs.hlsl'), 'cs_6_0')
         b = [l.split(';')[-1].strip() for l in t.splitlines()]
         self.assertRegex(t, r'op612 U0/4, #0x0, #0x1100000, R\d+, #0x[0-9a-f]+ +; copy \(P\) ; [0-9a-f]{8}\n', t)   # 4-byte form, wait token 1, produce token 1
         self.assertRegex(t, r'op612 U1/4, #0x0, #0x2100000, R\d+, #0x[0-9a-f]+ +; copy \(P\) ; [0-9a-f]{8}\n', t)
@@ -103,21 +103,21 @@ class Capg(unittest.TestCase):
         self.assertRegex(t, r'op17360 R\d+_R\d+_R\d+_R\d+, #0x1000010, #0x200008f2, U4/8', t)
 
     def test_csimgwrite_store_equals_apples(self):               # IMGSTORE.md 6: the image store of csimgwrite = Apple's oracle program's store (window U0/32, defaulted alpha 0.0: 7 staged words); old = U24/32
-        s, t = ids(os.path.join('..', '..', '..', '..', 'win', 'd3d12tri', 'scenes', 'csimgwrite_cs.hlsl'), 'cs_6_0')
+        s, t = ids(os.path.join('..', '..', '..', '..', 'win', 'apps', 'd3d12tri', 'scenes', 'csimgwrite_cs.hlsl'), 'cs_6_0')
         b = [l.split(';')[-1].strip() for l in t.splitlines()]
         for w in (0, 1, 2, 3, 6):
             self.assertRegex(t, r'op612 U%d/4, #0x0, #0x100000, R\d+' % w, t)
         self.assertNotRegex(t, r'U(7|2[4-9]|3[01])/4', t)
-        s, t = ids(os.path.join('..', '..', '..', '..', 'win', 'd3d12tri', 'scenes', 'csimgwrite_cs.hlsl'), 'cs_6_0', {'AGX3C_IMGST_OLD': '1'})
+        s, t = ids(os.path.join('..', '..', '..', '..', 'win', 'apps', 'd3d12tri', 'scenes', 'csimgwrite_cs.hlsl'), 'cs_6_0', {'AGX3C_IMGST_OLD': '1'})
         self.assertRegex(t, r'op11840 #0x1000000, #0x20405200004, U0/8, #0x0, #0x0, U24/32, #0x100010', t)
 
     def test_csarrld_window_equals_apples(self):                   # INTEGRATION.md 015 / M2-PREP 55: the array Load stages at U0/16 (U16/16 left the result registers unwritten on the M5)
-        s, t = ids(os.path.join('..', '..', '..', '..', 'win', 'd3d12tri', 'scenes', 'csarrld_cs.hlsl'), 'cs_6_0', {'AGX3C_ARRAY_CLAMP': '1'})
+        s, t = ids(os.path.join('..', '..', '..', '..', 'win', 'apps', 'd3d12tri', 'scenes', 'csarrld_cs.hlsl'), 'cs_6_0', {'AGX3C_ARRAY_CLAMP': '1'})
         self.assertRegex(t, r'op14741 U3/4, #0x0, #0x100000, #0x4, ', t)
         self.assertRegex(t, r'op16445 R2_R3_R4_R5, #0x201100000, #0x80008001e904, #0x0, #0x0, U0/8, #0x0, #0x0, U2/8, #0x0, #0x0, U0/16, #0x100010 +; 2f061a00458060290008', t)   # = capture 2-708d6d41@006e with R2
 
     def test_discard_alpha_frame_equals_apples(self):              # INTEGRATION.md 015 / 026: oracle da_ps frame (s19_oracle/da_ps.ps.bin = Apple's program for the same HLSL)
-        s, t = ids(os.path.join('..', '..', '..', '..', 'win', 'd3d12tri', 'scenes', 'da_ps.hlsl'), 'ps_6_0')
+        s, t = ids(os.path.join('..', '..', '..', '..', 'win', 'apps', 'd3d12tri', 'scenes', 'da_ps.hlsl'), 'ps_6_0')
         apple = subprocess.run([PY, DIS, os.path.join(HERE, 's19_oracle', 'da_ps.ps.bin')], capture_output=True, text=True).stdout
         ours_f, apple_f = discard_frame(t), discard_frame(apple)
         self.assertEqual(len(ours_f), 9, t)

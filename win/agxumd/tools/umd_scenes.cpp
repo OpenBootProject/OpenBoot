@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
-// umd_scenes.cpp - the scene gate: EVERY scene of d3d12scenes.exe (win/d3d12tri/scenes_def.h, the same table the app builds) pushed through agxumd.dll (x64 build: the real DDI layer, front end,
+// umd_scenes.cpp - the scene gate: EVERY scene of d3d12scenes.exe (win/apps/d3d12tri/scenes_def.h, the same table the app builds) pushed through agxumd.dll (x64 build: the real DDI layer, front end,
 // runtime compiler and generator) the way the D3D12 runtime would call it, against FAKE kernel callbacks: resources, views, root signature, shaders, pipelines, command lists recorded as the app
 // records them, ExecuteCommandLists with a fake submission that validates the blob and completes it at once.  Nothing is drawn: the gate is about refusals.  A scene FAILS on any pipeline the DLL
 // refuses, any SetError / SetCommandListError callback, a list that executes without a submission, a blob agx_submit_validate refuses.  WARP never loads agxumd, so a WARP pass says nothing about
