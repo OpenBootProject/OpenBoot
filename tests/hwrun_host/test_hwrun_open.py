@@ -85,10 +85,10 @@ def test_flags_that_are_not_plain_name_value_are_still_refused(flags):
 
 
 def test_the_flags_reach_the_make_command_line_unjudged(monkeypatch, tmp_path):
-    run, fake = built_run(monkeypatch, tmp_path, "NVME_NO_WRITE=0 CPUSPEED_EXT=1 CC=cc")
-    assert run.flag_list == hw.BASE_FLAGS.split() + ["NVME_NO_WRITE=0", "CPUSPEED_EXT=1", "CC=cc"]
+    run, fake = built_run(monkeypatch, tmp_path, "OB_PROFILE=gate CPUSPEED_EXT=1 CC=cc")
+    assert run.flag_list == hw.BASE_FLAGS.split() + ["OB_PROFILE=gate", "CPUSPEED_EXT=1", "CC=cc"]
     run.build()
-    assert fake.make_lines() and all("NVME_NO_WRITE=0" in c and "CPUSPEED_EXT=1" in c for c in fake.make_lines())
+    assert fake.make_lines() and all("OB_PROFILE=gate" in c and "CPUSPEED_EXT=1" in c for c in fake.make_lines())
 
 
 def test_a_clean_image_of_unusual_flags_is_proved_and_cached(monkeypatch, tmp_path):
@@ -102,7 +102,7 @@ def test_a_clean_image_of_unusual_flags_is_proved_and_cached(monkeypatch, tmp_pa
                                          ("nowrite_proof", "nowrite-proof: FAIL cmp differs"),
                                          ("check_image_layout", "check_image_layout: FAIL overlap")])
 def test_a_proof_refuses_an_image_a_flag_made_writable(monkeypatch, tmp_path, proof, line):
-    run, fake = built_run(monkeypatch, tmp_path, "NVME_NO_WRITE=0", verdicts={proof: (1, line)})
+    run, fake = built_run(monkeypatch, tmp_path, "OB_PROFILE=gate", verdicts={proof: (1, line)})
     with pytest.raises(hw.Stop) as e:
         run.build()
     assert e.value.kind == "REFUSED" and proof in e.value.reason and "FAIL" in e.value.reason
@@ -110,7 +110,7 @@ def test_a_proof_refuses_an_image_a_flag_made_writable(monkeypatch, tmp_path, pr
 
 
 def test_a_proof_without_a_pass_line_refuses_too(monkeypatch, tmp_path):
-    run, _ = built_run(monkeypatch, tmp_path, "NVME_NO_WRITE=0", verdicts={"nowrite_proof": (0, "nothing useful")})
+    run, _ = built_run(monkeypatch, tmp_path, "OB_PROFILE=gate", verdicts={"nowrite_proof": (0, "nothing useful")})
     with pytest.raises(hw.Stop) as e:
         run.build()
     assert e.value.kind == "REFUSED" and "nowrite_proof" in e.value.reason
@@ -360,12 +360,12 @@ def test_the_safe_list_is_unchanged():
 # ------------------------------------------------------------------------------------------------ 5. what is recorded
 def test_the_result_names_the_launcher_the_flags_and_the_commands(monkeypatch, tmp_path):
     FakeBuild(monkeypatch, tmp_path)
-    run = a_run(tmp_path / "r", "probe", flags="NVME_NO_WRITE=0 CPUSPEED_EXT=1", mon=["cpuperf", "log sync"], persistent_ok="r", dry_run=True)
+    run = a_run(tmp_path / "r", "probe", flags="OB_PROFILE=gate CPUSPEED_EXT=1", mon=["cpuperf", "log sync"], persistent_ok="r", dry_run=True)
     assert run.run() == 0                                      # the fake proofs pass; the run is a dry run
     res = json.load(open(tmp_path / "r" / "result.json"))
     assert res["launcher"] == {"realpath": os.path.realpath(hw.__file__), "sha256": hw.sha256(hw.__file__)}
-    assert res["flag_list"] == hw.BASE_FLAGS.split() + ["NVME_NO_WRITE=0", "CPUSPEED_EXT=1"]
-    assert res["caller_flags"] == ["NVME_NO_WRITE=0", "CPUSPEED_EXT=1"]
+    assert res["flag_list"] == hw.BASE_FLAGS.split() + ["OB_PROFILE=gate", "CPUSPEED_EXT=1"]
+    assert res["caller_flags"] == ["OB_PROFILE=gate", "CPUSPEED_EXT=1"]
     assert [c["cmd"] for c in res["monitor_commands"]["caller"]] == ["cpuperf", "log sync"]
     assert res["persistent_ok"] == {"reason": "r", "commands": ["log sync"]}
     assert res["fd_ok"] is None

@@ -205,7 +205,7 @@ def test_shadow_slot_check_accepts_a_valid_read_only_run(tmp_path):
     assert hw.shadow_slot_check("boot", True, None, ["NVME_NO_WRITE=1"], write_slot(tmp_path, slot_bytes())) is None
 
 
-@pytest.mark.parametrize("profile,kc,reason,flags", [("probe", True, None, []), ("boot", False, None, []), ("boot", True, "why", []), ("boot", True, None, ["NVME_NO_WRITE=0", "NVME_WRITE_GATE=g"])])
+@pytest.mark.parametrize("profile,kc,reason,flags", [("probe", True, None, []), ("boot", False, None, []), ("boot", True, "why", []), ("boot", True, None, ["NVME_WRITE_GATE=g"])])
 def test_shadow_slot_check_refuses_other_runs(tmp_path, profile, kc, reason, flags):
     assert hw.shadow_slot_check(profile, kc, reason, flags, write_slot(tmp_path, slot_bytes())) is not None
 

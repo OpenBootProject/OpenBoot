@@ -15,8 +15,8 @@ import test_hwrun_tadfu_run as R
 hw = T.hw
 
 REASON = "BT bt7 test in the maintainer's Windows"
-GATE = "m5pro-main-20261112"
-FLAGS = "NVME_NO_WRITE=0 NVME_WRITE_GATE=%s MON_DOCKCHANNEL=1 NATIVE_KIS=1" % GATE
+RELEASE_LINE = "nvme: build WRITE-CAPABLE profile=release"
+FLAGS = "OB_PROFILE=release MON_DOCKCHANNEL=1 NATIVE_KIS=1"
 NOWRITE = ("check_nvme_nowrite", "nowrite_proof", "kc_check_nvme_nowrite", "kc_nowrite_proof")
 FAIL_NOWRITE = {"check_nvme_nowrite": (1, "check_nvme_nowrite: FAIL rule 2: 'nvme: build NO_WRITE=1' found 0 times"),
                 "nowrite_proof": (1, "nowrite-proof: FAIL check"),
@@ -29,26 +29,25 @@ def cp(rc=0, out=""):
 
 
 # ------------------------------------------------------------------------------------------------ the pure rule
-@pytest.mark.parametrize("flags", [["NVME_NO_WRITE=0", "NVME_WRITE_GATE=G9"], ["NVME_WRITE_GATE=G9", "X=1", "NVME_NO_WRITE=0"]])
-def test_the_opt_in_with_its_two_flags_gives_the_gate(flags):
-    assert hw.write_owner_check("boot", True, REASON, flags) == ("G9", None)
-    assert hw.write_owner_check("guest-cmd", True, REASON, flags) == ("G9", None)      # the carrier's WinPE repairing the maintainer's Windows
-    assert hw.write_nvme_line("G9") == "nvme: build NO_WRITE=0 gate=G9"
+@pytest.mark.parametrize("flags", [["OB_PROFILE=release"], ["X=1", "OB_PROFILE=release", "Y=2"]])
+def test_the_opt_in_with_the_release_profile_gives_the_release_class(flags):
+    assert hw.write_owner_check("boot", True, REASON, flags) == ("release", None)
+    assert hw.write_owner_check("guest-cmd", True, REASON, flags) == ("release", None)      # the carrier's WinPE repairing the maintainer's Windows
+    assert hw.write_nvme_line() == RELEASE_LINE
 
 
 @pytest.mark.parametrize("profile,kc,reason,flags,kind", [
-    ("probe", True, REASON, ["NVME_NO_WRITE=0", "NVME_WRITE_GATE=G9"], "USAGE"),                       # the boot and guest-cmd profiles only
-    ("bench", True, REASON, ["NVME_NO_WRITE=0", "NVME_WRITE_GATE=G9"], "USAGE"),
-    ("boot", False, REASON, ["NVME_NO_WRITE=0", "NVME_WRITE_GATE=G9"], "USAGE"),                       # --kc-image only
-    ("boot", True, "", ["NVME_NO_WRITE=0", "NVME_WRITE_GATE=G9"], "REFUSED"),                          # a reason is recorded, so it is needed
-    ("boot", True, "   ", ["NVME_NO_WRITE=0", "NVME_WRITE_GATE=G9"], "REFUSED"),
-    ("boot", True, REASON, ["NVME_WRITE_GATE=G9"], "USAGE"),                                           # no NVME_NO_WRITE=0: the image would be a no-write one
-    ("boot", True, REASON, ["NVME_NO_WRITE=0"], "USAGE"),                                              # no gate: the Makefile would refuse and the line has no id
-    ("boot", True, REASON, ["NVME_NO_WRITE=1", "NVME_WRITE_GATE=G9"], "USAGE"),
-    ("boot", True, REASON, ["NVME_NO_WRITE=0", "NVME_NO_WRITE=1", "NVME_WRITE_GATE=G9"], "USAGE"),     # make takes the last of a repeated variable
-    ("boot", True, REASON, ["NVME_NO_WRITE=1", "NVME_NO_WRITE=0", "NVME_WRITE_GATE=G9"], "USAGE"),
-    ("boot", True, REASON, ["NVME_NO_WRITE=0", "NVME_WRITE_GATE=G9", "NVME_WRITE_GATE=G8"], "USAGE"),
-    ("boot", True, REASON, ["NVME_NO_WRITE=0", "NVME_WRITE_GATE="], "USAGE"),
+    ("probe", True, REASON, ["OB_PROFILE=release"], "USAGE"),                       # the boot and guest-cmd profiles only
+    ("bench", True, REASON, ["OB_PROFILE=release"], "USAGE"),
+    ("boot", False, REASON, ["OB_PROFILE=release"], "USAGE"),                       # --kc-image only
+    ("boot", True, "", ["OB_PROFILE=release"], "REFUSED"),                          # a reason is recorded, so it is needed
+    ("boot", True, "   ", ["OB_PROFILE=release"], "REFUSED"),
+    ("boot", True, REASON, ["NVME_WRITE_GATE=G9", "OB_PROFILE=release"], "REFUSED"),                  # the gate id is retired: refused with the migration pointer
+    ("boot", True, REASON, ["NVME_NO_WRITE=0"], "REFUSED"),                                            # a write image is the release profile
+    ("boot", True, REASON, ["NVME_NO_WRITE=0", "OB_PROFILE=release"], "USAGE"),                         # the release profile carries no NO_WRITE token
+    ("boot", True, REASON, ["OB_PROFILE=release", "OB_PROFILE=gate"], "USAGE"),                         # make takes the last of a repeated variable
+    ("boot", True, REASON, ["OB_PROFILE=gate"], "USAGE"),
+    ("boot", True, REASON, ["NVME_NO_WRITE=1"], "USAGE"),
     ("boot", True, REASON, [], "USAGE")])
 def test_the_opt_in_is_refused_unless_it_is_well_formed(profile, kc, reason, flags, kind):
     gate, bad = hw.write_owner_check(profile, kc, reason, flags)
@@ -67,9 +66,9 @@ def argv(*more, flags=FLAGS):
 @pytest.mark.parametrize("more,flags,word", [
     (["--write-image-owner-ok", REASON], FLAGS, "kc-image"),                                           # not a KC run
     (["--kc-image", "--write-image-owner-ok", ""], FLAGS, "reason"),
-    (["--kc-image", "--write-image-owner-ok", REASON], "NVME_WRITE_GATE=G9", "NVME_NO_WRITE=0"),       # the flags do not make a write image
-    (["--kc-image", "--write-image-owner-ok", REASON], "NVME_NO_WRITE=0", "NVME_WRITE_GATE"),
-    (["--kc-image", "--write-image-owner-ok", REASON], "NVME_NO_WRITE=0 NVME_WRITE_GATE=G9 NVME_NO_WRITE=1", "exactly one")])
+    (["--kc-image", "--write-image-owner-ok", REASON], "NVME_WRITE_GATE=G9", "retired"),              # the gate id is retired
+    (["--kc-image", "--write-image-owner-ok", REASON], "NVME_NO_WRITE=0", "docs-src/developers/nvme-write-gate-migration.md"),
+    (["--kc-image", "--write-image-owner-ok", REASON], "OB_PROFILE=release OB_PROFILE=gate", "at most one OB_PROFILE")])
 def test_the_command_line_refuses_a_malformed_opt_in(capsys, more, flags, word):
     with pytest.raises(SystemExit) as e:
         hw.main(argv(*more, flags=flags))
@@ -133,6 +132,10 @@ class FakeKcBuild(O.FakeBuild):
         if isinstance(cmd, list) and cmd[0] == "bash":
             self.cmds.append(cmd)
             script = os.path.basename(cmd[1])
+            if script == "check_nvme_slotgate.sh":
+                name = "kc_check_nvme_slotgate" if "nobx-kc" in " ".join(cmd) else "check_nvme_slotgate"
+                rc, line = self.verdicts.get(name, (0, "check_nvme_slotgate: PASS"))
+                return cp(rc, line + "\n")
             if script == "check_nvme_nowrite.sh":
                 name = "kc_check_nvme_nowrite" if "nobx-kc" in kw.get("env", {}).get("NVME_NOWRITE_ELF", "") else "check_nvme_nowrite"
             else:
@@ -159,6 +162,8 @@ def kc_run(monkeypatch, tmp_path, write=True, verdicts=None, nm="main\nnvme_read
     (fw / "OPENBOOT.fd").write_bytes(b"firmware")
     (fw / "OpenBootHandoff.json").write_text("{}")
     extra = {"write_image_owner_ok": REASON} if write else {}
+    if not write and flags == FLAGS:
+        flags = "MON_DOCKCHANNEL=1 NATIVE_KIS=1"      # a run without the opt-in is a gate-class image
     run = O.a_run(tmp_path / label, "boot", flags=flags, kc_image=True, fd=str(fw / "OPENBOOT.fd"), fd_ok="test firmware", **extra, **kw)
     run.resolve()
     return run, fake
@@ -174,7 +179,7 @@ def test_the_failed_no_write_proofs_are_recorded_not_required(monkeypatch, tmp_p
     assert run.proofs["write_image_owner_ok"] is True and run.proofs["no_rehearsal"] is True
     assert run.img.split("/")[-2].endswith("-kc-wr")                                                  # the cache key carries -wr
     make = [" ".join(c) for c in fake.make_lines() if "build/openboot.bin" in c][0]
-    assert "NVME_NO_WRITE=0" in make and "NVME_WRITE_GATE=%s" % GATE in make
+    assert "OB_PROFILE=release" in make and "NVME_WRITE_GATE" not in make and "NVME_NO_WRITE" not in make
     assert os.path.isfile(os.path.join(os.path.dirname(run.img), "openboot-nobx-kc.macho"))
 
 
@@ -234,11 +239,11 @@ def test_result_and_lock_carry_the_opt_in(monkeypatch, tmp_path):
     run, fake = kc_run(monkeypatch, tmp_path, verdicts=FAIL_NOWRITE)
     run.build()
     w = run.res["write_image_owner_ok"]
-    assert (w["reason"], w["gate"], w["nvme_line"]) == (REASON, GATE, "nvme: build NO_WRITE=0 gate=%s" % GATE)
+    assert (w["reason"], w["gate"], w["nvme_line"]) == (REASON, "release", RELEASE_LINE)
     assert w["authorisation"] == "write-image opt-in authorised" and w["authorised_by"] == "owner, 2026-11-16"
     run.take_lock()
     rec = json.load(open(hw.LOCK))
-    assert rec["write_image_owner_ok"]["reason"] == REASON and rec["write_image_owner_ok"]["gate"] == GATE
+    assert rec["write_image_owner_ok"]["reason"] == REASON and rec["write_image_owner_ok"]["gate"] == "release"
     assert rec["write_image_owner_ok"]["authorisation"] == "write-image opt-in authorised"
     run.lockfd.close()
     plain, _ = kc_run(monkeypatch, tmp_path, write=False, label="n", fake=fake)                       # a run without it records None, as persistent_ok does
@@ -248,7 +253,7 @@ def test_result_and_lock_carry_the_opt_in(monkeypatch, tmp_path):
 def test_resolve_refuses_the_opt_in_without_its_flags(monkeypatch, tmp_path):
     with pytest.raises(hw.Stop) as e:
         kc_run(monkeypatch, tmp_path, flags="MON_DOCKCHANNEL=1 NATIVE_KIS=1")
-    assert e.value.kind == "USAGE" and "NVME_NO_WRITE=0" in e.value.reason
+    assert e.value.kind == "USAGE" and "OB_PROFILE=release" in e.value.reason
 
 
 # ------------------------------------------------------------------------------------------------ the run: a write image boots the maintainer's Windows
@@ -270,6 +275,7 @@ class Windows(R.FakeM5):
         r = super().op_launch(kw)
         self.pending = [x for x in self.pending if "HD(2,GPT" not in str(x[2])]
         self.emit(self.clock + 1.0, {"t": "con", "l": "[1970-01-01 00:00:05] " + R.INTERNAL})
+        self.emit(self.clock + 1.0, {"t": "con", "l": "[1970-01-01 00:00:05] nvme: build WRITE-CAPABLE profile=release slot=b10e24d8 window=168841977-242083327"})
         return r
 
     def monitor(self, cmd):
@@ -279,7 +285,7 @@ class Windows(R.FakeM5):
         return text
 
 
-WR = dict(kc_image=True, write_image_owner_ok=REASON, flags="NVME_NO_WRITE=0 NVME_WRITE_GATE=G9", new_nvme="nvme: build NO_WRITE=0 gate=G9", milestone="kernel")
+WR = dict(kc_image=True, write_image_owner_ok=REASON, flags="OB_PROFILE=release", new_nvme=RELEASE_LINE, milestone="kernel")
 
 
 def launches(link):
@@ -293,12 +299,12 @@ def test_a_write_image_boots_the_internal_windows_and_is_left_running(tmp_path):
     assert res["boot_device"].startswith("internal ")                                                 # the internal-ESP and disk-tripwire aborts are recorded, not raised
     w = res["write_image_owner_ok"]
     assert set(w["recorded_events"]) == {"internal-esp", "disk-tripwire"} and "184DEB02" in w["recorded_events"]["internal-esp"].upper()
-    assert w["reason"] == REASON and w["gate"] == "G9" and w["verified_no_write"] is False
+    assert w["reason"] == REASON and w["gate"] == "release" and w["verified_no_write"] is False
     assert w["authorisation"] == "write-image opt-in authorised"
     assert w["no_write_proofs_recorded"] == {k: FAIL_NOWRITE[k][1] for k in NOWRITE}                  # the failed verdicts are in result.json, whatever they say
-    assert res["tadfu"]["image"]["nvme_build"] == "nvme: build NO_WRITE=0 gate=G9" and res["tadfu"]["image"]["verified_no_write"] is False
+    assert res["tadfu"]["image"]["nvme_build"] == RELEASE_LINE and res["tadfu"]["image"]["verified_no_write"] is False
     names = [c["name"] for c in res["health"]["checks"]]
-    assert "nvme: build NO_WRITE=0 gate=G9" in names and "nvme-med wr=3 (recorded: write image)" in names and all(c["ok"] for c in res["health"]["checks"])
+    assert RELEASE_LINE in names and "nvme-med wr=3 (recorded: write image)" in names and all(c["ok"] for c in res["health"]["checks"])
     assert any(n.startswith("nvme-dxe / nvme-hw refused=12 (recorded") for n in names)                 # the firmware's DXE refused 12 writes of the boot manager: recorded, not a failure
     assert any("recorded, not an abort" in l for l in open(tmp_path / "hw-run.log").read().splitlines())
 
@@ -323,7 +329,7 @@ def test_the_same_run_without_the_opt_in_is_unchanged(tmp_path):
     (tmp_path / "b").mkdir()
     run2 = WriteRun(T.args("boot", milestone="kernel"), link=link2, rundir=str(tmp_path / "b"))
     assert run2.run() == 11                                                                           # INTERNAL_ESP abort, exactly as before
-    res, link, run = R.replay(tmp_path / "c", "boot", cls=WriteRun, new_nvme="nvme: build NO_WRITE=0 gate=G9", milestone="kernel")
+    res, link, run = R.replay(tmp_path / "c", "boot", cls=WriteRun, new_nvme=RELEASE_LINE, milestone="kernel")
     assert res["exit_code"] == 3 and "NO_WRITE=1" in res["reason"] and "launch" not in R.ops(link)    # a write line without the opt-in is refused before the launch
 
 
@@ -350,10 +356,10 @@ def test_a_write_image_that_cannot_carry_a_policy_record_launches_nothing(tmp_pa
     assert (res["verdict"], res["exit_code"]) == ("REFUSED", 3) and "boot-policy record" in res["reason"] and "launch" not in R.ops(link)
 
 
-@pytest.mark.parametrize("line", ["nvme: build NO_WRITE=1", "nvme: build NO_WRITE=0 gate=OTHER", "nvme: build NO_WRITE=0"])
+@pytest.mark.parametrize("line", ["nvme: build NO_WRITE=1", "nvme: build NO_WRITE=0 gate=OTHER", "nvme: build WRITE-CAPABLE profile=other"])
 def test_a_write_run_launches_nothing_unless_the_image_reports_its_own_gate(tmp_path, line):
     res, link, run = R.replay(tmp_path, "boot", cls=WriteRun, link_cls=Windows, **dict(WR, new_nvme=line))
-    assert (res["verdict"], res["exit_code"]) == ("REFUSED", 3) and "nvme: build NO_WRITE=0 gate=G9" in res["reason"]
+    assert (res["verdict"], res["exit_code"]) == ("REFUSED", 3) and RELEASE_LINE in res["reason"]
     assert "launch" not in R.ops(link) and run.image_verified is False
 
 
@@ -385,6 +391,7 @@ class MenuBoot(Windows):
             self.emit(t0 + 10.0, {"t": "con", "l": "boot: policy autoboot target=2"})
             self.emit(t0 + 10.5, {"t": "con", "l": "[uptime 880.0] uefi: jumping to 0x10110011800"})
             self.emit(t0 + 11.0, {"t": "con", "l": "[1970-01-01 00:00:05] " + R.INTERNAL})
+            self.emit(t0 + 11.0, {"t": "con", "l": "nvme: build WRITE-CAPABLE profile=release slot=b10e24d8 window=168841977-242083327"})
             self.emit(t0 + 15.0, {"t": "con", "l": "[uptime 885.0] ExitBootServices -> Success"})
         return BOOT_AUTO_OK
 
@@ -452,6 +459,7 @@ def pkg_run(tmp_path, pkg, **kw):
     run = hw.Run(T.args("guest-cmd", cmd=str(cmd), pkg=str(pkg), **kw), link=None, rundir=str(tmp_path / "r"))
     os.makedirs(run.dir, exist_ok=True)
     run.proofs = {"check_stick_files": "PASS", "check_obans_inf": "PASS"}
+    run.run_class = "release-window"
     return run
 
 
@@ -462,13 +470,12 @@ def test_a_write_package_is_refused_without_the_flag(tmp_path):
     assert e.value.kind == "REFUSED" and "read-only packages only" in str(e.value)
 
 
-def test_a_write_package_is_staged_to_obans_write_with_the_flag(tmp_path):
+def test_a_gated_write_package_is_retired_whatever_the_flag_says(tmp_path):
     run = pkg_run(tmp_path, write_pkg(tmp_path), write_pkg_owner_ok="G-N6 first write test", write_image_owner_ok=REASON)
-    run.write_gate = "G-N6"
-    run.package()
-    assert sorted(os.listdir(os.path.join(run.px, "obans-write"))) == ["obans-test.cer", "obans.cat", "obans.inf", "obans.sys", "rdbench.exe"]
-    assert not os.path.exists(os.path.join(run.px, "obans"))
-    assert run.res["write_pkg_owner_ok"]["gate"] == "G-N6"
+    with pytest.raises(hw.Stop) as e:
+        run.package()
+    assert e.value.kind == "REFUSED" and "retired" in str(e.value) and "docs-src/developers/nvme-write-gate-migration.md" in str(e.value)
+    assert not os.path.exists(os.path.join(run.dir, "pkgstage-WRITE-G-N6"))
 
 
 def test_the_flag_does_not_admit_a_read_only_package_as_write(tmp_path):
@@ -477,10 +484,9 @@ def test_the_flag_does_not_admit_a_read_only_package_as_write(tmp_path):
     for f in ("obans.inf", "obans.sys", "obans.cat", "obans-test.cer", "rdbench.exe"):
         (d / f).write_bytes(b"x")
     run = pkg_run(tmp_path, d, write_pkg_owner_ok="r", write_image_owner_ok=REASON)
-    run.write_gate = "G-N6"
     with pytest.raises(hw.Stop) as e:
         run.package()
-    assert "not a write package" in str(e.value)
+    assert "not the obans release package" in str(e.value)
 
 
 @pytest.mark.parametrize("more,word", [
@@ -493,12 +499,15 @@ def test_the_write_package_flag_command_line_rules(capsys, more, word):
     assert e.value.code == 2 and word in capsys.readouterr().err
 
 
-def test_a_write_package_whose_gate_differs_from_the_image_gate_is_refused(tmp_path):
-    run = pkg_run(tmp_path, write_pkg(tmp_path, "G-N7"), write_pkg_owner_ok="r", write_image_owner_ok=REASON)
-    run.write_gate = "G-N6"
-    with pytest.raises(hw.Stop) as e:
-        run.package()
-    assert e.value.kind == "REFUSED" and "G-N7" in str(e.value) and not os.path.exists(os.path.join(run.dir, "pkgstage-WRITE-G-N7"))
+def test_a_release_package_needs_a_window_slot_run(tmp_path):
+    for cls in ("gate", "release-readonly", None):
+        d = tmp_path / ("c%s" % cls)
+        d.mkdir()
+        run = pkg_run(d, release_pkg(d), write_pkg_owner_ok="r", write_image_owner_ok=REASON)
+        run.run_class = cls
+        with pytest.raises(hw.Stop) as e:
+            run.package()
+        assert e.value.kind == "REFUSED" and "release-window" in str(e.value)
 
 
 # ------------------------------------------------------------------------------------------------ a release package (one build for every machine, no gate id)
@@ -521,8 +530,8 @@ def test_a_release_package_is_refused_without_the_flag(tmp_path):
 
 def test_a_release_package_is_staged_to_obans_write_with_the_flag(tmp_path):
     run = pkg_run(tmp_path, release_pkg(tmp_path), write_pkg_owner_ok="release package on the gate image", write_image_owner_ok=REASON)
-    run.write_gate = "G-N6"      # the image still has its gate until the migration ends; the package has none and pairs with it
     run.package()
+    assert run.res["write_pkg_owner_ok"]["run_class"] == "release-window"
     assert sorted(os.listdir(os.path.join(run.px, "obans-write"))) == ["obans-test.cer", "obans.cat", "obans.inf", "obans.sys", "rdbench.exe"]
     assert not os.path.exists(os.path.join(run.px, "obans"))
     assert run.res["write_pkg_owner_ok"]["profile"] == "release" and "gate" not in run.res["write_pkg_owner_ok"]
@@ -537,14 +546,12 @@ def test_a_mixed_release_package_is_refused(tmp_path, sys_bytes, why):
     d = release_pkg(tmp_path)
     (d / "obans.sys").write_bytes(sys_bytes)
     run = pkg_run(tmp_path, d, write_pkg_owner_ok="r", write_image_owner_ok=REASON)
-    run.write_gate = "G-N6"
     with pytest.raises(hw.Stop) as e:
         run.package()
-    assert e.value.kind == "REFUSED" and "not a write package" in str(e.value) and not os.path.exists(os.path.join(run.dir, "pkgstage-WRITE-release"))
+    assert e.value.kind == "REFUSED" and "not the obans release package" in str(e.value) and not os.path.exists(os.path.join(run.dir, "pkgstage-WRITE-release"))
 
 
 def test_a_release_package_with_a_write_marker_in_its_name_is_refused(tmp_path):
     run = pkg_run(tmp_path, release_pkg(tmp_path, "drv-WRITE-release"), write_pkg_owner_ok="r", write_image_owner_ok=REASON)
-    run.write_gate = "G-N6"
     with pytest.raises(hw.Stop):
         run.package()
