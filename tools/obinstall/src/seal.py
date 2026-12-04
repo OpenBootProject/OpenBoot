@@ -193,8 +193,11 @@ def build_update(old, gpt, tp, n1, accept_change, sealed_by=SEALED_BY, out=print
     return f
 
 
-def build_adopt(old, gpt, new_vgid, install_id=None, tp=None, n1=None, max_version=2, sealed_by=SEALED_BY_ADOPT, out=print):
-    """Fields of the new slot for a new volume group that adopts the area of the installed slot `old`."""
+def build_adopt(old, gpt, new_vgid, install_id=None, tp=None, n1=None, max_version=2, sealed_by=SEALED_BY_ADOPT, out=print,
+                expect_added=None):
+    """Fields of the new slot for a new volume group that adopts the area of the installed slot `old`.
+    expect_added: unique GUIDs (16 bytes) of the entries this install itself added (the stub). When given, the live Apple set may
+    differ from the old slot's only by those ADDED entries; any other difference (R3 baseline drift) is refused, not sealed."""
     if max_version not in (1, 2):
         raise SealError("max-version is 1 or 2")
     if new_vgid == ZERO16:
@@ -214,8 +217,15 @@ def build_adopt(old, gpt, new_vgid, install_id=None, tp=None, n1=None, max_versi
                                    "log_guid", "log_first", "log_last")}
     apple = apple_set(gpt, area, old["log_guid"])
     if apple != list(old["apple_entries"]):
-        for ln in accept.diff_lines(old, gpt):
+        lines = accept.diff_lines(old, gpt)
+        for ln in lines:
             out("apple_diff: " + ln)
+        if expect_added is not None:
+            allowed = {"ADDED   %s" % accept._guid(g) for g in expect_added}
+            other = [ln for ln in lines if ln not in allowed]
+            if other:
+                raise SealError("the live Apple partition set differs from the adopt source's sealed set beyond this install's own "
+                                "entries (%s); sealing it would make that drift the new baseline" % "; ".join(other[:3]))
     if _log_range(gpt, area, old["log_guid"]) != (old["log_first"], old["log_last"]):
         raise SealError("log: the log partition moved since the install was sealed")
     f = dict(carried, install_id=install_id or os.urandom(16), vgid=new_vgid, apple_entries=apple, sealed_by=sealed_by)

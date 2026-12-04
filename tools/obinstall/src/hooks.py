@@ -541,7 +541,7 @@ def fill_slot(ctx):
                 raise HookError("the planned area is not the adopt source's; nothing sealed")
             try:  # D-L2: a new install id; the new group's VGID; the carried window; the N1 pin of the release object's file
                 fields = seal.build_adopt(prep.adopt_slot, gpt, uuid.UUID(vgid).bytes_le, tp=prep.tp, n1=prep.n1, max_version=2,
-                                          out=lambda t: ctx.out("adopt: " + t))
+                                          out=lambda t: ctx.out("adopt: " + t), expect_added=[_created_guid(p, "stub")])
                 sealed, rec = seal.finish(prep.obj, fields, gpt, prep.keyset, line)
             except seal.SealError as e:
                 raise HookError("adopt seal refused: %s" % e)
