@@ -1,0 +1,125 @@
+# Release workflow (installer plan 6.3). Runs only for a protected tag v*; there is no pull_request or branch trigger and no
+# manual trigger, so nothing here can be started from a fork or an unprotected ref. It needs no secret that holds a key:
+# the project keys are offline (docs-src/release/key-ceremony.md). Required repository settings, none of which is a key:
+#   - tag protection rule for v*
+#   - environment "release" with a required reviewer (the maintainer)
+#   - the root public key is the committed file tools/release/root.pub (written after the ceremony); GITHUB_TOKEN is the only credential
+#   - a non-rc tag additionally needs the G4c2 hardware gate (plan D2): the environment reviewer checks it before approving
+# Flow: build (public profile) -> checks -> inputs against the lock -> unsigned manifest artefact. The maintainer then rebuilds
+# locally, signs with tools/release/sign-release.sh offline and attaches manifest.json.sig to the draft release. The publish job
+# waits for the reviewer of environment "release", verifies the signature, and only then publishes.
+# Every Action is pinned by commit SHA and the build container by digest.
+name: release
+on:
+  push:
+    tags: ['v*']
+
+permissions: {}
+
+env:
+  # ceremony public certificates (pk.cer, kek.cer, db.cer): public data committed under keys-public/ after the ceremony
+  OB_SECUREBOOT_CERT_DIR: ${{ github.workspace }}/keys-public
+
+jobs:
+  build:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    container: ubuntu@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+    permissions:
+      contents: read
+    steps:
+      - name: Toolchain
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates curl make clang lld llvm python3 python3-venv cargo rustc openssl openssh-client
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          submodules: false
+      - name: Tag is on main
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - name: Build, public profile
+        run: tools/release/ci-build.sh out "${GITHUB_REF_NAME#v}"
+      - name: Host tests
+        run: |
+          tests/installer_host/run.sh
+          python3 -I -B -m unittest discover -s tests/docs_host -q
+      - name: Release marker, slot gate, trackpad firmware
+        run: |
+          tests/dbg_host/check_release_marker.sh --release-elf openboot/build/openboot-raw.elf
+          tests/dbg_host/check_nvme_slotgate.sh --elf openboot/build/openboot-raw.elf
+          tests/dbg_host/check_mtfw.sh openboot/build/openboot-raw.elf
+      - name: No firmware in the artefacts
+        run: python3 -I tools/release/scan_no_firmware.py out
+      - name: Reproducible inside CI
+        run: tools/release/repro.sh out/openboot.bin -- tools/release/ci-build.sh out "${GITHUB_REF_NAME#v}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: build
+          path: out
+          if-no-files-found: error
+
+  manifest:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: build
+          path: out
+      - name: Ceremony-signed inputs against the lock (a lab-signed package is refused)
+        run: |
+          gh release download "$GITHUB_REF_NAME" --dir inputs --pattern 'obans_pkg*' --pattern 'cks_policy*'
+          python3 -I tools/release/check_inputs.py tools/release/release-inputs.lock inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Unsigned manifest
+        run: |
+          cp inputs/* out/
+          python3 -I tools/release/mkmanifest.py --dir out --release "${GITHUB_REF_NAME#v}" --commit "$GITHUB_SHA" \
+            --seq "$(cat tools/release/release-seq)" --expires "$(date -u -d '+90 days' +%Y-%m-%dT%H:%M:%SZ)" --obans-pkg obans_pkg -o manifest.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: manifest-unsigned
+          path: |
+            manifest.json
+            out/SHA256SUMS
+
+  publish:
+    needs: manifest
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: manifest-unsigned
+          path: unsigned
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: build
+          path: out
+      - name: Verify the offline signature against the pinned root
+        run: |
+          gh release download "$GITHUB_REF_NAME" --dir sig --pattern manifest.json.sig
+          sed "s|@OB_ROOT_PUBKEY@|$(cut -d' ' -f1,2 tools/release/root.pub)|" tools/release/allowed_signers.in > allowed_signers
+          cp unsigned/manifest.json sig/manifest.json
+          sh tools/release/verify.sh allowed_signers sig/manifest.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Publish
+        run: |
+          gh release upload "$GITHUB_REF_NAME" out/obinstall-*.tar.gz out/openboot.bin sig/manifest.json sig/manifest.json.sig --clobber
+          gh release edit "$GITHUB_REF_NAME" --draft=false --prerelease=$(case "$GITHUB_REF_NAME" in *-rc*) echo true;; *) echo false;; esac)
+        env:
+          GH_TOKEN: ${{ github.token }}

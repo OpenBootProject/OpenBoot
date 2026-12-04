@@ -1,0 +1,8 @@
+# Release inputs lock (installer plan 6.3). One line per ceremony-signed input:
+#   <name> <sha256 of the file> <sha256 of the signer certificate (DER)>
+# Both values are written from the offline signing step (tools/release/ceremony/sign-driver-offline.md) and committed
+# from a networked machine; they are public data. The value UNSET means the key ceremony has not run: the release
+# workflow refuses to proceed while any line is UNSET. A package signed by the lab key set carries another signer
+# fingerprint and is refused by the same comparison.
+obans_pkg UNSET UNSET
+cks_policy UNSET UNSET
