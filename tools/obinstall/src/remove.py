@@ -112,7 +112,7 @@ def _delete_guid(run, out, guid, what, disk="disk0"):
 
 # State keys that belong to one install; they are moved to `history` when the install has been removed, so a later
 # `install` does not see a finished partitioning and `handoff` does not resume a removed stub.
-INSTALL_KEYS = ("partition", "install", "stub", "ready_for_handoff", "handoff_done") + state_mod.STAGES
+INSTALL_KEYS = ("partition", "install", "stub", "backup", "ready_for_handoff", "handoff_done") + state_mod.STAGES
 
 
 def retire_state(path):

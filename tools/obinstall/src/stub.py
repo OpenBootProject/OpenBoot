@@ -130,7 +130,8 @@ def build(container, bundle, admin, ops, out=print, legacy=False, name="OpenBoot
     if not os.path.isfile(base_src):
         raise StubError("bundle member missing: %s" % base)
 
-    data = ops.add_volume(container, name + " - Data", "D")
+    data_volume = getattr(ops, "data_volume", None)
+    data = data_volume(container, name + " - Data") if data_volume else ops.add_volume(container, name + " - Data", "D")
     system = ops.add_volume(container, name, "S", group_with=data.dev)
     preboot = ops.add_volume(container, "Preboot", "B")
     recovery = ops.add_volume(container, "Recovery", "R")
@@ -174,41 +175,97 @@ def build(container, bundle, admin, ops, out=print, legacy=False, name="OpenBoot
 
 
 class MacOps:
-    """Real operations through diskutil and chflags. [Needs an M1 image check, Task 4.5 step 6.] The VolBootable flag has
-    no verified command-line form, so set_bootable refuses instead of guessing."""
+    """Real operations through diskutil, chflags and the APFS fsctl. Every device is looked up again right before use.
 
-    def __init__(self, run):
+    The container made by `diskutil addPartition ... APFS` already holds one empty volume without a role (measured, FACTS W7). Like the
+    Asahi installer it is turned into the Data volume (`changeVolumeRole`, `rename`) instead of being deleted. The VolBootable flag
+    of the System volume is the APFS fsctl _IOWR('J', 'W', int32_t) with the value 1 (the call the Asahi installer documents for the
+    same purpose; this is independent code); macOS 27's boot picker hides a volume without it."""
+    APFSIOC_VOL_BOOTABLE = 0xC0000000 | (4 << 16) | (ord("J") << 8) | ord("W")  # IOC_INOUT | sizeof(int32_t) | 'J' | 'W'
+
+    EMPTY_VOLUME_MAX = 64 << 20  # a fresh volume holds a few MB; more than this is somebody's data
+
+    def __init__(self, run, fsctl=None):
         self.run = run
+        self._fsctl = fsctl
 
     def _plist(self, argv):
         r = self.run(argv, capture_output=True)
-        if r.returncode != 0:
+        if r.returncode != 0 or not r.stdout:
             raise StubError("%s failed" % " ".join(argv[:3]))
         return plistlib.loads(r.stdout)
+
+    def container_volumes(self, container):
+        """[{DeviceIdentifier, Name, Roles, CapacityInUse}] of `diskutil apfs list -plist <container>`."""
+        d = self._plist(["diskutil", "apfs", "list", "-plist", container])
+        cs = [c for c in d.get("Containers", []) if c.get("ContainerReference") == container]
+        if len(cs) != 1:
+            raise StubError("container %s is not known to diskutil" % container)
+        return list(cs[0].get("Volumes", []))
+
+    def volume(self, dev):
+        info = self._plist(["diskutil", "info", "-plist", dev])
+        mp = info.get("MountPoint", "")
+        if not mp:
+            self.run(["diskutil", "mount", dev], capture_output=True)
+            info = self._plist(["diskutil", "info", "-plist", dev])
+            mp = info.get("MountPoint", "")
+        if not mp:
+            raise StubError("%s did not mount" % dev)
+        return Vol(dev, info.get("APFSVolumeGroupID", ""), mp)
+
+    def data_volume(self, container, name):
+        """The Data volume: the fresh empty role-less volume of the new container turned into it, else a new one."""
+        vols = self.container_volumes(container)
+        if not vols:
+            return self.add_volume(container, name, "D")
+        v = vols[0]
+        if len(vols) != 1 or v.get("Roles") or int(v.get("CapacityInUse", 0)) > self.EMPTY_VOLUME_MAX:
+            raise StubError("the new container %s does not hold exactly one fresh empty volume (found %d); not touching it" %
+                            (container, len(vols)))
+        dev = v["DeviceIdentifier"]
+        for argv in (["diskutil", "apfs", "changeVolumeRole", dev, "D"], ["diskutil", "rename", dev, name]):
+            r = self.run(argv, capture_output=True)
+            if r.returncode != 0:
+                raise StubError("%s failed" % " ".join(argv[:4]))
+        return self.volume(dev)
 
     def add_volume(self, container, name, role, group_with=None):
         argv = ["diskutil", "apfs", "addVolume", container, "apfs", name, "-role", role]
         if group_with:
             argv += ["-groupWith", group_with]
         r = self.run(argv, capture_output=True)
-        if r.returncode != 0:
-            raise StubError("addVolume %s failed" % role)
         out = (r.stdout or b"").decode("utf-8", "replace")
-        m = re.search(r"(disk\d+s\d+)", out)
-        if not m:
-            raise StubError("addVolume %s: no device in the output" % role)
-        dev = m.group(1)
-        info = self._plist(["diskutil", "info", "-plist", dev])
-        mp = info.get("MountPoint", "")
-        if not mp:
-            self.run(["diskutil", "mount", dev], capture_output=True)
-            mp = self._plist(["diskutil", "info", "-plist", dev]).get("MountPoint", "")
-        return Vol(dev, info.get("APFSVolumeGroupID", ""), mp)
+        if r.returncode != 0 and "Mounting APFS Volume" not in out:  # diskutil can fail spuriously after the volume was made
+            raise StubError("addVolume %s failed: %s" % (role, ((r.stderr or b"") + (r.stdout or b"")).decode("utf-8", "replace").strip()[-300:]))
+        names = [v for v in self.container_volumes(container) if v.get("Name") == name and role_name(role) in (v.get("Roles") or [])]
+        if len(names) != 1:
+            raise StubError("addVolume %s: the new volume is not in the container (%d found)" % (role, len(names)))
+        return self.volume(names[0]["DeviceIdentifier"])
 
     def set_bootable(self, path):
-        raise StubError("VolBootable is not implemented without an M1 check (open question)")
+        if self._fsctl is not None:
+            return self._fsctl(path, 1)
+        import ctypes
+        import sys
+        if sys.platform != "darwin":
+            raise StubError("the VolBootable fsctl needs macOS")
+        lib = ctypes.CDLL("libSystem.B.dylib", use_errno=True)
+        fn = lib.fsctl
+        fn.restype = ctypes.c_int
+        fn.argtypes = (ctypes.c_char_p, ctypes.c_ulong, ctypes.POINTER(ctypes.c_int), ctypes.c_uint)
+        val = ctypes.c_int(1)
+        if fn(os.fsencode(path), self.APFSIOC_VOL_BOOTABLE, ctypes.byref(val), 0) == -1:
+            raise StubError("VolBootable fsctl failed, errno %d" % ctypes.get_errno())
 
     def immutable(self, path):
         r = self.run(["chflags", "schg", path], capture_output=True)
         if r.returncode != 0:
             raise StubError("chflags schg failed")
+
+
+ROLE_NAMES = {"D": "Data", "S": "System", "B": "Preboot", "R": "Recovery"}
+
+
+def role_name(role):
+    return ROLE_NAMES.get(role, role)

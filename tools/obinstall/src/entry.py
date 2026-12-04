@@ -10,7 +10,7 @@
 Every OpenBoot group (boot policy carries `coih`) must have a readable slot: a group whose object cannot be found, found twice,
 or does not hold a valid slot makes the prediction impossible, and an impossible prediction refuses before any write.
 The new install's VGID does not exist yet (macOS assigns it when the stub's volumes are created); the prediction binds the slot
-to a placeholder, and the real VGID is sealed later (Task 4.6). The Apple ANS reports NGUID and EUI-64 as all zero, so the new
+to a placeholder, and the real VGID is sealed by the `ob:fill-slot` hook (hooks.py). The Apple ANS reports NGUID and EUI-64 as all zero, so the new
 slot binds to neither (seal's `no_nguid` case).
 """
 import glob as globmod
@@ -61,5 +61,11 @@ def default_env(run, groups, disk="disk0", preboot=PREBOOT, reader=accept.read_s
                       new_slot_ids=new_slot_ids, whole=disk)
 
 
-def default_hooks(run, groups, disk="disk0", preboot=PREBOOT):
-    return {"ob:partition": default_env(run, groups, disk, preboot)}
+def default_hooks(run, groups, disk="disk0", preboot=PREBOOT, ctx=None):
+    """Every hook of stage 1. Without a hooks.Ctx only `ob:partition` exists and main refuses the other steps (exit 3)."""
+    h = {"ob:partition": default_env(run, groups, disk, preboot)}
+    if ctx is not None:
+        h["ob:partition"].read_gpt = ctx.read_gpt  # one table reader for every step (tests: the fake disk's)
+        import hooks
+        h.update(hooks.make_hooks(ctx))
+    return h

@@ -22,3 +22,19 @@ def confirm_install(ask, out):
         out("not confirmed, nothing changed")
         return False
     return True
+
+
+NO_BACKUP_WORD = "I HAVE NO BACKUP"
+NO_BACKUP_TEXT = """!!! --no-backup !!!
+The installer will NOT record the disk's partition table, boot policies and settings before it writes.
+If something goes wrong there is nothing to compare with, and the only recovery of the internal disk is a DFU revive or restore
+(a restore erases the Mac). Time Machine or your own copy is the only thing that protects your data."""
+
+
+def confirm_no_backup(ask, out):
+    """True only for the exact words `I HAVE NO BACKUP`."""
+    out(NO_BACKUP_TEXT)
+    if ask('Type "%s" to skip the installer\'s own backup: ' % NO_BACKUP_WORD).strip() != NO_BACKUP_WORD:
+        out("not confirmed, nothing changed")
+        return False
+    return True

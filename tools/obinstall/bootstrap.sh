@@ -85,7 +85,8 @@ main() {
     tar -xzf "dl/$bundle" -C run
     cd run
     OB_RELEASE_SEQ=$seq
-    export OB_RELEASE_SEQ
+    OB_RELEASE_DIR=$WORK/dl   # the verified files (openboot.bin, manifest.json): the installer reads the release object from here
+    export OB_RELEASE_SEQ OB_RELEASE_DIR
     trap - EXIT
     exec caffeinate -dis sudo -E ./install.sh
 }

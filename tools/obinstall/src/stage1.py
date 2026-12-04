@@ -49,6 +49,28 @@ def _all_slots(env, gpt, pp):
     return slots
 
 
+def preview(env: Env, opts, out=print):
+    """Read-only: the plan the install would carry out, the prediction on the simulated table, and the exact commands, printed
+    before the typed word. Raises partition.PlanRefused / predict.PredictRefused / gptread.GptError (nothing was written)."""
+    g = env.read_gpt()
+    slots = env.slots()
+    pp = partition.plan(g, [s for _, s in slots], opts)
+    sim = partition.simulate(g, pp)
+    pre = predict.run(sim, _all_slots(env, sim, pp), "before-write") if _use_predict(env, sim) else []
+    for w in pp.warnings:
+        out("warning: %s" % w)
+    if pp.resize:
+        out("plan: shrink the macOS container: last LBA %d -> %d (%d bytes)" %
+            (pp.resize["old_last"], pp.resize["new_last"], int([s for s in pp.steps if s.kind == "resize"][0].cmd[-1][:-1])))
+    for p in pp.parts:
+        out("plan: %-5s LBA %d-%d (%d bytes)" % (p.name, p.first, p.last, p.nbytes))
+    for st in pp.steps:
+        out("plan: step %-10s %s" % (st.id, " ".join(st.cmd)))
+    for v in pre:
+        out("prediction: %s -> %s" % (v.install, v.verdict))
+    return pp, pre
+
+
 def run_partition(run, env: Env, state_path, opts, out=print) -> int:
     """0 ok, 2 refused before any write, 4 stopped or failed after a write (rollback hint printed), 6 interrupted."""
     try:
