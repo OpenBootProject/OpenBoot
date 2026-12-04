@@ -34,8 +34,8 @@ python3 -I tools/adtsan/adtsan.py audit    OUT.bin
 
 | file | what |
 |---|---|
-| `t6050_adt_min.bin` | the older trimmed M5 Pro tree for the layout tests |
-| `t6050_adt_analysis.bin`, `.manifest.txt`, `.benign.txt` | the M5 Pro (Mac17,8 / J716s) tree, all nodes, allowlisted properties only |
+| `devices/t6050/j716s/adt-min.bin` | the older trimmed M5 Pro tree for the layout tests |
+| `devices/t6050/j716s/adt.bin`, `adt.manifest.txt`, `adt.benign.txt` | the M5 Pro (Mac17,8 / J716s) tree, all nodes, allowlisted properties only |
 | `adt_unknown_board.bin` | board-id changed: a descriptor miss |
 | `adt_unknown_chip.bin` | the M5 tree relabelled chip-id 0x8103: tests the descriptor miss, it is not a real other SoC |
 | `adt_no_aic.bin` | `/arm-io/aic` removed |

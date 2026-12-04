@@ -316,7 +316,7 @@ clang -std=c11 -fshort-wchar -DMDEPKG_NDEBUG -Wall -Wextra -Wno-unused-parameter
   "$ROOT/uefi/OpenBootPkg/Library/OpenBootPMURtcLib/OpenBootPMURtcLib.c" \
   "$ROOT/uefi/OpenBootPkg/Library/OpenBootQspiLib/OpenBootQspiLib.c" \
   "$ROOT/uefi/tests/test_aic_producer.c" -o "$OUT/test_aic_producer"
-"$OUT/test_aic_producer" "$ROOT/tests/dbg_host/fixtures/t6050_adt_min.bin"
+"$OUT/test_aic_producer" "$ROOT/devices/t6050/j716s/adt-min.bin"
 clang "${CFLAGS[@]}" -I"$ROOT/openboot/src" \
   "$ROOT/openboot/src/edk2_handoff.c" \
   "$ROOT/openboot/src/devtopo.c" \

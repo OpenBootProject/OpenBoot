@@ -46,7 +46,7 @@ class Allowlist:
 
 
 # (c). The tail of the name list is the
-# configuration numbers the older trimmed fixture (t6050_adt_min.bin) keeps; none is an identifier.
+# configuration numbers the older trimmed fixture (devices/t6050/j716s/adt-min.bin) keeps; none is an identifier.
 DEFAULT_ALLOW = Allowlist(
     names=["name", "compatible", "device_type", "reg", "ranges", "#address-cells", "#size-cells", "chip-id",
            "board-id", "dram-base", "dram-size", "cluster-id", "AAPL,phandle", "interrupts",

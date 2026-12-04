@@ -72,7 +72,7 @@ void *adt;
 static void load_fixture(void)
 {
     const char *path = getenv("OPENBOOT_DEVLAYOUT_ADT");
-    FILE *f = fopen(path ? path : "fixtures/t6050_adt_min.bin", "rb");
+    FILE *f = fopen(path ? path : "../../devices/t6050/j716s/adt-min.bin", "rb");
     u8 *b;
     long n;
 

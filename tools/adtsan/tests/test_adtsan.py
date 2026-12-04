@@ -13,7 +13,7 @@ import adtlib  # noqa: E402
 import adtsan  # noqa: E402
 import mkvariant  # noqa: E402
 
-FIX = os.path.join(HERE, "..", "..", "..", "tests", "dbg_host", "fixtures", "t6050_adt_min.bin")
+FIX = os.path.join(HERE, "..", "..", "..", "devices", "t6050", "j716s", "adt-min.bin")
 
 # the names the inventory lists as must-blank
 MUST_BLANK = ["serial-number", "mlb-serial-number", "unique-chip-id", "unique-device-id", "die-id", "ECID",
@@ -113,7 +113,7 @@ class T(unittest.TestCase):
         b = adtlib.emit(out)
         self.assertTrue(adtsan.verify(src, b, adtsan.DEFAULT_ALLOW))
         self.assertEqual(adtsan.verify(src, b, adtsan.DEFAULT_ALLOW, ["frobnicate-*"]), [])
-        benign = os.path.join(HERE, "..", "..", "..", "tests", "dbg_host", "fixtures", "t6050_adt_analysis.benign.txt")
+        benign = os.path.join(HERE, "..", "..", "..", "devices", "t6050", "j716s", "adt.benign.txt")
         if os.path.exists(benign):
             import fnmatch
             globs = adtsan.load_benign(benign)

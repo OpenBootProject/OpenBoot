@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
 # Rebuild the analysis fixtures.
-#   usage: mk_analysis_fixtures.sh variants                  synthetic variants from t6050_adt_analysis.bin
+#   usage: mk_analysis_fixtures.sh variants                  synthetic variants from devices/t6050/j716s/adt.bin
 #          mk_analysis_fixtures.sh base FULL_ADT.bin         the sanitised base from the private full dump,
 #                                                            then verify, check (the dump itself is never committed)
 set -eu
@@ -10,12 +10,13 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
 san="python3 -I $root/tools/adtsan/adtsan.py"
 mkv="python3 -I $root/tools/adtsan/mkvariant.py"
-base=$here/t6050_adt_analysis.bin
+dev=$root/devices/t6050/j716s
+base=$dev/adt.bin
 case ${1:-} in
 base)
     full=${2:?private full ADT dump}
-    $san sanitize "$full" "$base" --manifest "$here/t6050_adt_analysis.manifest.txt"
-    $san verify "$full" "$base" --benign "$here/t6050_adt_analysis.benign.txt"
+    $san sanitize "$full" "$base" --manifest "$dev/adt.manifest.txt"
+    $san verify "$full" "$base" --benign "$dev/adt.benign.txt"
     $san check "$base"
     ;;
 variants)

@@ -150,7 +150,7 @@ static const struct da_row *row_of(const char *path) {
 TEST(analyze_m5pro_fixture_needed_blocks_known) {
     const struct devtable_entry *j716s = devtable_find(0x6050, 0x0c);
 
-    CHECK_EQ(analyze_file("t6050_adt_analysis.bin"), DA_OK);
+    CHECK_EQ(analyze_file("../../../devices/t6050/j716s/adt.bin"), DA_OK);
     CHECK(rep.ids_valid);
     CHECK_EQ(rep.chip_id, 0x6050);
     CHECK_EQ(rep.board_id, 0x0c);
@@ -223,7 +223,7 @@ TEST(analyze_extra_block_is_red_but_not_needed) {
 TEST(analyze_node_without_status_is_not_red) {
     /* no node of the M5 tree has a `status` property, so nothing may be called disabled: the known blocks are green
      * (a driver exists), never red because of a missing marker */
-    CHECK_EQ(analyze_file("t6050_adt_analysis.bin"), DA_OK);
+    CHECK_EQ(analyze_file("../../../devices/t6050/j716s/adt.bin"), DA_OK);
     for (u32 i = 0; i < rep.n_rows; i++)
         if (rep.rows[i].component && rep.rows[i].colour == DC_RED)
             CHECK(0);
@@ -244,7 +244,7 @@ TEST(analyze_known_node_without_reg_is_yellow) {
 
 TEST(analyze_truncated_adt) {
     u32 n;
-    u8 *b = load("fixtures/t6050_adt_analysis.bin", &n);
+    u8 *b = load("../../devices/t6050/j716s/adt.bin", &n);
 
     CHECK_EQ(da_analyze(b, n / 2, &rep), DA_E_FORMAT);
     CHECK_EQ(da_analyze(b, n - 1, &rep), DA_E_FORMAT);
@@ -274,7 +274,7 @@ TEST(analyze_bad_header) {
 
 TEST(analyze_oversized_property) {
     u32 n;
-    u8 *b = load("fixtures/t6050_adt_analysis.bin", &n);
+    u8 *b = load("../../devices/t6050/j716s/adt.bin", &n);
 
     /* the root's first property: set its length field to run past the end */
     b[8 + 32 + 0] = 0xff;
@@ -414,7 +414,7 @@ TEST(format_report_names_missing_needed_block) {
 
 TEST(format_report_never_says_enabled) {
     u32 n;
-    u8 *b = analyze_keep("t6050_adt_analysis.bin", &n);
+    u8 *b = analyze_keep("../../../devices/t6050/j716s/adt.bin", &n);
 
     da_format_report(&rep, text, sizeof(text));
     CHECK(strstr(text, "enabled") == NULL);
@@ -432,7 +432,7 @@ TEST(format_report_never_says_enabled) {
 
 TEST(format_report_truncates_safely) {
     u32 n;
-    u8 *b = analyze_keep("t6050_adt_analysis.bin", &n);
+    u8 *b = analyze_keep("../../../devices/t6050/j716s/adt.bin", &n);
     char small[64];
 
     memset(small, 0x5a, sizeof(small));
