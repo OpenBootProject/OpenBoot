@@ -493,6 +493,8 @@ void nvme_build_banner(void)
     printf("%s\n", NVME_BUILD_TEXT);
 #ifdef OB_RELEASE_PROFILE
     printf("%s\n", ob_release_marker); /* the positive marker, read from the image by tests/dbg_host/check_release_marker.sh; the reference also keeps it through --gc-sections */
+    printf("sb: keyset %s\n", ob_keyset_name);
+    __asm__ volatile("" ::"r"(ob_lab_hold_marker)); /* keeps `ob-lab-hold: <0|1>` through --gc-sections (check_release_marker.sh, mkmanifest.py read it) */
 #endif
 }
 

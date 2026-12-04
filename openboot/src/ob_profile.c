@@ -16,4 +16,11 @@ const char ob_release_marker[] __attribute__((used)) = "ob-release-marker: profi
 #endif
 #define OB_LH_STR2(x) #x
 #define OB_LH_STR(x) OB_LH_STR2(x)
+
+/* The key set the installed object trusts, printed as `sb: keyset <name>` (nvme_build_banner). The value is the Makefile's OB_KEYSET, the seal.json secureboot_keyset text. */
+#ifndef OB_KEYSET_VAL
+#define OB_KEYSET_VAL "unset"
+#endif
+const char ob_keyset_name[] __attribute__((used)) = OB_KEYSET_VAL;
+
 const char ob_lab_hold_marker[] __attribute__((used)) = "ob-lab-hold: " OB_LH_STR(OB_LAB_HOLD_VAL);

@@ -81,7 +81,7 @@ struct nvme_status {
 #ifdef NVME_NO_WRITE
 #define NVME_BUILD_TEXT "nvme: build NO_WRITE=1" /* the boot banner (nvme_build_banner) and the first line of `monitor nvme`, printed as "%s\n" */
 #elif defined(OB_RELEASE_PROFILE)
-#define NVME_BUILD_TEXT "nvme: build WRITE-CAPABLE profile=release" /* the slot and window follow in `nvme: build WRITE-CAPABLE profile=release slot=.. window=..` (obslot_release_banner) */
+#define NVME_BUILD_TEXT "nvme: build WRITE-CAPABLE profile=release" /* the slot and window follow in `nvme: build WRITE-CAPABLE profile=release lab-hold=<0|1> slot=.. window=..` (obslot_release_banner) */
 #else
 #define NVME_BUILD_TEXT "nvme: build NO_WRITE=0 gate=" NVME_WRITE_GATE_ID /* host tests only: the Makefile has no per-run gate id any more */
 #endif

@@ -204,7 +204,7 @@ endif
 # OB_PROFILE=release|gate (M2; the migration note is docs-src/developers/nvme-write-gate-migration.md). gate (the default) is the compile-time-proof class: NVME_NO_WRITE=1, every write and flush path
 # compiled out, `nvme: build NO_WRITE=1`. release is the one write-capable build: the same bytes for every machine, no gate id, no constants of any disk; NVME_NO_WRITE=0, the
 # set-once write latch enforced (NVME_WLATCH=1), the positive marker (src/ob_profile.c, OB_RELEASE_PROFILE=1), the banner `nvme: build WRITE-CAPABLE profile=release` and, with
-# the slot decision, `nvme: build WRITE-CAPABLE profile=release slot=<empty|id> window=<f>-<l>|refused <why>`. What it may write is decided at run time by the install slot.
+# the slot decision, `nvme: build WRITE-CAPABLE profile=release lab-hold=<0|1> slot=<empty|id> window=<f>-<l>|refused <why>`. What it may write is decided at run time by the install slot.
 # NVME_WRITE_GATE (a per-run gate id) is retired.
 OB_PROFILE ?= gate
 ifneq ($(NVME_WRITE_GATE),)
@@ -289,7 +289,14 @@ endif
 endif
 endif
 OB_HOLD ?= 1
-build/ob_profile.o: CFLAGS += -DOB_LAB_HOLD_VAL=$(OB_HOLD)
+build/ob_profile.o build/obslot_boot.o: CFLAGS += -DOB_LAB_HOLD_VAL=$(OB_HOLD)
+# OB_KEYSET (release profile): the Secure Boot key-set id the object prints as `sb: keyset <name>` at boot (src/ob_profile.c). It is the same text as secureboot_keyset in
+# seal.json, so `obinstall verify` and `hw-run --expect-keyset` compare equal text. Characters [A-Za-z0-9._=: -] only; default `unset`.
+OB_KEYSET ?= unset
+ifeq ($(shell printf '%s' '$(OB_KEYSET)' | grep -c '^[A-Za-z0-9._=: -][A-Za-z0-9._=: -]*$$'),0)
+$(error OB_KEYSET must be non-empty and use only [A-Za-z0-9._=: -])
+endif
+build/ob_profile.o: CFLAGS += '-DOB_KEYSET_VAL="$(OB_KEYSET)"'
 # OB_HOLD_PLAIN (src/dbg_hold.c): 0 = the VDM/KIS hold, unchanged (default); 1 = the OBLink plain-USB hold (no VDM read, a bus reset plus the host's DTR handshake holds); 2 = hybrid (the VDM record decides as in 0, a bus reset without it needs the handshake).
 OB_HOLD_PLAIN ?= 0
 ifeq ($(filter $(OB_HOLD_PLAIN),0 1 2),)

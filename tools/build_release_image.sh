@@ -4,7 +4,7 @@
 # Builds the release-profile image (installer plan task 3.6, M2) and prints its path: OB_PROFILE=release, the one write-capable build, on the mediated NVMe path (NVME_MED=1, S1 started at
 # boot, NVME_KC_BOOT_START=1). The same bytes for every machine: no gate id, no constants of any disk; the window is decided by the install slot alone (derive_window on the live GPT), and
 # the write latch (enforced by the profile) opens only for it. The image carries the positive marker `ob-release-marker: profile=release v1` exactly once and the banner
-# `nvme: build WRITE-CAPABLE profile=release` (then, with the slot decision, `nvme: build WRITE-CAPABLE profile=release slot=<empty|id> window=<f>-<l>|refused <why>`).
+# `nvme: build WRITE-CAPABLE profile=release` (then, with the slot decision, `nvme: build WRITE-CAPABLE profile=release lab-hold=<0|1> slot=<empty|id> window=<f>-<l>|refused <why>`).
 # The empty-slot hardware gate (H2) runs this image with an empty slot and `hw-run --no-parent-slot`; the window run is `--write-image-owner-ok`. See docs-src/developers/nvme-write-gate-migration.md.
 # The image is built from a scratch copy of the committed HEAD.
 # Build tools: the build renders images with Python (cairosvg, pillow, fonttools). Give the venv in OB_BUILD_VENV=<dir> (its bin/ goes first on PATH), or run the script with

@@ -23,11 +23,14 @@ profile) and it opens only for the window the install slot names (see
 
 ```
 nvme: build WRITE-CAPABLE profile=release
-nvme: build WRITE-CAPABLE profile=release slot=<empty|id> window=<first>-<last>|refused <why>
+nvme: build WRITE-CAPABLE profile=release lab-hold=<0|1> slot=<empty|id> window=<first>-<last>|refused <why>
 ```
 
 The second line comes with the slot decision. With an empty slot it reads
 `slot=empty window=refused slot-empty`.
+
+`lab-hold=<0|1>` is the build's `OB_HOLD` (a published object says `lab-hold=0`). The boot also prints `sb: keyset <name>`, the `OB_KEYSET` build
+value (the key-set id sealed in `seal.json` as `secureboot_keyset`; default `unset`).
 
 `OB_PROFILE=gate` (the default) is the compile-time-proof class: `NVME_NO_WRITE=1`, every write and
 flush path compiled out, `nvme: build NO_WRITE=1`.

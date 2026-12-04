@@ -89,10 +89,13 @@ def test_an_image_that_reports_the_old_gate_id_banner_is_not_the_release_image()
     """The line `nvme: build NO_WRITE=0 gate=<id>` is the retired form: a run that expects the release image refuses an image that reports it, and the banner of the release image is
     the one hw-run knows (the release line, then the slot decision)."""
     assert hw.write_nvme_line() == "nvme: build WRITE-CAPABLE profile=release" and "gate" not in hw.write_nvme_line()
-    assert hw.RELEASE_BANNER.match("nvme: build WRITE-CAPABLE profile=release slot=empty window=refused slot-empty")
-    assert hw.RELEASE_BANNER.match("nvme: build WRITE-CAPABLE profile=release slot=5a5a5a5a window=1000-2000")
+    assert hw.RELEASE_BANNER.match("nvme: build WRITE-CAPABLE profile=release lab-hold=0 slot=empty window=refused slot-empty")
+    assert hw.RELEASE_BANNER.match("nvme: build WRITE-CAPABLE profile=release lab-hold=0 slot=5a5a5a5a window=1000-2000")
+    assert hw.RELEASE_BANNER.match("nvme: build WRITE-CAPABLE profile=release lab-hold=1 slot=5a5a5a5a window=1-2").group(1) == "1"
+    assert not hw.RELEASE_BANNER.match("nvme: build WRITE-CAPABLE profile=release slot=empty window=refused slot-empty")   # an old object: no lab-hold=
+    assert not hw.RELEASE_BANNER.match("nvme: build WRITE-CAPABLE profile=release lab-hold=2 slot=empty window=refused x")
     assert not hw.RELEASE_BANNER.match("nvme: build NO_WRITE=0 gate=m5pro-main-20261112")
-    assert not hw.RELEASE_BANNER.match("nvme: build WRITE-CAPABLE profile=release slot=ABCDEF window=1-2")
+    assert not hw.RELEASE_BANNER.match("nvme: build WRITE-CAPABLE profile=release lab-hold=0 slot=ABCDEF window=1-2")
 
 
 def test_the_release_banner_judges_the_class():
@@ -114,3 +117,19 @@ def test_the_sideload_commands_carry_noslot_only_when_asked():
     assert "noslot" not in plain["go"] and "noslot" not in plain["check"]
     assert held["go"] == "sideload image win 0x1000 kc noslot crc=0x12345678 -t 30000" and "noslot" in held["check"]
     assert plain["crc"] == held["crc"]
+
+
+def test_lab_hold_judge_and_label():
+    assert hw.lab_hold_problem(None, 1) is None and hw.lab_hold_problem("0", 0) is None and hw.lab_hold_problem("1", 1) is None
+    assert "lab-hold=1" in hw.lab_hold_problem("0", 1) and "lab-hold=0" in hw.lab_hold_problem("1", 0)
+    assert hw.lab_hold_problem("0", None) is None        # no banner: release_banner_problem reports it
+    assert hw.run_class_label("release-window", 1) == "release+lab-hold" and hw.run_class_label("release-readonly", 1) == "release+lab-hold"
+    assert hw.run_class_label("release-window", 0) == "release-window" and hw.run_class_label("gate", None) == "gate"
+
+
+def test_an_old_object_banner_without_lab_hold_is_no_banner_and_keyset_parse_is_unchanged():
+    old = "nvme: build WRITE-CAPABLE profile=release slot=empty window=refused slot-empty"
+    assert not hw.RELEASE_BANNER.match(old)
+    assert "no `nvme: build WRITE-CAPABLE profile=release lab-hold=" in hw.release_banner_problem("release-readonly", None)
+    assert hw.FW_KEYSET_LINE.match("sb: keyset pk=aa kek=bb db=cc").group(1) == "pk=aa kek=bb db=cc"
+    assert hw.fw_gate_problem({"mtfw": True, "wlan": True, "keyset": "pk=aa"}, "pk=zz")
