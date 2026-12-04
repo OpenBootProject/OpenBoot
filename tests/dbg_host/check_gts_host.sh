@@ -15,9 +15,12 @@
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$here/../..
+# shellcheck source=lib_obsrc.sh
+. "$here/lib_obsrc.sh"
 nm=${LLVM_NM:-llvm-nm}
 cc=${CC:-clang}
 syms='tsens_gts_step|tsens_gts_publish|tsens_gts_init|g_gts_pub'
+report=0 # the scan counts are reported for the tree, not for the self-test fixtures
 die() { echo "check_gts_host: FAIL $1 $2"; exit 1; }
 
 # G1 over a directory of sources: prints the hits and returns 1 on any. Comments are stripped line by line (block comments that open and close on one line, // and the
@@ -25,8 +28,10 @@ die() { echo "check_gts_host: FAIL $1 $2"; exit 1; }
 src_rule() {
     local d=$1 hits=""
     local f
-    for f in "$d"/*.c "$d"/*.h; do
-        [ -f "$f" ] || continue
+    local -a files
+    mapfile -t files < <(ob_files "$d" '*.c' '*.h')
+    [ "$report" = 1 ] && ob_scan_count check_gts_host dbg-src "${#files[@]}"
+    for f in "${files[@]}"; do
         hits+=$'\n'$(sed -e 's,/\*.*\*/,,g' -e 's,//.*$,,' -e '/^[[:space:]]*\*/d' -e '/^[[:space:]]*\/\*/d' "$f" | grep -nE "(^|[^A-Za-z0-9_])($syms)([^A-Za-z0-9_]|\$)" | sed "s,^,${f##*/}:,")
     done
     hits=$(sed '/^$/d' <<<"$hits")
@@ -39,12 +44,14 @@ src_rule() {
 obj_rule() {
     local bld=$1 o refs="" gts=0 out
     local -a dbgobjs=() allobjs=()
-    shopt -s nullglob
-    dbgobjs=("$bld"/dbg/*.o)
-    allobjs=("$bld"/*.o "$bld"/dbg/*.o)
-    shopt -u nullglob
+    mapfile -t dbgobjs < <(ob_objs "$bld/dbg")
+    mapfile -t allobjs < <(ob_objs "$bld"; ob_objs "$bld/dbg")
+    if [ "$report" = 1 ]; then
+        ob_scan_count check_gts_host dbg-objs "${#dbgobjs[@]}"
+        ob_scan_count check_gts_host all-objs "${#allobjs[@]}"
+    fi
     [ ${#allobjs[@]} -gt 0 ] || return 0
-    [ -f "$bld/tsens_gts.o" ] && gts=1
+    ob_objs "$bld" | ob_find_base tsens_gts.o >/dev/null && gts=1
     for o in "${dbgobjs[@]}"; do
         out=$("$nm" --format=just-symbols "$o") || { echo "llvm-nm failed on $o" >&2; return 1; }
         if grep -qxE "($syms)" <<<"$out"; then echo "dbg/${o##*/} references a G-TS producer symbol" >&2; return 1; fi
@@ -54,6 +61,8 @@ obj_rule() {
         grep -qx 'tsens_gts_step' <<<"$out" && refs+=" ${o#"$bld"/}"
     done
     refs=${refs# }
+    # the producer may sit in build/soc/<soc>/ (the object of a SoC home); a dbg/ object keeps its dbg/ prefix and never matches
+    refs=$(sed -E 's,(^| )soc/[^/ ]+/,\1,g' <<<"$refs")
     if [ "$gts" = 0 ] && [ -z "$refs" ]; then return 0; fi
     if [ "$refs" != "cpuperf_gts_host.o" ]; then
         echo "objects referencing tsens_gts_step: '${refs:-none}' (want exactly cpuperf_gts_host.o)" >&2
@@ -84,6 +93,7 @@ obj_rule "$tmp/b_two" 2>/dev/null && die selftest "G3 accepted a second caller b
 obj_rule "$tmp/b_none" 2>/dev/null && die selftest "G3 accepted a G-TS build with no producer object"
 
 # ---- the tree
+report=1
 src_rule "$root/openboot/src/dbg" || die G1 "a debug-core source names a G-TS producer symbol (lines above)"
 obj_rule "$root/openboot/build" || die G2/G3 "see above"
 echo "check_gts_host: PASS"

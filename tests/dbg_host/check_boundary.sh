@@ -7,7 +7,10 @@
 # Usage: check_boundary.sh [objdir [srcdir]], by default the firmware build and openboot/src/dbg.
 set -u
 shopt -s nullglob
-root=$(cd "$(dirname "$0")/../.." && pwd)
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$here/../.." && pwd)
+# shellcheck source=lib_obsrc.sh
+. "$here/lib_obsrc.sh"
 objdir=${1:-$root/openboot/build/dbg}
 srcdir=${2:-$root/openboot/src/dbg}
 # dbg_park_pad / dbg_park_pad_probe: the park pad (ABI 2) lives in the image's vector table (start.S, dbg/dbg_park_pad.inc), the only text a secondary core may fetch
@@ -20,7 +23,8 @@ srcdir=${2:-$root/openboot/src/dbg}
 allow=" ob_layout memcpy memset memcmp mmu_secondary_init dc_civac_range dc_cvac_range ic_ivau_range init_cpu_noprint cpu_sleep dbg_park_pad dbg_park_pad_probe adt adt_getprop adt_path_offset mmu_el2_readable "
 rc=0
 
-srcs=("$srcdir"/*.c)
+mapfile -t srcs < <(ob_files "$srcdir" '*.c')
+ob_scan_count check_boundary src-c "${#srcs[@]}"
 if [ ${#srcs[@]} -eq 0 ]; then
     echo "boundary: no sources in $srcdir"
     exit 1
@@ -32,13 +36,15 @@ if [ -n "$hits" ]; then
     rc=1
 fi
 
-if [ $# -eq 0 ] && [ ! -f "$objdir/dbg_core.o" ]; then
+mapfile -t objfiles < <(ob_objs "$objdir")
+if [ $# -eq 0 ] && ! printf '%s\n' "${objfiles[@]}" | ob_find_base dbg_core.o >/dev/null; then
     echo "SKIP boundary: no firmware build"
     exit $rc
 fi
 
 objs=()
-for o in "$objdir"/*.o; do
+printf '%s\n' "${objfiles[@]}" | ob_unique_basenames || exit 1
+for o in "${objfiles[@]}"; do
     case ${o##*/} in
         dbg_prepare.o | dbg_main.o | dbg_mode.o | dbg_inline.o | dbg_sysregs.o) ;;
         *) objs+=("$o") ;;
@@ -48,10 +54,17 @@ done
 # the debug-core set: dbg_hwprobe.o may reference them, and their own references are checked like any other object's. The G-TS round (tsens_gts) is not one of them any more:
 # it is driven by the EL2 service core (cpuperf_gts_host.c), and check_gts_host.sh keeps the debug core away from it.
 if [ $# -eq 0 ]; then
+    # the shared units may sit in build/ or in build/soc/<soc>/; the HWPROBE build (it has dbg_hwprobe.o) must have both
+    mapfile -t shared < <(ob_objs "$objdir/..")
+    printf '%s\n' "${shared[@]}" | ob_unique_basenames || exit 1
+    if printf '%s\n' "${objfiles[@]}" | ob_find_base dbg_hwprobe.o >/dev/null; then
+        printf '%s\n' "${shared[@]}" | ob_must_exist check_boundary ptd_decode.o tsens_t6050.o || exit 1
+    fi
     for u in ptd_decode tsens_t6050; do
-        [ -f "$objdir/../$u.o" ] && objs+=("$objdir/../$u.o")
+        if p=$(printf '%s\n' "${shared[@]}" | ob_find_base "$u.o"); then objs+=("$p"); fi
     done
 fi
+ob_scan_count check_boundary dbg-objs "${#objfiles[@]}"
 if [ ${#objs[@]} -eq 0 ]; then
     echo "boundary: no debug-core objects in $objdir"
     exit 1

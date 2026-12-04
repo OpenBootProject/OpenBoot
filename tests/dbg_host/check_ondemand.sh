@@ -11,6 +11,8 @@
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 src=$here/../../openboot/src
+# shellcheck source=lib_obsrc.sh
+. "$here/lib_obsrc.sh"
 fail=0
 bad() { echo "check_ondemand: $1" >&2; fail=1; }
 
@@ -32,7 +34,9 @@ n=$(grep -rln 'dbg_prepare_late(' "$src" | grep -v 'dbg/dbg_prepare\.[ch]$' | se
 [ "$n" = "hold_ondemand.c" ] || bad "dbg_prepare_late is called from: ${n:-nowhere} (only hold_ondemand.c may)"
 n=$(grep -rln 'smp_reclaim_dbg(' "$src" | grep -v '/smp\.[ch]$' | sed "s|$src/||")
 [ "$n" = "dbg/dbg_prepare.c" ] || bad "smp_reclaim_dbg is called from: ${n:-nowhere} (only dbg/dbg_prepare.c may)"
-for f in "$src"/dbg/*.c; do
+mapfile -t dbgc < <(ob_files "$src/dbg" '*.c')
+ob_scan_count check_ondemand dbg-c "${#dbgc[@]}"
+for f in "${dbgc[@]}"; do
     case "$f" in */dbg_prepare.c | */dbg_main.c) continue ;; esac
     grep -nE 'hold_ondemand|dbg_prepare_late|smp_reclaim_dbg' "$f" >&2 && bad "$(basename "$f"): the debug core knows the main core's on-demand start"
 done

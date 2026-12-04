@@ -14,6 +14,8 @@
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$here/../..
+# shellcheck source=lib_obsrc.sh
+. "$here/lib_obsrc.sh"
 src=$root/openboot/src
 fail=0
 bad() { echo "check_usbpt_phykick: $1" >&2; fail=1; }
@@ -72,11 +74,14 @@ for d in 'USB2PHY_OFF_USBCTL 0x00' 'USB2PHY_OFF_CTL 0x04' 'USB2PHY_OFF_SIG 0x08'
 done
 
 # 3
-callers=$(cd "$src" && grep -lE '\busb_phy2_sequence[[:space:]]*\(' *.c dbg/*.c 2>/dev/null | grep -v '^usb_phy2\.c$' | tr '\n' ' ')
+# the sources of the two scanned levels (src and src/dbg, each with its soc/<soc>/ directories), as paths relative to src
+mapfile -t rels < <(cd "$src" && { ob_files . '*.c'; ob_files dbg '*.c'; } | sed 's,^\./,,')
+ob_scan_count check_usbpt_phykick src-c "${#rels[@]}"
+callers=$(cd "$src" && grep -lE '\busb_phy2_sequence[[:space:]]*\(' "${rels[@]}" 2>/dev/null | grep -v '^usb_phy2\.c$' | tr '\n' ' ')
 [ "$callers" = "el2_usbpt_kick.c usb.c " ] || bad "usb_phy2_sequence callers are '$callers', expected el2_usbpt_kick.c and usb.c"
 
 # 4, 5
-arm=$(cd "$src" && grep -lE '\bel2_usbpt_kick_arm[[:space:]]*\(' *.c dbg/*.c | grep -v '^el2_usbpt_kick\.c$' | tr '\n' ' ')
+arm=$(cd "$src" && grep -lE '\bel2_usbpt_kick_arm[[:space:]]*\(' "${rels[@]}" | grep -v '^el2_usbpt_kick\.c$' | tr '\n' ' ')
 [ "$arm" = "el2_usbpt.c " ] || bad "el2_usbpt_kick_arm is called from '$arm', expected el2_usbpt.c only"
 awk '/^int el2_usbpt_install/,/^}/' "$src/el2_usbpt.c" | grep -q 'el2_usbpt_kick_arm(drd, xhci)' || bad "el2_usbpt_kick_arm is not called from el2_usbpt_install with the port's own xhci base"
 note=$(awk '/^void el2_usbpt_kick_note\(/,/^}/' <<<"$(strip "$src/el2_usbpt_kick.c")")

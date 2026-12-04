@@ -17,6 +17,8 @@
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 src=${1:-$here/../../openboot/src}
+# shellcheck source=lib_obsrc.sh
+. "$here/lib_obsrc.sh"
 nor=$src/nor_flash.c
 wr=$src/nor_write.c
 glue=$src/bootmac.c
@@ -64,20 +66,25 @@ for f in "$nor" "$glue" "$src/altboot_gate.c" "$src/altboot_gate.h" "$src/nor_fl
     fi
 done
 
+# every C file of openboot/src, of its first-level subdirectories and of their soc/<soc>/ directories
+mapfile -t allc < <({ ob_files "$src" '*.c'; for d in "$src"/*/; do [ -d "$d" ] && ob_files "${d%/}" '*.c'; done; } | LC_ALL=C sort -u)
+printf '%s\n' "${allc[@]}" | ob_unique_basenames || exit 1
+ob_scan_count check_nor_readonly src-c "${#allc[@]}"
+
 # who may use the write entry points
-users=$(grep -lE '\bnor_xfer\(' "$src"/*.c "$src"/*/*.c 2>/dev/null | xargs -n1 basename | sort | tr '\n' ' ')
+users=$(grep -lE '\bnor_xfer\(' "${allc[@]}" 2>/dev/null | xargs -n1 basename | sort | tr '\n' ' ')
 if [ "$users" != "nor_flash.c nor_write.c " ]; then
     echo "check_nor_readonly: nor_xfer() is called from '$users', only nor_flash.c and nor_write.c may" >&2
     fail=1
 fi
-users=$(grep -lE '\bnor_write_span\(' "$src"/*.c "$src"/*/*.c 2>/dev/null | xargs -n1 basename | sort | tr '\n' ' ')
+users=$(grep -lE '\bnor_write_span\(' "${allc[@]}" 2>/dev/null | xargs -n1 basename | sort | tr '\n' ' ')
 if [ "$users" != "bootmac.c nor_write.c " ]; then
     echo "check_nor_readonly: nor_write_span() is named in '$users', only bootmac.c calls it" >&2
     fail=1
 fi
 # one call site in the whole source: the one in bootmac.c, inside commit_run (the body of nvram_commit)
 calls=0
-for f in "$src"/*.c "$src"/*/*.c; do
+for f in "${allc[@]}"; do
     [ "$(basename "$f")" = nor_write.c ] && continue
     calls=$((calls + $(code "$f" | grep -cE '\bnor_write_span\(')))
 done
@@ -94,7 +101,7 @@ if [ "$(code "$glue" | grep -cE '\bcommit_run\(')" -ne 2 ] || ! code "$glue" | g
     echo "check_nor_readonly: commit_run() must be defined once and called once, by nvram_commit()" >&2
     fail=1
 fi
-inc=$(grep -lE '#include "nor_write.h"' "$src"/*.c "$src"/*/*.c 2>/dev/null | xargs -n1 basename | sort | tr '\n' ' ')
+inc=$(grep -lE '#include "nor_write.h"' "${allc[@]}" 2>/dev/null | xargs -n1 basename | sort | tr '\n' ' ')
 if [ "$inc" != "bootmac.c nor_write.c " ]; then
     echo "check_nor_readonly: nor_write.h is included from '$inc'" >&2
     fail=1
@@ -112,7 +119,7 @@ if [ "$(code "$glue" | grep -cE 'NVB_SYS_GUID')" -ne 1 ] || ! code "$glue" | gre
     echo "check_nor_readonly: bootmac.c must make exactly one record, {NVB_SYS_GUID, \"alt-boot-volume\", macos_val} (altboot's variable)" >&2
     fail=1
 fi
-users=$(grep -lE '\bnvram_commit\(' "$src"/*.c "$src"/*/*.c 2>/dev/null | xargs -n1 basename | sort | tr '\n' ' ')
+users=$(grep -lE '\bnvram_commit\(' "${allc[@]}" 2>/dev/null | xargs -n1 basename | sort | tr '\n' ' ')
 if [ "$users" != "bootmac.c ob_settings_write.c " ]; then
     echo "check_nor_readonly: nvram_commit() is named in '$users', only bootmac.c and ob_settings_write.c may" >&2
     fail=1

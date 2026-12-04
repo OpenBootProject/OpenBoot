@@ -20,6 +20,8 @@
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$here/../..
+# shellcheck source=lib_obsrc.sh
+. "$here/lib_obsrc.sh"
 bld=$root/openboot/build
 nm=${LLVM_NM:-llvm-nm}
 objdump=${LLVM_OBJDUMP:-llvm-objdump}
@@ -90,14 +92,18 @@ wfi_check() {
 # an object fails, which is stricter than the brief's reachability and cannot miss a callee outside the five fixed objects.
 reach_wfi_check() {
     local o=$1 roots="" e out s f bad=0 seen=" "
+    local -a bobjs
+    mapfile -t bobjs < <(ob_objs "$bld")
+    printf '%s\n' "${bobjs[@]}" | ob_unique_basenames || return 1
+    ob_scan_count check_nvme_quiet build-objs "${#bobjs[@]}"
     for e in $entries; do roots+=".text.$e "; done
     out=$(reach_walk "$o" $roots) || return 1
     for s in $out; do
-        f=$(cd "$bld" && "$nm" --defined-only -A ./*.o 2>/dev/null | awk -v s="$s" '$NF == s && $(NF - 1) ~ /^[TtWw]$/ { sub(/:.*/, "", $1); print $1; exit }')
+        f=$("$nm" --defined-only -A "${bobjs[@]}" 2>/dev/null | awk -v s="$s" '$NF == s && $(NF - 1) ~ /^[TtWw]$/ { sub(/:.*/, "", $1); print $1; exit }')
         [ -n "$f" ] || continue
         case $seen in *" $f "*) continue ;; esac
         seen+="$f "
-        wfi_check "$bld/$f" || bad=1
+        wfi_check "$f" || bad=1
     done
     return $bad
 }
