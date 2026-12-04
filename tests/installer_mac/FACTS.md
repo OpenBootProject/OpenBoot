@@ -118,3 +118,10 @@ Read-only, over ssh on the running macOS (group "Macintosh HD"). Ids below are s
 | C1-6 | `diskutil apfs listVolumeGroups` prints three containers as text; per group "+-> Volume Group <UUID>", a rule, then per volume the role line, name, volume UUID and capacity. A container with no groups prints "+-> No Volume Groups among N Volumes". The plist form carries the same data. | `diskutil apfs listVolumeGroups [-plist]` |
 
 Not measured: `properly_paired` / `os_paired_to_current` for a freshly created stub group, and inside its own recoveryOS (the "one true recoveryOS" line was not part of this macOS-side probe).
+
+## Real Mac17,8, macOS 27.3: the C9 accept rehearsal (2026-12-04)
+
+| # | Fact | Evidence |
+|---|---|---|
+| C9-1 | A **bare** partition made by `diskutil addPartition <slice> %7C3457EF-0000-11AA-AA11-00306543ECAC% %noformat% <n>B` (Apple APFS type, no container on it) can **not be removed by any macOS tool tried**: `diskutil eraseVolume free free <slice>` answers that the partition is "in use by APFS as a Physical Store"; `diskutil apfs deleteContainer`, `diskutil eraseVolume ExFAT ...` and `gpt remove -i <n>` are all refused. A *real* APFS container made by `addPartition ... APFS <name> <n>B` is removed by `diskutil apfs deleteContainer` (fact W7). The rehearsal partition must therefore not carry the APFS type; a 1 MiB Microsoft Basic Data partition is used instead (not yet run on the Mac with that type). | The first C9 run on the Mac; the partition had to be left in the gap. |
+| C9-2 | The accept (`ob-apple-accept`) was deleted **before** the erase of the rehearsal partition succeeded. After the failed erase the table still differed from the baseline and the accept was gone, so the installed Windows could not boot. The gate now erases, verifies the raw GPT, and only then deletes the accept; a failed erase keeps it. | Same run. |

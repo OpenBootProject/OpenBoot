@@ -39,6 +39,7 @@ class FakeSystem:
         self.decoy_name = {}
         self.booted_group = VG_MAC
         self.measured_delete = False  # False = a diskutil that leaves a Free store (also handled); True = measured on images and on the 4096-byte Mac17,8
+        self.refuse_bare_apfs = False  # measured on the real Mac: eraseVolume refuses an APFS-typed partition with no container
         self.extra_group = None  # a volume of another group inside the new container
 
     def dev(self, i):
@@ -99,6 +100,8 @@ class FakeSystem:
         if argv[:4] == ["diskutil", "eraseVolume", "free", "free"]:
             i = self.index_of_dev(argv[4])
             if i is None:
+                return bad
+            if self.refuse_bare_apfs and self.entries[i]["content"] == APFS and not self.entries[i].get("vgid"):
                 return bad
             del self.entries[i]
             return ok()
@@ -358,6 +361,18 @@ class TestRemoveCreated(unittest.TestCase):
         rc, out = self.go(s, Ask("remove"), inst, stub_only=True, other=None, predict=lambda: "window")
         self.assertEqual(rc, 0, out)
         self.assertNotIn(G(11), s.guids())
+
+    def test_bare_apfs_typed_partition_is_reported_not_forced(self):
+        ents = [dict(e, vgid=None) if e["guid"] == G(10) else e for e in entries()]  # stage 1 stopped before the container
+        s = FakeSystem(ents, boot="disk3s1")
+        s.refuse_bare_apfs = True
+        rc, out = self.go(s, Ask("remove"), created_install(s, parts=("stub", "esp", "log")), stub_only=True, other=None,
+                          predict=lambda: "window")
+        self.assertEqual(rc, 4, out)
+        self.assertTrue(any("no APFS container is on it" in l for l in out), out)
+        self.assertIn(G(10), s.guids())
+        self.assertFalse([c for c in s.log if c[:3] == ("diskutil", "apfs", "deleteContainer")])
+        self.assertEqual(len([c for c in s.log if c[:2] == ("diskutil", "eraseVolume")]), 1)  # nothing else was tried
 
     def test_works_when_deletecontainer_removes_the_entry(self):
         s = FakeSystem(entries(), boot="disk3s1")

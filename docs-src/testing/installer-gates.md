@@ -36,7 +36,7 @@ runs only after the approval is written in the journal and exported as
 ## C9: accept rehearsal
 
 Before the stub exists, the accept path is rehearsed with the installed object:
-a 1 MiB APFS-type partition is added in the gap the stub will use, so the legacy
+a 1 MiB Microsoft Basic Data partition is added in the gap the stub will use, so the legacy
 install sees a changed Apple set and offers an accept (`accept: offer`). Run as
 root in macOS with `OB_GATE_ACK=C9`. The anchor slice and GUID, the gap, the
 expected range and the raw GPT head and tail md5 of the known state are
@@ -44,10 +44,19 @@ arguments, never constants; the script refuses when the disk differs from them.
 
 | Phase | What it does |
 |---|---|
-| `add` | md5 of the raw GPT equals the baseline, the anchor GUID is on the given slice, the gap is free and maximal, `partition.check_placement` accepts the placement; then `diskutil addPartition`, then every baseline entry is byte-identical by GUID and exactly one new entry sits at the expected range |
+| `add` | md5 of the raw GPT equals the baseline, the anchor GUID is on the given slice, the gap is free and maximal, `partition.check_placement` accepts the placement (Basic Data rule: the bytes sent cover the part skipped by the 1 MiB rounding); then `diskutil addPartition`, then every baseline entry is byte-identical by GUID and exactly one new entry sits at the expected range |
 | `accept` | the installed object is found by the `coih` of `bputil -d -v <vgid>` (never by listing), `obinstall accept-apple --object <that path>` runs (the typed word comes from stdin), the stored value is read back by name |
-| `undo` | `diskutil eraseVolume free free` on the slice resolved from the new partition's GUID (it must be 1 MiB), the raw GPT md5 must equal the baseline (a difference fails loudly), the table must equal the baseline, `nvram -d` of the accept and a read back |
+| `undo` | `diskutil eraseVolume free free` on the slice resolved from the new partition's GUID (it must be 1 MiB), the raw GPT md5 must equal the baseline (a difference fails loudly), the table must equal the baseline, and only then `nvram -d` of the accept and a read back. When the erase or a check fails the accept is kept (Windows keeps booting), a `RECOVERY` line says what to do, and undo can be run again |
 | `check` | read only: the hold log against a file of expected lines (`!line` must be absent); run after each hold |
+
+The rehearsal partition is deliberately **not** of the Apple APFS type. On the
+real Mac a bare APFS-typed partition (no container on it) could not be removed
+by any macOS tool tried: `eraseVolume free free` answers "in use by APFS as a
+Physical Store", and `apfs deleteContainer`, `eraseVolume ExFAT` and `gpt remove`
+are refused (`tests/installer_mac/FACTS.md`, C9-1). The same state after a
+failed stage 1 (a stub partition without its container) is reported by
+`obinstall remove`, which leaves it in place and changes nothing else. Basic Data
+removal with `eraseVolume free free` has not yet been run on the Mac.
 
 The phases run in this order only, with the state kept in `--state`. The hold
 checks between them (`accept: offer`, then `accept: accepted` with the window

@@ -119,6 +119,13 @@ def _delete_guid(run, out, guid, what, disk="disk0"):
     return True
 
 
+# Measured on the real Mac (tests/installer_mac/FACTS.md, C9): a bare partition of the Apple APFS type with no container on it
+# is refused by every macOS tool tried. `remove` never invents another command for it.
+BARE_APFS_NOTE = ("NOTE: %s has the Apple APFS partition type but no APFS container is on it (stage 1 stopped before the container was "
+                  "made). macOS refused every tool tried on such a partition (eraseVolume free free: 'in use by APFS as a Physical "
+                  "Store'; apfs deleteContainer; eraseVolume ExFAT; gpt remove). It is still in the partition table and nothing else "
+                  "was changed: leave it and report this output; do not delete other entries to work around it.")
+
 # State keys that belong to one install; they are moved to `history` when the install has been removed, so a later
 # `install` does not see a finished partitioning and `handoff` does not resume a removed stub.
 INSTALL_KEYS = ("partition", "install", "stub", "backup", "ready_for_handoff", "handoff_done") + state_mod.STAGES
@@ -295,6 +302,8 @@ def _remove(run, ask, out, install, stub_only, legacy_vgid, other, predict, raw_
         if created:
             _verify_recorded(raw_reader(), created, install)  # still exactly what we recorded, right before each delete
         if not _delete_guid(run, out, g, what, disk):
+            if g == store_guid and not ref:
+                out(BARE_APFS_NOTE % what)
             return 4
 
     if not stub_only and vgid:
