@@ -561,8 +561,8 @@ TEST(dual_agree_opens)
     CHECK(w.enabled && w.first == a.first && w.last == a.last && w2.enabled && w2.first == b.first);
     obslot_boot_latch(&w, &w2);
     CHECK(nvme_wlatch_is_set());
-    CHECK(nvme_wlatch_allows(false, NVME_WLATCH_OP_WRITE, a.first, 8));
-    CHECK(!nvme_wlatch_allows(false, NVME_WLATCH_OP_WRITE, a.last + 1, 1) || (a.last + 1 >= b.first));
+    CHECK(nvme_wlatch_allows(false, NVME_WLATCH_OP_WRITE, 1, a.first, 8));
+    CHECK(!nvme_wlatch_allows(false, NVME_WLATCH_OP_WRITE, 1, a.last + 1, 1) || (a.last + 1 >= b.first));
     obslot_dual_format(line, sizeof line, &sh, true);
     CHECK(has(line, "nvme: dual old=ok new=ok window="));
 }
@@ -579,7 +579,7 @@ TEST(dual_differ_refuses)
     CHECK(!obslot_dual_decide(&sh, &w, &w2, why, sizeof why));
     CHECK(has(why, "DIFFER old=") && !w.enabled);
     obslot_boot_latch(&w, &w2);
-    CHECK(!nvme_wlatch_allows(false, NVME_WLATCH_OP_WRITE, c.s.area_first + 5, 1));
+    CHECK(!nvme_wlatch_allows(false, NVME_WLATCH_OP_WRITE, 1, c.s.area_first + 5, 1));
     obslot_dual_format(line, sizeof line, &sh, false);
     CHECK_STR(line, "nvme: dual old=ok new=ok window=refused\n");
 }
@@ -597,7 +597,7 @@ TEST(dual_old_refused_refuses)
     CHECK_STR(why, "refused old=no-gpt|new=ok");
     CHECK(!w.enabled && !w2.enabled);
     obslot_boot_latch(&w, &w2);
-    CHECK(nvme_wlatch_is_set() && !nvme_wlatch_allows(false, NVME_WLATCH_OP_WRITE, a.first, 1));
+    CHECK(nvme_wlatch_is_set() && !nvme_wlatch_allows(false, NVME_WLATCH_OP_WRITE, 1, a.first, 1));
     obslot_dual_format(line, sizeof line, &sh, false);
     CHECK_STR(line, "nvme: dual old=no-gpt new=ok window=refused\n");
 }
@@ -617,7 +617,7 @@ TEST(dual_new_refused_refuses)
     CHECK_STR(why, "refused old=ok|new=apple-entries");
     CHECK(!w.enabled && !w2.enabled);
     obslot_boot_latch(&w, &w2);
-    CHECK(nvme_wlatch_is_set() && !nvme_wlatch_allows(false, NVME_WLATCH_OP_WRITE, a.first, 1));
+    CHECK(nvme_wlatch_is_set() && !nvme_wlatch_allows(false, NVME_WLATCH_OP_WRITE, 1, a.first, 1));
     obslot_dual_format(line, sizeof line, &sh, false);
     CHECK_STR(line, "nvme: dual old=ok new=apple-entries window=refused\n");
 }
@@ -636,9 +636,25 @@ TEST(fwd_dual_empty_slot_never_opens)
     CHECK_STR(why, "refused old=ok|new=slot-empty");
 }
 
-TEST(fwd_nn_is_assumed_one)
+/* the controller's NN (3 on the Apple ANS) is not an input of the decision: only the bound namespace's identity is */
+TEST(fwd_controller_nn_is_not_a_condition)
 {
-    CHECK_EQ(OBSLOT_NN_ASSUMED, 1);
+    struct obslot_shadow sh;
+    struct med_window a = W(c.s.area_first, c.s.area_last), b = W(c.s.log_first, c.s.log_last), w, w2;
+    char why[64];
+
+    fresh();
+    init(false, own, NULL, NULL, c.vgid);
+    c.g.nn = 3;
+    eval(&sh, 0, "", &a, &b, true);
+    CHECK_STR(sh.newr.why, "");
+    CHECK(obslot_dual_decide(&sh, &w, &w2, why, sizeof why));
+    fresh();
+    init(false, own, NULL, NULL, c.vgid);
+    c.g.nsid = 2; /* the namespace the identity was read from is not the bound one */
+    eval(&sh, 0, "", &a, &b, true);
+    CHECK_STR(sh.newr.why, "ns-id");
+    CHECK(!obslot_dual_decide(&sh, &w, &w2, why, sizeof why));
 }
 
 /* ---- the accepted Apple-entry digest (ob-apple-accept) in the boot-time decision ---- */
@@ -676,7 +692,7 @@ TEST(accept_stored_digest_opens_the_slot_window_on_the_next_boot)
     CHECK_STR(sh.verdict, "agree");
     CHECK(obslot_dual_decide(&sh, &w, &w2, why, sizeof why)); /* the old check agrees on the window: it opens */
     obslot_boot_latch(&w, &w2);
-    CHECK(nvme_wlatch_allows(false, NVME_WLATCH_OP_WRITE, a.first, 8));
+    CHECK(nvme_wlatch_allows(false, NVME_WLATCH_OP_WRITE, 1, a.first, 8));
 }
 
 TEST(accept_wrong_digest_or_install_id_or_set_refuses)
@@ -767,6 +783,6 @@ TEST(gate_forwarded_parent_slot_is_ignored_and_dual_refuses_slot_empty)
     CHECK(has(why, "refused old=ok|new=slot-empty"));
     CHECK(!w.enabled);
     obslot_boot_latch(&w, &w2);
-    CHECK(!nvme_wlatch_allows(false, NVME_WLATCH_OP_WRITE, a.first, 8)); /* nothing writable */
+    CHECK(!nvme_wlatch_allows(false, NVME_WLATCH_OP_WRITE, 1, a.first, 8)); /* nothing writable */
 }
 #endif

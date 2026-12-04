@@ -124,10 +124,15 @@ TEST(derive_binding_refusals)
     c.g.eui64[7] ^= 1;
     refuses(&c, "slot-geometry");
     base(&c);
-    c.g.nn = 2;
-    refuses(&c, "nn");
+    c.g.nn = 3; /* the Apple ANS reports NN 3: not a condition, the window is bound to NSID 1 */
+    accepts(&c);
+    c.g.nn = 0;
+    accepts(&c);
     base(&c);
-    c.g.nsid = 2;
+    c.g.nsid = 2; /* the identity read is of another namespace than the bound one */
+    refuses(&c, "ns-id");
+    base(&c);
+    c.g.nsid = 0; /* no bound namespace identified */
     refuses(&c, "ns-id");
     base(&c);
     c.s.disk_guid[9] ^= 1;
@@ -561,27 +566,63 @@ TEST(ctrl_nn_reads_bytes_516_to_519_little_endian)
     CHECK(!nvme_ctrl_nn(NULL, &nn) && nn == 0);
 }
 
-TEST(nn_decide_combines_controller_nn_and_the_nsid2_probe)
+static void idns_page(u8 pg[4096], u64 nsze, u8 nguid, u8 eui)
 {
-    CHECK_EQ(nvme_nn_decide(1, false), 1); /* NSID 2 refused: one namespace */
-    CHECK_EQ(nvme_nn_decide(1, true), 2);  /* a second namespace answers although NN says 1: refuse */
-    CHECK_EQ(nvme_nn_decide(2, false), 2); /* NN above 1 stays above 1 */
-    CHECK_EQ(nvme_nn_decide(5, true), 5);
-    CHECK_EQ(nvme_nn_decide(0, false), 0); /* unknown */
-    CHECK_EQ(nvme_nn_decide(0, true), 0);
+    memset(pg, 0, 4096);
+    for (int b = 0; b < 8; b++)
+        pg[b] = (u8)(nsze >> (8 * b));
+    memset(pg + 104, nguid, 16);
+    memset(pg + 120, eui, 8);
 }
 
-TEST(nn_decide_feeds_derive_nn)
+TEST(ns_table_lists_every_namespace_and_the_bound_one_first)
+{
+    static u8 p1[4096], p2[4096], p3[4096];
+    struct nvme_ns_ent e[3];
+    char line[512];
+    u32 n;
+
+    idns_page(p1, 0xe8f5c29, 0, 0);
+    idns_page(p2, 0x4000, 0xab, 0xcd);
+    idns_page(p3, 0, 0, 0);
+    nvme_ns_ent_parse(&e[0], 1, p1);
+    nvme_ns_ent_parse(&e[1], 2, p2);
+    nvme_ns_ent_parse(&e[2], 3, p3);
+    n = nvme_ns_table_format(line, sizeof line, e, 3);
+    CHECK_EQ(n, strlen(line));
+    CHECK_STR(line,
+              "nvme: ns table: nsid=1 nsze=0x000000000e8f5c29 nguid=00000000000000000000000000000000 eui64=0000000000000000"
+              " | nsid=2 nsze=0x0000000000004000 nguid=abababababababababababababababab eui64=cdcdcdcdcdcdcdcd"
+              " | nsid=3 nsze=0x0000000000000000 nguid=00000000000000000000000000000000 eui64=0000000000000000 inactive\n");
+}
+
+TEST(ns_table_unreadable_and_truncation)
+{
+    struct nvme_ns_ent e[2];
+    char line[40];
+    u32 n;
+
+    nvme_ns_ent_parse(&e[0], 1, NULL);
+    CHECK(!e[0].ok);
+    nvme_ns_ent_parse(&e[1], 12, NULL);
+    n = nvme_ns_table_format(line, sizeof line, e, 2);
+    CHECK(n < sizeof line && line[n] == 0); /* cut at the buffer, never past it */
+    {
+        char big[256];
+
+        nvme_ns_table_format(big, sizeof big, e, 2);
+        CHECK_STR(big, "nvme: ns table: nsid=1 unreadable | nsid=12 unreadable\n");
+    }
+    CHECK_EQ(nvme_ns_table_format(line, 0, e, 2), 0);
+}
+
+TEST(nn_is_not_a_derive_condition_and_the_slot_binds_the_nsid_identity)
 {
     static struct cx c;
 
     base(&c);
-    c.g.nn = nvme_nn_decide(1, false);
+    c.g.nn = 3;
     accepts(&c);
-    c.g.nn = nvme_nn_decide(1, true);
-    refuses(&c, "nn"); /* a second namespace answered */
-    c.g.nn = nvme_nn_decide(2, false);
-    refuses(&c, "nn");
-    c.g.nn = 0; /* unread (nvme_s1_nn() == 0) */
-    refuses(&c, "nn");
+    c.g.nguid[0] ^= 1; /* the slot copied to another disk (or the bound namespace changed identity) still refuses */
+    refuses(&c, "slot-geometry");
 }

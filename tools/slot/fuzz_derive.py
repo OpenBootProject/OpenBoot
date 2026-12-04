@@ -96,7 +96,7 @@ def mutate(rng, slot, view, geo):
         k7 = rng.choice(["vgid", "disk_guid", "nguid", "eui64"])
         s[k7] = bytes(rng.randrange(256) for _ in range(8 if k7 == "eui64" else 16))
     else:
-        g.nn = rng.choice([0, 2])
+        g.nsid = rng.choice([0, 2])
     return s, v, g
 
 

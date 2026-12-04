@@ -248,17 +248,23 @@ static bool s1_start_tail(void)
     }
     idns_page = pg;
     print_idns();
-    { /* two more admin Identify reads, no I/O: the namespace count derive_window needs (nvme_nn_decide); a failure leaves nn unknown, S1 stays up. The probe of NSID 2
-       * is expected to fail with status 0x0B on a one-namespace ANS (the console shows that failure line). */
+    { /* admin Identify reads only, no I/O: Identify Controller for NN, then Identify Namespace per NSID up to NN (cap NVME_NS_TABLE_MAX): the namespace table the console
+       * prints. The window is bound to NSID 1 (read above); the other namespaces are only listed. A failed read of a NSID is shown as unreadable, S1 stays up. */
         u8 *cp = memalign(SZ_4K, SZ_4K);
         u8 *np = memalign(SZ_4K, SZ_4K);
-        u32 cnn = 0;
+        struct nvme_ns_ent tab[NVME_NS_TABLE_MAX];
+        u32 cnn = 0, nt = 0;
+        char line[NVME_NS_TABLE_MAX * 120 + 32];
 
         if (cp && np && nvme_identify_ctrl(cp) && nvme_ctrl_nn(cp, &cnn)) {
-            bool ns2 = nvme_identify_ns(2, np) && (np[0] | np[1] | np[2] | np[3] | np[4] | np[5] | np[6] | np[7]);
-
-            s1_nn = nvme_nn_decide(cnn, ns2);
-            printf(NVME_S1_NN_FMT, s1_nn, cnn, ns2 ? "active" : "not active");
+            s1_nn = cnn;
+            nvme_ns_ent_parse(&tab[nt++], NVME_BOUND_NSID, idns_page);
+            for (u32 id = NVME_BOUND_NSID + 1; id <= cnn && nt < NVME_NS_TABLE_MAX; id++)
+                nvme_ns_ent_parse(&tab[nt++], id, nvme_identify_ns(id, np) ? np : NULL);
+            nvme_ns_table_format(line, sizeof line, tab, nt);
+            printf("%s", line);
+            if (cnn > NVME_NS_TABLE_MAX)
+                printf("nvme: ns table: %u namespaces, the first %u listed\n", cnn, NVME_NS_TABLE_MAX);
         } else {
             printf(NVME_S1_NN_BAD_FMT);
         }

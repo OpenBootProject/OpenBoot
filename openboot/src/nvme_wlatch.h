@@ -13,6 +13,7 @@
 #define NVME_WLATCH_H
 
 #include "types.h"
+#include "nvme_derive.h"
 #include "nvme_med_guard.h"
 #include "nvme_policy.h"
 #ifndef DBG_HOST
@@ -34,9 +35,9 @@
 /* First call latches (an all-zero window, a NULL or a disabled window latches "empty"); later calls change nothing and are counted. win2 may be NULL. */
 void nvme_wlatch_set(const struct med_window *win, const struct med_window *win2);
 
-/* The decision for one command. slba and nlb (a count of LBAs, not 0-based) matter for WRITE and WRITE ZEROES on the IO queue; READ, FLUSH and the
+/* The decision for one command. nsid is the command's NSID: WRITE and WRITE ZEROES are allowed only to NVME_BOUND_NSID (nvme_derive.h). slba and nlb (a count of LBAs, not 0-based) matter for WRITE and WRITE ZEROES on the IO queue; READ, FLUSH and the
  * refused DSM ignore them. */
-bool nvme_wlatch_allows(bool adminq, u8 opcode, u64 slba, u32 nlb);
+bool nvme_wlatch_allows(bool adminq, u8 opcode, u32 nsid, u64 slba, u32 nlb);
 
 bool nvme_wlatch_is_set(void);  /* a set call happened (also an empty latch) */
 u32 nvme_wlatch_rejects(void);  /* set calls that came after the first and were ignored */

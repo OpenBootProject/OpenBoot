@@ -96,7 +96,8 @@ class T(unittest.TestCase):
         self.refused("slot-geometry", dict(s, nsze=NSZE + 1), v, g)
         self.refused("slot-geometry", dict(s, nguid=b"\x12" * 16), v, g)
         self.refused("slot-geometry", dict(s, eui64=b"\x23" * 8), v, g)
-        self.refused("nn", s, v, G.Geometry(NSZE, nn=2))
+        self.assertIsInstance(self.d(s, v, G.Geometry(NSZE, nn=3)), derive.Window)   # the controller reports more namespaces: no condition
+        self.refused("ns-id", s, v, G.Geometry(NSZE, nsid=0))
         self.refused("ns-id", s, v, G.Geometry(NSZE, nsid=2))
         self.refused("lba-size", dict(s, lba_bytes=512), v, G.Geometry(NSZE, lba_bytes=512))
 

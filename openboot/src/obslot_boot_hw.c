@@ -19,10 +19,6 @@
 #include "utils.h"
 #include "xnuboot.h"
 
-/* The active-namespace count is read by S1 (nvme_s1_nn: Identify CNS 2, an admin read only). That is the one wired source, so the marker is defined here and
- * nowhere else; the dual decision below takes nn from it and never from OBSLOT_NN_ASSUMED. */
-#define OBSLOT_NN_VERIFIED 1
-
 _Static_assert(SL_REC_OFF + SL_REC_SIZE <= OBSLOT_FWD_REC_OFF && OBSLOT_FWD_REC_OFF + OBSLOT_FWD_REC_SIZE <= 0x4000, "the forward record lies behind the handover record in the page");
 _Static_assert(DBG_SLOTFWD_SIZE == OBSLOT_REGION_SIZE, "the forward area holds one slot region");
 _Static_assert(DBG_SLOTFWD_OFF >= DBG_MTP_STATE_OFF + DBG_MTP_STATE_SIZE && DBG_SLOTFWD_OFF + DBG_SLOTFWD_SIZE <= DBG_PARK_OFF && DBG_SLOTFWD_OFF >= DBG_MTP_OFF,
@@ -130,11 +126,7 @@ int obslot_boot_hw_window(const char *path, int old_rc, const char **why, struct
     memset(&geo, 0, sizeof geo);
     geo.nsze = nsze;
     geo.lba_bytes = lba_bytes;
-#if OB_DUAL_ENFORCE
-    geo.nn = nvme_s1_nn(); /* 0 when unread: derive_window refuses `nn`, as for two namespaces */
-#else
-    geo.nn = nvme_s1_nn() ? nvme_s1_nn() : OBSLOT_NN_ASSUMED; /* shadow: the real count when S1 has it, else the assumption */
-#endif
+    geo.nn = nvme_s1_nn(); /* the controller's NN, informational: the window is bound to NSID 1 and the others are no condition */
     geo.nsid = 1; /* NVME_S1_NSID: the namespace S1 identified and read the GPT from */
     if (idns) {
         memcpy(geo.nguid, idns + 104, 16);

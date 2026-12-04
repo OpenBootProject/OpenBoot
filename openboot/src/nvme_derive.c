@@ -76,9 +76,9 @@ static int derive(const struct obslot_view *s, const struct gpt_view *v, const s
         REFUSE("gpt-geometry");
     if (s->nsze != g->nsze || s->lba_bytes != g->lba_bytes || memcmp(s->nguid, g->nguid, 16) || memcmp(s->eui64, g->eui64, 8))
         REFUSE("slot-geometry");
-    if (g->nn != 1)
-        REFUSE("nn");
-    if (g->nsid != 1)
+    /* the window is bound to ONE namespace: the one S1 identified and read the GPT from (NSID 1), whose size and NGUID/EUI-64 the slot carries (above). The controller may
+     * report more namespaces (NN 3 on the Apple ANS); they are not a condition, only the write-class commands to any NSID but the bound one are (nvme_wlatch_allows). */
+    if (g->nsid != NVME_BOUND_NSID)
         REFUSE("ns-id");
     if (v->pri.err == GPT_HE_UNREAD || v->pri.err == GPT_HE_MAGIC)
         REFUSE("gpt-geometry");
@@ -241,9 +241,76 @@ bool nvme_ctrl_nn(const u8 *page, u32 *nn)
     return *nn != 0;
 }
 
-u32 nvme_nn_decide(u32 ctrl_nn, bool ns2_active)
+void nvme_ns_ent_parse(struct nvme_ns_ent *e, u32 nsid, const u8 *page)
 {
-    if (!ctrl_nn)
+    memset(e, 0, sizeof *e);
+    e->nsid = nsid;
+    if (!page)
+        return;
+    e->ok = true;
+    for (int i = 0; i < 8; i++)
+        e->nsze |= (u64)page[i] << (8 * i);
+    memcpy(e->nguid, page + 104, 16);
+    memcpy(e->eui64, page + 120, 8);
+}
+
+static u32 put(char *out, u32 cap, u32 o, const char *s)
+{
+    while (*s && o + 1 < cap)
+        out[o++] = *s++;
+    return o;
+}
+
+static u32 put_hex(char *out, u32 cap, u32 o, const u8 *b, u32 n)
+{
+    static const char hx[] = "0123456789abcdef";
+
+    for (u32 i = 0; i < n && o + 2 < cap; i++) {
+        out[o++] = hx[b[i] >> 4];
+        out[o++] = hx[b[i] & 15];
+    }
+    return o;
+}
+
+u32 nvme_ns_table_format(char *out, u32 cap, const struct nvme_ns_ent *e, u32 n)
+{
+    u32 o = 0;
+    char num[24];
+
+    if (!cap)
         return 0;
-    return ns2_active && ctrl_nn < 2 ? 2 : ctrl_nn;
+    o = put(out, cap, o, "nvme: ns table:");
+    for (u32 i = 0; i < n; i++) {
+        u32 k = 0;
+        u64 v = e[i].nsid;
+        char t[12];
+
+        o = put(out, cap, o, i ? " | nsid=" : " nsid=");
+        do { t[k++] = (char)('0' + v % 10); v /= 10; } while (v);
+        for (u32 j = 0; j < k; j++)
+            num[j] = t[k - 1 - j];
+        num[k] = 0;
+        o = put(out, cap, o, num);
+        if (!e[i].ok) {
+            o = put(out, cap, o, " unreadable");
+            continue;
+        }
+        o = put(out, cap, o, " nsze=0x");
+        {
+            u8 be[8];
+
+            for (int j = 0; j < 8; j++)
+                be[j] = (u8)(e[i].nsze >> (8 * (7 - j)));
+            o = put_hex(out, cap, o, be, 8);
+        }
+        o = put(out, cap, o, " nguid=");
+        o = put_hex(out, cap, o, e[i].nguid, 16);
+        o = put(out, cap, o, " eui64=");
+        o = put_hex(out, cap, o, e[i].eui64, 8);
+        if (!e[i].nsze)
+            o = put(out, cap, o, " inactive");
+    }
+    o = put(out, cap, o, "\n");
+    out[o] = 0;
+    return o;
 }

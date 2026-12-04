@@ -20,7 +20,7 @@ dir=$2
 echo "$*" > "$GT/make.args"
 cp "$dir/src/nvme_window_cfg.h" "$GT/seen.h"
 mkdir -p "$dir/build"
-printf 'nvme: build NO_WRITE=0 gate=x\0nvme: nn=%%u (controller NN=\0obslot: parent slot IGNORED (gate build)\0nvme: dual old=%%s\0' > "$dir/build/openboot.bin"
+printf 'nvme: build NO_WRITE=0 gate=x\0nvme: ns table:\0obslot: parent slot IGNORED (gate build)\0nvme: dual old=%%s\0' > "$dir/build/openboot.bin"
 STUB
 chmod +x "$t/bin/make"
 export GT=$t PATH="$t/bin:$PATH"

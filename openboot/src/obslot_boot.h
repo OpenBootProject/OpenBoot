@@ -128,10 +128,6 @@ bool obslot_dual_decide(const struct obslot_shadow *s, struct med_window *win, s
 /* `nvme: dual old=<ok|why> new=<ok|why> window=<f>-<l>|refused\n` */
 u32 obslot_dual_format(char *buf, u32 max, const struct obslot_shadow *s, bool opened);
 
-/* The number of active namespaces a shadow build assumes when S1 has not read it. S1 reads the real count (nvme_s1_nn: Identify CNS 2, admin only); a dual-enforcing
- * build takes only that count (0 = unread, refused as `nn`) and never this assumption (obslot_boot_hw.c). */
-#define OBSLOT_NN_ASSUMED 1u
-
 /* The bytes readable at a package's slot region: what its header claims (slot_size), never more than the region (an over-read is never made). */
 static inline u64 obslot_own_avail(u32 hdr_slot_size)
 {

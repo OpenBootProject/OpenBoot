@@ -5,7 +5,7 @@
  *
  * Rules, in this order (the first that fails names the refusal):
  *  R0 slot state      slot-empty (no slot), slot-readonly (mode 0)
- *  R1 binding         slot-vgid, slot-geometry (nsze, lba_bytes, NGUID, EUI-64), nn, ns-id, gpt-geometry (primary header unreadable), disk-guid
+ *  R1 binding         slot-vgid, slot-geometry (nsze, lba_bytes, NGUID, EUI-64 of the bound namespace), ns-id (the bound namespace is not NSID 1 or not identified), gpt-geometry (primary header unreadable), disk-guid
  *  R2 geometry        lba-size (not 4096), then the canonical layout: gpt-geometry, gpt-rev, gpt-hdrsize, gpt-crc, gpt-mismatch (primary my_lba 1,
  *                     alt_lba nsze-1, entries at LBA 2, backup my_lba nsze-1, alt_lba 1, entries at nsze-5, revision 0x00010000, header size 92,
  *                     128 entries of 128 bytes, header and array CRCs good, arrays equal, usable range clear of the structures)
@@ -28,7 +28,7 @@
 struct nvme_geom {
     u64 nsze;
     u32 lba_bytes;
-    u32 nn;   /* active namespaces */
+    u32 nn;   /* the controller's NN, informational only (printed in the namespace table); not a derive condition */
     u32 nsid; /* the namespace the GPT was read from */
     u8 nguid[16];
     u8 eui64[8];
@@ -45,14 +45,26 @@ int derive_window_live_apple(const struct obslot_view *s, const struct gpt_view 
                              struct med_window *win2, u8 esp_out[16], const char **why, u8 live_sha[32]);
 
 
-/* The number of active namespaces on the Apple ANS controller, from admin Identify commands only (no I/O). ANS answers Identify CNS 0x02 (active namespace ID list)
- * with status 0x0B (Invalid Namespace or Format; seen on hardware), so the count comes from two reads that work: Identify Controller (CNS 0x01), whose field NN
- * (bytes 516..519, little endian) is the number of namespaces, and a probe of NSID 2 with Identify Namespace (CNS 0x00; NSID 1 is the one S1 reads).
- * nvme_ctrl_nn: false (and *nn 0) for no page or NN == 0. nvme_nn_decide: 0 = unknown (ctrl_nn 0); NN as read, but at least 2 when NSID 2 identified as a namespace
- * with a non-zero size (ns2_active), because a probe that finds a second namespace beats a controller that says 1. A failed or empty probe leaves NN: NN above 1 stays
- * above 1 (derive_window refuses `nn`), NN 1 stays 1. */
+/* The namespace the window is bound to: NSID 1, the one S1 identifies and reads the GPT from. The Apple ANS controller reports NN 3 (seen on hardware); the other
+ * namespaces are not a refusal, but no write-class command may address them (nvme_wlatch_allows) and the guest sees only NSID 1 (nvme_med.c). */
+#define NVME_BOUND_NSID 1u
+
+/* Identify Controller (CNS 0x01) field NN, bytes 516..519 little endian: the number of namespaces. false (and *nn 0) for no page or NN == 0. Informational. */
 #define NVME_CTRL_NN_OFF 516u
 bool nvme_ctrl_nn(const u8 *page, u32 *nn);
-u32 nvme_nn_decide(u32 ctrl_nn, bool ns2_active);
+
+/* The namespace table the console prints (read-only Identify Namespace per NSID up to NN, no I/O): `nvme: ns table: nsid=1 nsze=0x.. nguid=.. eui64=.. | nsid=2 ...`.
+ * nvme_ns_ent_parse fills one entry from a 4096-byte Identify Namespace page (nsze bytes 0..7, NGUID 104..119, EUI-64 120..127; a NULL page = unreadable);
+ * a namespace whose nsze is 0 is inactive. nvme_ns_table_format writes the line (with a newline) and returns its length; it truncates at cap, never overruns. */
+#define NVME_NS_TABLE_MAX 8u
+struct nvme_ns_ent {
+    u32 nsid;
+    bool ok;   /* the Identify page was read */
+    u64 nsze;
+    u8 nguid[16];
+    u8 eui64[8];
+};
+void nvme_ns_ent_parse(struct nvme_ns_ent *e, u32 nsid, const u8 *page);
+u32 nvme_ns_table_format(char *out, u32 cap, const struct nvme_ns_ent *e, u32 n);
 
 #endif

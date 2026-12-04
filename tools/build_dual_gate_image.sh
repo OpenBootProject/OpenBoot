@@ -5,8 +5,8 @@
 # The image is a write-capable build (NVME_NO_WRITE=0 with a throwaway gate id) with the write latch enforced and dual enforcement on
 # (NVME_WLATCH=1 OB_DUAL_ENFORCE=1) on the mediated NVMe path (NVME_MED=1, S1 started at boot). OB_GATE_IGNORE_PARENT_SLOT=1 (gate images only; the Makefile refuses it
 # for releases) makes the child discard any slot its parent forwards (banner `obslot: parent slot IGNORED (gate build)`), so the slot is empty whatever the installed
-# parent holds and the latch can never open: no window is derived and nothing can be written. Expected console lines: `nvme: nn=1 (controller NN=1, nsid 2 not active)`
-# (the NSID 2 probe prints one "command failed with status 11" line, expected) and `dual: refused old=ok|new=slot-empty`. OB_DUAL_ENFORCE refuses NVME_NO_WRITE=1,
+# parent holds and the latch can never open: no window is derived and nothing can be written. Expected console lines: `nvme: ns table: nsid=1 nsze=0x.. nguid=.. eui64=.. | nsid=2 ...`
+# (one entry per namespace up to the controller NN, 3 on the Apple ANS; the window is bound to NSID 1) and `dual: refused old=ok|new=slot-empty`. OB_DUAL_ENFORCE refuses NVME_NO_WRITE=1,
 # which is why the image is a write build with an empty latch.
 #
 # The OLD compiled check (the other half of the dual decision) judges the disk against the window constants of openboot/src/nvme_window_cfg.h. The public tree carries
@@ -45,7 +45,7 @@ make -C "$tree/openboot" -j"$(nproc)" USE_CLANG=1 MTFW_NONE=1 $flags build/openb
 img=$tree/openboot/build/openboot.bin
 txt=$(strings "$img")
 grep -q "nvme: build NO_WRITE=0 gate=" <<<"$txt" || die "the image is not a write build"
-grep -q "nvme: nn=%u (controller NN=" <<<"$txt" || die "the image has no namespace count line"
+grep -q "nvme: ns table:" <<<"$txt" || die "the image has no namespace table line"
 grep -q "obslot: parent slot IGNORED" <<<"$txt" || die "the image does not ignore the parent slot"
 grep -q "nvme: dual old=%s" <<<"$txt" || die "the image has no dual enforcement"
 dst=$out/openboot-dual-gate-$sha.bin
