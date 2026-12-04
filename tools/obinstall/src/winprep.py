@@ -44,9 +44,10 @@ class DiskutilOps:
         self.run = run
         self.mp = None
 
-    def mount(self, dev):
+    def mount(self, dev, readonly=False):
         self.mp = tempfile.mkdtemp(prefix="obesp-")
-        r = self.run(["diskutil", "mount", "-mountPoint", self.mp, dev], capture_output=True)
+        argv = ["diskutil", "mount"] + (["readOnly"] if readonly else []) + ["-mountPoint", self.mp, dev]
+        r = self.run(argv, capture_output=True)
         if r.returncode != 0:
             os.rmdir(self.mp)
             raise WinprepError("could not mount %s" % dev)
@@ -112,6 +113,28 @@ def run(esp_guid, n1, rollback_pin, install_files, ops, other_install=None, run_
         os.makedirs(repair_dir, mode=0o700, exist_ok=True)
         _write(os.path.join(repair_dir, fwrefresh.name_for(pin)), n1, 0o600)
     return nvram_defaults(run_cmd, other_install, obnvram, out)
+
+
+def verify_pin(esp_guid, pin, ops, run_cmd=subprocess.run, whole="disk0", out=print):
+    """Adopt mode: the install's ESP already holds the N1 file the new slot pins (another install put it there). The ESP is
+    mounted read-only, the digest-named file is read and hashed, nothing is written. `pin`: sha256 hex of the pinned N1."""
+    if not re.fullmatch(r"[0-9a-f]{64}", str(pin)):
+        raise WinprepError("the pin is not a sha256 digest")
+    name = fwrefresh.name_for(pin)
+    dev = devmap.resolve(esp_guid, run_cmd, whole)
+    mp = ops.mount(dev, readonly=True)
+    try:
+        path = _confined(mp, os.path.join(FW_REL, name))
+        if not os.path.isfile(path):
+            raise WinprepError("the ESP has no %s: the object that carries this N1 must be installed in the adopted group first "
+                               "(nothing is written to the Windows ESP in adopt mode)" % name)
+        with open(path, "rb") as f:
+            have = hashlib.sha256(f.read()).hexdigest()
+        if have != pin:
+            raise WinprepError("%s on the ESP hashes to %s, the slot pins %s" % (name, have[:16], pin[:16]))
+    finally:
+        ops.unmount(mp)
+    out("esp: %s present, pin ok; nothing written" % name)
 
 
 def refresh_set(fw_dir, pins, pin, n1, repair_dir):

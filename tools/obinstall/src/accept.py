@@ -109,7 +109,8 @@ def evaluate(slot, gpt, derive_mod=None):
 
 # ---- macOS side (every command goes through the injected runner) ----
 
-def read_slot(path):
+def read_slot_raw(path):
+    """The slot region (REGION_SIZE bytes) of an installed kernelcache.custom file, a whole install object or a bare slot."""
     import obslot
     import im4p
     with open(path, "rb") as f:
@@ -121,7 +122,12 @@ def read_slot(path):
             raise Refused("installed object unreadable: %s" % e)
     if len(data) > obslot.REGION_SIZE and data[:8] != obslot.MAGIC:  # a whole install object
         data = data[OBJECT_SLOT_OFF:OBJECT_SLOT_OFF + obslot.REGION_SIZE]
-    s = obslot.parse(data)
+    return data
+
+
+def read_slot(path):
+    import obslot
+    s = obslot.parse(read_slot_raw(path))
     if isinstance(s, str):
         raise Refused("install slot unreadable: %s" % s)
     return s
