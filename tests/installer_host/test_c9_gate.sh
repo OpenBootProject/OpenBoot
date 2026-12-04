@@ -111,6 +111,10 @@ run undo; chk undo_twice_refused 2 $?
 grep '^diskutil' "$C9_DIR/log" | grep -Ev '^diskutil (info -plist [A-Za-z0-9-]+|addPartition disk0s6 %7C3457EF-0000-11AA-AA11-00306543ECAC% %noformat% 1048576B|eraseVolume free free disk0s[0-9]+)$' > "$T/viol" \
     && bad only_planned_diskutil "$(cat "$T/viol")" || ok only_planned_diskutil
 
+# ---- a lower-case --install-id-prefix matches the upper-case stored value
+newrun; run add; printf 'accept\n' | run accept --obinstall "$T/obinstall" --vgid $VG --preboot "$PRE" --install-id-prefix b10e24d8; chk accept_lower_case_prefix_pass 0 $?
+has accept_lower_case_read_back "PASS accept-read-back" "$S/out-accept/report.txt"
+
 # ---- order enforcement
 newrun; acceptrun; chk accept_before_add_refused 2 $?
 newrun; run undo; chk undo_before_add_refused 2 $?

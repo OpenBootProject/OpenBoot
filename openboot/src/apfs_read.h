@@ -162,11 +162,15 @@ struct apfs_tally {
     uint32_t nmac;     /* macOS candidates counted, also those past APFS_REC_MAX */
     bool ob_found;     /* a group with OpenBoot's vg was met */
     bool incomplete;   /* a partition, a volume or a record was not read in full or verified */
+    uint32_t nskipped; /* APFS-typed partitions whose block 0 is not an NXSB: not containers, left out of the count */
 };
 
 void apfs_tally_init(struct apfs_tally *t);
 /* A partition that could not be scanned, or APFS partitions that were not listed. */
 void apfs_tally_unread(struct apfs_tally *t);
+/* A partition whose apfs_scan failed with rc. APFS_E_MAGIC (block 0 is not an NXSB: an APFS-typed partition that is not a
+ * container, e.g. a half-created stub) is skipped and counted, true; any other failure is apfs_tally_unread, false. */
+bool apfs_tally_scan_failed(struct apfs_tally *t, int rc);
 /* Adds the groups of one scanned partition. Marks the tally incomplete unless apfs_scan_complete(s), and when a
  * group has no room left in rec[]. */
 void apfs_tally_partition(struct apfs_tally *t, unsigned idx, const struct apfs_scan *s, const struct apfs_groups *g);

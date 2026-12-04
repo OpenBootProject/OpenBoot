@@ -477,9 +477,12 @@ static void report_partition(struct out *o, const struct cand *cand, int idx, co
     int rc = apfs_scan(&apfs, &io);
 
     if (rc) {
+        if (apfs_tally_scan_failed(&tally, rc)) {
+            pr(o, "apfs%d: partition %u skipped: not an NXSB (not an APFS container)\n", idx, c->part);
+            return;
+        }
         pr(o, "apfs%d: partition %u FAILED: %s (rc=%d block=0x%lx type=0x%x reads=%u)\n", idx, c->part,
            apfs_strerror(rc), rc, apfs.last_blk, apfs.last_type, apfs.reads);
-        apfs_tally_unread(&tally);
         return;
     }
     pr(o, "apfs%d: partition %u xid=%lu desc=%u@0x%lx nxsb=%u torn=%u vols=%u%s cksum=", idx, c->part, apfs.xid,
