@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Sasha Kot
 """RELATCH: a 32-bit vec3 load_ubo / load_ssbo of which only some components are read must not leave dead ld32 that write the live component's register.
 Before the fix agx3_isel.c split the vec3 into three ld32 (components 0..2); the dead .x / .y loads got the same register as the live .z, all token 8 under one wait, and on the M5
-the register ended with .x or .y (win/cbraceprobe: 2912 of 8M words wrong, values exactly cb.x / cb.y; Diligent tutorial29_oit: ScreenSize.x became MaxOpacity, stores 4 GiB past the
+the register ended with .x or .y (win/apps/cbraceprobe: 2912 of 8M words wrong, values exactly cb.x / cb.y; Diligent tutorial29_oit: ScreenSize.x became MaxOpacity, stores 4 GiB past the
 UAV, MMU fault, firmware self-stop, restart_latched).  Rule checked here on the listing: a device load's destination register is read before any other load writes it.
 KMDLATCH: on trunk the fix is the DEADLD bit (CSSORT4, in the default of package 210 since def210), not unconditional as on a development stream: the compile passes --gg with DEADLD (bit number
 read from win/agxumd/gg_bits.tsv, as test_uav2.py does), so the test checks the path the package ships.
