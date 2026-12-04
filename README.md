@@ -11,6 +11,7 @@
 ![Docs: CC-BY-4.0](https://img.shields.io/badge/docs-CC--BY--4.0-3a3f47)
 ![Status: bring-up](https://img.shields.io/badge/status-bring--up-e0a030)
 ![Target: Apple M5 Pro](https://img.shields.io/badge/target-Apple%20M5%20Pro-3a3f47)
+[![Docs](https://img.shields.io/badge/docs-website-3a3f47)](https://openbootproject.github.io/OpenBoot/)
 [![Discord](https://img.shields.io/badge/chat-Discord-3a3f47)](https://discord.gg/UFf2WC3HTv)
 
 </div>
@@ -106,7 +107,7 @@ Questions and bring-up chat: [Discord](https://discord.gg/UFf2WC3HTv). Please do
 
 ## Documentation and contributing
 
-Build the site locally (see Quick start) or start at [`docs-src/index.md`](docs-src/index.md); the builder is described in `tools/docs/CONTRACT.md`.
+Read the documentation at **[openbootproject.github.io/OpenBoot/](https://openbootproject.github.io/OpenBoot/)**, build the site locally (see Quick start) or start at [`docs-src/index.md`](docs-src/index.md); the builder is described in `tools/docs/CONTRACT.md`.
 See [CONTRIBUTING.md](CONTRIBUTING.md) (sign-off under the DCO), [RULES.md](RULES.md), [SECURITY.md](SECURITY.md), the [Code of Conduct](CODE_OF_CONDUCT.md) and
 [Help wanted](docs-src/developers/help-wanted.md).
 
