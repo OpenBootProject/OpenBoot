@@ -189,9 +189,10 @@ o2() {
     [ "$t" -gt 0 ] && [ "$l" -gt 0 ] && [ "$l" -lt "$t" ] || { echo "veto_wr64: no ldarb before the forwarded store"; return 1; }
 }
 o3() {
-    local f
+    local f d
     for f in cpuperf_runtime_step desired_of deadman_latched; do
-        fdis "$1" $f | grep -qP '\tldarb\t' && return 0
+        # a variable, not `fdis | grep -q`: grep -q quits at the first match and pipefail then reports the writer's SIGPIPE as a failure
+        d=$(fdis "$1" $f); grep -qP '\tldarb\t' <<<"$d" && return 0
     done
     echo "cpuperf_runtime_step: no ldarb (the latch load in desired_of)"; return 1
 }
