@@ -23,6 +23,7 @@
 #include "ui_mtfw.h"
 #include "input_status.h"
 #include "mtfw_load.h"
+#include "mtfw_src.h"
 #include "input_ring.h"
 #include "sideload_rec.h"
 #include "dbg/dbg_park.h"
@@ -960,6 +961,7 @@ UI_STATIC void drv_step(u32 now_ms)
     }
 }
 
+static struct mtfw_sel g_mtfw; /* the image the load uploads: the slot's, or the embedded blob (mtfw_select) */
 static u8 g_tp_try;
 static u32 g_tp_t;
 static u64 g_tp_iova;
@@ -973,7 +975,7 @@ UI_STATIC void tp_finish(u32 load)
     g_in.load = load;
     g_in.tp_state = g_tp;
     if (load == INPUT_LOAD_OK)
-        MPRINTF("mtfw: load ok (%u touch reports, %u ms after upload)\n", g_dc.touch_reports, ui_clock_ms() - g_tp_t);
+        MPRINTF("mtfw: load ok src=%s (%u touch reports, %u ms after upload)\n", mtfw_src_name(g_mtfw.src), g_dc.touch_reports, ui_clock_ms() - g_tp_t);
     else
         MPRINTF("mtfw: load FAILED (%s)\n", input_load_name(load));
 }
@@ -995,9 +997,14 @@ UI_BX void ui_mtp_tick(u32 now_ms)
     static bool inited;
     if (!inited) {
         inited = true;
-        u32 v = mtfw_verdict(ui_mtfw_blob, ui_mtfw_blob_len, ui_mtfw_blob_crc32);
-        input_status_init(&g_in, v, ui_mtfw_blob_len, ui_mtfw_blob_crc32);
-        if (v == MTFW_OK)
+        mtfw_select(&g_mtfw, mtfw_slot_view(), ui_mtfw_blob, ui_mtfw_blob_len, ui_mtfw_blob_crc32);
+        if (g_mtfw.rejected)
+            MPRINTF("mtfw: slot blob rejected %s\n", g_mtfw.rejected); /* never loaded; the embedded blob below is what stays */
+        u32 v = g_mtfw.src == MTFW_SRC_SLOT ? MTFW_OK : mtfw_verdict(ui_mtfw_blob, ui_mtfw_blob_len, ui_mtfw_blob_crc32);
+        input_status_init(&g_in, v, g_mtfw.len, g_mtfw.crc32);
+        if (g_mtfw.src == MTFW_SRC_SLOT)
+            MPRINTF("mtfw: blob %u bytes crc32 %08x src=slot ok\n", g_mtfw.len, g_mtfw.crc32);
+        else if (v == MTFW_OK)
             MPRINTF("mtfw: blob %u bytes crc32 %08x sha256 %s ok\n", ui_mtfw_blob_len, ui_mtfw_blob_crc32, ui_mtfw_blob_sha256);
         else if (v == MTFW_CORRUPT)
             MPRINTF("mtfw: blob %u bytes crc32 %08x expected %08x CORRUPT\n", ui_mtfw_blob_len,
@@ -1665,7 +1672,7 @@ UI_STATIC bool tp_commit(u32 now_ms)
 {
     u8 b[MTFW_BODIES][16];
     u32 n[MTFW_BODIES];
-    u32 k = mtfw_commit_bodies(g_tp_iova, ui_mtfw_blob_len, b, n);
+    u32 k = mtfw_commit_bodies(g_tp_iova, g_mtfw.len, b, n);
     for (u32 i = 0; i < k; i++)
         if (!tp_send(b[i], n[i]))
             return false;
@@ -1695,7 +1702,7 @@ UI_STATIC void tp_tick(u32 now_ms)
         if (g_af == AF_FAIL)
             dlog(UIL_WARN, "touch", "AFE reset failed; trying the firmware anyway");
         if (!g_tp_iova) { /* upload the CBOR image into pool pages the IOP can reach */
-            u32 pages = (ui_mtfw_blob_len + 0x3fff) / 0x4000;
+            u32 pages = (g_mtfw.len + 0x3fff) / 0x4000;
             g_tp_iova = mtp_pool_take(&g_rk, pages);
             if (!g_tp_iova) {
                 dlog(UIL_ERROR, "touch", "no pool space for the trackpad firmware");
@@ -1703,11 +1710,10 @@ UI_STATIC void tp_tick(u32 now_ms)
                 return;
             }
             u64 off = g_tp_iova - DART_VM_BASE;
-            const u64 *s = (const u64 *)ui_mtfw_blob;
             volatile u64 *d = (volatile u64 *)(g_pp + off);
-            /* whole u64 words: the blob array is aligned and padded to 8 (ui_mtfw.h), so the last word stays inside it */
-            for (u32 i = 0; i < (ui_mtfw_blob_len + 7) / 8; i++)
-                d[i] = s[i];
+            /* whole u64 words, zero past the end (mtfw_word): the embedded array is padded to 8 with zeros (ui_mtfw.h), a slot blob is not and may be unaligned */
+            for (u32 i = 0; i < (g_mtfw.len + 7) / 8; i++)
+                d[i] = mtfw_word(&g_mtfw, i);
             clean(g_pp + off, (u64)pages * 0x4000);
         }
         if (!tp_commit(now_ms)) {

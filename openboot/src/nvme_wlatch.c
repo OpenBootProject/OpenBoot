@@ -51,7 +51,7 @@ static bool in_window(u64 slba, u32 nlb)
     return false;
 }
 
-bool nvme_wlatch_allows(bool adminq, u8 opcode, u64 slba, u32 nlb)
+bool nvme_wlatch_allows(bool adminq, u8 opcode, u32 nsid, u64 slba, u32 nlb)
 {
     if (adminq || __atomic_load_n(&nvme_wlatch_st.state, __ATOMIC_ACQUIRE) != WL_OPEN)
         return nvme_nowrite_allows(adminq, opcode);
@@ -61,7 +61,8 @@ bool nvme_wlatch_allows(bool adminq, u8 opcode, u64 slba, u32 nlb)
             return true;
         case NVME_WLATCH_OP_WRITE:
         case NVME_WLATCH_OP_WRITE_ZEROES: /* same dwords as WRITE: cdw10/11 = SLBA, cdw12 = 0-based NLB */
-            return in_window(slba, nlb);
+            /* the window belongs to ONE namespace: a write-class command to any other NSID (the controller has more) is refused, whatever the LBAs say */
+            return nsid == NVME_BOUND_NSID && in_window(slba, nlb);
         case NVME_WLATCH_OP_DSM:
             /* DATASET MANAGEMENT carries its ranges in a data buffer; cdw10/11 are the range count and the attributes, not an LBA. Refused until the
              * ranges are parsed from an EL2-owned copy of the list. nvme_hw_opcode_ok and nvme_write_allows refuse 0x09 earlier today. */

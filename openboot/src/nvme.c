@@ -245,7 +245,7 @@ static bool nvme_exec_command(struct nvme_queue *q, struct nvme_command *cmd, u6
     }
 #if NVME_WLATCH_ENFORCE
     /* the write latch (nvme_wlatch.h): unset or empty = READ only; set = a write only inside its windows. NLB is 0-based in cdw12. */
-    if (!nvme_wlatch_allows(q->adminq, cmd->opcode, ((u64)cmd->cdw11 << 32) | cmd->cdw10, (cmd->cdw12 & 0xFFFFu) + 1u)) {
+    if (!nvme_wlatch_allows(q->adminq, cmd->opcode, cmd->nsid, ((u64)cmd->cdw11 << 32) | cmd->cdw10, (cmd->cdw12 & 0xFFFFu) + 1u)) {
         printf("nvme: command refused (write latch): %s opcode 0x%x\n", q->adminq ? "admin" : "io", cmd->opcode);
         return false;
     }
@@ -373,7 +373,7 @@ bool nvme_hw_submit(void *ctx, u32 hwtag, const struct nvme_sqe *sqe, u32 bytes,
 #else
 #if NVME_WLATCH_ENFORCE
     /* the write latch asks before anything reaches the queue: the hardware path carries the guest's READ, WRITE and FLUSH */
-    if (!nvme_wlatch_allows(false, sqe->cdw0 & 0xFF, ((u64)sqe->cdw11 << 32) | sqe->cdw10, (sqe->cdw12 & 0xFFFFu) + 1u)) {
+    if (!nvme_wlatch_allows(false, sqe->cdw0 & 0xFF, sqe->nsid, ((u64)sqe->cdw11 << 32) | sqe->cdw10, (sqe->cdw12 & 0xFFFFu) + 1u)) {
         nvme_hw_refused_n++;
         goto out;
     }
@@ -896,6 +896,26 @@ bool nvme_identify_ns(u32 nsid, void *buffer)
     cmd.nsid = nsid;
     cmd.prp1 = (u64)buffer_addr;
     cmd.cdw10 = 0; // CNS 0: identify the namespace named by NSID
+
+    return nvme_exec_command(&adminq, &cmd, NULL);
+}
+
+bool nvme_identify_ctrl(void *buffer)
+{
+    struct nvme_command cmd;
+    u64 buffer_addr = (u64)buffer;
+
+    if (!nvme_initialized)
+        return false;
+
+    if (buffer_addr & (SZ_4K - 1))
+        return false;
+
+    memset(&cmd, 0, sizeof(cmd));
+    nvme_sqe_set_opcode(&cmd, NVME_ADMIN_CMD_IDENTIFY);
+    cmd.nsid = 0;
+    cmd.prp1 = (u64)buffer_addr;
+    cmd.cdw10 = 1; // CNS 1: Identify Controller (CNS 2 is refused by ANS with status 0x0B)
 
     return nvme_exec_command(&adminq, &cmd, NULL);
 }

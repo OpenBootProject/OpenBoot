@@ -260,8 +260,8 @@ class HoldLink:
              "events": [[0.0, "port-seen", "attached, ConnectionCount 883"], [2.3, "port-bounce", "ConnectionCount 883 -> 884"], [17.3, "port-quiet", "attached for 15.0 s, ConnectionCount 884"]]}
     made = []
 
-    def __init__(self, label, kit):
-        HoldLink.made.append((label, kit))
+    def __init__(self, label, kit, agent="hwrun_m1.py"):
+        HoldLink.made.append((label, kit, agent))
         self.requests = []
 
     def request(self, op, timeout=180, **kw):
@@ -278,6 +278,47 @@ def test_wait_hold_asks_the_agent_for_the_port_and_prints_its_events():
     assert rc == 0 and HoldLink.last[0] == "port_hold" and HoldLink.last[2] == {"ceiling": hw.CEIL["hold_back"], "quiet": hw.HOLD_QUIET, "need_bounce": True, "restart": True}
     assert out[:3] == ["  +0.0 s  port-seen  attached, ConnectionCount 883", "  +2.3 s  port-bounce  ConnectionCount 883 -> 884", "  +17.3 s  port-quiet  attached for 15.0 s, ConnectionCount 884"]
     assert "back in the hold after 17.3 s" in out[3] and "re-attached 2.3 s in, count 883 -> 884" in out[3]
+
+
+def test_wait_hold_starts_the_oblink_agent_not_the_old_one():
+    HoldLink.made.clear()
+    out, say = lines_of(None)
+    assert hw.cmd_wait_hold([], link_cls=HoldLink, kit="k", out=say) == 0
+    assert HoldLink.made[-1][2] == "oblink_agent.py"
+    out.clear()
+    assert hw.cmd_wait_hold(["--link", "kis"], link_cls=HoldLink, kit="k", out=say) == hw.EXIT["HW"] and "removed" in out[-1]
+
+
+def test_wait_hold_kit_carries_oblink_agent(monkeypatch):
+    calls = []
+
+    class R:
+        returncode = 0
+        stdout = "2\n"
+        stderr = ""
+
+    monkeypatch.setattr(hw, "sh", lambda cmd, *a, **k: (calls.append(cmd), R())[1])
+    hw.ensure_kit(oblink=True)
+    assert any(c[0] == "scp" and any(str(x).endswith("m1/oblink_agent.py") for x in c) for c in calls)
+    calls.clear()
+    hw.ensure_kit()
+    assert not any(c[0] == "scp" for c in calls)      # the kit is there and no agent is asked for
+
+
+def test_m1link_command_names_the_agent_it_was_given(monkeypatch):
+    seen = []
+
+    class P:
+        stdin = stdout = None
+        def poll(self): return None
+        def terminate(self): pass
+        def wait(self, *a, **k): return 0
+    monkeypatch.setattr(hw.subprocess, "Popen", lambda cmd, *a, **k: (seen.append(cmd), P())[1])
+    try:
+        hw.M1Link("wait-hold-1", "/kit/x", agent="oblink_agent.py").close()
+    except Exception:
+        pass
+    assert seen and "/kit/x/oblink_agent.py" in seen[0][-1] and "hwrun_m1.py" not in seen[0][-1]
 
 
 def test_wait_hold_failure_exit_code_and_reason():

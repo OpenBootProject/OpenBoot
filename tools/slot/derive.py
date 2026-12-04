@@ -21,7 +21,7 @@ from gptmodel import (ENTRY_COUNT, ENTRY_SIZE, HDR_SIZE, REV, T_BASIC, T_ESP, T_
 WIN_TYPES = (T_ESP, T_MSR, T_BASIC, T_WINRE)
 ZERO16 = b"\0" * 16
 MAX_APPLE = 16
-REASONS = ("slot-empty slot-readonly slot-vgid disk-guid slot-geometry nn ns-id gpt-geometry gpt-rev gpt-hdrsize "
+REASONS = ("slot-empty slot-readonly slot-vgid disk-guid slot-geometry ns-id gpt-geometry gpt-rev gpt-hdrsize "
            "gpt-crc gpt-mismatch lba-size apple-entries apple-count usable straddle type dup-guid esp-dup "
            "esp-outside log-dup log-inside log-overlap").split()
 
@@ -131,8 +131,6 @@ def _derive(slot, v, g, vgid, skip_r3):
     if (slot["nsze"], slot["lba_bytes"]) != (g.nsze, g.lba_bytes) or slot["nguid"] != g.nguid \
             or slot["eui64"] != g.eui64:
         raise Refuse("slot-geometry")
-    if g.nn != 1:
-        raise Refuse("nn")
     if g.nsid != 1:
         raise Refuse("ns-id")
     if len(v.pri_hdr) < HDR_SIZE or v.pri_hdr[:8] != b"EFI PART":

@@ -57,6 +57,22 @@ fresh; mkdir "$tmp/out-WRITE-$g"; bash "$script" "$tmp/pkg" "$tmp/out-WRITE-$g" 
 [ ! -e "$tmp/out-WRITE-$g/obans" ] || bad "the refused read-only package left files in the WRITE-named out dir"
 fresh; mkdir -p "$tmp/out/obans-write"; bash "$script" "$tmp/pkg" "$tmp/out" >/dev/null 2>&1 && bad "a read-only package into an out dir that holds obans-write was accepted"
 
+# release packages: no gate id, no WRITE in the INF or the package directory; staged into <out>/obans-write/ and only into an out dir named ...-WRITE-release
+rpkg() { rm -rf "$tmp/$1" "$tmp/rout"; mkdir "$tmp/$1"; for f in $files; do echo "$f" > "$tmp/$1/$f"; done
+    printf 'DeviceName = "OpenBoot vANS NVMe disk"\nDiskName = "obans driver package"\n' > "$tmp/$1/obans.inf"
+    printf 'MZ\0obans-profile=release\0' > "$tmp/$1/obans.sys"; }
+rpkg pkg-rel; stage pkg-rel stick-abc-WRITE-release || bad "the good release package was refused"
+[ "$(ls "$tmp/stick-abc-WRITE-release/obans-write" | sort | tr '\n' ' ')" = "obans-test.cer obans.cat obans.inf obans.sys rdbench.exe " ] || bad "the release package did not give exactly the 5 files in obans-write"
+[ ! -e "$tmp/stick-abc-WRITE-release/obans" ] || bad "a release package left an obans folder"
+rm -rf "$tmp/stick-abc-WRITE-release"
+rpkg pkg-rel; stage pkg-rel stick-abc && bad "a release package into a read-only-named out dir was accepted"
+[ ! -e "$tmp/stick-abc" ] || bad "the refused release package left an out dir"
+rpkg pkg-rel; stage pkg-rel stick-abc-WRITE-$g && bad "a release package into a gate-named out dir was accepted"
+rpkg pkg-rel; mkdir -p "$tmp/stick-abc-WRITE-release/obans"; stage pkg-rel stick-abc-WRITE-release && bad "a release package into an out dir that already holds obans was accepted"
+rm -rf "$tmp/stick-abc-WRITE-release"
+wpkg pkg-WRITE-$g $g; stage pkg-WRITE-$g stick-abc-WRITE-release && bad "a gated write package into the release out dir was accepted"
+rpkg pkg-WRITE-release; stage pkg-WRITE-release stick-abc-WRITE-release && bad "a release package in a WRITE-named package dir was accepted"
+
 [ "$(grep -c GENERIC_WRITE "$root/win/obans/tools/rdbench.c")" = 0 ] || bad "rdbench.c mentions GENERIC_WRITE"
 
 [ "$fail" -eq 0 ] && echo "check_stick_files: ok"

@@ -109,15 +109,25 @@ gate_line() { # file string [source directory]: 1 unless the file holds the stri
     [ "$(grep -cF -- "$2" "${3:-$root/openboot/src}/$1" 2>/dev/null)" = 1 ] || { echo "check_mtfw: gate line missing: $2" >&2; return 1; }
 }
 gate_line ui_mtp_probe.c '"mtfw: blob %u bytes crc32 %08x sha256 %s ok\n"' || fail=1
-gate_line ui_mtp_probe.c '"mtfw: load ok (%u touch reports, %u ms after upload)\n"' || fail=1
+gate_line ui_mtp_probe.c '"mtfw: load ok src=%s (%u touch reports, %u ms after upload)\n"' || fail=1
 gate_line ui_mtp_probe.c '"mtfw: load FAILED (%s)\n"' || fail=1
+gate_line ui_mtp_probe.c '"mtfw: slot blob rejected %s\n"' || fail=1
+gate_line ui_mtp_probe.c '"mtfw: blob %u bytes crc32 %08x src=slot ok\n"' || fail=1
+# The embedded blob stays the fallback (owner rule: the built-in trackpad firmware must load): it is still handed to the selection, and with no valid slot blob the unchanged
+# embedded verdict and its line run. The linked symbol is checked in step 4.
+gate_line ui_mtp_probe.c 'mtfw_select(&g_mtfw, mtfw_slot_view(), ui_mtfw_blob, ui_mtfw_blob_len, ui_mtfw_blob_crc32);' || fail=1
+gate_line ui_mtp_probe.c 'mtfw_verdict(ui_mtfw_blob, ui_mtfw_blob_len, ui_mtfw_blob_crc32)' || fail=1
 gate_line input_core.c '"input: settled in %u ms: mtp %s, keyboard %s, trackpad load %s\n"' || fail=1
 gate_line input_core.c '"input: mtp serviced by cpu %d (poll %u us), status at 0x%lx (monitor input)\n"' || fail=1
 # Self-test (owner binding 1): a source tree whose ui_mtp_probe.c lost the "mtfw: load ok" line must fail the gate line check.
 mkdir -p "$tmp/gate"
-grep -vF '"mtfw: load ok (' "$root/openboot/src/ui_mtp_probe.c" >"$tmp/gate/ui_mtp_probe.c"
-gate_line ui_mtp_probe.c '"mtfw: load ok (%u touch reports, %u ms after upload)\n"' "$tmp/gate" 2>/dev/null &&
+grep -vF '"mtfw: load ok src=' "$root/openboot/src/ui_mtp_probe.c" >"$tmp/gate/ui_mtp_probe.c"
+gate_line ui_mtp_probe.c '"mtfw: load ok src=%s (%u touch reports, %u ms after upload)\n"' "$tmp/gate" 2>/dev/null &&
     { echo "check_mtfw: self-test: a source without the mtfw: load ok line passed" >&2; fail=1; }
+# ... and one that no longer offers the embedded blob to the selection must fail too (the fallback would be gone)
+sed 's/mtfw_select(&g_mtfw, mtfw_slot_view(), ui_mtfw_blob,/mtfw_select(\&g_mtfw, mtfw_slot_view(), NULL,/' "$root/openboot/src/ui_mtp_probe.c" >"$tmp/gate/ui_mtp_probe.c"
+gate_line ui_mtp_probe.c 'mtfw_select(&g_mtfw, mtfw_slot_view(), ui_mtfw_blob, ui_mtfw_blob_len, ui_mtfw_blob_crc32);' "$tmp/gate" 2>/dev/null &&
+    { echo "check_mtfw: self-test: a source that drops the embedded fallback passed" >&2; fail=1; }
 
 # 6. The load step: the trackpad tick uploads the firmware and finishes with the load verdict, the mailbox tick runs it, a driver failure ends it.
 body() { # file start-pattern: from the first line containing the pattern to the next line that is exactly "}"
@@ -131,7 +141,7 @@ check_load_src() { # file [input_core.c]
     drv=$(body "$f" 'UI_STATIC void drv_fail')
     cut=$(body "$f" 'UI_BX void ui_mtp_launch_cut')
     settle=$(body "$core" 'u32 input_settle(u32 limit_ms, void (*service)(void))')
-    for what in 'g_in.mtfw != MTFW_OK:1' 'mtp_pool_take(:1' 'd[i] = s[i];:1' 'clean(g_pp + off:1' 'g_tp = TP_AFE;:2' \
+    for what in 'g_in.mtfw != MTFW_OK:1' 'mtp_pool_take(:1' 'd[i] = mtfw_word(&g_mtfw, i);:1' 'clean(g_pp + off:1' 'g_tp = TP_AFE;:2' \
                 'tp_commit(now_ms):1' 'tp_finish(INPUT_LOAD_OK):1' 'mtfw_watch(:1'; do
         want=${what##*:}
         what=${what%:*}
@@ -156,7 +166,7 @@ check_load_src "$src" || fail=1
 mutant() { # what was deleted from $tmp/m.c, optional input_core.c copy
     check_load_src "$tmp/m.c" "${2:-}" 2>/dev/null && { echo "check_mtfw: self-test: a source without $1 passed the load step check" >&2; fail=1; }
 }
-for pat in 'tp_commit(now_ms)' 'd[i] = s[i];' 'tp_finish(INPUT_LOAD_NOT_AT_LAUNCH)' 'mtfw_commit_bodies(' 'mtfw_watch(' \
+for pat in 'tp_commit(now_ms)' 'd[i] = mtfw_word(&g_mtfw, i);' 'tp_finish(INPUT_LOAD_NOT_AT_LAUNCH)' 'mtfw_commit_bodies(' 'mtfw_watch(' \
            'tp_finish(INPUT_LOAD_OK)'; do
     awk -v pat="$pat" 'index($0, pat) { next } { print }' "$src" >"$tmp/m.c"
     mutant "$pat"

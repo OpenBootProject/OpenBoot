@@ -9,6 +9,8 @@
 #include "lifeline_gpt.h"
 #include "memory.h"
 #include "nvme_s1.h"
+#include "ob_menu.h"
+#include "ob_settings.h"
 #include "obslot_boot.h"
 #include "sideload_main.h"
 #include "sideload_rec.h"
@@ -17,15 +19,13 @@
 #include "utils.h"
 #include "xnuboot.h"
 
-#if OB_DUAL_ENFORCE && !defined(OBSLOT_NN_VERIFIED)
-#error "OB_DUAL_ENFORCE=1 needs a real active-namespace count (an Identify Controller read): the shadow assumes one (OBSLOT_NN_ASSUMED)"
-#endif
-
 _Static_assert(SL_REC_OFF + SL_REC_SIZE <= OBSLOT_FWD_REC_OFF && OBSLOT_FWD_REC_OFF + OBSLOT_FWD_REC_SIZE <= 0x4000, "the forward record lies behind the handover record in the page");
 _Static_assert(DBG_SLOTFWD_SIZE == OBSLOT_REGION_SIZE, "the forward area holds one slot region");
 _Static_assert(DBG_SLOTFWD_OFF >= DBG_MTP_STATE_OFF + DBG_MTP_STATE_SIZE && DBG_SLOTFWD_OFF + DBG_SLOTFWD_SIZE <= DBG_PARK_OFF && DBG_SLOTFWD_OFF >= DBG_MTP_OFF,
                "the forward area lies in the part of the debug region a start does not clear, clear of the MTP state and the park page");
 
+static struct ob_accept g_accept;
+static bool g_accept_set;
 static bool g_init;
 static u8 g_vgid[16];
 static bool g_vgid_ok;
@@ -91,6 +91,10 @@ void obslot_boot_hw_init(void)
     }
     obslot_boot_describe(text, sizeof text);
     printf("%s", text);
+#if OB_GATE_IGNORE_PARENT_SLOT
+    if (sideloaded)
+        printf("obslot: parent slot IGNORED (gate build)\n");
+#endif
     if (!g_vgid_ok)
         printf("obslot: /chosen apfs-preboot-uuid is missing or not a UUID\n");
 }
@@ -122,14 +126,27 @@ int obslot_boot_hw_window(const char *path, int old_rc, const char **why, struct
     memset(&geo, 0, sizeof geo);
     geo.nsze = nsze;
     geo.lba_bytes = lba_bytes;
-    geo.nn = OBSLOT_NN_ASSUMED;
+    geo.nn = nvme_s1_nn(); /* the controller's NN, informational: the window is bound to NSID 1 and the others are no condition */
     geo.nsid = 1; /* NVME_S1_NSID: the namespace S1 identified and read the GPT from */
     if (idns) {
         memcpy(geo.nguid, idns + 104, 16);
         memcpy(geo.eui64, idns + 120, 8);
     }
-    obslot_shadow_eval(&sh, old_rc, old_rc ? *why : "", old_rc ? NULL : w, old_rc ? NULL : w2, old_has_win2, slot, src, nvme_s1_gpt_view(), &geo,
+    {
+        /* the stored accept digest, read once and used for this decision only; a slot that is not authoritative is never offered or accepted */
+        u8 nv[OB_APPLE_ACCEPT_LEN];
+        bool have_nv = ob_settings_boot_apple_accept(nv);
+        const struct obslot_view *aslot = src == OBSLOT_SRC_MEASURED || src == OBSLOT_SRC_PARENT ? slot : NULL;
+
+        ob_menu_accept_eval(&g_accept, aslot, nvme_s1_gpt_view(), &geo, g_vgid_ok ? g_vgid : NULL, have_nv ? nv : NULL, sizeof nv);
+        g_accept_set = true;
+        obslot_shadow_eval(&sh, old_rc, old_rc ? *why : "", old_rc ? NULL : w, old_rc ? NULL : w2, old_has_win2, slot, src, nvme_s1_gpt_view(), &geo,
                        g_vgid_ok ? g_vgid : NULL);
+        if (have_nv && aslot)
+            obslot_shadow_accept(&sh, aslot, nvme_s1_gpt_view(), &geo, g_vgid_ok ? g_vgid : NULL, nv, sizeof nv);
+    }
+    if (g_accept.state != OBAC_NONE)
+        printf("accept: %s why=%s diffs=%d\n", g_accept.state == OBAC_OFFER ? "offer" : g_accept.state == OBAC_ACCEPTED ? "accepted" : "not-offered", g_accept.why, g_accept.ndiff);
     obslot_shadow_format(line, sizeof line, &sh, path);
     printf("%s", line);
 #if OB_DUAL_ENFORCE
@@ -160,4 +177,17 @@ int obslot_boot_hw_window(const char *path, int old_rc, const char **why, struct
 #endif
     return old_rc;
 #endif
+}
+
+const struct ob_accept *obslot_boot_hw_accept(void)
+{
+    return g_accept_set ? &g_accept : NULL;
+}
+
+/* the trackpad firmware's source (mtfw_src.h): the authoritative slot of this boot, measured or the parent's; the sideload shadow slot is never one */
+#include "mtfw_src.h"
+const struct obslot_view *mtfw_slot_view(void)
+{
+    obslot_boot_hw_init();
+    return obslot_boot_get();
 }

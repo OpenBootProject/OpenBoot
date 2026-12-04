@@ -5,7 +5,7 @@
 quit), answered through oblinkd's control socket (tools/oblink, plain-USB CDC link: no KIS nodes, no VDM, no m1n1 proxy, no macvdmtool).
 Usage: oblink_agent.py <rundir>   (oblinkd runs on this M1; OBLINK_CTL=host:port, default 127.0.0.1:7766)
 
-The ops that can put a VDM on the wire or touch a KIS node (reset, native_kis, port_hold, vdm_*, ...) are refused here, not inherited: nothing in this
+The ops that can put a VDM on the wire or touch a KIS node (reset, native_kis, vdm_*, ...) are refused here, not inherited: nothing in this
 agent can send a macvdmtool command. A machine that is not reachable over OBLink is `absent` to hw-run (no node), which stops the run."""
 import base64, json, os, re, socket, sys, threading, time, zlib
 
@@ -15,7 +15,7 @@ import hwrun_m1 as m1                                  # noqa: E402
 
 CTL = os.environ.get("OBLINK_CTL", "127.0.0.1:7766")
 WINDOW_RE = re.compile(r"^(?:tadfu|sideload): window=0x([0-9a-f]+)\+0x([0-9a-f]+)", re.M)
-ALLOWED = {"state", "attach", "mon", "ping", "tadfu_window", "tadfu_push", "cycle", "shell", "launch", "link_stats", "kick", "fbshot", "key", "type"}
+ALLOWED = {"state", "attach", "mon", "ping", "tadfu_window", "tadfu_push", "cycle", "shell", "launch", "link_stats", "kick", "fbshot", "key", "type", "port_hold"}
 TRANSFER = 8192                                         # the link's chunk (HELLO_REPLY max_chunk), reported as the window's transfer size
 
 
@@ -251,6 +251,50 @@ class OblinkAgent(m1.Agent):
         while self.con_thread and self.con_thread.is_alive() and self.con_session <= session0 and time.time() < end:
             time.sleep(0.05)
         return dict(out, ok=True, gone_s=gone_s, back_s=round(time.time() - t1, 2), session=self.con_session)
+
+    def op_port_hold(self, r):
+        """hw-run wait-hold over OBLink, read-only (oblinkd PINGs only; no VDM, no reboot, no port ioreg): the M5 is back in the hold when the device answers a PING and
+        keeps answering for `quiet` s. need_bounce (the reboot was sent just now): the link must first be seen gone (a PING that fails) or on a new attach epoch, and the quiet
+        counts from the re-attach. `count` is the number of attaches this request saw (baseline 0). Ends at `ceiling` s with the last state in `why`."""
+        ceiling, quiet = float(r.get("ceiling", 90)), float(r.get("quiet", 15))
+        need_bounce = bool(r.get("need_bounce"))
+        t0 = time.time()
+        events, count, up_since, bounced, bounce_s, last = [], 0, None, not need_bounce, None, "no PONG yet"
+        was_up = None
+        gate = threading.Event()
+
+        def ev(name, detail):
+            events.append([round(time.time() - t0, 1), name, detail])
+
+        while time.time() - t0 < ceiling:
+            try:
+                p = self.c("ping", sock=15, timeout=1)
+            except CtlError as e:
+                p = {"ok": False, "why": str(e)}
+            now = time.time()
+            if p.get("ok"):
+                last = "OBLink answers"
+                if was_up is not True:
+                    count += 1
+                    ev("link-up", "OBLink answers a PING (attach %d)" % count)
+                    if need_bounce and was_up is False and not bounced:
+                        bounced, bounce_s = True, round(now - t0, 1)
+                        ev("link-bounce", "the link went away and came back")
+                    if bounced:
+                        up_since = now
+                    was_up = True
+                if bounced and up_since is None:
+                    up_since = now
+                if bounced and now - up_since >= quiet:
+                    ev("link-quiet", "answering for %.1f s" % (now - up_since))
+                    return {"ok": True, "waited_s": round(now - t0, 1), "bounced": need_bounce, "bounce_s": bounce_s, "count": count, "baseline": 0, "events": events}
+            else:
+                last = p.get("why", "no PONG")
+                if was_up is not False:
+                    ev("link-down", last)
+                    was_up, up_since = False, None
+            gate.wait(0.5)
+        return {"ok": False, "why": "the OBLink device did not answer a PING for %d s within %d s (last: %s)" % (quiet, ceiling, last), "events": events}
 
     def op_link_stats(self, r):
         try:

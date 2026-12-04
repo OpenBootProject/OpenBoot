@@ -318,6 +318,73 @@ void ob_settings_parse(const u8 *bank, u32 len, struct ob_settings *out)
     }
 }
 
+bool ob_apple_accept_decode(const char *text, u32 len, u8 out[OB_APPLE_ACCEPT_LEN])
+{
+    if (!text || len != OB_APPLE_ACCEPT_TEXT_LEN)
+        return false;
+    for (u32 i = 0; i < OB_APPLE_ACCEPT_LEN; i++) {
+        int hi = hexv(text[2 * i]), lo = hexv(text[2 * i + 1]);
+
+        if (hi < 0 || lo < 0)
+            return false;
+        out[i] = (u8)(hi << 4 | lo);
+    }
+    return true;
+}
+
+void ob_apple_accept_encode(const u8 val[OB_APPLE_ACCEPT_LEN], char out[OB_APPLE_ACCEPT_TEXT_LEN + 1])
+{
+    static const char hexd[] = "0123456789ABCDEF";
+
+    for (u32 i = 0; i < OB_APPLE_ACCEPT_LEN; i++) {
+        out[2 * i] = hexd[val[i] >> 4];
+        out[2 * i + 1] = hexd[val[i] & 15];
+    }
+    out[OB_APPLE_ACCEPT_TEXT_LEN] = 0;
+}
+
+bool ob_settings_apple_accept(const u8 *bank, u32 len, u8 out[OB_APPLE_ACCEPT_LEN])
+{
+    struct nvram_iter it;
+    struct nvram_rec r;
+    u8 first[OB_APPLE_ACCEPT_LEN];
+    bool have = false, ok = false;
+    int rc;
+
+    if (!bank || nvram_iter_init(&it, bank, len) || it.fmt != NVRAM_FMT_V3)
+        return false;
+    it.skip_crc = false;
+    while ((rc = nvram_iter_next(&it, &r)) > 0) {
+        const u8 *g = bank + r.off + 16;
+        u32 i;
+        u8 val[OB_APPLE_ACCEPT_LEN];
+        u32 n = r.data_len;
+        bool good;
+
+        if (r.state != NVRAM_REC_PRESENT)
+            continue;
+        for (i = 0; i < 16 && g[i] == ob_guid[i]; i++)
+            ;
+        if (i < 16 || !is(r.name, r.name_len, OB_APPLE_ACCEPT_NAME))
+            continue;
+        if (n && !r.data[n - 1])
+            n--;
+        good = r.crc_ok && ob_apple_accept_decode((const char *)r.data, n, val);
+        if (!have) {
+            have = true;
+            ok = good;
+            if (good)
+                memcpy(first, val, sizeof first);
+        } else if (ok && (!good || memcmp(first, val, sizeof first))) {
+            ok = false;
+        }
+    }
+    if (rc < 0 || !have || !ok)
+        return false;
+    memcpy(out, first, sizeof first);
+    return true;
+}
+
 struct sb {
     char *p;
     u32 n, cap;

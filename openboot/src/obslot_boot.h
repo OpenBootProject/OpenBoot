@@ -25,6 +25,9 @@
 #ifndef DBG_HOST
 #include "dbg/dbg_config.h" /* NVME_NO_WRITE, OB_DUAL_ENFORCE come from build/dbg_cfg.h */
 #endif
+#ifndef OB_GATE_IGNORE_PARENT_SLOT
+#define OB_GATE_IGNORE_PARENT_SLOT 0 /* gate image only (Makefile): a sideloaded child discards the parent's forwarded slot, so the slot is empty and the latch never opens */
+#endif
 
 enum obslot_src { OBSLOT_SRC_NONE, OBSLOT_SRC_MEASURED, OBSLOT_SRC_PARENT, OBSLOT_SRC_SIDELOAD_SHADOW };
 const char *obslot_src_name(enum obslot_src s); /* "none" "measured" "parent" "sideload-shadow" */
@@ -99,6 +102,7 @@ struct obslot_shadow {
     struct obslot_wres oldr, newr;
     enum obslot_src src;    /* where the slot of newr came from, none when there was no slot */
     bool old_has_win2;      /* the old path of this image has a second window at all (ans-native yes, the mediator no): win2 is judged only then */
+    bool accepted;          /* the slot refused only on the Apple set and the stored accept digest (this install, this live set) opened the live window (obslot_shadow_accept) */
     const char *verdict;    /* agree | disagree | slot-empty | slot-readonly | both-refused | new-refused | old-refused */
 };
 
@@ -107,6 +111,13 @@ struct obslot_shadow {
 void obslot_shadow_eval(struct obslot_shadow *out, int old_rc, const char *old_why, const struct med_window *old_w, const struct med_window *old_w2,
                         bool old_has_win2, const struct obslot_view *slot, enum obslot_src src, const struct gpt_view *v, const struct nvme_geom *g,
                         const u8 *vgid);
+/* The accept path (ob-apple-accept, installer plan 3.2). After obslot_shadow_eval: when the slot refused only on the Apple set (apple-count / apple-entries), every other
+ * rule passes on the live disk (derive_window_live_apple) and nv (nv_len bytes, NULL when nothing is stored) is exactly "OBACC1" || install_id || live digest, newr becomes the
+ * live window (the slot's area and log entry) and s->accepted is set. Any other state, a digest of another live set and an install id of another install change nothing. In a
+ * dual build the old check still has to agree. */
+bool obslot_shadow_accept(struct obslot_shadow *s, const struct obslot_view *slot, const struct gpt_view *v, const struct nvme_geom *g, const u8 *vgid, const u8 *nv,
+                          u32 nv_len);
+
 /* `shadow: window old=<w> new=<w> verdict=<v> src=<s> path=<path>\n`; w is `<first>-<last>[+<first2>-<last2>]` in decimal LBAs or `refused:<why>`. Returns the length. */
 u32 obslot_shadow_format(char *buf, u32 max, const struct obslot_shadow *s, const char *path);
 
@@ -116,10 +127,6 @@ u32 obslot_shadow_format(char *buf, u32 max, const struct obslot_shadow *s, cons
 bool obslot_dual_decide(const struct obslot_shadow *s, struct med_window *win, struct med_window *win2, char *why, u32 whymax);
 /* `nvme: dual old=<ok|why> new=<ok|why> window=<f>-<l>|refused\n` */
 u32 obslot_dual_format(char *buf, u32 max, const struct obslot_shadow *s, bool opened);
-
-/* The number of active namespaces the shadow hands to derive_window. EL2 issues no Identify Controller today, so the number is not read from the
- * disk: the ANS exposes exactly the namespace S1 reads (NVME_S1_NSID), and the shadow assumes one. A dual-enforcing build must not (obslot_boot_hw.c). */
-#define OBSLOT_NN_ASSUMED 1u
 
 /* The bytes readable at a package's slot region: what its header claims (slot_size), never more than the region (an over-read is never made). */
 static inline u64 obslot_own_avail(u32 hdr_slot_size)

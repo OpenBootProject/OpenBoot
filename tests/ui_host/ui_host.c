@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "ob_menu.h"
 #include "ui.h"
 #include "ui_assets.h"
 
@@ -137,6 +138,29 @@ static int nv_rc = UIW_OK, nv_calls;
 static char nv_names[NVB_VARS_MAX][24], nv_values[NVB_VARS_MAX][OB_NV_VALUE_MAX + 1];
 static u32 nv_n;
 
+/* the Apple-entries accept state of the last window decision: a test sets it (uih_acc_set), the writer records the value written for ob-apple-accept in full */
+static struct ob_accept nv_acc;
+static bool nv_acc_on;
+static char nv_acc_val[OB_APPLE_ACCEPT_TEXT_LEN + 2];
+const struct ob_accept *ui_boot_accept(void) { return nv_acc_on ? &nv_acc : NULL; }
+void uih_acc_set(int state)
+{
+    memset(&nv_acc, 0, sizeof nv_acc);
+    nv_acc_on = state >= 0;
+    nv_acc.state = (u8)(state < 0 ? 0 : state);
+    nv_acc.why = "apple-entries";
+    for (int i = 0; i < 16; i++)
+        nv_acc.install_id[i] = (u8)(0x10 + i);
+    for (int i = 0; i < 32; i++)
+        nv_acc.live_sha[i] = (u8)(0x80 + i);
+    nv_acc.ndiff = 1;
+    nv_acc.line[0] = (struct apple_diff_line){.slot_index = 2, .kind = APPLE_CHANGED, .field = APPLE_F_LAST, .len = 8};
+    nv_acc.line[0].old_v[0] = 0x23;
+    nv_acc.line[0].new_v[0] = 0x13;
+}
+void uih_acc_val(char *out) { memcpy(out, nv_acc_val, sizeof nv_acc_val); }
+void uih_show_accept(void) { ui_boot_show_accept(); }
+
 const struct ob_settings *ui_boot_settings(void) { return nv_set_on ? &nv_set : NULL; }
 bool ui_boot_win_esp(u8 esp[16])
 {
@@ -149,6 +173,10 @@ int ui_settings_write(const struct nvb_var *vars, u32 n, char *why, u32 cap)
     nv_calls++;
     nv_n = n;
     for (u32 i = 0; i < n; i++) {
+        if (!strcmp(vars[i].name, OB_APPLE_ACCEPT_NAME)) {
+            memset(nv_acc_val, 0, sizeof nv_acc_val);
+            strncpy(nv_acc_val, vars[i].value ? vars[i].value : "(delete)", sizeof nv_acc_val - 1);
+        }
         strncpy(nv_names[i], vars[i].name, sizeof nv_names[i] - 1);
         strncpy(nv_values[i], vars[i].value ? vars[i].value : "(delete)", sizeof nv_values[i] - 1);
     }
@@ -200,7 +228,7 @@ void uih_nv_rc(int rc) { nv_rc = rc; nv_calls = 0; nv_n = 0; }
 int uih_nv_calls(void) { return nv_calls; }
 u32 uih_nv_nvars(void) { return nv_n; }
 void uih_nv_var(u32 i, char *name, char *value) { memcpy(name, nv_names[i], 24); memcpy(value, nv_values[i], OB_NV_VALUE_MAX + 1); }
-void uih_nv_reset(void) { nv_set_on = nv_win_on = false; nv_rc = UIW_OK; nv_calls = 0; nv_n = 0; }
+void uih_nv_reset(void) { nv_acc_on = false; memset(nv_acc_val, 0, sizeof nv_acc_val); nv_set_on = nv_win_on = false; nv_rc = UIW_OK; nv_calls = 0; nv_n = 0; }
 void uih_entry_badge(int idx, char *out) { memcpy(out, ui_m.entries[idx].badge, 12); }
 void uih_banner(char *out) { memcpy(out, ui_m.banner, sizeof ui_m.banner); }
 void uih_entry_name(int idx, char *out) { memcpy(out, ui_m.entries[idx].name, 24); }

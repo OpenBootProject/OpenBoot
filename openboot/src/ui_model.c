@@ -675,6 +675,8 @@ __attribute__((weak)) UI_BX int ui_settings_write(const struct nvb_var *vars, u3
     return UIW_REFUSED;
 }
 
+__attribute__((weak)) UI_BX const struct ob_accept *ui_boot_accept(void) { return NULL; }
+
 static const struct ob_settings g_no_settings; /* a store with none of our variables: the zero value of every field */
 
 UI_STATIC const struct ob_settings *menu_settings(void)
@@ -771,6 +773,30 @@ UI_BX void ui_boot_note_why(const char *line)
     menu_refresh();
 }
 
+/* The page "Apple entries changed" (ob_menu_accept_page) as log lines, after the launch of the internal system was refused with an accept on offer. */
+UI_BX void ui_boot_show_accept(void)
+{
+    const struct ob_accept *a = ui_boot_accept();
+    char page[512], line[UI_LOG_MSG];
+    u32 n = 0, o = 0;
+
+    if (!a || !ob_menu_accept_page(a, page, sizeof page))
+        return;
+    for (; page[n]; n++) {
+        if (page[n] == '\n' || o + 1 >= sizeof line) {
+            line[o] = 0;
+            if (o)
+                ui_log(UIL_WARN, "apple", line);
+            o = 0;
+            if (page[n] != '\n')
+                line[o++] = page[n];
+        } else {
+            line[o++] = page[n];
+        }
+    }
+    ui_log(UIL_WARN, "apple", "press C on the Boot page to accept this set; the next start applies it");
+}
+
 UI_STATIC void default_hint(void)
 {
     ui_log(UIL_INFO, "settings", "the default entry is chosen on the Boot page: select it and press D");
@@ -807,6 +833,28 @@ UI_STATIC bool menu_commit(const char *what, const struct nvb_var *vars, u32 n)
     }
     menu_refresh();
     return rc == UIW_OK || rc == UIW_NOOP;
+}
+
+/* C: the physical confirmation of the Apple-entries page: stores ob-apple-accept (this install, exactly this live set). Nothing else writes it from here. */
+UI_STATIC void menu_accept_apple(void)
+{
+    const struct ob_accept *a = ui_boot_accept();
+    struct nvb_var vars[NVB_VARS_MAX];
+    char val[OB_APPLE_ACCEPT_TEXT_LEN + 1];
+    const char *why;
+    u32 n;
+
+    if (!a) {
+        ui_log(UIL_WARN, "apple", "no Apple-entry change is on offer");
+        return;
+    }
+    n = ob_menu_accept_vars(a, vars, val, sizeof val, &why);
+    if (!n) {
+        ui_log(UIL_WARN, "apple", why ? why : "nothing to write");
+        return;
+    }
+    if (menu_commit("Apple entries accepted", vars, n))
+        ui_log(UIL_INFO, "apple", "accepted: start again after the next restart, the window then follows the live set");
 }
 
 /* D (make the selected entry the default) and A (autoboot on / off): the only writes of the Boot page */
@@ -1232,6 +1280,8 @@ UI_STATIC void key_boot(u8 k, const struct ui_event *e)
                 menu_action(OBA_MAKE_DEFAULT);
             else if ((u8)e->mods == 'a' || (u8)e->mods == 'A')
                 menu_action(OBA_TOGGLE_AUTOBOOT);
+            else if ((u8)e->mods == 'c' || (u8)e->mods == 'C')
+                menu_accept_apple();
             break;
         case UIK_LEFT:
             move_sel(-1);

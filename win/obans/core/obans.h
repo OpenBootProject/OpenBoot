@@ -210,7 +210,13 @@ void obans_io_read(struct obans *a, u32 t, u64 lba, u32 blocks, u64 prp1, u64 pr
 #if OBANS_WRITE_BUILD
 void obans_io_write(struct obans *a, u32 t, u64 lba, u32 blocks, u64 prp1, u64 prp2);
 void obans_io_flush(struct obans *a, u32 t);
+#ifdef OBANS_RELEASE
+extern const char obans_profile[]; /* "obans-profile=release", storport/obans_mode.c */
+#define OBANS_PROFILE_TEXT obans_profile
+#else
 extern const char obans_write_gate[]; /* "obans-write-gate=<id>", storport/obans_mode.c */
+#define OBANS_PROFILE_TEXT obans_write_gate
+#endif
 #endif
 void obans_stat_bounce(struct obans *a);   /* +1 and VANS_GSTAT_BOUNCE */
 

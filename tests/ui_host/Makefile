@@ -3,7 +3,7 @@ SRC := ../../openboot/src
 OUT := build
 CFLAGS := -O1 -g -fPIC -DUI_HOST -I$(SRC) -I../../uefi/OpenBootPkg/Include -I. -Wall -Wno-unused-function -ffreestanding -fno-builtin -fno-jump-tables
 
-MENU := $(SRC)/ob_menu.c $(SRC)/ob_settings.c $(SRC)/nvram_parse.c
+MENU := $(SRC)/ob_menu.c $(SRC)/ob_settings.c $(SRC)/nvram_parse.c $(SRC)/apple_accept.c $(SRC)/nvme_derive.c $(SRC)/obslot.c $(SRC)/sha256.c $(SRC)/nvme_med_guard.c $(SRC)/nvme_gpt.c crc_stub.c
 
 VIEWS := $(SRC)/ui_draw.c $(SRC)/ui_view_chrome.c $(SRC)/ui_view_init.c $(SRC)/ui_view_boot.c $(SRC)/ui_view_logs.c $(SRC)/ui_view_system.c $(SRC)/ui_view_settings.c $(SRC)/ui_status.c $(SRC)/ui_boot.c
 

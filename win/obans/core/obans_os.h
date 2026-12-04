@@ -41,8 +41,16 @@ typedef uint64_t u64;
 #define OBANS_INC32(p) ((void)++*(p))
 #endif
 
-/* NVMe WRITE and FLUSH exist only on the positive marker a write build defines; the mediator's rule (nvme_med.c) */
-#if !defined(NVME_NO_WRITE) && defined(OBANS_WRITE_GATE_ID)
+/* NVMe WRITE and FLUSH exist only on a positive marker a write build defines; the mediator's rule (nvme_med.c). Two profiles carry the code:
+ *   OBANS_WRITE_GATE_ID="<id>"  the gated write build (a development package: the id is in the binary, the INF and the package directory name);
+ *   OBANS_RELEASE=1             the release profile: one package for every machine, no id, no address. Whether a write is ever sent is decided only by
+ *                               the EL2 info page (VANS_INFO_WRITE_ENABLED and the window it carries); a machine whose slot gives no window leaves the
+ *                               flag clear and every WRITE and FLUSH is refused before a doorbell.
+ * NVME_NO_WRITE=1 beats both, and the two markers exclude each other. */
+#if defined(OBANS_RELEASE) && defined(OBANS_WRITE_GATE_ID)
+#error "OBANS_RELEASE and OBANS_WRITE_GATE_ID are two different profiles"
+#endif
+#if !defined(NVME_NO_WRITE) && (defined(OBANS_WRITE_GATE_ID) || defined(OBANS_RELEASE))
 #define OBANS_WRITE_BUILD 1
 #else
 #define OBANS_WRITE_BUILD 0

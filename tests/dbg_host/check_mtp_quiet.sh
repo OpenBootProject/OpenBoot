@@ -55,6 +55,8 @@ probe_allow+='|dart_table_arena|dart_table_fallbacks'
 probe_allow+='|dbg_snprintf|ui_diag_set'
 # ob_layout: the DBG region base (DBG_REGION_BASE) is derived at the start of the boot (ob_layout.h) and read-only afterwards: a plain data read, prints nothing
 probe_allow+='|ob_layout'
+# mtfw_select, mtfw_word, mtfw_src_name, mtfw_slot_view (mtfw_src.c, pure; the slot view is a data read of obslot_boot): the trackpad firmware source, used by the bring-up before the driver goes quiet, never by the service entry
+probe_allow+='|mtfw_select|mtfw_word|mtfw_src_name|mtfw_slot_view'
 loop_allow='cpuperf_svc_hook|_deep_wfi_helper|el2_usbpt_kick_poll|ui_mtp_service|ui_clock_ms|input_cmd_poll|input_svc_account|input_idle_verdict|input_vectors|udelay|memset|memcpy'
 # el2_usbpt_kick_poll (USBPT_PHY_KICK, el2_usbpt_kick.c): the one deliberate addition, the deferred PHY kick; it prints and writes the USB2 PHY of a passed port, guarded by check_usbpt_phykick.sh
 # input_vectors.o: the quiet fault vectors call the page writer and read the page address, nothing else

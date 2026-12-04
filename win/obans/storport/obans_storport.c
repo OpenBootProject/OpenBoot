@@ -1425,7 +1425,7 @@ NTSTATUS DriverEntry(PDRIVER_OBJECT drv, PUNICODE_STRING reg)
     h.MultipleRequestPerLu = TRUE;
     h.SrbTypeFlags = SRB_TYPE_FLAG_STORAGE_REQUEST_BLOCK;
 #if OBANS_WRITE_BUILD
-    DbgPrint("obans: %s\n", obans_write_gate);
+    DbgPrint("obans: %s\n", OBANS_PROFILE_TEXT);
 #endif
 #ifdef OBANS_NATIVE
     {

@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2026 Sasha Kot
+# Shared checks of install.sh and rollback-*.sh (sourced, POSIX sh, 1TR tools only: md5 -q, dd, head, wc, tr, awk, grep, cp, ls, diskutil, bputil).
+# The installed boot object is an Image4 file (IM4P + ticket) that kmutil wrote: a small wrapper, then the 50331648-byte Mach-O payload, then a trailer.
+OB_PAYLOAD=50331648
+OB_WRAP=75
+OB_PKG_OFF=41648128                    # OBFDPKG1 header of layout 3 (16 KiB); the install slot follows at +0x4000
+OB_NEW_MD5=@OB_NEW_MD5@                # md5 of this kit's object
+OB_KNOWN="@OB_KNOWN@"                  # "<payload md5>=<tag> ..." objects this kit may replace (its rollback objects)
+say() { echo "[kit] $*"; }
+lc() { echo "$1" | tr 'A-F' 'a-f'; }
+uc() { echo "$1" | tr 'a-f' 'A-F'; }
+
+# payload_md5 <installed IM4P>: md5 of the Mach-O inside the wrapper (skip OB_WRAP bytes, take OB_PAYLOAD)
+payload_md5() { dd if="$1" bs=$OB_WRAP skip=1 2>/dev/null | head -c $OB_PAYLOAD | md5 -q; }
+
+# ob_find_installed: sets OB_CUR (path) and OB_CUR_SUFFIX. Returns 0 when exactly one kernelcache.custom.<coih> file matches the coih of the policy.
+ob_find_installed() {
+    OB_CUR=; OB_CUR_SUFFIX=
+    if [ -z "${OB_KCDIR_GLOB:-}" ]; then
+        for id in $(diskutil list 2>/dev/null | awk '/ Preboot /{print $NF}'); do diskutil mount "$id" >/dev/null 2>&1; done
+    fi
+    glob=${OB_KCDIR_GLOB:-/Volumes/*/$VGID/boot/*/System/Library/Caches/com.apple.kernelcaches}
+    words=$(bputil -d -v "$VGID" 2>&1 | grep coih | tr -c '0-9A-Za-z\n' ' ')
+    n=0
+    for d in $glob; do
+        [ -d "$d" ] || continue
+        for f in "$d"/kernelcache.custom.*; do
+            [ -f "$f" ] || continue
+            s=$(uc "${f##*kernelcache.custom.}")
+            [ ${#s} -ge 8 ] || continue
+            for w in $words; do
+                w=$(uc "$w")
+                [ ${#w} -ge 8 ] || continue
+                case $w in *[!0-9A-F]*) continue ;; esac
+                case $w in "$s"*) hit=1 ;; *) case $s in "$w"*) hit=1 ;; *) hit=0 ;; esac ;; esac
+                if [ $hit = 1 ]; then OB_CUR=$f; OB_CUR_SUFFIX=$s; n=$((n + 1)); break; fi
+            done
+        done
+    done
+    [ $n = 1 ]
+}
+
+# ob_classify <file>: prints new | known:<tag> | other:<payload md5> | notim4p:<size>
+ob_classify() {
+    sz=$(wc -c < "$1" | tr -d ' ')
+    if [ "$sz" -lt $((OB_WRAP + OB_PAYLOAD)) ]; then echo "notim4p:$sz"; return; fi
+    p=$(lc "$(payload_md5 "$1")")
+    if [ "$p" = "$OB_NEW_MD5" ]; then echo new; return; fi
+    for kv in $OB_KNOWN; do
+        if [ "${kv%%=*}" = "$p" ]; then echo "known:${kv#*=}"; return; fi
+    done
+    echo "other:$p"
+}
+
+# ob_magic_at <file> <offset> <8 chars>
+ob_magic_at() { [ "$(dd if="$1" bs=1 skip="$2" count=8 2>/dev/null)" = "$3" ]; }

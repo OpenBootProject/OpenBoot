@@ -13,6 +13,7 @@
 #include "malloc.h"
 #include "memory.h"
 #include "nvme.h"
+#include "nvme_derive.h"
 #include "nvme_gpt.h"
 #include "nvme_s1.h"
 #include "nvme_med_guard.h"
@@ -31,6 +32,7 @@ extern u8 _vectors_start[];
 
 static struct nvme_status st;
 static u8 *idns_page;
+static u32 s1_nn; /* active namespaces by Identify Controller NN and an NSID 2 probe (nvme_s1_nn, nvme_nn_decide); 0 = not read or not read */
 static bool bringup_done;
 static u64 s1_bak_first, s1_bak_last; /* the backup array and header LBAs of the GPT S1 read; 0 when it read no good backup */
 static struct gpt_view *s1_view; /* kept for the mediator's window check (nvme_s1_gpt_window) */
@@ -246,6 +248,29 @@ static bool s1_start_tail(void)
     }
     idns_page = pg;
     print_idns();
+    { /* admin Identify reads only, no I/O: Identify Controller for NN, then Identify Namespace per NSID up to NN (cap NVME_NS_TABLE_MAX): the namespace table the console
+       * prints. The window is bound to NSID 1 (read above); the other namespaces are only listed. A failed read of a NSID is shown as unreadable, S1 stays up. */
+        u8 *cp = memalign(SZ_4K, SZ_4K);
+        u8 *np = memalign(SZ_4K, SZ_4K);
+        struct nvme_ns_ent tab[NVME_NS_TABLE_MAX];
+        u32 cnn = 0, nt = 0;
+        char line[NVME_NS_TABLE_MAX * 120 + 32];
+
+        if (cp && np && nvme_identify_ctrl(cp) && nvme_ctrl_nn(cp, &cnn)) {
+            s1_nn = cnn;
+            nvme_ns_ent_parse(&tab[nt++], NVME_BOUND_NSID, idns_page);
+            for (u32 id = NVME_BOUND_NSID + 1; id <= cnn && nt < NVME_NS_TABLE_MAX; id++)
+                nvme_ns_ent_parse(&tab[nt++], id, nvme_identify_ns(id, np) ? np : NULL);
+            nvme_ns_table_format(line, sizeof line, tab, nt);
+            printf("%s", line);
+            if (cnn > NVME_NS_TABLE_MAX)
+                printf("nvme: ns table: %u namespaces, the first %u listed\n", cnn, NVME_NS_TABLE_MAX);
+        } else {
+            printf(NVME_S1_NN_BAD_FMT);
+        }
+        free(cp);
+        free(np);
+    }
     gpt_check();
     st_begin();
     st.state = NVME_S1_UP;
@@ -485,6 +510,11 @@ void nvme_s1_gpt_backup(u64 *first, u64 *last)
 {
     *first = s1_bak_first;
     *last = s1_bak_last;
+}
+
+u32 nvme_s1_nn(void)
+{
+    return s1_nn;
 }
 
 const u8 *nvme_s1_idns_page(void)
