@@ -33,6 +33,7 @@
 #define SL_CHECK 2u
 #define SL_CRC   4u
 #define SL_KC    8u /* image: a kernel-collection-layout object (openboot-nobx-kc.macho), sl_kc_image_plan */
+#define SL_NOSLOT 16u /* image: the handover leaves the next image no install slot (the empty-slot hardware gate); only ever less authority, never more */
 
 /* The kernel-collection layout an image pushed with `sideload image kc` must have (tools/tso-kc/openboot-nobx-kc.ld): a little-endian arm64 MH_FILESET Mach-O,
  * __TEXT_EXEC at file offset SL_KC_TEXT_EXEC_OFF (iBoot locks every core's RVBAR at that page of the installed KC, and the park pad lies behind it), the

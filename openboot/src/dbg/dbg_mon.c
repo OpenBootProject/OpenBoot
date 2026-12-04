@@ -4926,7 +4926,7 @@ static bool take_policy(int *argc, char **argv, char *text, u32 max)
     return true;
 }
 
-/* The words of the sideload commands that are not addresses: `check` (both), `full` and `kc` (image), `crc=<n>` (both). Removed from argv; flags gets the
+/* The words of the sideload commands that are not addresses: `check` (both), `full`, `kc` and `noslot` (image), `crc=<n>` (both). Removed from argv; flags gets the
  * DBG_SL_* bits and *crc the value. False for a bad crc= value, `full` or `kc` on `sideload fd`, or a word given twice. */
 static bool take_sideload(u32 cmd, int *argc, char **argv, u64 *flags, u64 *crc)
 {
@@ -4939,6 +4939,8 @@ static bool take_sideload(u32 cmd, int *argc, char **argv, u64 *flags, u64 *crc)
             bit = cmd == DBG_CMD_SIDELOAD_IMAGE ? DBG_SL_FULL : (u64)-1;
         else if (is(argv[i], "kc"))
             bit = cmd == DBG_CMD_SIDELOAD_IMAGE ? DBG_SL_KC : (u64)-1;
+        else if (is(argv[i], "noslot"))
+            bit = cmd == DBG_CMD_SIDELOAD_IMAGE ? DBG_SL_NOSLOT : (u64)-1;
         else if (!dbg_strncmp(argv[i], "crc=", 4))
             bit = num(argv[i] + 4, &v) && v <= 0xffffffffu ? DBG_SL_CRC : (u64)-1;
         if (!bit)

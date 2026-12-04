@@ -2457,6 +2457,17 @@ TEST(mon_sideload_image_posts_full_check_and_crc) {
     CHECK(strstr(collect(drain()), "check ok"));
 }
 
+TEST(mon_sideload_image_noslot_is_an_image_word) {
+    start();
+    qrcmd_send("sideload image 0x10008000000 0x2000000 kc noslot crc=0x1");
+    CHECK_EQ(mbox.req_cmd, DBG_CMD_SIDELOAD_IMAGE);
+    CHECK_EQ(mbox.req_arg[2], DBG_SL_KC | DBG_SL_NOSLOT | DBG_SL_CRC);
+    answer_mbox(0, "sideload image: handing over");
+    CHECK(strstr(collect(drain()), "handing over"));
+    CHECK(strstr(qrcmd_out("sideload fd 0x10008000000 0x804000 noslot"), "bad arguments")); /* the image's word */
+    CHECK(strstr(qrcmd_out("sideload image 0x10008000000 0x2000000 noslot noslot"), "bad arguments"));
+}
+
 TEST(mon_sideload_bad_arguments_post_nothing) {
     start();
     CHECK(strstr(qrcmd_out("sideload"), "unknown command"));

@@ -20,6 +20,8 @@ void obslot_boot_hw_init(void);
 /* The parent's side of a sideload handover (sideload_handover_agents): leaves the authoritative slot in the debug region and the record in the boot-args page;
  * a zero record when there is nothing to leave. */
 void obslot_boot_hw_forward(void);
+/* The same handover with `noslot`: a zero record, nothing left in the debug region (the next image reads src=none). Less authority, never more. */
+void obslot_boot_hw_withhold(void);
 
 /* The one call of a window prepare path, after S1 read the GPT: derive_window of the authoritative slot on the live disk (obslot_window_*), the stored accept digest
  * included. Prints the `slot: window=` line and the `nvme: slot window=` banner. 0: *w (and *w2, disabled when the slot names no second window) is the window, and in a write

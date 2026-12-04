@@ -343,6 +343,7 @@ enum dbg_cmd {
 #define DBG_SL_CHECK 2u /* validate and report, change nothing */
 #define DBG_SL_CRC   4u /* arg[3] is the CRC-32 (zlib) the staged bytes must have */
 #define DBG_SL_KC    8u /* image: a kernel-collection-layout object (openboot-nobx-kc.macho, sideload.h SL_KC) */
+#define DBG_SL_NOSLOT 16u /* image: the handover forwards no install slot (sideload.h SL_NOSLOT) */
 
 /* The debug side's view of the slot. */
 struct dbg_mbox_client {

@@ -39,6 +39,7 @@ extern u8 _vectors_start[];
 #define STOP_PARK_MS    2000 /* from the go to the park routine's magic in the slot (the routine runs a dozen instructions after the go) */
 
 static struct sl_window g_win;
+static bool g_noslot; /* `sideload image ... noslot`: the handover leaves the next image no install slot */
 /* How the debug core went down, for the handover record: its state, how long it took, and the core it is */
 static u32 g_dbg_state = SL_DBG_NONE, g_dbg_ms, g_dbg_cpu, g_dbg_abi;
 /* The staged image (sideload_image_stage), for the park pad check before the go */
@@ -358,6 +359,7 @@ int sideload_image_stage(const struct dbg_mbox_req *r, char *msg, u32 max)
     }
     g_pl_src = pl.src;
     g_pl_len = pl.len;
+    g_noslot = (flags & SL_NOSLOT) != 0;
     /* the tail the stub copies after the image: zeros, so the new image does not find the old package header behind it */
     if (pl.tail) {
         memset((void *)(pl.src + pl.len), 0, pl.tail);
@@ -694,7 +696,10 @@ void sideload_handover_agents(int xhci)
     sysop("dsb sy");
     printf("sideload: handed over: mtp %s; debug core %s (%u ms, cpu%u); %u host xHCI(s) halted; record at 0x%lx\n", sl_rec_mtp_name(r.mtp), sl_rec_dbg_name(r.dbg), r.dbg_ms,
            r.park_cpu, r.xhci, (u64)(uintptr_t)rec_page());
-    obslot_boot_hw_forward(); /* the install slot this image holds goes to the next one: a sideloaded image never supplies its own */
+    if (g_noslot)
+        obslot_boot_hw_withhold(); /* the empty-slot gate: the next image finds no slot, whatever this one holds */
+    else
+        obslot_boot_hw_forward(); /* the install slot this image holds goes to the next one: a sideloaded image never supplies its own */
 }
 
 void sideload_inherit_init(void)
