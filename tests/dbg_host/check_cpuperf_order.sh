@@ -292,6 +292,7 @@ G_ODD='    __atomic_store_n(&p->seq, odd, __ATOMIC_RELAXED);'
 G_EVEN='    __atomic_store_n(&p->seq, odd + 1u, __ATOMIC_RELEASE);'
 G_S1='    s1 = __atomic_load_n(&p->seq, __ATOMIC_ACQUIRE);'
 G_S2='    s2 = __atomic_load_n(&p->seq, __ATOMIC_RELAXED);'
+# the regex goes to awk through ENVIRON: -v re= would process its backslash escapes (gawk drops `\(`, the CI runner's awk)
 G_RELAXED='__atomic_(store|load)_n\(&p->[a-z_]+(\[c\])?, .*__ATOMIC_RELAXED\)'
 g1() {
     local b i f e n bad a s c l
@@ -300,7 +301,7 @@ g1() {
     i=$(idx "$b" "$G_ODD"); f=$(idx "$b" '    __atomic_thread_fence(__ATOMIC_RELEASE);'); e=$(idx "$b" "$G_EVEN"); n=$(wc -l <<<"$b")
     [ "$i" -ge 0 ] && [ "$f" = $((i + 1)) ] || { echo "publish: the odd seq store is not directly followed by the RELEASE fence"; return 1; }
     [ "$e" -ge 0 ] && [ "$e" = $((n - 2)) ] || { echo "publish: the last statement is not the RELEASE store of the even seq"; return 1; }
-    bad=$(awk -v f="$f" -v e="$e" -v re="$G_RELAXED" 'NR - 1 > f && NR - 1 < e && /p->/ && $0 !~ re' <<<"$b")
+    bad=$(RE="$G_RELAXED" awk -v f="$f" -v e="$e" 'BEGIN { re = ENVIRON["RE"] } NR - 1 > f && NR - 1 < e && /p->/ && $0 !~ re' <<<"$b")
     [ -z "$bad" ] || { echo "publish: a field access that is not a RELAXED __atomic: $bad"; return 1; }
     b=$(fbody "$1" 'bool tsens_gts_consume_info(')
     [ -n "$b" ] || { echo "tsens_gts_consume_info not found"; return 1; }
@@ -308,7 +309,7 @@ g1() {
     l=$(awk '/__atomic_load_n\(&p->/ && !/&p->seq/ { k = NR - 1 } END { print k + 0 }' <<<"$b")
     [ "$a" -ge 0 ] && [ "$f" -gt "$l" ] && [ "$l" -gt "$a" ] || { echo "consume: the ACQUIRE seq load, the field loads and the ACQUIRE fence are missing or out of order"; return 1; }
     [ "$s" = $((f + 1)) ] && [ "$c" -gt "$s" ] || { echo "consume: the second seq load does not follow the fence, or s1 != s2 is not tested after it"; return 1; }
-    bad=$(awk -v a="$a" -v f="$f" -v re="$G_RELAXED" 'NR - 1 > a && NR - 1 < f && /p->/ && $0 !~ re' <<<"$b")
+    bad=$(RE="$G_RELAXED" awk -v a="$a" -v f="$f" 'BEGIN { re = ENVIRON["RE"] } NR - 1 > a && NR - 1 < f && /p->/ && $0 !~ re' <<<"$b")
     [ -z "$bad" ] || { echo "consume: a field load that is not a RELAXED __atomic: $bad"; return 1; }
 }
 
