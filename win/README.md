@@ -28,7 +28,8 @@ definition used by the EL2 input path, and `uefi/OpenBootPkg` (OpenBootAnsDxe) c
 - Existing directory names, INF names, `.sys` names, service names and hardware ids are frozen: installed
   systems and the signing policy depend on them.
 - The ACPI ids (`OBG0001`, `OBD0001`, `OBNV0001`, `OBHD0001`, `OBUC0001`, `OBUC0002`) are OpenBoot's own
-  ids, emitted by OpenBootAcpiDxe. They are not Apple ids.
+  ids, emitted by OpenBootAcpiDxe. They are not Apple ids. The registry, with the emitting file and the
+  condition for each id, is `docs-src/drivers/acpi-ids.md`.
 
 ## Frozen milestone names
 
