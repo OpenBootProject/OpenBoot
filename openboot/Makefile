@@ -598,9 +598,9 @@ ifeq ($(or $(filter 1,$(SMC_INIT_PROBE)),$(filter 1,$(CPUPERF_GUARD))),)
 $(error WLAN_UP=1 needs the SMC session (SMC_INIT_PROBE=1 or CPUPERF_GUARD=1))
 endif
 DBG_CFG += WLAN_UP
-build/apcie_t6050_bringup.o: CFLAGS += -DPCIE_WLAN_PWR_LINK
+build/soc/t6050/apcie_t6050_bringup.o: CFLAGS += -DPCIE_WLAN_PWR_LINK
 # the image has about 60 KiB of room left under check_image_layout's headroom: the probe's objects are built for size
-build/wlan_up.o build/apcie_smc_gp13.o build/apcie_smc_pwr.o build/apcie_smcfn.o build/apcie_t6050_bringup.o build/apcie_t6050_ctrl.o build/apcie_t6050_params.o build/apcie_t6050_ps.o build/apcie_tunables.o: CFLAGS += -Oz
+build/wlan_up.o build/apcie_smc_gp13.o build/apcie_smc_pwr.o build/apcie_smcfn.o build/soc/t6050/apcie_t6050_bringup.o build/soc/t6050/apcie_t6050_ctrl.o build/soc/t6050/apcie_t6050_params.o build/soc/t6050/apcie_t6050_ps.o build/apcie_tunables.o: CFLAGS += -Oz
 endif
 # WLAN_BOOT=1 (src/wlan_boot.h, default off): EL2 boots the N1 module at the UEFI launch (power and link at launch, the firmware images when
 # the firmware hands over the blob it read from the ESP, hypercall EL2_HVC_FID_WLAN_FW) and passes its Bluetooth function 01:00.2 to the guest
@@ -614,9 +614,9 @@ ifeq ($(or $(filter 1,$(SMC_INIT_PROBE)),$(filter 1,$(CPUPERF_GUARD))),)
 $(error WLAN_BOOT=1 needs the SMC session (SMC_INIT_PROBE=1 or CPUPERF_GUARD=1))
 endif
 DBG_CFG += WLAN_BOOT
-build/apcie_t6050_bringup.o: CFLAGS += -DPCIE_WLAN_PWR_LINK
+build/soc/t6050/apcie_t6050_bringup.o: CFLAGS += -DPCIE_WLAN_PWR_LINK
 build/edk2_handoff.o: CFLAGS += -DEDK2_HANDOFF_WLAN
-build/wlan_boot.o build/wlan_dart.o build/wlan_vcfg.o build/wlan_msi.o build/apcie_smc_gp13.o build/apcie_smc_pwr.o build/apcie_smcfn.o build/apcie_t6050_bringup.o build/apcie_t6050_ctrl.o build/apcie_t6050_params.o build/apcie_t6050_ps.o build/apcie_tunables.o: CFLAGS += -Oz
+build/wlan_boot.o build/wlan_dart.o build/wlan_vcfg.o build/wlan_msi.o build/apcie_smc_gp13.o build/apcie_smc_pwr.o build/apcie_smcfn.o build/soc/t6050/apcie_t6050_bringup.o build/soc/t6050/apcie_t6050_ctrl.o build/soc/t6050/apcie_t6050_params.o build/soc/t6050/apcie_t6050_ps.o build/apcie_tunables.o: CFLAGS += -Oz
 # the monitor (55 KiB of .text at -O2, 36 KiB at -Oz, no new undefined symbol) pays for the diagnostics: the .text of the production image sat just under a 16 KiB
 # step of openboot-raw.ld, and the poll, its table snapshot and `wlanpt poll` crossed it (the step moved .bss up by 64 KiB: check_image_layout headroom FAIL)
 build/dbg/dbg_mon.o: CFLAGS += -Oz
@@ -1359,12 +1359,12 @@ OBJECTS := \
 	dbg/dbg_core.o $(if $(filter 1,$(MON_DOCKCHANNEL)),dbg/dbg_dockch.o) dbg/dbg_fbshot.o dbg/dbg_fbconv.o dbg/dbg_sideload_scan.o dbg/dbg_main.o dbg/dbg_mbox.o dbg/dbg_mode.o dbg/dbg_mon.o dbg/dbg_prof_core.o dbg/dbg_obhid_inj.o dbg/dbg_park.o dbg/dbg_prepare.o dbg/dbg_rsp.o dbg/dbg_sysregs.o dbg/dbg_usbpt.o dbg/dbg_util.o dbg/dbg_vectors.o \
 	$(if $(filter 1,$(DBG_GADGET)),dbg/dbg_dart.o dbg/dbg_desc.o dbg/dbg_dwc3.o dbg/dbg_link.o dbg/dbg_chan.o dbg/dbg_console.o dbg/oblink_core.o dbg/dbg_oblink.o) \
 	$(if $(or $(filter 1,$(RSM_DART_TEST)),$(filter 1,$(NATIVE_KIS))),dbg/dbg_rsmdart.o) $(if $(filter 1,$(NATIVE_KIS)),dbg/dbg_native.o dbg/native_kis_core.o) \
-	$(if $(filter 1,$(HWPROBE)),dbg/dbg_hwprobe.o dbg/dbg_pmp_m5a.o ptd_decode.o tsens_t6050.o $(if $(filter 1,$(AGX_FWBOOT)),,agxcore/agx_crash.o) agxcore/agx_diag_fmt.o) \
+	$(if $(filter 1,$(HWPROBE)),dbg/dbg_hwprobe.o dbg/dbg_pmp_m5a.o ptd_decode.o soc/t6050/tsens_t6050.o $(if $(filter 1,$(AGX_FWBOOT)),,agxcore/agx_crash.o) agxcore/agx_diag_fmt.o) \
 	$(if $(filter 1,$(PMP_M5B)),$(if $(filter 1,$(RELEASE)),,dbg/dbg_pmp_m5b.o)) \
 	$(if $(filter 1,$(PMP_M5C)),$(if $(filter 1,$(RELEASE)),,dbg/dbg_pmp_m5c.o)) \
 	$(if $(or $(filter 1,$(AGX_PWRPROBE)),$(filter 1,$(AGX_GUEST))),dbg/dbg_agxpwr.o) \
 	$(if $(filter 1,$(CPUPERF_GUARD)),dbg/dbg_cpuperf.o) \
-	$(if $(filter 1,$(CPUPERF_TSENS)),tsens_gts.o cpuperf_gts_host.o cpuperf_gts_hw.o $(if $(filter 1,$(HWPROBE)),,tsens_t6050.o)) \
+	$(if $(filter 1,$(CPUPERF_TSENS)),tsens_gts.o cpuperf_gts_host.o cpuperf_gts_hw.o $(if $(filter 1,$(HWPROBE)),,soc/t6050/tsens_t6050.o)) \
 	$(if $(filter 1,$(DBG_INLINE)),dbg/dbg_inline.o) \
 	dcp.o \
 	$(if $(filter 1,$(DCP_PROBE)),dcp_probe.o) \
@@ -1437,15 +1437,15 @@ OBJECTS := \
 	pmu_errcount.o pmu_errcount_core.o \
 	hpm_arm.o hpm_arm_core.o hpm_role_core.o hpm_debug.o boot_crumbs.o boot_crumbs_core.o usb_reconnect.o $(if $(filter 1,$(DBG_GADGET)),usb_watch.o usb_watch_core.o usb_ev.o usb_ev_core.o usb_diag.o usb_diag_core.o usb_reconnect_core.o) $(if $(filter 1,$(NATIVE_KIS)),native_kis.o) \
 	rtkit.o \
-	$(if $(filter 1,$(PMP_M5B)),$(if $(filter 1,$(RELEASE)),,pmp_m5b_main.o)) \
-	$(if $(filter 1,$(PMP_M5C)),$(if $(filter 1,$(RELEASE)),,pmp_m5c.o)) \
-	$(if $(filter 1,$(WLAN_BOOT)),wlan_boot.o fwpin.o wlan_dart.o wlan_vcfg.o wlan_msi.o $(if $(filter 1,$(USBPT)),,usbpt_dart.o) apcie_smc_gp13.o apcie_smc_pwr.o apcie_smcfn.o apcie_t6050_bringup.o apcie_t6050_ctrl.o apcie_t6050_params.o apcie_t6050_params_adt.o apcie_t6050_ps.o apcie_tunables.o) \
-	$(if $(filter 1,$(WLAN_UP)),wlan_up.o apcie_smc_gp13.o apcie_smc_pwr.o apcie_smcfn.o apcie_t6050_bringup.o apcie_t6050_ctrl.o apcie_t6050_params.o apcie_t6050_params_adt.o apcie_t6050_ps.o apcie_tunables.o) \
+	$(if $(filter 1,$(PMP_M5B)),$(if $(filter 1,$(RELEASE)),,soc/t6050/pmp_m5b_main.o)) \
+	$(if $(filter 1,$(PMP_M5C)),$(if $(filter 1,$(RELEASE)),,soc/t6050/pmp_m5c.o)) \
+	$(if $(filter 1,$(WLAN_BOOT)),wlan_boot.o fwpin.o wlan_dart.o wlan_vcfg.o wlan_msi.o $(if $(filter 1,$(USBPT)),,usbpt_dart.o) apcie_smc_gp13.o apcie_smc_pwr.o apcie_smcfn.o soc/t6050/apcie_t6050_bringup.o soc/t6050/apcie_t6050_ctrl.o soc/t6050/apcie_t6050_params.o soc/t6050/apcie_t6050_params_adt.o soc/t6050/apcie_t6050_ps.o apcie_tunables.o) \
+	$(if $(filter 1,$(WLAN_UP)),wlan_up.o apcie_smc_gp13.o apcie_smc_pwr.o apcie_smcfn.o soc/t6050/apcie_t6050_bringup.o soc/t6050/apcie_t6050_ctrl.o soc/t6050/apcie_t6050_params.o soc/t6050/apcie_t6050_params_adt.o soc/t6050/apcie_t6050_ps.o apcie_tunables.o) \
 	sart.o \
 	sep.o \
 	sio.o \
 	smc.o \
-	$(if $(or $(filter 1,$(SMC_INIT_PROBE)),$(filter 1,$(CPUPERF_GUARD))),smc_proto.o smc_engine.o smc_value.o cpuperf_guard.o cpuperf_psc.o cpuperf_psc_hw.o cpuperf_t6050.o cpuperf_policy.o cpuperf_plan.o cpuperf_raise.o cpuperf_greq.o smc_xport_mbox.o smc_session.o smc_probe.o cpuperf_boot.o cpuperf_svc.o cpuperf_tick.o$(if $(filter 1,$(CPUPERF_FANS)), fanctl.o fanctl_hw.o)$(if $(filter 1,$(SMC_RESTART)), smc_restart.o smc_restart_core.o)$(if $(filter 1,$(CPUPERF_SMC_POKE)), smcpoke.o smcpoke_hw.o)$(if $(filter 1,$(SMC_TELEM)), smc_telem.o el2_smctelem.o)) \
+	$(if $(or $(filter 1,$(SMC_INIT_PROBE)),$(filter 1,$(CPUPERF_GUARD))),smc_proto.o smc_engine.o smc_value.o cpuperf_guard.o cpuperf_psc.o cpuperf_psc_hw.o soc/t6050/cpuperf_t6050.o cpuperf_policy.o cpuperf_plan.o cpuperf_raise.o cpuperf_greq.o smc_xport_mbox.o smc_session.o smc_probe.o cpuperf_boot.o cpuperf_svc.o cpuperf_tick.o$(if $(filter 1,$(CPUPERF_FANS)), fanctl.o fanctl_hw.o)$(if $(filter 1,$(SMC_RESTART)), smc_restart.o smc_restart_core.o)$(if $(filter 1,$(CPUPERF_SMC_POKE)), smcpoke.o smcpoke_hw.o)$(if $(filter 1,$(SMC_TELEM)), smc_telem.o el2_smctelem.o)) \
 	smp.o \
 	spmi.o \
 	ui_gfx.o \
@@ -1513,9 +1513,9 @@ all: build/$(TARGET) build/$(TARGET_RAW)
 clean:
 	rm -rf build/* build/.deps
 format:
-	$(CLANG_FORMAT) -i src/*.c src/chickens/*.c src/dcp/*.c src/hv/*.c src/math/*.c src/*.h src/dcp/*.h src/hv/*.h src/math/*.h sysinc/*.h
+	$(CLANG_FORMAT) -i src/*.c src/chickens/*.c src/dcp/*.c src/hv/*.c src/math/*.c src/soc/*/*.c src/*.h src/dcp/*.h src/hv/*.h src/math/*.h src/soc/*/*.h sysinc/*.h
 format-check:
-	$(CLANG_FORMAT) --dry-run --Werror src/*.c src/chickens/*.c src/dcp/*.c src/hv/*.c src/math/*.c src/*.h src/dcp/*.h src/hv/*.h src/math/*.h sysinc/*.h
+	$(CLANG_FORMAT) --dry-run --Werror src/*.c src/chickens/*.c src/dcp/*.c src/hv/*.c src/math/*.c src/soc/*/*.c src/*.h src/dcp/*.h src/hv/*.h src/math/*.h src/soc/*/*.h sysinc/*.h
 rustfmt:
 	cd rust && cargo fmt
 rustfmt-check:

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Sasha Kot
 /* The monitor binding of `pmp-m5c` (dbg_mon.c under PMP_M5C, not RELEASE): the group is built with -DPMP_M5C
  * -DPMP_M5B and includes test_mon.c for its fixture, so the real command runs over fake_mem.c. The main-core half
- * is the real src/pmp_m5c.c linked into the group with a scripted fake firmware at the rtkit layer: the test serves
+ * is the real src/soc/t6050/pmp_m5c.c linked into the group with a scripted fake firmware at the rtkit layer: the test serves
  * the posted DBG_CMD_PMP_M5C_START by building the pump IO seams over the fake (scripted EP-0x20 messages, captured
  * replies, DVA mappings, alloc) and running pmp_m5c_main_run exactly like dbg_main.c's dispatcher does. The fake PMP
  * SRAM image carries the KC boot of the M5A-validated layout with the six macOS-parity tags (all at their default
@@ -15,7 +15,7 @@
 #include "asc.h"
 #include "dart.h"
 #include "iova.h"
-#include "pmp_m5c.h"
+#include "soc/t6050/pmp_m5c.h"
 #include "rtkit.h"
 
 static u8 mc_sram[0x100000];

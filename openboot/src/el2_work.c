@@ -26,7 +26,7 @@
 #include "../build/build_cfg.h" /* RELEASE */
 #include "dbg/dbg_config.h"     /* PMP_M5C */
 #if defined(PMP_M5C) && !defined(RELEASE)
-#include "pmp_m5c.h"
+#include "soc/t6050/pmp_m5c.h"
 #define EL2_WORK_PMP_SVC 1
 #endif
 #endif

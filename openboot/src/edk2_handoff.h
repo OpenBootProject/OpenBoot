@@ -157,7 +157,7 @@
 #define CPPC_HANDOFF_MAX_IDX_P  18U
 
 // OPENBOOT_CPUPERF_CLUSTER.CeilingIndex of every cluster: the guard ceiling index (D§5.3.3), equal to CPUPERF_CEIL_IDX
-// (openboot/src/cpuperf_t6050.h; uefi_launch.c asserts the equality in CPUPERF_EXT images).
+// (openboot/src/soc/t6050/cpuperf_t6050.h; uefi_launch.c asserts the equality in CPUPERF_EXT images).
 #define CPUPERF_HANDOFF_CEIL_IDX  4U
 
 typedef struct {

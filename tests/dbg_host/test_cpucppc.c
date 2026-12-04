@@ -8,7 +8,7 @@
 #include "cpuperf_plan.h"
 #include "cpuperf_policy.h"
 #include "cpuperf_psc.h"
-#include "cpuperf_t6050.h"
+#include "soc/t6050/cpuperf_t6050.h"
 #include <string.h>
 
 static const u64 PSC_PA[3] = {0x210e20020ULL, 0x211e20020ULL, 0x212e20020ULL};

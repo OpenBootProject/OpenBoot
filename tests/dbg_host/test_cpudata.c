@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Sasha Kot
 /* test_cpudata.c: T6050 cluster data, table check, convention check, P-raise rule. */
 #include "dbg_test.h"
-#include "cpuperf_t6050.h"
+#include "soc/t6050/cpuperf_t6050.h"
 #include "cpuperf_guard.h"
 #include <string.h>
 

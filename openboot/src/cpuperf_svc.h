@@ -37,7 +37,7 @@
 #include "cpuperf_policy.h"
 #include "cpuperf_psc.h"
 #include "cpuperf_status.h"
-#include "cpuperf_t6050.h"
+#include "soc/t6050/cpuperf_t6050.h"
 #include "smc_engine.h"
 #include "tsens_gts.h"
 

@@ -5,7 +5,7 @@
  * the write set extends M5B's two tags to the macOS-parity sextet, each stored only when its current LE value
  * differs: DIDB=0x0000000c, DIVD=1, _CMP=1, VCMP=1, BCMP=1, MCMP=1000000. Every other tag — PACD/PMC_/PMCV/PMCB/
  * PMCX/CVAR, the live dApC/dArW patches — is untouched. No IO here: the firmware binding in dbg_mon.c supplies the
- * guarded reads, the at most six stores and the mailbox post; the main core owns the protocol (src/pmp_m5c.c). */
+ * guarded reads, the at most six stores and the mailbox post; the main core owns the protocol (src/soc/t6050/pmp_m5c.c). */
 
 #ifndef DBG_PMP_M5C_H
 #define DBG_PMP_M5C_H

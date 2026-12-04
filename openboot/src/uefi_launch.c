@@ -36,7 +36,7 @@
 #include "cpuperf_tick.h" /* CPUPERF_TICK_HOSTED: which runtime host the launch precondition asks for (design.md 26.6) */
 #endif
 #ifdef CPUPERF_EXT
-#include "cpuperf_t6050.h"
+#include "soc/t6050/cpuperf_t6050.h"
 _Static_assert(CPUPERF_HANDOFF_CEIL_IDX == CPUPERF_CEIL_IDX, "handoff CeilingIndex must equal the guard ceiling index (D§5.3.3)");
 #endif
 #ifdef KD_VUART

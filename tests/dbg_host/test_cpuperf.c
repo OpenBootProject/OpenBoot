@@ -6,7 +6,7 @@
 #include "dbg_test.h"
 #include "cpuperf_policy.h"
 #include "cpuperf_psc.h"
-#include "cpuperf_t6050.h"
+#include "soc/t6050/cpuperf_t6050.h"
 #include "fake_psc.h"
 #include <string.h>
 

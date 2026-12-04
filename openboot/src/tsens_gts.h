@@ -33,7 +33,7 @@
 
 #include "types.h"
 #include "cpuperf_guard.h"
-#include "tsens_t6050.h"
+#include "soc/t6050/tsens_t6050.h"
 
 #define GTS_NCLUSTER 3u           /* out[] order = TSENS_MACC0, TSENS_MACC1, TSENS_PACC (tsens_t6050.h) */
 #define GTS_ROUND_MS 1000u        /* a round starts at most every 1000 ms (design 23.2 G-TS) */

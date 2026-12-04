@@ -7,7 +7,7 @@
 #include "dbg/dbg_guard.h"
 #include "dbg/dbg_hwprobe.h"
 #include "ptd_decode.h"
-#include "tsens_t6050.h"
+#include "soc/t6050/tsens_t6050.h"
 #include "fake_mem.h"
 #include <stdio.h>
 #include <string.h>

@@ -7,7 +7,7 @@
 #include "dbg/dbg_agxpwr.h" /* AGXPWR_PS_GFX / AGXPWR_PS_ACTUAL / AGXPWR_PS_ON / AGXPWR_GPU_WIN: the PROVEN addresses and the on rule */
 #include "adt.h"
 #include "ptd_decode.h"
-#include "tsens_t6050.h"
+#include "soc/t6050/tsens_t6050.h"
 #include "agx_crash.h"
 #include "agx_diag_fmt.h" /* the text of the crash log and the ring tail, shared with the Windows driver (win/agxkmd/core) */
 #include <stdarg.h>

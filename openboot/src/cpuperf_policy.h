@@ -76,7 +76,7 @@
 #include "cpuperf_guard.h"
 #include "cpuperf_plan.h"
 #include "cpuperf_psc.h"
-#include "cpuperf_t6050.h"
+#include "soc/t6050/cpuperf_t6050.h"
 
 struct cpuperf_status;
 

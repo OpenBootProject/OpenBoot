@@ -39,7 +39,7 @@ volatile u32 memdvfs_gpu_irq_count;
 
 #if defined(MEMDVFS) && !defined(DBG_HOST)
 #include "adt.h"
-#include "cpuperf_t6050.h"
+#include "soc/t6050/cpuperf_t6050.h"
 #include "devident.h"
 #include "el2_vcpu.h"
 #include "iodev.h"

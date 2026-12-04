@@ -41,7 +41,7 @@
 #include "cpuperf_guard.h"
 #include "cpuperf_policy.h"
 #include "cpuperf_svc.h"
-#include "cpuperf_t6050.h"
+#include "soc/t6050/cpuperf_t6050.h"
 
 #define CPUPERF_BIAS_MAX_MC 100000 /* `cpuperf bias` takes -100000 .. 100000 */
 #define CPUPERF_RAISE_SPIN_US 2000u /* bounded wait for the store to leave BUSY (a command may wait; the launch's design bound is 400 us) */
