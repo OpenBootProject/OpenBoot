@@ -96,6 +96,14 @@ profile line with the lab hold, the key-set line equal to the lab set, the
 `wlan: fw ok src=esp pin=slot`. Then `obinstall verify` must pass. On failure
 run the carrier's rollback script in the same 1TR visit.
 
+A release object writes no disk log. For the adopting stub, `obinstall verify` and
+`obinstall remove-legacy` therefore take the boot proof from the output directory of
+`live-adopt.sh s8` (`--boot-proof <dir>`): its report must end in
+`GATE live-adopt-s8: PASS` and `gatelines.txt` must hold the `gate g4c1: PASS` verdict
+with the stub's id8 in the `obslot` line. Without `--boot-proof` the strict disk-log
+check runs (a build that writes the log); it does not check the `wlan:` line, which is
+printed after the last disk-log sync of the boot path.
+
 ## G4c1: a fresh stub next to the legacy group
 
 Entry: G4b passed; stage-1 partitioning, the prediction gate, `accept-apple`

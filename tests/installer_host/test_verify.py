@@ -70,7 +70,6 @@ class T(unittest.TestCase):
             "log-obslot": dict(log=LOG.replace("id=a1b2c3d4", "id=00000000")),
             "log-window": dict(log=LOG.replace("0x2000", "0x3000")),
             "log-mtfw": dict(log=LOG.replace("mtfw: load ok src=slot", "mtfw: load refused")),
-            "log-wlan": dict(log=LOG.replace("pin=slot", "no-pin")),
             "log-keyset": dict(log=LOG.replace("pk=aa", "pk=zz")),
             "apple-set": dict(apple=(False, False)),
         }
@@ -95,7 +94,7 @@ class T(unittest.TestCase):
         rc, ch = self.go(seal=s, log="")
         self.assertEqual(rc, 0)
         st = self.status(ch)
-        for n in ("log-obslot", "log-window", "log-mtfw", "log-wlan", "log-keyset"):
+        for n in ("log-obslot", "log-window", "log-mtfw", "log-keyset"):
             self.assertEqual(st[n], "na")
         self.assertTrue(any("no log" in l for l in self.out))
 

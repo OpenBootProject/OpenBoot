@@ -182,7 +182,7 @@ class Stage1(AdoptFlow):
     def test_winprep_adopt_writes_nothing(self):
         self.assertEqual(self.go_adopt(), 0, self.text())
         self.assertEqual(self.listing(self.esp), self.esp_before)
-        self.assertEqual(self.esp_ops.readonly, [True])  # mounted read-only
+        self.assertEqual(self.esp_ops.readonly, [True, True])  # mounted read-only: the pre-write check and the recheck
         self.assertEqual(self.esp_ops.events[-1][0], "unmount")
         self.assertFalse(os.path.exists(os.path.join(self.tmp.name, "repair")))
         self.assertEqual([a for a in self.nv if "=" in a[-1] and "ob-apple-accept" not in a[-1]], [])  # no NVRAM write but the accept
@@ -194,9 +194,10 @@ class Stage1(AdoptFlow):
         os.remove(os.path.join(self.esp, "EFI", "OpenBoot", "fw", N1_NAME))
         self.esp_before = self.listing(self.esp)
         rc = self.go_adopt()
-        self.assertEqual(rc, 4, self.text())
-        self.assertIn("STOPPED at ob:winprep", self.text())
+        self.assertEqual(rc, 2, self.text())  # refused in prepare(): before the partition write
         self.assertIn("has no %s" % N1_NAME, self.text())
+        self.assertIn("nothing was written", self.text())
+        self.assertEqual(self.disk.writes, 0)
         self.assertEqual(self.listing(self.esp), self.esp_before)
         self.assertEqual(self.esp_ops.events[-1][0], "unmount")
         self.assertFalse(state.load(self.state).get("esp_prepared"))
@@ -207,8 +208,9 @@ class Stage1(AdoptFlow):
             f.write(b"something else")
         self.esp_before = self.listing(self.esp)
         rc = self.go_adopt()
-        self.assertEqual(rc, 4, self.text())
+        self.assertEqual(rc, 2, self.text())
         self.assertIn("hashes to", self.text())
+        self.assertEqual(self.disk.writes, 0)
         self.assertEqual(self.listing(self.esp), self.esp_before)
 
     def test_trackpad_blob_of_the_bundle_must_equal_the_source_slots(self):
@@ -235,7 +237,12 @@ class Stage1(AdoptFlow):
     def test_resume_does_not_reseal_or_rebuild(self):
         orig = hk.winprep.verify_pin
 
+        calls = []
+
         def boom(*a, **k):
+            calls.append(1)
+            if len(calls) == 1:  # the pre-write check passes; the recheck after the write fails
+                return orig(*a, **k)
             raise hk.winprep.WinprepError("simulated failure")
         hk.winprep.verify_pin = boom
         try:

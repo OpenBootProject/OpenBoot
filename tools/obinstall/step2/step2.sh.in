@@ -126,13 +126,52 @@ do_kmutil() {
     done
 }
 
+# post_check <expected class> <description>: the policy's coih names exactly one installed object and its class is the expected one
+post_check() {
+    coih=$(bputil -d -v "$VGID" </dev/null 2>&1 | grep coih)
+    res coih "$coih"
+    if ! ob_find_installed; then
+        res status coih-mismatch
+        echo "COIH MISMATCH: the policy says [$coih] but no single kernelcache.custom file carries that suffix (found ${n:-0}). Check by hand; do not reboot into it."
+        exit 7
+    fi
+    nc=$(ob_classify "$OB_CUR")
+    [ "$nc" = "$1" ] || die 7 "POST-CHECK FAILED: $OB_CUR is $nc, expected $1. Do not reboot."
+    say "POST-CHECK OK: $OB_CUR carries $2, $coih"
+}
+
+# finish_volume: Asahi order, marker off, then the real SystemVersion.plist back (the hand-off had moved it to SystemVersion-disabled.plist)
+finish_volume() {
+    say "step 8/8: finish"
+    cs=$OB_VOL/System/Library/CoreServices
+    if [ -e "$OB_VOL/.IAPhysicalMedia" ]; then
+        mv -f "$OB_VOL/.IAPhysicalMedia" "$OB_VOL/IAPhysicalMedia-disabled.plist" || die 7 "FAILED: .IAPhysicalMedia could not be disabled"
+    fi
+    if [ -e "$cs/SystemVersion-disabled.plist" ]; then
+        mv -f "$cs/SystemVersion-disabled.plist" "$cs/SystemVersion.plist" || die 7 "FAILED: SystemVersion.plist restore"
+    fi
+    [ -f "$cs/SystemVersion.plist" ] || die 7 "FAILED: SystemVersion.plist is not on the volume"
+    grep -qF "$STUB_VER" "$cs/SystemVersion.plist" || say "note: SystemVersion.plist does not show \"$STUB_VER\" (REST_VER $REST_VER)"
+}
+
 # final kmutil failure: offer the rollback object when this install has one
 offer_rollback() {
     res branch failed
     if [ $have_rb = 1 ]; then
         echo "kmutil did not install the object. The rollback object ($RB_TAG, md5 $RB_MD5) is on this volume."
         if ask_typed rollback "Type rollback to install it, anything else leaves the volume as it is:"; then
-            if kmutil_once "$OBJDIR/rollback/$O"; then res rollback ok; echo "rollback object installed. Reboot."; else res rollback failed; echo "ROLLBACK FAILED: check by hand"; fi
+            if kmutil_once "$OBJDIR/rollback/$O"; then
+                res rollback ok
+                # the same post-check and volume finish as a normal install, so the stub does not stay "install media"
+                post_check "known:$RB_TAG" "the rollback object $RB_TAG (payload md5 $RB_MD5)"
+                finish_volume
+                res branch rollback
+                res status rollback-ok
+                echo "rollback object installed and checked."
+                ask_enter "Press Enter to reboot:"
+                ${OB_REBOOT:-reboot}
+                exit 0
+            else res rollback failed; echo "ROLLBACK FAILED: check by hand"; fi
         else
             res rollback declined
         fi
@@ -249,34 +288,13 @@ if [ $skip_kmutil = 0 ]; then
 fi
 
 say "step 7/8: post-check"
-if [ -z "$DRY" ]; then
-    coih=$(bputil -d -v "$VGID" </dev/null 2>&1 | grep coih)
-    res coih "$coih"
-    if ! ob_find_installed; then
-        res status coih-mismatch
-        echo "COIH MISMATCH: the policy says [$coih] but no single kernelcache.custom file carries that suffix (found ${n:-0}). Check by hand; do not reboot into it."
-        exit 7
-    fi
-    nc=$(ob_classify "$OB_CUR")
-    [ "$nc" = new ] || die 7 "POST-CHECK FAILED: $OB_CUR is $nc, expected the new object. Do not reboot."
-    say "POST-CHECK OK: $OB_CUR carries the object (payload md5 $OBJ_MD5), $coih"
-
-    say "step 8/8: finish"
-    # Asahi order: marker off, then the real SystemVersion.plist back (the hand-off had moved it to SystemVersion-disabled.plist)
-    cs=$OB_VOL/System/Library/CoreServices
-    if [ -e "$OB_VOL/.IAPhysicalMedia" ]; then
-        mv -f "$OB_VOL/.IAPhysicalMedia" "$OB_VOL/IAPhysicalMedia-disabled.plist" || die 7 "FAILED: .IAPhysicalMedia could not be disabled"
-    fi
-    if [ -e "$cs/SystemVersion-disabled.plist" ]; then
-        mv -f "$cs/SystemVersion-disabled.plist" "$cs/SystemVersion.plist" || die 7 "FAILED: SystemVersion.plist restore"
-    fi
-    [ -f "$cs/SystemVersion.plist" ] || die 7 "FAILED: SystemVersion.plist is not on the volume"
-    grep -qF "$STUB_VER" "$cs/SystemVersion.plist" || say "note: SystemVersion.plist does not show \"$STUB_VER\" (REST_VER $REST_VER)"
-    res status ok
-else
+if [ -n "$DRY" ]; then
     echo "OB_DRYRUN=1: dry run complete, nothing changed"
     exit 0
 fi
+post_check new "the new object (payload md5 $OBJ_MD5)"
+finish_volume
+res status ok
 ask_enter "Step 2 done. Press Enter to reboot:"
 ${OB_REBOOT:-reboot}
 exit 0

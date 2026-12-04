@@ -292,6 +292,20 @@ def adopt_source(ctx):
     return slot, bytes(raw)
 
 
+def _check_adopt_esp(ctx, src, n1):
+    """Reads before writes: the adopted area has exactly one ESP in the live table, and that ESP already holds the digest-named N1
+    file this bundle pins (mounted read-only, hashed, nothing written). Refuses here, before the stub is created; the same check
+    runs again after the write (`_winprep_adopt`) as a recheck."""
+    try:
+        esp = seal.area_esp(ctx.read_gpt(), (src["area_first"], src["area_last"]))
+    except seal.SealError as e:
+        raise HookError("the adopted area has no usable ESP: %s" % e)
+    try:
+        winprep.verify_pin(esp.unique, hashlib.sha256(n1).hexdigest(), ctx.esp_ops, ctx.run, ctx.disk, ctx.out)
+    except (winprep.WinprepError, devmap.DevmapError) as e:
+        raise HookError("adopt: %s" % e)
+
+
 def prepare(ctx):
     """Check and read every input of the install. Reads only; refuses with HookError before the first write."""
     if not ctx.release_dir:
@@ -321,6 +335,7 @@ def prepare(ctx):
         if src.get("tp") and src["tp"] != tp:  # the main object takes its trackpad blob from the slot: it must be this build's
             raise HookError("the trackpad blob of the pinned bundle differs from the one in the adopt source's slot; "
                             "the slot's blob would be carried into the new install, so nothing is written")
+        _check_adopt_esp(ctx, src, n1)
     rollback = None
     if ctx.rollback_object:
         if not ctx.adopt:
@@ -526,7 +541,7 @@ def fill_slot(ctx):
                 raise HookError("the planned area is not the adopt source's; nothing sealed")
             try:  # D-L2: a new install id; the new group's VGID; the carried window; the N1 pin of the release object's file
                 fields = seal.build_adopt(prep.adopt_slot, gpt, uuid.UUID(vgid).bytes_le, tp=prep.tp, n1=prep.n1, max_version=2,
-                                          out=lambda t: ctx.out("adopt: " + t))
+                                          out=lambda t: ctx.out("adopt: " + t), expect_added=[_created_guid(p, "stub")])
                 sealed, rec = seal.finish(prep.obj, fields, gpt, prep.keyset, line)
             except seal.SealError as e:
                 raise HookError("adopt seal refused: %s" % e)

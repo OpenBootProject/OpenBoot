@@ -59,8 +59,10 @@ def installed_payload_md5(vgid, coih_words, run=subprocess.run, preboot=None):
     return hashlib.md5(b[WRAP:WRAP + PAYLOAD]).hexdigest()
 
 
-def run_verify(seal, run=subprocess.run, read_log=None, read_installed=None, apple_state=None, out=print):
-    """Returns (exit code, [Check]). read_log() -> OBLLLOG text of the last boot (root, raw read); apple_state() -> (equal: bool, accept_present: bool)."""
+def run_verify(seal, run=subprocess.run, read_log=None, read_installed=None, apple_state=None, out=print, boot_proof=None):
+    """Returns (exit code, [Check]). read_log() -> OBLLLOG text of the last boot (root, raw read); apple_state() -> (equal: bool, accept_present: bool).
+    boot_proof: the output directory of the s8 gate (boot_proof.py); when given it replaces the disk-log checks (a release object
+    writes no disk log) and the log is not read."""
     checks = []
     vgid = seal["vgid"]
 
@@ -92,8 +94,13 @@ def run_verify(seal, run=subprocess.run, read_log=None, read_installed=None, app
                 bad.append("%s=%r (want %r)" % (k, got, v))
         checks.append(Check("nvram-defaults", "fail" if bad else "pass", "; ".join(bad)))
 
-    log_names = ("log-obslot", "log-window", "log-mtfw", "log-wlan", "log-keyset")
-    if int(seal["mode"]) == 1:
+    # no log-wlan: `wlan: fw ok` is printed after the last disk-log sync of the boot path, so a disk log can never hold it
+    log_names = ("log-obslot", "log-window", "log-mtfw", "log-keyset")
+    if boot_proof:
+        import boot_proof as bp
+        ok, why = bp.check(boot_proof, seal["install_id8"])
+        checks.append(Check("boot-proof", "pass" if ok else "fail", why))
+    elif int(seal["mode"]) == 1:
         for n in log_names:
             checks.append(Check(n, "na", "no log"))
     else:
@@ -102,14 +109,13 @@ def run_verify(seal, run=subprocess.run, read_log=None, read_installed=None, app
             log_err = ""
         except Exception as e:  # noqa: BLE001 - any reader failure is a failed check, never a crash
             text, log_err = "", "log unreadable: %s" % e
-        i = text.rfind("obslot:")
+        i = text.rfind("obslot: id=")
         tail = text[i:] if i >= 0 else ""
         lines = [l.strip() for l in tail.splitlines()]
         want = (
             ("log-obslot", "obslot: id=%s vgid=ok mode=%s src=measured" % (seal["install_id8"], seal["mode"])),
             ("log-window", seal["window_line"]),
             ("log-mtfw", "mtfw: load ok src=slot"),
-            ("log-wlan", "wlan: fw ok src=esp pin=slot"),
             ("log-keyset", seal["keyset_line"]),
         )
         for n, w in want:
@@ -180,6 +186,8 @@ def default_readers(run, vgid, slot_reader=None, gpt_reader=None):
 def main(argv, run=subprocess.run, out=print, read_log=None, apple_state=None, read_installed=None):
     ap = argparse.ArgumentParser(prog="obinstall verify")
     ap.add_argument("--seal", required=True, help="seal.json of the install")
+    ap.add_argument("--boot-proof", default=None, metavar="DIR",
+                    help="output directory of `live-adopt.sh s8` (its PASS report names the install id); replaces the disk-log checks")
     a = ap.parse_args(argv)
     try:
         with open(a.seal) as f:
@@ -194,7 +202,7 @@ def main(argv, run=subprocess.run, out=print, read_log=None, apple_state=None, r
         d_log, d_state = default_readers(run, seal["vgid"])
         read_log = read_log or d_log
         apple_state = apple_state or d_state
-    return run_verify(seal, run, read_log, read_installed, apple_state, out)[0]
+    return run_verify(seal, run, read_log, read_installed, apple_state, out, boot_proof=a.boot_proof)[0]
 
 
 if __name__ == "__main__":
