@@ -177,6 +177,47 @@ class Cli(unittest.TestCase):
         self.assertEqual(r.returncode, 2)
 
 
+class Pinned(Cli):
+    """--bundle and --preboot take firmware only on an allow-list hit."""
+
+    def setUp(self):
+        super().setUp()
+        self.b = os.path.join(self.d.name, "bundle")
+        os.makedirs(os.path.join(self.b, "Firmware", "Centauri"))
+        for rel, data in (("J716s_Multitouch.im4p", F.im4p("mtfw", F.mtfw_payload())),
+                          ("Centauri/ftab.bin", self.ftab), ("Centauri/centauri.j716sap.im4m", self.tick)):
+            with open(os.path.join(self.b, "Firmware", rel), "wb") as f:
+                f.write(data)
+
+    def run_src(self, flag, *extra):
+        return subprocess.run([sys.executable, "-I", os.path.join(TOOL, "obfwextract.py"), flag, self.b,
+                               "--board", "j716s", "--out", self.out, *extra], capture_output=True, text=True)
+
+    def test_bundle_allow_hit(self):
+        tp, n1 = self.src_digests()
+        r = self.run_src("--bundle", "--allow", self.allow_file([tp], [n1]), "--macos-build", "TESTBUILD")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue(os.path.isfile(os.path.join(self.out, "n1-ftab.bin")))
+
+    def test_bundle_needs_allow_list(self):
+        r = self.run_src("--bundle")
+        self.assertEqual(r.returncode, 2)
+        self.assertFalse(os.path.exists(os.path.join(self.out, "tp-mtfw.bin")))
+
+    def test_fw_fallback_only_on_allow_hit(self):
+        os.makedirs(os.path.join(self.b, "restore"))
+        os.rename(os.path.join(self.b, "Firmware"), os.path.join(self.b, "restore", "Firmware"))
+        r = self.run_src("--preboot")
+        self.assertEqual(r.returncode, 2)
+        miss = self.allow_file([], [])
+        r = self.run_src("--preboot", "--allow", miss, "--macos-build", "TESTBUILD", "--accept-unlisted")
+        self.assertEqual(r.returncode, 2, r.stdout)
+        self.assertIn("refused not-allowed", r.stdout)
+        tp, n1 = self.src_digests()
+        r = self.run_src("--preboot", "--allow", self.allow_file([tp], [n1]), "--macos-build", "TESTBUILD")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+
 GOLD_TP = "./scratch/macos-m5-dump/restore/Firmware/J716s_Multitouch.im4p"
 GOLD_FTAB = "./scratch/kb-raw/centauri-boot-blob/ftab-j716s-with-manifest.bin"
 GOLD_DIR = "./scratch/macos-m5-dump/boot-firmware/firmware/Centauri"
