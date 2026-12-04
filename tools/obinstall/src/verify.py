@@ -97,7 +97,11 @@ def run_verify(seal, run=subprocess.run, read_log=None, read_installed=None, app
         for n in log_names:
             checks.append(Check(n, "na", "no log"))
     else:
-        text = read_log() if read_log else ""
+        try:
+            text = read_log() if read_log else ""
+            log_err = ""
+        except Exception as e:  # noqa: BLE001 - any reader failure is a failed check, never a crash
+            text, log_err = "", "log unreadable: %s" % e
         i = text.rfind("obslot:")
         tail = text[i:] if i >= 0 else ""
         lines = [l.strip() for l in tail.splitlines()]
@@ -110,15 +114,21 @@ def run_verify(seal, run=subprocess.run, read_log=None, read_installed=None, app
         )
         for n, w in want:
             if i < 0:
-                checks.append(Check(n, "fail", "no obslot line in the log"))
+                checks.append(Check(n, "fail", log_err or ("no obslot line in the log (%s)" % w)))
             else:
                 checks.append(Check(n, "pass" if any(w in l for l in lines) else "fail", w))
 
     if apple_state is None:
         checks.append(Check("apple-set", "fail", "no reader"))
     else:
-        equal, accepted = apple_state()
-        if equal:
+        try:
+            equal, accepted = apple_state()
+            state_err = ""
+        except Exception as e:  # noqa: BLE001
+            equal, accepted, state_err = False, False, "apple set unreadable: %s" % e
+        if state_err:
+            checks.append(Check("apple-set", "fail", state_err))
+        elif equal:
             checks.append(Check("apple-set", "pass", "equals the slot's set"))
         elif accepted:
             checks.append(Check("apple-set", "pass", "differs, accept value present"))
@@ -130,6 +140,41 @@ def run_verify(seal, run=subprocess.run, read_log=None, read_installed=None, app
     failed = [c.name for c in checks if c.status == "fail"]
     out("verify: %s" % ("FAIL (%s)" % ", ".join(failed) if failed else "PASS"))
     return (1 if failed else 0), checks
+
+
+def default_readers(run, vgid, slot_reader=None, gpt_reader=None):
+    """(read_log, apple_state) over the real system, both read-only. The install's slot is read once, from the object the
+    group's policy names (coih) in the group's own Preboot (accept._find_slot); the log partition comes from the slot's log GUID."""
+    import accept
+    import oblog
+    slot_reader = slot_reader or accept.read_slot
+    gpt_reader = gpt_reader or accept.read_gpt
+    cache = []
+
+    def slot():
+        if not cache:
+            cache.append(accept._find_slot(run, vgid, slot_reader))
+        return cache[0]
+
+    def read_log():
+        s = slot()
+        if s["log_guid"] == accept.ZERO16:
+            raise oblog.OblogError("the slot names no log partition")
+        return oblog.read_newest_block(s["log_guid"], run)
+
+    def apple_state():
+        s = slot()
+        g = gpt_reader(run)
+        if not accept.diff_lines(s, g):
+            return True, False
+        try:
+            sha, _ = accept.evaluate(s, g)
+        except accept.Refused:
+            return False, False  # a rule other than the Apple-set rule fails: not acceptable, no accept can help
+        want = accept.accept_value(s["install_id"], sha)
+        return False, accept.nv_get(run) == want
+
+    return read_log, apple_state
 
 
 def main(argv, run=subprocess.run, out=print, read_log=None, apple_state=None, read_installed=None):
@@ -145,6 +190,10 @@ def main(argv, run=subprocess.run, out=print, read_log=None, apple_state=None, r
     except (OSError, ValueError) as e:
         out("REFUSED: %s" % e)
         return 2
+    if read_log is None or apple_state is None:
+        d_log, d_state = default_readers(run, seal["vgid"])
+        read_log = read_log or d_log
+        apple_state = apple_state or d_state
     return run_verify(seal, run, read_log, read_installed, apple_state, out)[0]
 
 
