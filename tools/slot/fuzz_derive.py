@@ -59,6 +59,9 @@ def layout(rng):
     geo = G.Geometry(NSZE)
     slot = dict(empty=False, mode=2, vgid=b"\x31" * 16, disk_guid=b"\x77" * 16, nsze=NSZE, lba_bytes=4096,
                 nguid=geo.nguid, eui64=geo.eui64, area_first=af, area_last=al, apple_entries=list(ents), **slot_log)
+    if rng.random() < 0.5:  # a version 2 slot: pinned N1 digest and ESP (the parser takes both versions; the window verdict ignores them)
+        slot.update(version=2, n1_size=rng.randint(1, 1 << 20), n1_sha256=bytes(rng.randrange(1, 256) for _ in range(32)),
+                    esp_guid=bytes(rng.randrange(1, 256) for _ in range(16)))
     return slot, view, geo, ents + win + log
 
 

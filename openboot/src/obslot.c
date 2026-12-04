@@ -42,10 +42,13 @@ static bool fields(const u8 *p, u32 size, struct obslot_view *v)
 {
     u32 n;
     u8 sha[SHA256_LEN];
+    u32 rsv;
 
     if (v->flags != 0)
         return false;
-    if (rd32(p + OBSLOT_OFF_RSV0) || rd32(p + OBSLOT_OFF_RSV1) || !all_zero(p + OBSLOT_OFF_RSV2, OBSLOT_FIXED_SIZE - OBSLOT_OFF_RSV2))
+    rsv = v->version >= 2 ? OBSLOT_OFF_RSV3 : OBSLOT_OFF_RSV2;
+
+    if (rd32(p + OBSLOT_OFF_RSV0) || rd32(p + OBSLOT_OFF_RSV1) || !all_zero(p + rsv, OBSLOT_FIXED_SIZE - rsv))
         return false;
     if (!all_zero(p + size, OBSLOT_REGION_SIZE - size))
         return false;
@@ -101,6 +104,20 @@ static bool fields(const u8 *p, u32 size, struct obslot_view *v)
             return false;
         v->tp = p + v->tp_off;
     }
+    v->n1_size = 0;
+    memset(v->n1_sha256, 0, 32);
+    memset(v->esp_guid, 0, 16);
+    if (v->version >= 2) {
+        v->n1_size = rd32(p + OBSLOT_OFF_N1SIZE);
+        memcpy(v->n1_sha256, p + OBSLOT_OFF_N1SHA, 32);
+        memcpy(v->esp_guid, p + OBSLOT_OFF_ESPGUID, 16);
+        if (v->n1_size) {
+            if (all_zero(v->n1_sha256, 32) || all_zero(v->esp_guid, 16))
+                return false;
+        } else if (!all_zero(v->n1_sha256, 32) || !all_zero(v->esp_guid, 16)) {
+            return false;
+        }
+    }
     memcpy(v->sealed_by, p + OBSLOT_OFF_SEALED, 32);
     if (v->sealed_by[31] != 0)
         return false;
@@ -122,7 +139,7 @@ enum obslot_rc obslot_parse(const u8 *p, u64 avail, struct obslot_view *out)
     if (memcmp(p, OBSLOT_MAGIC, 8))
         return OBSLOT_BAD_MAGIC;
     v.version = rd32(p + OBSLOT_OFF_VERSION);
-    if (v.version != OBSLOT_VERSION)
+    if (v.version != OBSLOT_VERSION && v.version != OBSLOT_VERSION_V1)
         return OBSLOT_BAD_VERSION;
     size = rd32(p + OBSLOT_OFF_SIZE);
     if (size < OBSLOT_FIXED_SIZE + SHA256_LEN || size > OBSLOT_REGION_SIZE || size > avail)
@@ -133,7 +150,7 @@ enum obslot_rc obslot_parse(const u8 *p, u64 avail, struct obslot_view *out)
     if (avail < OBSLOT_REGION_SIZE)
         return OBSLOT_BAD_SIZE; /* the zero tail behind `size` is part of the region */
     memset(&v, 0, sizeof v);
-    v.version = OBSLOT_VERSION;
+    v.version = rd32(p + OBSLOT_OFF_VERSION);
     v.size = size;
     v.flags = rd32(p + OBSLOT_OFF_FLAGS);
     if (!fields(p, size, &v))

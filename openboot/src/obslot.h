@@ -14,7 +14,11 @@
  *   2180 apple_sha256[32] (sha256 of the first apple_count entries, concatenated)
  *   2212 log_guid[16]           2228 reserved u32 = 0     2232 u64 log_first   2240 u64 log_last   (all zero unless mode == 2)
  *   2248 u32 tp_off  2252 u32 tp_size (<= OBSLOT_TP_MAX; 0 = none, then tp_off and tp_sha256 are zero)
- *   2256 tp_sha256[32]          2288 sealed_by[32] (NUL terminated)       2320 reserved, zero, up to OBSLOT_FIXED_SIZE
+ *   2256 tp_sha256[32]          2288 sealed_by[32] (NUL terminated)
+ *   version 1: 2320 reserved, zero, up to OBSLOT_FIXED_SIZE
+ *   version 2: 2320 u32 n1_size (0 = no pinned N1 firmware file)   2324 n1_sha256[32]   2356 esp_guid[16]   2372 reserved, zero, up to OBSLOT_FIXED_SIZE
+ *              n1_size != 0 requires a nonzero n1_sha256 and a nonzero esp_guid; n1_size == 0 requires both zero (one source of truth, no flags).
+ *              The parser accepts versions 1 and 2; a v1 slot reads as "no N1" (n1_size 0). Older parsers refuse v2 with slot-version.
  *   OBSLOT_FIXED_SIZE (0x4000) the area for blobs (the trackpad image at tp_off >= OBSLOT_FIXED_SIZE)
  *   size-32 trailer: sha256 of the `size` - 32 bytes before it. `size` is OBSLOT_FIXED_SIZE + 32 .. OBSLOT_REGION_SIZE; the region after `size` is zero.
  * mode: 0 readonly, 1 window, 2 window + log. A mode 0 slot is valid (it only records the install) and never opens a window. */
@@ -25,7 +29,8 @@
 #include "types.h"
 
 #define OBSLOT_MAGIC       "OBSLOT01"
-#define OBSLOT_VERSION     1u
+#define OBSLOT_VERSION     2u /* written by the installer; the parser also accepts OBSLOT_VERSION_V1 */
+#define OBSLOT_VERSION_V1  1u
 #define OBSLOT_REGION_SIZE 0x40000u /* fdpkg.h FDPKG_SLOT_SIZE */
 #define OBSLOT_FIXED_SIZE  0x4000u
 #define OBSLOT_TP_MAX      (OBSLOT_REGION_SIZE - OBSLOT_FIXED_SIZE)
@@ -61,7 +66,11 @@
 #define OBSLOT_OFF_TPSIZE   2252u
 #define OBSLOT_OFF_TPSHA    2256u
 #define OBSLOT_OFF_SEALED   2288u
-#define OBSLOT_OFF_RSV2     2320u
+#define OBSLOT_OFF_RSV2     2320u /* version 1: start of the reserved zero area */
+#define OBSLOT_OFF_N1SIZE   2320u /* version 2 */
+#define OBSLOT_OFF_N1SHA    2324u
+#define OBSLOT_OFF_ESPGUID  2356u
+#define OBSLOT_OFF_RSV3     2372u /* version 2: start of the reserved zero area */
 
 struct obslot_view {
     u32 version, size, flags;
@@ -77,6 +86,8 @@ struct obslot_view {
     u32 tp_off, tp_size;
     u8 tp_sha256[32];
     const u8 *tp; /* the trackpad image inside the parsed buffer, NULL without one */
+    u32 n1_size; /* version 2: size of the pinned N1 ftab file on the ESP, 0 = none (always 0 for a v1 slot) */
+    u8 n1_sha256[32], esp_guid[16];
     char sealed_by[32];
     u8 sha256[32]; /* the trailer */
 };

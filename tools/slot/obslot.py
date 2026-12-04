@@ -8,13 +8,16 @@ number of bytes the hash covers plus the trailer, the region after `size` is zer
 
 parse(bytes) -> dict | str : a dict (the slot fields, the keys of derive.py's slot plus the rest) or the reason name of the refusal:
 slot-empty slot-magic slot-version slot-size slot-hash slot-field.
+Versions 1 and 2 are parsed. Version 2 adds, at 2320, `n1_size` (u32), `n1_sha256` (32) and `esp_guid` (16); n1_size != 0 requires both nonzero, n1_size == 0
+requires both zero; a v1 slot parses with n1_size 0. pack(fields) writes version fields["version"] (default 1; 2 when n1_size is given).
 pack(fields) -> bytes : the region (always REGION_SIZE bytes). reseal(bytes, size=None) -> bytes : rewrite `size` and the trailer after a hand edit.
 """
 import hashlib
 import struct
 
 MAGIC = b"OBSLOT01"
-VERSION = 1
+VERSION = 2
+VERSION_V1 = 1
 REGION_SIZE = 0x40000
 FIXED_SIZE = 0x4000
 TP_MAX = REGION_SIZE - FIXED_SIZE
@@ -23,7 +26,7 @@ ENTRY = 128
 
 OFF = dict(version=8, size=12, flags=16, install_id=20, vgid=36, disk_guid=52, nguid=68, eui64=84, rsv0=92, nsze=96, lba_bytes=104, mode=108,
            area_first=112, area_last=120, apple_count=128, entries=132, apple_sha256=2180, log_guid=2212, rsv1=2228, log_first=2232,
-           log_last=2240, tp_off=2248, tp_size=2252, tp_sha256=2256, sealed_by=2288, rsv2=2320)
+           log_last=2240, tp_off=2248, tp_size=2252, tp_sha256=2256, sealed_by=2288, rsv2=2320, n1_size=2320, n1_sha256=2324, esp_guid=2356, rsv3=2372)
 assert OFF["entries"] + MAX_APPLE * ENTRY == OFF["apple_sha256"]
 
 ZERO = b"\0"
@@ -45,9 +48,22 @@ def pack(f: dict) -> bytes:
     if len(tp) > TP_MAX:
         raise ValueError("trackpad image over %d bytes" % TP_MAX)
     size = FIXED_SIZE + len(tp) + 32
+    ver = f.get("version", VERSION if f.get("n1_size") else VERSION_V1)
+    if ver not in (VERSION_V1, VERSION):
+        raise ValueError("version must be 1 or 2")
     b = bytearray(REGION_SIZE)
     b[0:8] = MAGIC
-    struct.pack_into("<III", b, OFF["version"], VERSION, size, f.get("flags", 0))
+    struct.pack_into("<III", b, OFF["version"], ver, size, f.get("flags", 0))
+    if ver == VERSION:
+        n1_size = f.get("n1_size", 0)
+        n1_sha, esp = f.get("n1_sha256", bytes(32)), f.get("esp_guid", bytes(16))
+        if len(n1_sha) != 32 or len(esp) != 16:
+            raise ValueError("n1_sha256 is 32 bytes, esp_guid is 16 bytes")
+        struct.pack_into("<I", b, OFF["n1_size"], n1_size)
+        b[OFF["n1_sha256"]:OFF["n1_sha256"] + 32] = n1_sha
+        b[OFF["esp_guid"]:OFF["esp_guid"] + 16] = esp
+    elif f.get("n1_size") or any(f.get("n1_sha256", b"")) or any(f.get("esp_guid", b"")):
+        raise ValueError("n1 fields need version 2")
     for k, n in (("install_id", 16), ("vgid", 16), ("disk_guid", 16), ("nguid", 16), ("eui64", 8)):
         v = f.get(k, bytes(n))
         if len(v) != n:
@@ -93,7 +109,8 @@ def parse(b: bytes):
         return "slot-size"
     if b[:8] != MAGIC:
         return "slot-magic"
-    if _u32(b, "version") != VERSION:
+    ver = _u32(b, "version")
+    if ver not in (VERSION_V1, VERSION):
         return "slot-version"
     size = _u32(b, "size")
     if size < FIXED_SIZE + 32 or size > REGION_SIZE or size > len(b):
@@ -103,9 +120,20 @@ def parse(b: bytes):
     if len(b) < REGION_SIZE:
         return "slot-size"
     b = bytes(b[:REGION_SIZE])
-    s = dict(empty=False, version=VERSION, size=size, flags=_u32(b, "flags"))
-    if s["flags"] or _u32(b, "rsv0") or _u32(b, "rsv1") or any(b[OFF["rsv2"]:FIXED_SIZE]) or any(b[size:]):
+    s = dict(empty=False, version=ver, size=size, flags=_u32(b, "flags"))
+    rsv = OFF["rsv3"] if ver == VERSION else OFF["rsv2"]
+    if s["flags"] or _u32(b, "rsv0") or _u32(b, "rsv1") or any(b[rsv:FIXED_SIZE]) or any(b[size:]):
         return "slot-field"
+    s["n1_size"], s["n1_sha256"], s["esp_guid"] = 0, bytes(32), bytes(16)
+    if ver == VERSION:
+        s["n1_size"] = _u32(b, "n1_size")
+        s["n1_sha256"] = b[OFF["n1_sha256"]:OFF["n1_sha256"] + 32]
+        s["esp_guid"] = b[OFF["esp_guid"]:OFF["esp_guid"] + 16]
+        if s["n1_size"]:
+            if not any(s["n1_sha256"]) or not any(s["esp_guid"]):
+                return "slot-field"
+        elif any(s["n1_sha256"]) or any(s["esp_guid"]):
+            return "slot-field"
     for k, n in (("install_id", 16), ("vgid", 16), ("disk_guid", 16), ("nguid", 16), ("eui64", 8)):
         s[k] = b[OFF[k]:OFF[k] + n]
     s["nsze"] = _u64(b, "nsze")
