@@ -234,8 +234,14 @@ hasnt no_k_offer_on_other_failure "retry-with-kexts" "$T/out"
 has failed_in_result "status=kmutil-failed" "$(RES)"
 
 # 5 kmutil fails for good: rollback offered when there is one
-env_new rb; KMODE=failnew run "" "" "x" "rollback"; chk kmutil_fail_offers_rollback 6 $?
+env_new rb; KMODE=failnew run "" "" "x" "rollback" ""; chk kmutil_fail_offers_rollback 0 $?
 has rollback_offered "Type rollback" "$T/out"
+has rollback_post_check "POST-CHECK OK: .* carries the rollback object " "$T/out"
+has rollback_branch_in_result "branch=rollback" "$(RES)"
+has rollback_status_in_result "status=rollback-ok" "$(RES)"
+has rollback_reboot_prompt "^reboot" "$LOGF"
+[ ! -e "$SYS/.IAPhysicalMedia" ] && [ -e "$SYS/IAPhysicalMedia-disabled.plist" ] && ok rollback_marker_off || bad rollback_marker_off
+[ ! -e "$SYS/System/Library/CoreServices/SystemVersion-disabled.plist" ] && [ -f "$SYS/System/Library/CoreServices/SystemVersion.plist" ] && ok rollback_systemversion_restored || bad rollback_systemversion_restored
 has rollback_kmutil "^kmutil configure-boot -c $SYS/OpenBoot/rollback/openboot-nobx-kc.macho" "$LOGF"
 has rollback_ok_in_result "rollback=ok" "$(RES)"
 env_new rb; KMODE=failnew run "" "" "x" "no"; chk rollback_declined 6 $?
