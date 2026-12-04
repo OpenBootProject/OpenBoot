@@ -1,19 +1,40 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
-"""Installer entry: collect, plan, show, confirm, run stage 1. Runner and prompts are injected."""
+"""Installer entry: subcommands, preflight, plan, typed confirmation, verified backup, stage 1. Runner and prompts are injected.
+
+  obinstall [install] [--dry-run] [--no-log] [--stub-only] [--stop-before-handoff] [--backup-ack] --device <toml>
+  obinstall update --vgid <install>            update the boot object of an existing OpenBoot group
+  obinstall update --legacy-vgid <uuid>        the legacy group (an update target only, never selected by label)
+  obinstall check                              derive verdict of every installed slot against the live table (read-only)
+  obinstall accept-apple | remove              their own parsers (accept.py, remove.py)
+  verify, rollback, fw-refresh, capture        not in this build (exit 3)
+
+Order of an install: preflight (reads only) -> plan -> `--dry-run` stops here -> hooks available? -> typed `install` ->
+verified backup -> stage 1 steps (partition with the prediction gate first). Nothing is written before the typed word.
+"""
 import argparse
+import dataclasses
 import os
 import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import accept  # noqa: E402
+import backup  # noqa: E402
 import diskutil  # noqa: E402
+import entry  # noqa: E402
 import osenum  # noqa: E402
+import partition  # noqa: E402
 import planner  # noqa: E402
+import preflight  # noqa: E402
 import stage1  # noqa: E402
 import state as state_mod  # noqa: E402
 import sysinfo  # noqa: E402
+import ui  # noqa: E402
 from sysinfo import Refused  # noqa: E402
+
+NOT_IN_BUILD = ("verify", "rollback", "fw-refresh", "capture")
+SUBCOMMANDS = ("install", "update", "check", "accept-apple", "remove") + NOT_IN_BUILD
 
 
 def _out(run, argv):
@@ -33,52 +54,117 @@ def version_check(out=print):
     return 0
 
 
-def main(argv, run=subprocess.run, ask=input, out=print, hooks=None):
-    if "--version-check" in argv:
-        return version_check(out)
+def _parser():
     ap = argparse.ArgumentParser(prog="obinstall")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--vgid")
+    ap.add_argument("--legacy-vgid")
     ap.add_argument("--state", default=None, help="state file (default: %s, or $OB_STATE)" % state_mod.DEFAULT_PATH)
     ap.add_argument("--device", required=True, help="device descriptor (devices/<soc>/<board>.toml)")
-    ap.add_argument("--backup-ack", action="store_true")
-    a = ap.parse_args(argv)
-    hooks = hooks or {}
+    ap.add_argument("--backup-ack", action="store_true", help="you hold your own verified backup (Time Machine)")
+    ap.add_argument("--backup-dir", default=None)
+    ap.add_argument("--no-log", action="store_true")
+    ap.add_argument("--stub-only", action="store_true")
+    ap.add_argument("--stop-before-handoff", action="store_true")
+    ap.add_argument("--disk", default="disk0")
+    ap.add_argument("--local", default=None, help="a local release directory instead of the download")
+    return ap
+
+
+def _collect(run, disk):
+    si = sysinfo.collect(run)
+    disk_raw = _out(run, ["diskutil", "list", "-plist"])
+    apfs_raw = _out(run, ["diskutil", "apfs", "list", "-plist"])
+    conts = diskutil.parse_containers(apfs_raw)
+    texts = {}
+    for g in osenum.groups(conts, {}):
+        texts[g.vgid] = _out(run, ["bputil", "-d", "-v", g.vgid]).decode("utf-8", "replace")
+    return si, disk_raw, apfs_raw, osenum.groups(conts, texts)
+
+
+def main(argv, run=subprocess.run, ask=input, out=print, hooks=None, env=None):
+    argv = list(argv)
+    if "--version-check" in argv:
+        return version_check(out)
+    cmd = "install"
+    if argv and argv[0] in SUBCOMMANDS:
+        cmd, argv = argv[0], argv[1:]
+    if cmd == "accept-apple":
+        return accept.main(argv, run, ask, out)
+    if cmd == "remove":
+        import remove
+        return remove.main(argv, run, ask, out)
+    if cmd in NOT_IN_BUILD:
+        out("REFUSED: `%s` is not available in this build, nothing changed" % cmd)
+        return 3
+    a = _parser().parse_args(argv)
+    if cmd == "update" and not (a.vgid or a.legacy_vgid):
+        out("REFUSED: update needs --vgid (or --legacy-vgid for the legacy group)")
+        return 2
+    if a.vgid and a.legacy_vgid:
+        out("REFUSED: give --vgid or --legacy-vgid, not both")
+        return 2
     state_path = a.state or state_mod.default_path()
     try:
         device = sysinfo.load_device(a.device)
-        si = sysinfo.collect(run)
-        disk_raw = _out(run, ["diskutil", "list", "-plist"])
-        apfs_raw = _out(run, ["diskutil", "apfs", "list", "-plist"])
-        conts = diskutil.parse_containers(apfs_raw)
-        texts = {}
-        for g in osenum.groups(conts, {}):
-            texts[g.vgid] = _out(run, ["bputil", "-d", "-v", g.vgid]).decode("utf-8", "replace")
-        grps = osenum.groups(conts, texts)
+        si, disk_raw, apfs_raw, grps = _collect(run, a.disk)
+        if a.legacy_vgid:  # the legacy group is chosen by its id from the owner's config, never by its label
+            g = osenum.find_openboot(grps, a.legacy_vgid)
+            if g is None:
+                raise Refused("no volume group with VGID %s" % a.legacy_vgid)
+            grps = [dataclasses.replace(x, legacy=True) if x is g else x for x in grps]
+        target = a.vgid or a.legacy_vgid
+        if a.vgid and (osenum.find_openboot(grps, a.vgid) or osenum.Group("", "", (), "", False, False, False, False)).legacy:
+            raise Refused("group %s is the legacy group: give it as --legacy-vgid" % a.vgid)
         ack = a.backup_ack or a.dry_run
-        choice = {"backup_ack": ack, "vgid": a.vgid}
-        pl = planner.plan(si, disk_raw, apfs_raw, grps, choice, device, state_mod.load(state_path))
+        choice = {"backup_ack": ack, "vgid": target, "no_log": a.no_log, "stub_only": a.stub_only}
+        hooks = hooks if hooks is not None else entry.default_hooks(run, grps, a.disk)
+        envp = hooks.get("ob:partition")
+        opts = planner.partition_opts(choice)
+
+        def space_check(gpt):
+            slots = [s for _, s in envp.slots()] if envp is not None else []
+            try:
+                partition.plan(gpt, slots, opts)
+            except partition.PlanRefused as e:
+                raise preflight.NoSpace(str(e))
+        facts = preflight.collect_facts(run, a.disk, read_gpt=lambda: accept.read_gpt(run, a.disk), env=env if env is not None else os.environ)
+        facts["console_is_admin"] = preflight.admin_of(run, si.console_user)
+        pf = preflight.run(si, device, facts, grps, {"vgid": target}, space_check if cmd != "update" else None)
+        pl = planner.plan(si, disk_raw, apfs_raw, grps, choice, device, state_mod.load(state_path)) if not pf.refusals else None
     except Refused as e:
         out("REFUSED: %s" % e)
         return 2
+    except (state_mod.StateError, OSError) as e:
+        out("REFUSED: %s" % e)
+        return 2
+    for w in pf.warnings:
+        out("warning: %s" % w)
+    if pf.refusals:
+        for r in pf.refusals:
+            out("REFUSED (%s): %s" % (r, pf.messages.get(r, "")))
+        return 2
     for w in pl.warnings:
         out("warning: %s" % w)
-    for ac in pl.actions:
-        out("stage %d%s: %s" % (ac.stage, " (writes)" if ac.writes else "", " ".join(ac.cmd)))
+    ui.show_plan(out, pl.actions)
     if pl.manual_step2:
         out("step 2 is manual in 1TR for this group")
+    if cmd == "check":
+        return _check(out, envp)
     if a.dry_run:
         return 0
     if not a.backup_ack:
         out("REFUSED: pass --backup-ack after a verified backup")
         return 2
-    if ask('Type "install" to continue: ').strip() != "install":
-        out("not confirmed, nothing changed")
-        return 1
     for ac in pl.actions:
         if ac.stage == 1 and ac.cmd[0].startswith("ob:") and hooks.get(ac.cmd[0]) is None:
             out("REFUSED: step %s is not available in this build, nothing changed" % ac.cmd[0])
             return 3
+    if not ui.confirm_install(ask, out):
+        return 1
+    rc = _backup(run, out, state_path, grps, a)
+    if rc:
+        return rc
     for ac in pl.actions:
         if ac.stage != 1:
             continue
@@ -93,7 +179,46 @@ def main(argv, run=subprocess.run, ask=input, out=print, hooks=None):
             if r.returncode != 0:
                 out("FAILED: %s" % " ".join(ac.cmd))
                 return 4
+    if a.stop_before_handoff:
+        state_mod.update(state_path, stopped_before_handoff=True)
+        out("stage 1 complete; stopped before the hand-off (--stop-before-handoff)")
+    else:
+        out("stage 1 complete; the hand-off (bless and shutdown) is not in this build")
     return 0
+
+
+def _backup(run, out, state_path, grps, a):
+    """The backup must be verified before the first write; a run that already started partitioning must have one on record."""
+    st = state_mod.load(state_path)
+    rec = st.get("backup")
+    if rec and rec.get("verified") and not backup.verify(rec["dir"], rec["files"]):
+        out("resuming: the recorded backup in %s still verifies" % rec["dir"])
+        return 0
+    if st.get("partition") is not None:
+        out("REFUSED: stage 1 already started but its recorded backup is missing or changed; not taking a new one over a half-done disk")
+        return 2
+    try:
+        rec = backup.take(a.backup_dir or backup.default_dir(), run, grps, a.disk, out=out)
+    except (backup.BackupError, OSError, entry.EntryError) as e:
+        out("STOPPED before any disk write: %s" % e)
+        return 4
+    state_mod.update(state_path, backup=rec)
+    return 0
+
+
+def _check(out, envp):
+    if envp is None:
+        out("check: not available")
+        return 3
+    gpt = envp.read_gpt()
+    import seal
+    rc = 0
+    for name, slot in envp.slots():
+        v = seal.verdict(slot, gpt)
+        out("install %s: %s" % (name, v))
+        if v != "window":
+            rc = 1
+    return rc
 
 
 if __name__ == "__main__":

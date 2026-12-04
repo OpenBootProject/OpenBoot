@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools", "obinstall", "src"))
 sys.path.insert(0, HERE)
 
 import diskutil  # noqa: E402
+import gptread  # noqa: E402
 import main as obmain  # noqa: E402
 import osenum  # noqa: E402
 import planner  # noqa: E402
@@ -34,6 +35,29 @@ def mk(parts=BASE_PARTS, size=1000 * GB, containers=MAC, texts=None, choice=None
     ch = {"backup_ack": True}
     ch.update(choice or {})
     return planner.plan(si, disk, apfs, g, ch, DEVICE, state)
+
+
+def raw_disk_answers():
+    """What preflight and the backup read: block size, console user, raw GPT (synthetic geometry)."""
+    import plistlib
+    from fakes import gptfake as F
+    g = F.gpt()
+    raw = gptread.encode(g)
+    return {("id", "-un"): b"user\n", ("id", "-Gn", "user"): b"staff admin\n",
+            ("diskutil", "info", "-plist", "disk0"): plistlib.dumps({"DeviceBlockSize": 4096, "TotalSize": g.nsze * 4096}),
+            ("tmutil", "listlocalsnapshots", "/"): b"",
+            ("nvram", "-p"): b"ob-x\t1\n",
+            ("dd", "if=/dev/rdisk0", "bs=4096", "count=6"): raw[:6 * 4096],
+            ("dd", "if=/dev/rdisk0", "bs=4096", "skip=%d" % (g.nsze - 5), "count=5"): raw[6 * 4096:]}
+
+
+def stub_hooks():
+    names = ("ob:partition", "ob:build-stub", "ob:fill-slot", "ob:winprep", "ob:write-step2", "ob:update-object")
+    from fakes import gptfake as F
+    import stage1
+    h = {n: (lambda ac: None) for n in names}
+    h["ob:partition"] = stage1.Env(lambda: F.gpt(), lambda: [])
+    return h
 
 
 def OB(label="OpenBoot", vg=VG_OB):
@@ -124,6 +148,7 @@ class T(unittest.TestCase):
             ("diskutil", "list", "-plist"): d,
             ("diskutil", "apfs", "list", "-plist"): ap,
             ("bputil", "-d", "-v", VG_MAC): BPUT_MAC.encode(),
+            **raw_disk_answers(),
         })
 
     def devfile(self):
@@ -132,22 +157,24 @@ class T(unittest.TestCase):
     def test_dry_run_runs_nothing(self):
         r = self.runner()
         lines = []
-        rc = obmain.main(["--dry-run", "--device", self.devfile()], run=r, ask=lambda _: self.fail("prompted"),
+        rc = obmain.main(["--dry-run", "--stub-only", "--no-log", "--device", self.devfile()], run=r, ask=lambda _: self.fail("prompted"),
                          out=lines.append)
         self.assertEqual(rc, 0)
         self.assertTrue(any("ob:partition" in x for x in lines))
         for argv in r.log:
-            self.assertIn(argv[0], ("sysctl", "sw_vers", "ioreg", "stat", "pmset", "fdesetup", "diskutil", "bputil"))
+            self.assertIn(argv[0], ("sysctl", "sw_vers", "ioreg", "stat", "pmset", "fdesetup", "diskutil", "bputil", "id", "tmutil", "dd"))
             if argv[0] == "diskutil":
-                self.assertIn(argv[1], ("list", "apfs"))
-                self.assertIn("list", argv)
+                self.assertIn(argv[1], ("list", "apfs", "info"))
+                self.assertTrue("list" in argv or "info" in argv)
+            if argv[0] == "dd":
+                self.assertTrue(argv[1].startswith("if=/dev/r"))  # a read, never of=
             if argv[0] == "bputil":
                 self.assertEqual(argv[1], "-d")
 
     def test_no_write_before_confirm(self):
         r = self.runner()
         lines = []
-        rc = obmain.main(["--backup-ack", "--device", self.devfile()], run=r, ask=lambda _: "no", out=lines.append)
+        rc = obmain.main(["--backup-ack", "--stub-only", "--no-log", "--device", self.devfile()], run=r, ask=lambda _: "no", out=lines.append, hooks=stub_hooks())
         self.assertEqual(rc, 1)
         self.assertFalse(any(a[0] in ("newfs_msdos",) or a[:2] == ("diskutil", "addPartition") for a in r.log))
         # without --backup-ack: refused before the prompt
@@ -157,7 +184,7 @@ class T(unittest.TestCase):
 
     def test_confirmed_run_without_partition_support_refuses_before_any_write(self):
         r = self.runner()
-        rc = obmain.main(["--backup-ack", "--device", self.devfile()], run=r, ask=lambda _: "install", out=lambda x: None)
+        rc = obmain.main(["--backup-ack", "--stub-only", "--no-log", "--device", self.devfile()], run=r, ask=lambda _: "install", out=lambda x: None)
         self.assertEqual(rc, 3)
         self.assertFalse(any(a[:2] == ("diskutil", "addPartition") for a in r.log))
 

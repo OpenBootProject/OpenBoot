@@ -38,6 +38,14 @@ def _align_down(v, a):
     return v // a * a
 
 
+def partition_opts(choice: dict) -> dict:
+    """The request for partition.plan; preflight uses the same one to decide `no-space`."""
+    return {"stub_bytes": int(choice.get("stub_size", 2_500_000_000)),
+            "esp_bytes": int(choice.get("esp_size", 500_000_000)),
+            "basic_bytes": int(choice.get("windows_min", 64_000_000_000)),
+            "stub_only": bool(choice.get("stub_only")), "no_log": bool(choice.get("no_log"))}
+
+
 def plan(si: SysInfo, disk_plist: bytes, apfs_plist: bytes, grps: List[osenum.Group], choice: dict,
          device: dict, state: Optional[dict] = None) -> Plan:
     check_device(si, device)
@@ -64,15 +72,13 @@ def plan(si: SysInfo, disk_plist: bytes, apfs_plist: bytes, grps: List[osenum.Gr
 
     # Stage 1 partitioning is `partition.plan` + prediction gate + `partition.apply` (see stage1.py), never done here:
     # the layout is read from the raw GPT, not from diskutil's list.
-    p.partition_opts = {"stub_bytes": int(choice.get("stub_size", 2_500_000_000)),
-                        "esp_bytes": int(choice.get("esp_size", 500_000_000)),
-                        "basic_bytes": int(choice.get("windows_min", 64_000_000_000)),
-                        "stub_only": bool(choice.get("stub_only")), "no_log": bool(choice.get("no_log"))}
+    p.partition_opts = partition_opts(choice)
     p.actions.append(Action(("ob:partition",), 1, True,
                             "stub container, ESP and Windows area: planned from the raw GPT, predicted, recorded, applied"))
     p.actions += [
         Action(("ob:build-stub", "{stub}"), 1, True, "stub volumes and boot object"),
         Action(("ob:fill-slot",), 1, True, "seal per-install data into the measured slot"),
+        Action(("ob:winprep",), 1, True, "ESP content (digest-named N1, install record) and NVRAM defaults"),
         Action(("ob:write-step2",), 1, True, "step 2 script with the object md5"),
         Action(("bputil", "-nc", "-v", "{vgid}"), 2, True, "step 2 in 1TR: permissive policy for the new group"),
         Action(("kmutil", "configure-boot", "-c", "{object}", "-v", "{volume}"), 2, True, "step 2 in 1TR"),
