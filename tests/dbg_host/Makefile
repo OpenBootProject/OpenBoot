@@ -383,15 +383,22 @@ build/nvme_r1_replay: nvme_r1_replay.c $(SRC_nvme_replay) | ../fixtures/owner_fx
 
 # check_boundary.sh must fail on an object that calls printf, and its source scan must flag the
 # fixture's strlen( and memmove( lines.
-boundary-selftest: build/bad/dbg_bad.o
+boundary-selftest: build/bad/dbg_bad.o build/bad_soc/soc/zz/dbg_bad.o
 	@! bash ./check_boundary.sh build/bad > build/bad/obj.out
 	@grep -q ': printf$$' build/bad/obj.out
 	@! bash ./check_boundary.sh build/bad boundary_bad > build/bad/src.out
 	@test "$$(grep -c '^boundary-src: ' build/bad/src.out)" -eq 2
+	@! bash ./check_boundary.sh build/bad_soc > build/bad_soc/obj.out
+	@grep -q ': printf$$' build/bad_soc/obj.out
 	@echo "check_boundary: fixture rejected"
 
 build/bad/dbg_bad.o: boundary_bad/boundary_bad.c
 	@mkdir -p build/bad
+	$(CC) -O1 -fno-builtin -c -o $@ $<
+
+# the same bad object, only under a SoC home: the guard must see build/<dir>/soc/<soc>/*.o
+build/bad_soc/soc/zz/dbg_bad.o: boundary_bad/boundary_bad.c
+	@mkdir -p build/bad_soc/soc/zz
 	$(CC) -O1 -fno-builtin -c -o $@ $<
 
 # nvme_med*.c are the pure units: a write build is the only one where the info page says so and WRITE/FLUSH reach the hardware

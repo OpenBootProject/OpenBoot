@@ -20,17 +20,18 @@
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$here/../..
+# shellcheck source=lib_obsrc.sh
+. "$here/lib_obsrc.sh"
 
 # callers DIR SYMBOL: file:function of every call (or definition) of SYMBOL in DIR (*.c, dbg/*.c), comments ignored
 callers() {
     local d=$1 sym=$2 f
-    for f in "$d"/*.c "$d"/dbg/*.c; do
-        [ -f "$f" ] || continue
+    while IFS= read -r f; do
         sed -E 's@//.*$@@; s@/\*.*\*/@@; /^[ \t]*\*/d; /^[ \t]*\/\*/d' "$f" | awk -v F="${f#"$d"/}" -v S="$sym" '
             /^[A-Za-z_].*\(/ && !/;[ \t]*$/ { fn = $0; sub(/\(.*/, "", fn); sub(/.*[ \t*]/, "", fn) }
             /^}/ { fn = "" }
             $0 ~ ("(^|[^A-Za-z0-9_])" S "[ \t]*\\(") && !($0 ~ "^[A-Za-z_].*[ \t*]" S "[ \t]*\\(") { print F ":" (fn == "" ? "(file scope)" : fn) }'
-    done | sort -u
+    done < <(ob_files "$d" '*.c'; ob_files "$d/dbg" '*.c') | sort -u
 }
 
 rule1() {
@@ -56,14 +57,13 @@ ui_model.c:menu_commit' ;;
 
 rule2() {
     local d=$1 f bad=0
-    for f in "$d"/el2_*.c "$d"/el2_*.h; do
-        [ -f "$f" ] || continue
+    while IFS= read -r f; do
         [ "$(basename "$f")" = el2_fail_panel.c ] && continue
         if sed -E 's@//.*$@@; s@/\*.*\*/@@; /^[ \t]*\*/d; /^[ \t]*\/\*/d' "$f" | grep -nE 'nvram_commit|ob_settings_commit|ui_settings_write|nor_write_span|ob_settings_write\.h|bootmac\.h|nvram_build\.h' >&2; then
             echo "check_ob_ns: rule 2: $(basename "$f") is guest-facing EL2 code and names a settings writer" >&2
             bad=1
         fi
-    done
+    done < <(ob_files "$d" 'el2_*.c' 'el2_*.h')
     return $bad
 }
 
@@ -117,6 +117,9 @@ selftest() {
 }
 
 selftest || failed "self-test"
+ob_scan_count check_ob_ns src-c "$(ob_files "$src" '*.c' | wc -l)"
+ob_scan_count check_ob_ns dbg-c "$(ob_files "$src/dbg" '*.c' | wc -l)"
+ob_scan_count check_ob_ns el2-guest "$(ob_files "$src" 'el2_*.c' 'el2_*.h' | wc -l)"
 rule1 "$src" || failed "rule 1"
 rule2 "$src" || failed "rule 2"
 rule3 "$src/el2_fail_panel.c" || failed "rule 3"

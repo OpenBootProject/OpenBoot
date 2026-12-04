@@ -7,9 +7,14 @@
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 src=${1:-$here/../../openboot/src}
+# shellcheck source=lib_obsrc.sh
+. "$here/lib_obsrc.sh"
 rc=0
 n=0
-for f in "$src"/*.c; do
+mapfile -t srcs < <(ob_files "$src" '*.c')
+printf '%s\n' "${srcs[@]}" | ob_unique_basenames || exit 1
+ob_scan_count check_el2_xn src-c "${#srcs[@]}"
+for f in "${srcs[@]}"; do
     # one line per call: the arguments of mmu_add_mapping( ... ) / mmu_pt_add( ... ), whitespace squeezed
     while IFS= read -r call; do
         case "$call" in

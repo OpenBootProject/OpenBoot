@@ -34,9 +34,15 @@
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$here/../..
+# shellcheck source=lib_obsrc.sh
+. "$here/lib_obsrc.sh"
 ob=$root/openboot
 nm=${LLVM_NM:-llvm-nm}
 src=$ob/src
+# every C and header file of openboot/src and of its soc/<soc>/ directories; F NAME is the path of the one file of that name
+mapfile -t allsrc < <(ob_files "$src" '*.c' '*.h')
+printf '%s\n' "${allsrc[@]}" | ob_unique_basenames || { echo "check_cpuperf_nowrite: FAIL 1c a file name occurs twice in the scanned set"; exit 1; }
+F() { printf '%s\n' "${allsrc[@]}" | ob_find_base "$1"; }
 cfgh=$ob/build/dbg_cfg.h
 
 # SMC_INIT_PROBE=1 is accepted again for images (BS-6: the SMC session replaces the RTKit bring-up); the object compiles and dbg_cfg.h
@@ -80,16 +86,18 @@ rule1c() {
     return 0
 }
 
-files=()
-for f in "$src"/cpuperf_*.[ch] "$src"/smc_proto.[ch] "$src"/smc_engine.[ch] "$src"/smc_value.[ch] "$src"/smc_probe.[ch] \
-         "$src"/smc_xport_mbox.[ch] "$src"/smc_session.[ch] "$src"/cppc_*.[ch] "$src"/tsens_t6050.[ch] "$src"/tsens_gts.[ch] \
-         "$src"/ptd_decode.[ch]; do
-    [ -f "$f" ] && files+=("$f")
-done
+mapfile -t files < <(ob_files "$src" 'cpuperf_*.[ch]' 'smc_proto.[ch]' 'smc_engine.[ch]' 'smc_value.[ch]' 'smc_probe.[ch]' \
+    'smc_xport_mbox.[ch]' 'smc_session.[ch]' 'cppc_*.[ch]' 'tsens_t6050.[ch]' 'tsens_gts.[ch]' 'ptd_decode.[ch]')
+ob_scan_count check_cpuperf_nowrite rule3-files "${#files[@]}"
 
-# The list names the pure sensor decoders too (final-review-2 L-4); a missing file is not skipped for them, it fails.
+# The list names the pure sensor decoders too (final-review-2 L-4); a missing file is not skipped for them, it fails. The same holds for every other
+# file the rules below name.
+printf '%s\n' "${allsrc[@]}" | ob_must_exist check_cpuperf_nowrite cpuperf_t6050.c cpuperf_t6050.h tsens_t6050.c tsens_t6050.h tsens_gts.c tsens_gts.h ptd_decode.c ptd_decode.h \
+    cpuperf_psc_hw.c smc_proto.c smc_proto.h smc_engine.c smc_engine.h smc_value.c smc_value.h smc_probe.c smc_probe.h smc_xport_mbox.c smc_xport_mbox.h \
+    smc_session.c smc_session.h el2_smctelem.c el2_smctelem.h fanctl.c pmu_errcount.c smc_restart.c smc_restart_core.c smc_telem.c smc_telem.h \
+    smcpoke.c smcpoke.h smcpoke_hw.c || die 1c "a named source file is missing from the scanned set"
 for f in tsens_t6050.c tsens_t6050.h tsens_gts.c tsens_gts.h ptd_decode.c ptd_decode.h; do
-    case " ${files[*]} " in *" $src/$f "*) ;; *) die 1c "$f is not in the rule 3 / 1c file list" ;; esac
+    case " ${files[*]} " in *" $(F "$f") "*) ;; *) die 1c "$f is not in the rule 3 / 1c file list" ;; esac
 done
 
 # ---- rule 6 first: the self-test of the greps, so a broken grep cannot pass the rest
@@ -104,7 +112,7 @@ for f in planted_lit_11u planted_lit_0X17 planted_lit_011 planted_lit_440F8 plan
 done
 
 # ---- rule 1
-[ -f "$src/cpuperf_psc_hw.c" ] || die 1 "openboot/src/cpuperf_psc_hw.c is missing"
+[ -f "$(F cpuperf_psc_hw.c)" ] || die 1 "openboot/src/cpuperf_psc_hw.c is missing"
 rm -f "$ob/build/cpuperf_psc_hw.o" "$ob/build/cpuperf_psc.o"
 mk SMC_INIT_PROBE=1 CPUPERF_GUARD=1 build/cpuperf_psc_hw.o build/cpuperf_psc.o >/dev/null 2>&1 || die 1 "default-flag object build failed"
 syms=$("$nm" --just-symbol-name "$ob/build/cpuperf_psc_hw.o") || die 1 "llvm-nm failed"
@@ -114,9 +122,9 @@ grep -qF 'cpuperf: build PSC_WRITE=0' <<<"$strs_default" || die 2 "default banne
 if grep -qF 'PSC_WRITE=1' <<<"$strs_default"; then die 2 "default object carries a PSC_WRITE=1 banner"; fi
 
 # ---- rule 1b
-rule1b "$src/cpuperf_psc_hw.c" || die 1b "store token outside the PSC_WRITE block"
+rule1b "$(F cpuperf_psc_hw.c)" || die 1b "store token outside the PSC_WRITE block"
 nonhw=()
-for f in "${files[@]}"; do [ "$f" = "$src/cpuperf_psc_hw.c" ] || nonhw+=("$f"); done
+for f in "${files[@]}"; do [ "$f" = "$(F cpuperf_psc_hw.c)" ] || nonhw+=("$f"); done
 rule1c "${nonhw[@]}" || die 1b "store token in a cpuperf/SMC/CPPC file other than cpuperf_psc_hw.c (lines above)"
 
 # ---- rule 2
@@ -130,13 +138,13 @@ strings -a "$ob/build/cpuperf_psc_hw.o" | grep -qF 'cpuperf: build PSC_WRITE=1 g
 rule3 "${files[@]}" || die 3 "forbidden literal in the cpuperf/SMC sources (lines above)"
 
 # ---- rule 4
-body=$(awk '/^bool smc_op_allowed\(/ {on = 1} on {print} on && /^}/ {exit}' "$src/smc_proto.c")
+body=$(awk '/^bool smc_op_allowed\(/ {on = 1} on {print} on && /^}/ {exit}' "$(F smc_proto.c)")
 [ -n "$body" ] || die 4 "smc_op_allowed not found in smc_proto.c"
 grep -qE 'SMC_OP_READ_KEY' <<<"$body" && grep -qE 'SMC_OP_GET_KEY_BY_INDEX' <<<"$body" && grep -qE 'SMC_OP_GET_KEY_INFO' <<<"$body" || die 4 "smc_op_allowed misses a read opcode"
 if grep -E '0x[0-9a-fA-F]+|[^A-Z_]SMC_OP_(WRITE|RW|INIT)' <<<"$body" >&2; then die 4 "literal or non-read opcode in smc_op_allowed"; fi
 other=$(grep -oE 'SMC_OP_[A-Z_]+' <<<"$body" | sort -u | tr '\n' ' ')
 [ "$other" = "SMC_OP_GET_KEY_BY_INDEX SMC_OP_GET_KEY_INFO SMC_OP_READ_KEY " ] || die 4 "smc_op_allowed names: $other"
-d=$(grep -E '^#define SMC_OP_(READ_KEY|GET_KEY_BY_INDEX|GET_KEY_INFO)[[:space:]]' "$src/smc_proto.h" | awk '{print $3}' | tr '\n' ' ')
+d=$(grep -E '^#define SMC_OP_(READ_KEY|GET_KEY_BY_INDEX|GET_KEY_INFO)[[:space:]]' "$(F smc_proto.h)" | awk '{print $3}' | tr '\n' ' ')
 [ "$d" = "0x10 0x12 0x13 " ] || die 4 "SMC_OP_* values are '$d', not 0x10 0x12 0x13"
 
 # ---- rule 5
@@ -248,11 +256,11 @@ fan_allow=$(grep -rlE 'smc_eng_allow_op' "$src" | xargs -n1 basename | sort | tr
 # and the platform restart's one write, MBSE rest/phra (smc_restart_core.c, rule 9)
 [ "$fan_allow" = "fanctl.c smc_engine.c smc_engine.h smc_restart_core.c wlan_boot.c wlan_up.c " ] || die 7 "smc_eng_allow_op is used outside fanctl.c, smc_restart_core.c, wlan_boot.c, wlan_up.c (and the engine itself): $fan_allow"
 # the keys fanctl.c writes: key_of() spells the F<n> prefix and the suffix table; a write op (OP_WR_MD, OP_WR_TG) maps to the md / Tg suffixes only
-wsuf=$(awk '/^static u32 key_of\(/ {on = 1} on {print} on && /^}/ {exit}' "$src/fanctl.c" | grep -oE "\{'[A-Za-z]', '[A-Za-z]'\}" | tr -d "{}' ," | tr '\n' ' ')
+wsuf=$(awk '/^static u32 key_of\(/ {on = 1} on {print} on && /^}/ {exit}' "$(F fanctl.c)" | grep -oE "\{'[A-Za-z]', '[A-Za-z]'\}" | tr -d "{}' ," | tr '\n' ' ')
 [ "$wsuf" = "Mn Mx Ac Tg md Tg md " ] || die 7 "fanctl.c key_of suffix table is '$wsuf', not Mn Mx Ac Tg md Tg md"
-fan_wr=$(grep -nE 'OP_WR_[A-Z]+' "$src/fanctl.c" | grep -oE 'OP_WR_[A-Z]+' | sort -u | tr '\n' ' ')
+fan_wr=$(grep -nE 'OP_WR_[A-Z]+' "$(F fanctl.c)" | grep -oE 'OP_WR_[A-Z]+' | sort -u | tr '\n' ' ')
 [ "$fan_wr" = "OP_WR_MD OP_WR_TG " ] || die 7 "fanctl.c names write ops other than OP_WR_MD and OP_WR_TG: $fan_wr"
-if grep -nE 'smc_fourcc\(|"F[0-9][A-Za-z]{2}"' "$src/fanctl.c" | grep -vE 'key_of|const char k\[4\]|smc_fourcc\(k\)' >&2; then die 7 "fanctl.c spells a key outside key_of"; fi
+if grep -nE 'smc_fourcc\(|"F[0-9][A-Za-z]{2}"' "$(F fanctl.c)" | grep -vE 'key_of|const char k\[4\]|smc_fourcc\(k\)' >&2; then die 7 "fanctl.c spells a key outside key_of"; fi
 # ---- rule 8: CPUPERF_SMC_POKE, the read-only `cpuperf smc read` diagnostic; no second SMC writer
 refuse "CPUPERF_SMC_POKE=1 needs CPUPERF_GUARD=1" SMC_INIT_PROBE=1 CPUPERF_SMC_POKE=1
 mk SMC_INIT_PROBE=1 CPUPERF_GUARD=1 CPUPERF_SMC_POKE=1 build/dbg_cfg.h >/dev/null 2>&1 || die 8 "CPUPERF_SMC_POKE=1 with the guard refused"
@@ -268,13 +276,13 @@ mk build/smcpoke.o build/smcpoke_hw.o >/dev/null 2>&1 || die 8 "smcpoke objects 
 if "$nm" --just-symbol-name "$ob/build/smcpoke.o" "$ob/build/smcpoke_hw.o" | grep -vE ':$|^$' | grep -q .; then die 8 "a default smcpoke object defines a symbol"; fi
 rm -f "$ob/build/smcpoke.o" "$ob/build/smcpoke_hw.o"
 # no write path in the diagnostic: no write opcode, no allow_op, no store token (the one hw file reads with read8 only)
-if grep -nEi 'OP_WRITE|WRITE_KEY|allow_op|\b0x0*11[ul]*\b|\b(write|set|clear|mask|writeread)(8|16|32|64)\b|volatile|\bput\b|_put\b' "$src/smcpoke.c" "$src/smcpoke.h" "$src/smcpoke_hw.c" >&2; then die 8 "a write path in the SMC diagnostic (lines above)"; fi
+if grep -nEi 'OP_WRITE|WRITE_KEY|allow_op|\b0x0*11[ul]*\b|\b(write|set|clear|mask|writeread)(8|16|32|64)\b|volatile|\bput\b|_put\b' "$(F smcpoke.c)" "$(F smcpoke.h)" "$(F smcpoke_hw.c)" >&2; then die 8 "a write path in the SMC diagnostic (lines above)"; fi
 poke_get=$(grep -rlE 'smcpoke_hw_get' "$src" | xargs -n1 basename | sort | tr '\n' ' ')
 [ "$poke_get" = "cpuperf_boot.c smcpoke.h smcpoke_hw.c " ] || die 8 "the diagnostic's window read is named outside the poke files and its one init site: $poke_get"
 # the zETM/SMB feed was disproved and removed: no key of it anywhere in the sources, and the Makefile refuses its flags
 if grep -rnE '"zETM"|"SMB[0-5]"|SMCPOKE_F_|smcpoke_feed|CPUPERF_SMC_FEED_' "$src" --include=*.c --include=*.h | grep -v 'Makefile' >&2; then die 8 "the removed zETM/SMB feed is still named in the sources (lines above)"; fi
 # 10. SMC_TELEM (the read-only telemetry sampler and window, smc_telem.[ch] / el2_smctelem.[ch]): no write path at all (no write opcode, no allow_op, no store token), and the el2 glue's object is empty in a default build.
-if grep -nEi 'OP_WRITE|WRITE_KEY|allow_op|\b0x0*11[ul]*\b|\b(write|set|clear|mask|writeread)(8|16|32|64)\b|volatile|\bput\b|_put\b' "$src/smc_telem.c" "$src/smc_telem.h" "$src/el2_smctelem.c" "$src/el2_smctelem.h" >&2; then die 10 "a write path in the SMC telemetry (lines above)"; fi
+if grep -nEi 'OP_WRITE|WRITE_KEY|allow_op|\b0x0*11[ul]*\b|\b(write|set|clear|mask|writeread)(8|16|32|64)\b|volatile|\bput\b|_put\b' "$(F smc_telem.c)" "$(F smc_telem.h)" "$(F el2_smctelem.c)" "$(F el2_smctelem.h)" >&2; then die 10 "a write path in the SMC telemetry (lines above)"; fi
 rm -f "$ob/build/el2_smctelem.o"
 mk build/el2_smctelem.o >/dev/null 2>&1 || die 10 "el2_smctelem.o of a default build failed"
 if "$nm" --just-symbol-name "$ob/build/el2_smctelem.o" | grep -vE ':$|^$' | grep -q .; then die 10 "a default el2_smctelem object defines a symbol"; fi
@@ -313,13 +321,13 @@ rop=$(grep -rlE 'SMC_RESTART_OP_WRITE|FAN_OP_WRITE' "$src" | xargs -n1 basename 
 [ "$rop" = "fanctl.c fanctl.h smc_restart_core.c smc_restart_core.h " ] || die 9 "the SMC write opcode macros are named outside fanctl.[ch] and smc_restart_core.[ch]: $rop"
 kv=$(grep -rhoE 'SMC_RESTART_(KEY|VAL)_[A-Z]+' "$src" | sort -u | tr '\n' ' ')
 [ "$kv" = "SMC_RESTART_KEY_MBSE SMC_RESTART_VAL_PHRA SMC_RESTART_VAL_REST " ] || die 9 "the restart names keys or values other than MBSE, rest, phra: $kv"
-[ "$(grep -c 'smc_write(o->ctx' "$src/smc_restart_core.c")" = 2 ] || die 9 "smc_restart_run does not call smc_write exactly twice"
-grep -qxF '    rest = o->smc_write(o->ctx, SMC_RESTART_KEY_MBSE, SMC_RESTART_VAL_REST);' "$src/smc_restart_core.c" || die 9 "smc_restart_run's first write is not exactly MBSE=rest"
-grep -qxF '    phra = o->smc_write(o->ctx, SMC_RESTART_KEY_MBSE, SMC_RESTART_VAL_PHRA);' "$src/smc_restart_core.c" || die 9 "smc_restart_run's second write is not exactly MBSE=phra"
-if grep -nE 'smc_fourcc\(|"[A-Za-z0-9]{4}"' "$src/smc_restart_core.c" "$src/smc_restart.c" >&2; then die 9 "a key or value spelled as a literal in the restart sources (lines above)"; fi
+[ "$(grep -c 'smc_write(o->ctx' "$(F smc_restart_core.c)")" = 2 ] || die 9 "smc_restart_run does not call smc_write exactly twice"
+grep -qxF '    rest = o->smc_write(o->ctx, SMC_RESTART_KEY_MBSE, SMC_RESTART_VAL_REST);' "$(F smc_restart_core.c)" || die 9 "smc_restart_run's first write is not exactly MBSE=rest"
+grep -qxF '    phra = o->smc_write(o->ctx, SMC_RESTART_KEY_MBSE, SMC_RESTART_VAL_PHRA);' "$(F smc_restart_core.c)" || die 9 "smc_restart_run's second write is not exactly MBSE=phra"
+if grep -nE 'smc_fourcc\(|"[A-Za-z0-9]{4}"' "$(F smc_restart_core.c)" "$(F smc_restart.c)" >&2; then die 9 "a key or value spelled as a literal in the restart sources (lines above)"; fi
 bs=$(grep -rlE 'PMU_BS_REG_OFF' "$src" | xargs -n1 basename | sort | tr '\n' ' ')
 [ "$bs" = "pmu_errcount.c pmu_errcount.h " ] || die 9 "PMU_BS_REG_OFF is used outside pmu_errcount.[ch]: $bs"
-[ "$(grep -c 'PMU_BS_REG_OFF' "$src/pmu_errcount.c")" = 1 ] || die 9 "pmu_errcount.c uses PMU_BS_REG_OFF other than once (the one boot_stage write)"
+[ "$(grep -c 'PMU_BS_REG_OFF' "$(F pmu_errcount.c)")" = 1 ] || die 9 "pmu_errcount.c uses PMU_BS_REG_OFF other than once (the one boot_stage write)"
 clr=$(grep -rlE 'pmu_errcount_clear_boot_stage' "$src" | xargs -n1 basename | sort | tr '\n' ' ')
 [ "$clr" = "pmu_errcount.c pmu_errcount.h smc_restart.c " ] || die 9 "pmu_errcount_clear_boot_stage is named outside pmu_errcount.[ch] and smc_restart.c: $clr"
 mk build/dbg_cfg.h >/dev/null 2>&1

@@ -40,6 +40,8 @@
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$here/../..
+# shellcheck source=lib_obsrc.sh
+. "$here/lib_obsrc.sh"
 elf=${NVME_NOWRITE_ELF:-$root/openboot/build/openboot-raw.elf}
 nm=${LLVM_NM:-llvm-nm}
 objdump=${LLVM_OBJDUMP:-llvm-objdump}
@@ -258,8 +260,7 @@ rule7b() {
 rule7c() {
     local d=$1 f hits
     [ -f "$d/nvme_wlatch.c" ] || { echo "nowrite: rule 7c: no $d/nvme_wlatch.c" >&2; return 1; }
-    hits=$(for f in "$d"/*.c "$d"/*.h "$d"/dbg/*.c "$d"/dbg/*.h; do
-        [ -f "$f" ] || continue
+    hits=$({ ob_files "$d" '*.c' '*.h'; ob_files "$d/dbg" '*.c' '*.h'; } | while IFS= read -r f; do
         [ "$(basename "$f")" = nvme_wlatch.c ] && continue
         grep -Hn 'nvme_wlatch_st' "$f"
     done)
@@ -418,18 +419,23 @@ rule1 "$elf" || failed "rule 1"
 rule2 "$elf" || failed "rule 2"
 
 nobj=0
-mapfile -t srcs < <(grep -lE '#[ \t]*include[ \t]+"(nvme|vans_regs)\.h"' "$root"/openboot/src/*.c 2>/dev/null)
+mapfile -t allc < <(ob_files "$root/openboot/src" '*.c')
+printf '%s\n' "${allc[@]}" | ob_unique_basenames || failed "rule 3: a source file name occurs twice in openboot/src"
+ob_scan_count check_nvme_nowrite src-c "${#allc[@]}"
+mapfile -t srcs < <(grep -lE '#[ \t]*include[ \t]+"(nvme|vans_regs)\.h"' "${allc[@]}" 2>/dev/null)
 [ "${#srcs[@]}" -gt 0 ] || failed "rule 3: no source includes nvme.h"
 for c in "${srcs[@]}"; do
     n=$(basename "$c")
-    scratch_obj "$n" "$tmp/${n%.c}.o"; rc=$?
+    # the make target of a file in a soc/<soc>/ directory carries that directory
+    scratch_obj "${c#"$root"/openboot/src/}" "$tmp/${n%.c}.o"; rc=$?
     if [ "$rc" != 0 ]; then failed "rule 3: cannot build $n"; continue; fi
     nobj=$((nobj + 1))
     rule3 "$tmp/${n%.c}.o" || failed "rule 3 $n"
 done
 
 shopt -s nullglob
-for f in "$root"/openboot/src/nvme.c "$root"/openboot/src/nvme_med*.c "$root"/openboot/src/lifeline.c "$root"/openboot/src/lifeline_exfat.c "$dxe"; do
+mapfile -t medc < <(ob_files "$root/openboot/src" 'nvme_med*.c')
+for f in "$root"/openboot/src/nvme.c "${medc[@]}" "$root"/openboot/src/lifeline.c "$root"/openboot/src/lifeline_exfat.c "$dxe"; do
     [ -f "$f" ] || { failed "rule 4: no $f"; continue; }
     rule4 "$f" || failed "rule 4 $(basename "$f")"
     rule4e "$f" || failed "rule 4e $(basename "$f")"
