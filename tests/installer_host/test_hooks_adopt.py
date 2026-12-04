@@ -56,6 +56,7 @@ class AdoptFlow(TH.Flow):
     def setUp(self):
         super().setUp()
         self.copies = os.path.join(self.tmp.name, "copies")
+        self.nvstore = {}
         self.slot_raw = source_slot()
         self.plant(self.slot_raw)
         fw = os.path.join(self.esp, "EFI", "OpenBoot", "fw")
@@ -86,6 +87,15 @@ class AdoptFlow(TH.Flow):
 
         def run(argv, **kw):
             argv = tuple(argv)
+            if argv[0] == "nvram" and argv[1] != "-p":  # a stateful NVRAM: write, read by name, "not found" when absent
+                self.nv.append(argv)
+                key = "%s:ob-apple-accept" % accept.NV_GUID
+                if "=" in argv[1]:
+                    self.nvstore[argv[1].split("=", 1)[0]] = argv[1].split("=", 1)[1]
+                    return SimpleNamespace(returncode=0, stdout=b"", stderr=b"")
+                if argv[1] in self.nvstore:
+                    return SimpleNamespace(returncode=0, stdout=("%s\t%s\n" % (argv[1], self.nvstore[argv[1]])).encode(), stderr=b"")
+                return SimpleNamespace(returncode=1, stdout=b"", stderr=b"nvram: Error getting variable - '%s': data was not found" % key.encode())
             if argv[:4] == ("diskutil", "apfs", "list", "-plist") and len(argv) == 4:
                 r = base(argv, **kw)
                 conts = plistlib.loads(r.stdout)["Containers"] + plistlib.loads(apfs_plist(legacy))["Containers"]
@@ -100,6 +110,8 @@ class AdoptFlow(TH.Flow):
         ctx.setdefault("copies_dir", self.copies)
 
         def ask(p):
+            if "acceptance" in p:
+                return "accept"
             return ui.NO_BACKUP_WORD if "backup" in p.lower() and "install" not in p.lower().split()[:1] else "install"
         run = self.make_runner()
         args = ["--adopt", VGL, "--no-backup", "--device", os.path.join(T1.ROOT, "devices", "t6050", "j716s.toml"), "--state", self.state,
@@ -173,7 +185,7 @@ class Stage1(AdoptFlow):
         self.assertEqual(self.esp_ops.readonly, [True])  # mounted read-only
         self.assertEqual(self.esp_ops.events[-1][0], "unmount")
         self.assertFalse(os.path.exists(os.path.join(self.tmp.name, "repair")))
-        self.assertEqual([a for a in self.nv if "=" in a[-1]], [])  # no NVRAM write
+        self.assertEqual([a for a in self.nv if "=" in a[-1] and "ob-apple-accept" not in a[-1]], [])  # no NVRAM write but the accept
         t = self.text()
         self.assertIn("esp: %s present, pin ok; nothing written" % N1_NAME, t)
         self.assertIn("nvram: skipped (other install %s owns the ob-* settings)" % VGL[:8], t)

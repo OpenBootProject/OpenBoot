@@ -224,6 +224,44 @@ def run_accept(run, ask, out, slot, gpt):
     return 0
 
 
+def verify_stored(run, slot, gpt):
+    """(True, "") when the stored `ob-apple-accept` is exactly the acceptance of this install for the live Apple set, else
+    (False, reason). Read only: nvram by name, the live table through the derive model. Used by the adopt hand-off guard."""
+    iid = slot["install_id"]
+    try:
+        cur = nv_get(run)
+    except Refused as e:
+        return False, str(e)
+    if cur is None:
+        return False, "no %s is stored" % NV_NAME
+    p = parse_value(cur.upper())
+    if p is None:
+        return False, "the stored %s is not a well formed value" % NV_NAME
+    if p[0] != iid:
+        return False, "the stored %s belongs to another install (%s)" % (NV_NAME, p[0].hex()[:8])
+    try:
+        sha, _ = evaluate(slot, gpt)
+    except Refused as e:
+        return False, str(e)
+    if p[1] != sha:
+        return False, "the stored %s is for an older Apple partition set (stale)" % NV_NAME
+    return True, ""
+
+
+def run_adopt_accept(run, ask, out, slot, gpt):
+    """Stage 1 of an adopt install: accept the Apple set (it now holds the new stub entry) for the adopt source's install.
+    0 stored and read back, else the run_accept code."""
+    rc = run_accept(run, ask, out, slot, gpt)
+    if rc != 0:
+        return rc
+    ok, why = verify_stored(run, slot, gpt)
+    if not ok:
+        out("VERIFY FAILED: %s" % why)
+        return 5
+    out("accepted: %s for %s stored and read back" % (NV_NAME, slot["install_id"].hex()[:8]))
+    return 0
+
+
 def _find_slot(run, vgid, slot_reader):
     """The slot of the object the group's boot policy names (coih), read from the group's own Preboot (read-only mount if needed)."""
     import entry

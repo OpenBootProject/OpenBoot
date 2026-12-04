@@ -384,6 +384,31 @@ def sealed_paths(ctx):
     return os.path.join(ctx.work_dir, "sealed.macho"), os.path.join(ctx.work_dir, "seal.json")
 
 
+def adopt_record(ctx):
+    """What the hand-off guard needs about the adopt source: ids and the root-only slot copy stage 1 saved."""
+    st = state_mod.load(ctx.state_path)
+    ad = (st.get("install") or {}).get("adopted") or {}
+    return {"from_vgid": ad.get("from_vgid", str(ctx.adopt).upper()), "from_install_id": ad.get("from_install_id", ""),
+            "source_slot": os.path.join(ctx.copies_dir, ADOPT_SOURCE_COPY)}
+
+
+def adopt_accept(ctx, ask):
+    """End of adopt stage 1 (after the step 2 staging): accept the Apple set, which now holds the new stub entry, for the adopt
+    source's install: typed `accept`, the value written and read back by name. Returns run_accept's code (0 = stored)."""
+    import obslot
+    rec = adopt_record(ctx)
+    try:
+        raw = _read(rec["source_slot"], "the adopt source slot copy")
+    except HookError as e:
+        ctx.out("REFUSED: %s" % e)
+        return 2
+    slot = obslot.parse(raw)
+    if isinstance(slot, str) or slot.get("empty"):
+        ctx.out("REFUSED: the adopt source slot copy is unreadable")
+        return 2
+    return accept.run_adopt_accept(ctx.run, ask, ctx.out, slot, ctx.read_gpt())
+
+
 def _save_adopt_copies(ctx, prep, sealed, rec):
     """Root-only copies (0600) for a later re-adopt or rollback: the source slot as it was, and the slot just sealed."""
     _write_private(os.path.join(ctx.copies_dir, ADOPT_SOURCE_COPY), prep.adopt_raw)
