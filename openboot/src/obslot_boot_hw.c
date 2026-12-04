@@ -183,3 +183,11 @@ const struct ob_accept *obslot_boot_hw_accept(void)
 {
     return g_accept_set ? &g_accept : NULL;
 }
+
+/* the trackpad firmware's source (mtfw_src.h): the authoritative slot of this boot, measured or the parent's; the sideload shadow slot is never one */
+#include "mtfw_src.h"
+const struct obslot_view *mtfw_slot_view(void)
+{
+    obslot_boot_hw_init();
+    return obslot_boot_get();
+}

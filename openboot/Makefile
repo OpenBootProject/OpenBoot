@@ -1438,6 +1438,7 @@ OBJECTS := \
 	ui_exc.o \
 	ui_mtp_core.o \
 	mtfw_load.o \
+	mtfw_src.o \
 	$(MTFW_OBJECT) \
 	ui_mtp_probe.o \
 	log_verbose.o \

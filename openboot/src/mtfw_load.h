@@ -2,7 +2,7 @@
 /* SPDX-FileCopyrightText: 2026 Sasha Kot */
 /* openboot/src/mtfw_load.h: pure steps of the trackpad firmware load (no MMIO, no print). Callers: tp_commit, tp_tick, later P:T13.
  * Owner binding 1: the load is host-tested (tests/dbg_host/test_mtfw_load.c) and pinned by tests/dbg_host/check_mtfw.sh, which also
- * pins the console gate line "mtfw: load ok" printed by tp_finish (ui_mtp_probe.c). */
+ * pins the console gate line "mtfw: load ok src=<slot|embedded>" printed by tp_finish (ui_mtp_probe.c). */
 #ifndef MTFW_LOAD_H
 #define MTFW_LOAD_H
 #include "ui.h"
