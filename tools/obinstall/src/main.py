@@ -39,6 +39,7 @@ import stage1  # noqa: E402
 import state as state_mod  # noqa: E402
 import sysinfo  # noqa: E402
 import ui  # noqa: E402
+import vgroups  # noqa: E402
 from sysinfo import Refused  # noqa: E402
 
 DEFAULT_DEVICE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "devices", "t6050", "j716s.toml")
@@ -91,11 +92,15 @@ def _collect(run, disk):
     disk_raw = _out(run, ["diskutil", "list", "-plist"])
     apfs_raw = _out(run, ["diskutil", "apfs", "list", "-plist"])
     conts = diskutil.parse_containers(apfs_raw)
+    try:
+        vgmap = vgroups.volume_groups(run, conts)
+    except vgroups.VGroupError as e:
+        raise Refused(str(e))
     texts = {}
-    for g in osenum.groups(conts, {}):
+    for g in osenum.groups(conts, {}, vgmap):
         r = osenum.bputil_d(run, g.vgid)
         texts[g.vgid] = (r.stdout if r.returncode == 0 else b"").decode("utf-8", "replace")
-    return si, disk_raw, apfs_raw, osenum.groups(conts, texts)
+    return si, disk_raw, apfs_raw, osenum.groups(conts, texts, vgmap)
 
 
 def main(argv, run=subprocess.run, ask=input, out=print, hooks=None, env=None, password=None, handoff_fn=None, ctx_args=None):
