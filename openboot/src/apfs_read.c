@@ -450,6 +450,16 @@ void apfs_tally_unread(struct apfs_tally *t)
     t->incomplete = true;
 }
 
+bool apfs_tally_scan_failed(struct apfs_tally *t, int rc)
+{
+    if (rc == APFS_E_MAGIC) {
+        t->nskipped++;
+        return true;
+    }
+    t->incomplete = true;
+    return false;
+}
+
 void apfs_tally_partition(struct apfs_tally *t, unsigned idx, const struct apfs_scan *s, const struct apfs_groups *g)
 {
     if (!apfs_scan_complete(s))

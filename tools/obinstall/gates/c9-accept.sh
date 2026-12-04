@@ -111,6 +111,7 @@ accept)
     case $VG in *[!0-9A-Fa-f-]*) refuse "--vgid is not a UUID" ;; esac
     [ -d "$PRE" ] || refuse "--preboot is not a directory"
     case $IDP in *[!0-9A-Fa-f]*) refuse "--install-id-prefix is hex" ;; esac
+    IDP=$(printf '%s' "$IDP" | tr 'a-f' 'A-F') # the stored value is upper-case hex
     dump now
     r=$(helper after "$GATE_OUT/now.info.plist" "$GATE_OUT/now.head" "$GATE_OUT/now.tail" "$STATE/baseline-entries.txt" --expect "$EXP" --bytes "$SIZE") \
         && gate_pass gpt-has-rehearsal-partition "$r" || die gpt-has-rehearsal-partition "$r"

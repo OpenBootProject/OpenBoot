@@ -1048,3 +1048,28 @@ TEST(guid_text_parses_back_to_the_bytes_and_nothing_else) {
     CHECK(!bootmac_guid_parse("2F0000013E0B-43BA-9252-AF000000001C0", out));
     CHECK_EQ(out[0], 0x55); /* untouched by every refusal */
 }
+
+/* An APFS-typed partition whose block 0 is not an NXSB (a half-created stub, all zero) is skipped and counted: it neither
+ * makes the reading incomplete nor adds a candidate. A real container next to it stays exactly one candidate, and with the
+ * real container damaged (checksum) the verdict is still a stop. */
+TEST(a_partition_that_is_not_an_nxsb_is_skipped_not_unread) {
+    fresh();
+    apfs_tally_init(&ty);
+    tally_one(0, VG_B);
+    CHECK_EQ(apfs_verdict(&ty, true, true, true), 0);
+    memset(img[0], 0, B); /* the stub: block 0 all zero */
+    CHECK_EQ(scan(), APFS_E_MAGIC);
+    CHECK(apfs_tally_scan_failed(&ty, APFS_E_MAGIC));
+    CHECK_EQ(ty.nskipped, 1);
+    CHECK(!ty.incomplete);
+    CHECK_EQ(ty.nmac, 1);
+    CHECK_EQ(apfs_verdict(&ty, true, true, true), 0);
+    /* any other failure is still unread */
+    CHECK(!apfs_tally_scan_failed(&ty, APFS_E_DESC_RANGE));
+    CHECK(ty.incomplete);
+    CHECK_EQ(apfs_verdict(&ty, true, true, true), APFS_STOP_UNREAD);
+    /* only skipped partitions: no candidate, still a stop */
+    apfs_tally_init(&ty);
+    CHECK(apfs_tally_scan_failed(&ty, APFS_E_MAGIC));
+    CHECK_EQ(apfs_verdict(&ty, true, true, true) & APFS_STOP_NONE, APFS_STOP_NONE);
+}
