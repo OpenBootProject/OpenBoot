@@ -47,3 +47,7 @@ disk from a generic boot option (`--fd-ok "<reason>"` overrides once, recorded).
 
 `HWRUN_DEFAULT_FD` names the firmware used when `--fd` is not given. No firmware hash of any vendor image is
 part of this repository.
+
+## Building the dual-enforcement gate image
+
+`tools/build_dual_gate_image.sh` needs two inputs from the machine owner: `OB_WINDOW_CFG=<nvme_window_cfg.h of the disk under test>` (the tree carries placeholders, with which the old compiled check refuses `disk-guid`) and a build environment with cairosvg, pillow and fonttools (`OB_BUILD_VENV=<venv dir>`, recipe in AGENTS.md). The image is built from a scratch copy of the committed HEAD; the tracked header is never changed.
