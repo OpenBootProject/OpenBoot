@@ -30,6 +30,7 @@ import state  # noqa: E402
 import sysinfo  # noqa: E402
 import diskutil  # noqa: E402
 VGL = accept._guid(F.VG_LEG)
+VG_NEW_STUB = "EEEEEEEE-0000-0000-0000-000000000005"
 from test_planner import BPUT_MAC, raw_disk_answers  # noqa: E402
 
 ARGS = ["--stub-only", "--no-log", "--device", os.path.join(ROOT, "devices", "t6050", "j716s.toml")]
@@ -61,6 +62,7 @@ class Base(unittest.TestCase):
 
     def hooks(self, record=None):
         h = {n: (lambda ac, n=n: self.calls.append(n)) for n in HOOKS}
+        h["ob:build-stub"] = lambda ac: (self.calls.append("ob:build-stub"), SimpleNamespace(vgid=VG_NEW_STUB, system_dev="disk5s1"))[1]
         disk = F.FakeDisk(F.gpt())
         self.disk = disk
         h["ob:partition"] = stage1.Env(disk.read_gpt, lambda: [], lambda: entry.new_slot_ids(), whole="disk0")
@@ -80,7 +82,9 @@ class Base(unittest.TestCase):
                 return disk(argv, **kw)
             return r(argv, **kw)
         args = list(cmd) + list(base) + ["--state", self.state, "--backup-dir", self.bdir] + list(extra)
-        return obmain.main(args, run=run, ask=ask, out=self.out.append, hooks=hooks, env=env or {})
+        self.handoffs = []
+        return obmain.main(args, run=run, ask=ask, out=self.out.append, hooks=hooks, env=env or {},
+                           handoff_fn=lambda *a, **k: (self.handoffs.append(a[0]), 0)[1])
 
 
 class Flow(Base):
@@ -145,13 +149,23 @@ class Flow(Base):
     def test_stop_before_handoff_state(self):
         rc = self.run_main(["--backup-ack", "--stop-before-handoff"], hooks=self.hooks())
         self.assertEqual(rc, 0)
-        self.assertTrue(state.load(self.state)["stopped_before_handoff"])
+        st = state.load(self.state)
+        self.assertTrue(st["stopped_before_handoff"] and st["ready_for_handoff"])
+        self.assertEqual(st["stub"], {"vgid": VG_NEW_STUB, "system_dev": "disk5s1", "admin": "user"})
+        self.assertEqual(self.handoffs, [])  # stopped: `obinstall handoff` continues later
         self.assertIn("stopped before the hand-off", " ".join(self.out))
         self.assertEqual(self.calls, ["ob:build-stub", "ob:fill-slot", "ob:winprep", "ob:write-step2"])
 
-    def test_without_stop_flag_state_is_not_marked(self):
+    def test_without_stop_flag_the_handoff_runs(self):
         self.assertEqual(self.run_main(["--backup-ack"], hooks=self.hooks()), 0)
-        self.assertNotIn("stopped_before_handoff", state.load(self.state))
+        self.assertFalse(state.load(self.state)["stopped_before_handoff"])
+        self.assertEqual(self.handoffs, [{"vgid": VG_NEW_STUB, "system_dev": "disk5s1", "admin": "user"}])
+
+    def test_no_stub_reported_stops_instead_of_handing_off(self):
+        h = self.hooks()
+        h["ob:build-stub"] = lambda ac: None
+        self.assertEqual(self.run_main(["--backup-ack"], hooks=h), 4)
+        self.assertEqual(self.handoffs, [])
 
     def test_missing_hook_refuses_before_the_prompt_and_any_write(self):
         h = self.hooks()
@@ -161,7 +175,7 @@ class Flow(Base):
         self.assertFalse(os.path.exists(self.bdir))
 
     def test_subcommands(self):
-        for c in ("verify", "rollback", "fw-refresh", "capture"):
+        for c in ("rollback", "fw-refresh", "capture"):
             self.assertEqual(obmain.main([c], out=self.out.append), 3, c)
         self.assertEqual(self.run_main(cmd=["update"], hooks=self.hooks()), 2)  # needs --vgid
 

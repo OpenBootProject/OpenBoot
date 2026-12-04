@@ -7,7 +7,8 @@
   obinstall update --legacy-vgid <uuid>        the legacy group (an update target only, never selected by label)
   obinstall check                              derive verdict of every installed slot against the live table (read-only)
   obinstall accept-apple | remove              their own parsers (accept.py, remove.py)
-  verify, rollback, fw-refresh, capture        not in this build (exit 3)
+  obinstall handoff | verify                   their own parsers (handoff.py, verify.py)
+  rollback, fw-refresh, capture                not in this build (exit 3)
 
 Order of an install: preflight (reads only) -> plan -> `--dry-run` stops here -> hooks available? -> typed `install` ->
 verified backup -> stage 1 steps (partition with the prediction gate first). Nothing is written before the typed word.
@@ -33,8 +34,8 @@ import sysinfo  # noqa: E402
 import ui  # noqa: E402
 from sysinfo import Refused  # noqa: E402
 
-NOT_IN_BUILD = ("verify", "rollback", "fw-refresh", "capture")
-SUBCOMMANDS = ("install", "update", "check", "accept-apple", "remove") + NOT_IN_BUILD
+NOT_IN_BUILD = ("rollback", "fw-refresh", "capture")
+SUBCOMMANDS = ("install", "update", "check", "accept-apple", "remove", "handoff", "verify") + NOT_IN_BUILD
 
 
 def _out(run, argv):
@@ -82,7 +83,7 @@ def _collect(run, disk):
     return si, disk_raw, apfs_raw, osenum.groups(conts, texts)
 
 
-def main(argv, run=subprocess.run, ask=input, out=print, hooks=None, env=None):
+def main(argv, run=subprocess.run, ask=input, out=print, hooks=None, env=None, password=None, handoff_fn=None):
     argv = list(argv)
     if "--version-check" in argv:
         return version_check(out)
@@ -94,6 +95,12 @@ def main(argv, run=subprocess.run, ask=input, out=print, hooks=None, env=None):
     if cmd == "remove":
         import remove
         return remove.main(argv, run, ask, out)
+    if cmd == "handoff":
+        import handoff
+        return handoff.main(argv, run, ask, password or handoff.tty_password, out)
+    if cmd == "verify":
+        import verify
+        return verify.main(argv, run, out)
     if cmd in NOT_IN_BUILD:
         out("REFUSED: `%s` is not available in this build, nothing changed" % cmd)
         return 3
@@ -165,6 +172,7 @@ def main(argv, run=subprocess.run, ask=input, out=print, hooks=None, env=None):
     rc = _backup(run, out, state_path, grps, a)
     if rc:
         return rc
+    results = {}
     for ac in pl.actions:
         if ac.stage != 1:
             continue
@@ -173,18 +181,26 @@ def main(argv, run=subprocess.run, ask=input, out=print, hooks=None, env=None):
             if rc:
                 return rc
         elif ac.cmd[0].startswith("ob:"):
-            hooks[ac.cmd[0]](ac)
+            results[ac.cmd[0]] = hooks[ac.cmd[0]](ac)
         else:
             r = run(list(ac.cmd))
             if r.returncode != 0:
                 out("FAILED: %s" % " ".join(ac.cmd))
                 return 4
+    stub = results.get("ob:build-stub")
+    if stub is None:
+        if pl.mode == "update":
+            out("stage 1 complete (update); step 2 runs in 1TR from the sealed object")
+            return 0
+        out("STOPPED: the stub step reported no stub, so there is nothing to hand off")
+        return 4
+    rec = {"vgid": stub.vgid, "system_dev": stub.system_dev, "admin": si.console_user}
+    state_mod.update(state_path, stub=rec, ready_for_handoff=True, stopped_before_handoff=bool(a.stop_before_handoff))
     if a.stop_before_handoff:
-        state_mod.update(state_path, stopped_before_handoff=True)
-        out("stage 1 complete; stopped before the hand-off (--stop-before-handoff)")
-    else:
-        out("stage 1 complete; the hand-off (bless and shutdown) is not in this build")
-    return 0
+        out("stage 1 complete; stopped before the hand-off (--stop-before-handoff); continue with `obinstall handoff`")
+        return 0
+    import handoff
+    return (handoff_fn or handoff.run_handoff)(rec, run, ask, password or handoff.tty_password, out, state_path)
 
 
 def _backup(run, out, state_path, grps, a):

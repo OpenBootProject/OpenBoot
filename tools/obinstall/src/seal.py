@@ -94,11 +94,24 @@ def _log_range(gpt, area, log_guid):
     return e.first, e.last
 
 
-def verdict(slot, gpt):
+def _derive_result(slot, gpt):
     d = _derive()
     geo = d.Geometry(gpt.nsze, 4096, 1, slot["nguid"], slot["eui64"], 1)
-    r = d.derive(slot, gptread.to_view(gpt), geo, slot["vgid"])
+    return d.derive(slot, gptread.to_view(gpt), geo, slot["vgid"])
+
+
+def verdict(slot, gpt):
+    r = _derive_result(slot, gpt)
     return "window" if not isinstance(r, str) else r
+
+
+def window_line(slot, gpt):
+    """`window=<first>-<last>[+<log first>-<log last>]`: the window text the firmware prints, from the independent model."""
+    import expect
+    r = _derive_result(slot, gpt)
+    if isinstance(r, str):
+        raise SealError("no window to describe (%s)" % r)
+    return "window=" + expect.window_text(r)
 
 
 def _n1_fields(n1, esp_guid):
@@ -181,7 +194,7 @@ def seal_object(obj, slot_bytes):
     return obj[:OBJECT_SLOT_OFF] + slot_bytes + obj[end:]
 
 
-def finish(obj, fields, gpt, keyset):
+def finish(obj, fields, gpt, keyset, keyset_line=None):
     """Pack, parse back, derive-check against the live table, embed, describe."""
     try:
         raw = obslot.pack(fields)
@@ -194,11 +207,13 @@ def finish(obj, fields, gpt, keyset):
     if v != "window":
         raise SealError("the sealed slot would not open a window on the live table (%s); nothing written" % v)
     sealed = seal_object(obj, raw)
-    rec = dict(install_id=parsed["install_id"].hex(), vgid=str(uuid.UUID(bytes_le=parsed["vgid"])).upper(),
+    rec = dict(install_id=parsed["install_id"].hex(), install_id8=parsed["install_id"].hex()[:8], mode=parsed["mode"],
+               window_line=window_line(parsed, gpt), keyset_line=keyset_line, vgid=str(uuid.UUID(bytes_le=parsed["vgid"])).upper(),
                area=[parsed["area_first"], parsed["area_last"]], slot_version=parsed["version"],
                slot_sha256=parsed["sha256"].hex(), n1_size=parsed["n1_size"], n1_sha256=parsed["n1_sha256"].hex(),
                esp_guid=str(uuid.UUID(bytes_le=parsed["esp_guid"])).upper() if parsed["n1_size"] else None,
-               md5=hashlib.md5(sealed).hexdigest(), sha256=hashlib.sha256(sealed).hexdigest(), secureboot_keyset=keyset)
+               md5=hashlib.md5(sealed).hexdigest(), object_md5=hashlib.md5(sealed).hexdigest(),
+               sha256=hashlib.sha256(sealed).hexdigest(), secureboot_keyset=keyset)
     return sealed, rec
 
 
@@ -230,6 +245,7 @@ def main(argv, out=print):
         p.add_argument("--tp")
         p.add_argument("--n1")
         p.add_argument("--keyset", required=True)
+        p.add_argument("--keyset-line", default=None, help="the exact `sb: keyset pk=.. kek=.. db=..` line of the enrolled key set (verify compares it)")
         p.add_argument("-o", "--output", required=True)
         if name == "fresh":
             p.add_argument("--vgid", required=True)
@@ -262,7 +278,7 @@ def main(argv, out=print):
                             bytes.fromhex(a.nguid), bytes.fromhex(a.eui64), no_nguid=a.no_nguid)
         else:
             f = build_update(accept.read_slot(a.installed), gpt, tp, n1, a.accept_apple_change, out=out)
-        sealed, rec = finish(obj, f, gpt, a.keyset)
+        sealed, rec = finish(obj, f, gpt, a.keyset, a.keyset_line)
         _write_new(a.output, sealed)
         with open(a.output + ".json", "x") as jf:
             json.dump(rec, jf, indent=1, sort_keys=True)

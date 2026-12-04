@@ -60,6 +60,18 @@ class Fresh(unittest.TestCase):
         self.assertEqual(rec["secureboot_keyset"], KEYSET)
         self.assertEqual(len(sealed), len(release_obj()))
 
+    def test_seal_json_has_what_verify_reads(self):
+        g, pp, post, esp = setup()
+        sealed, rec = seal.finish(release_obj(), fresh_fields(post, pp, esp), post, KEYSET, "sb: keyset pk=aa kek=bb db=cc")
+        for k in ("install_id8", "vgid", "object_md5", "mode", "window_line", "keyset_line"):
+            self.assertIn(k, rec)
+        self.assertEqual(rec["install_id8"], IID.hex()[:8])
+        self.assertRegex(rec["window_line"], r"^window=\d+-\d+$")
+        self.assertEqual(rec["object_md5"], __import__("hashlib").md5(sealed).hexdigest())
+        # and it is exactly what the firmware-text model predicts for this slot
+        import expect
+        self.assertEqual(rec["window_line"], "window=%d-%d" % (pp.area[0], pp.area[1]))
+
     def test_n1_pin_is_the_file_digest(self):
         g, pp, post, esp = setup()
         sealed, rec = seal.finish(release_obj(), fresh_fields(post, pp, esp), post, KEYSET)
