@@ -50,6 +50,7 @@ import winprep  # noqa: E402
 
 OBJECT_NAME = "openboot.bin"
 PREBOOT = "/System/Volumes/Preboot"
+PLATFORM_SUPPORT = "/System/Library/CoreServices/PlatformSupport.plist"
 ADMIN_REL = "var/db/AdminUserRecoveryInfo.plist"
 WORK_NAME = "work"
 COPIES_DEFAULT = "/Library/Application Support/OpenBoot"
@@ -75,6 +76,8 @@ class Prepared:
     adopt_slot: object = None   # adopt mode: the parsed slot of the source install, and its raw region bytes
     adopt_raw: bytes = b""
     rollback: object = None     # adopt mode with --rollback-object: (the object with its slot region zeroed, its manifest entry)
+    source: str = ""            # stub-bundle.json "source": "local:<VGID>" when the bundle was exported from the running group
+    platform_support: object = None  # the running Mac's PlatformSupport.plist bytes (local source only)
 
 
 @dataclass
@@ -101,6 +104,7 @@ class Ctx:
     preboot: str = PREBOOT
     adopt: Optional[str] = None          # VGID of the install whose area and log are adopted (install --adopt)
     preboot_for: Optional[Callable] = None  # group -> context manager giving that group's Preboot path (entry.preboot_of)
+    platform_support_path: str = PLATFORM_SUPPORT  # the running Mac's real file, passed to the stub (local source)
     copies_dir: str = COPIES_DEFAULT     # root-only copies of the source slot and the sealed slot(s)
     rollback_object: Optional[str] = None  # adopt: an older slot-capable object to rebind to the stub as its rollback
 
@@ -219,13 +223,15 @@ def _find_dir(*rels):
     raise HookError("obfwextract is not part of this installer copy")
 
 
-def extract_firmware(bundle, board, build, manifest_path, outdir, out=print):
-    """tp-mtfw.bin and n1-ftab.bin from the pinned bundle, only on an allow-list hit (obfwextract's own rule)."""
+def extract_firmware(bundle, board, build, manifest_path, outdir, out=print, preboot=None):
+    """tp-mtfw.bin and n1-ftab.bin from the pinned bundle (or, with `preboot`, the running group's Preboot directory),
+    only on an allow-list hit (obfwextract's own rule)."""
     sys.path.insert(0, _find_dir("../../obfwextract", "../obfwextract"))
     import obfwextract
     msgs = []
     _private_dir(outdir)
-    rc = obfwextract.main(["--bundle", bundle, "--board", board, "--out", outdir, "--allow", manifest_path, "--macos-build", build])
+    where = ["--preboot", preboot] if preboot else ["--bundle", bundle]
+    rc = obfwextract.main(where + ["--board", board, "--out", outdir, "--allow", manifest_path, "--macos-build", build])
     if rc != 0:
         raise HookError("firmware extraction from the bundle was refused or incomplete (exit %s); the digests of the sources must be in the "
                         "signed manifest's firmware_allow for build %s" % (rc, build))
@@ -328,7 +334,18 @@ def prepare(ctx):
         stub_mod.check_admin(admin, ctx.out)
     except stub_mod.StubError as e:
         raise HookError(str(e))
-    tp, n1 = extract_firmware(bundle, ctx.board, rec["build"], mpath, os.path.join(ctx.work_dir, "fw"), ctx.out)
+    source = rec.get("source", "") if isinstance(rec.get("source", ""), str) else ""
+    pre_dir, ps = None, None
+    if source.startswith("local:"):  # exported from the running group: its own Preboot has the firmware, its own file is the platform list
+        vg = (ctx.si.chosen_preboot_uuid or "").upper()
+        if not vg or source[len("local:"):].upper() != vg:
+            raise HookError("the bundle was exported from group %s, not the running one" % source[len("local:"):])
+        pre_dir = os.path.join(ctx.preboot, vg)
+        try:
+            ps = stub_mod.check_platform_support(_read(ctx.platform_support_path, "the running PlatformSupport.plist"))
+        except stub_mod.StubError as e:
+            raise HookError(str(e))
+    tp, n1 = extract_firmware(bundle, ctx.board, rec["build"], mpath, os.path.join(ctx.work_dir, "fw"), ctx.out, preboot=pre_dir)
     src, src_raw = (None, b"")
     if ctx.adopt:
         src, src_raw = adopt_source(ctx)
@@ -346,7 +363,7 @@ def prepare(ctx):
         if os.path.isfile(cand):
             icon = _read(cand, "logo.icns")
             break
-    ctx.prepared = Prepared(obj, tp, n1, bundle, rec["build"], rec["version"], admin, keyset, manifest, icon, src, src_raw, rollback)
+    ctx.prepared = Prepared(obj, tp, n1, bundle, rec["build"], rec["version"], admin, keyset, manifest, icon, src, src_raw, rollback, source, ps)
     ctx.out("prepared: object %s, bundle build %s, key set %s, trackpad blob %d bytes, N1 %d bytes" %
             (hashlib.sha256(obj).hexdigest()[:12], rec["build"], keyset, len(tp), len(n1)))
     return ctx.prepared
@@ -439,7 +456,7 @@ def build_stub(ctx):
         container = container_of_store(ctx.run, ctx.disk, store)
         ctx.out("building the stub volumes in %s" % container)
         s = stub_mod.build(container, prep.bundle, prep.admin, ctx.ops, ctx.out, name=partition.APFS_VOLUME_NAME,
-                           icon=prep.icon, chip_id=ctx.si.chip_id, board_id=ctx.si.board_id)
+                           icon=prep.icon, chip_id=ctx.si.chip_id, board_id=ctx.si.board_id, platform_support=prep.platform_support)
         rec = {"vgid": s.vgid, "stub_store_guid": guid_text(store)}
         for nm, key in (("esp", "esp_guid"), ("log", "log_guid")):
             g = _created_guid(p, nm)

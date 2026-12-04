@@ -163,9 +163,63 @@ def reduced_manifest(manifest, chip_id, board_id):
     return out
 
 
+def platform_board_id(device_class):
+    """The one place that turns a BuildManifest DeviceClass ('j716sap', lowercase) into the board-id spelling written to
+    PlatformSupport.plist: 'J716sAP', the spelling of the device tree's target-type (first letter and the 'AP' suffix upper
+    case, the variant letter inside stays lower case).
+    [UNVERIFIED: no real Apple-silicon PlatformSupport.plist with a Mac board id has been captured (the running macOS 27.3
+    file lists only VMM-x86_64); the spelling is taken from the ADT, not from the consumer. Change it here only.]"""
+    dc = device_class.strip()
+    if len(dc) > 3 and dc[1:-2].isalnum() and dc[-2:].lower() == "ap" and dc[0].isalpha() and dc[1].isdigit():
+        return dc[0].upper() + dc[1:-2] + "AP"
+    return dc
+
+
+def board_ids_from_manifest(manifest, chip_id=None, board_id=None):
+    """SupportedBoardIds derived from the BuildManifest: the DeviceClass of every identity (of this chip/board when given),
+    spelled by platform_board_id, in manifest order, once each. Used when the running PlatformSupport.plist does not name
+    the target board."""
+    out = []
+    for i in manifest.get("BuildIdentities", []):
+        try:
+            if chip_id is not None and board_id is not None and \
+                    (int(str(i.get("ApChipID", "")), 0), int(str(i.get("ApBoardID", "")), 0)) != (chip_id, board_id):
+                continue
+        except ValueError:
+            continue
+        dc = i.get("Info", {}).get("DeviceClass")
+        dc = platform_board_id(dc) if isinstance(dc, str) else dc
+        if isinstance(dc, str) and dc and dc not in out:
+            out.append(dc)
+    return out
+
+
+def check_platform_support(raw):
+    """The running Mac's PlatformSupport.plist bytes, accepted when they are a plist dictionary (else StubError)."""
+    try:
+        d = plistlib.loads(raw)
+    except (ValueError, plistlib.InvalidFileException) as e:
+        raise StubError("PlatformSupport.plist is not a plist: %s" % e)
+    if not isinstance(d, dict):
+        raise StubError("PlatformSupport.plist is not a dictionary")
+    return raw
+
+
+def platform_support_names(raw, wanted):
+    """True when the running file's SupportedBoardIds contains one of `wanted` (case-insensitive)."""
+    ids = plistlib.loads(raw).get("SupportedBoardIds")
+    if not isinstance(ids, list):
+        return False
+    have = {i.lower() for i in ids if isinstance(i, str)}
+    return any(isinstance(w, str) and w.lower() in have for w in wanted)
+
+
 def build(container, bundle, admin, ops, out=print, legacy=False, name="OpenBoot", icon=b"", finish_app=None, board_ids=(),
-          base_system=None, chip_id=None, board_id=None):
-    """Create D/S/B/R in `container` and fill them like the Asahi stub. -> Stub."""
+          base_system=None, chip_id=None, board_id=None, platform_support=None):
+    """Create D/S/B/R in `container` and fill them like the Asahi stub. -> Stub.
+    PlatformSupport.plist: `platform_support` (the running Mac's file, bytes) verbatim only when its SupportedBoardIds names
+    the target board (the explicit `board_ids`, else the manifest's DeviceClass ids); otherwise (e.g. the running file lists
+    only VMM-x86_64) `board_ids`, else the manifest's DeviceClass list. No board id at all is refused before anything is created."""
     if legacy:
         raise StubError("the stub builder never runs for the legacy group (--legacy-vgid)")
     if not name or "/" in name or "\0" in name:
@@ -192,7 +246,17 @@ def build(container, bundle, admin, ops, out=print, legacy=False, name="OpenBoot
     for rel in ("RestoreVersion.plist",):
         if not os.path.isfile(os.path.join(bundle, rel)):
             raise StubError("bundle member missing: %s" % rel)
-    manifest = reduced_manifest(_load_plist(bundle, "BuildManifest.plist", "BuildManifest"), chip_id, board_id)
+    full_manifest = _load_plist(bundle, "BuildManifest.plist", "BuildManifest")
+    manifest = reduced_manifest(full_manifest, chip_id, board_id)
+    ids = list(board_ids) or board_ids_from_manifest(full_manifest, chip_id, board_id)
+    if platform_support is not None:
+        check_platform_support(platform_support)
+    if platform_support is not None and platform_support_names(platform_support, ids):
+        ps_bytes = platform_support
+    else:
+        if not ids:
+            raise StubError("no SupportedBoardIds for PlatformSupport.plist (the BuildManifest names no DeviceClass for this board)")
+        ps_bytes = _plist({"SupportedBoardIds": ids, "SupportedModelProperties": []})
 
     data_volume = getattr(ops, "data_volume", None)
     data = data_volume(container, name + " - Data") if data_volume else ops.add_volume(container, name + " - Data", "D")
@@ -210,8 +274,7 @@ def build(container, bundle, admin, ops, out=print, legacy=False, name="OpenBoot
     shown = dict(sysver)
     shown["ProductUserVisibleVersion"] = sysver["ProductUserVisibleVersion"] + SUFFIX
     _put(system.path, CORE_SERVICES + "/SystemVersion.plist", _plist(shown))
-    _put(system.path, CORE_SERVICES + "/PlatformSupport.plist",
-         _plist({"SupportedBoardIds": list(board_ids), "SupportedModelProperties": []}))
+    _put(system.path, CORE_SERVICES + "/PlatformSupport.plist", ps_bytes)
     _put(system.path, BOOTCACHES, bc_bytes)
     if icon:
         _put(system.path, ".VolumeIcon.icns", icon)
@@ -223,12 +286,19 @@ def build(container, bundle, admin, ops, out=print, legacy=False, name="OpenBoot
     # Preboot: the restore bundle at Preboot/<VGID>/<RestoreBundlePath>, the bundle record next to it
     pdir = os.path.join(preboot.path, vgid)
     rdir = os.path.join(pdir, *rbp.split("/"))
+    links = []
     for root, dirs, files in os.walk(bundle):
         dirs.sort()
+        for n in dirs:   # a symlink to a directory is listed with the directories and not entered
+            if os.path.islink(os.path.join(root, n)):
+                links.append(os.path.join(root, n))
         for fn in sorted(files):
             src = os.path.join(root, fn)
             rel = os.path.relpath(src, bundle).replace(os.sep, "/")
-            if os.path.islink(src) or rel == base or fn.endswith((".part", ".tmp")):
+            if os.path.islink(src):
+                links.append(src)
+                continue
+            if rel == base or fn.endswith((".part", ".tmp")):
                 continue
             with open(src, "rb") as f:
                 data_bytes = f.read()
@@ -238,6 +308,13 @@ def build(container, bundle, admin, ops, out=print, legacy=False, name="OpenBoot
                 _put(rdir, rel, _plist(manifest))
             else:
                 _put(rdir, rel, data_bytes)
+    for src in sorted(links):   # relative links that stay inside the bundle (a framework's Versions/Current), as links
+        tgt = urlcache.relative_link_target(bundle, src)
+        if tgt is None:
+            raise StubError("bundle symlink %s is absolute or leaves the bundle" % os.path.relpath(src, bundle))
+        dst = os.path.join(rdir, os.path.relpath(src, bundle))
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        os.symlink(tgt, dst)
     info = _put(pdir, "var/db/AdminUserRecoveryInfo.plist", admin.plist_bytes, 0o600)
     ops.immutable(info)
 

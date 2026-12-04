@@ -1,0 +1,93 @@
+# Build and host-test workflow on every pull request and push to main: the host suites, the two image builds (default and
+# release profile, hashes printed), and the identity check, which rebuilds the profiles at the start and the end of the
+# pushed range and compares them whenever the range holds a commit whose subject starts with "layout:". No secrets, no keys,
+# read-only token. The image job runs in the same digest-pinned container as the release build.
+name: build
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang lld llvm make python3 python3-venv cargo rustc python3-pytest python3-pil python3-cairosvg python3-fonttools python3-serial
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Device descriptors and generator tests
+        run: |
+          python3 -I tools/devgen/devgen.py --devices devices --check
+          python3 -I -m unittest discover -s tools/devgen/tests -q
+          python3 -I -m unittest discover -s tools/adtsan/tests -q
+      - name: Debug host suite
+        run: make -C tests/dbg_host -j"$(nproc)" test
+      - name: UI and link host suites
+        run: python3 -m pytest -q tests/ui_host tests/oblink_host
+
+  image:
+    runs-on: ubuntu-24.04
+    container: ubuntu@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+    env:
+      TZ: UTC
+      LC_ALL: C
+      SOURCE_DATE_EPOCH: "1700000000"
+      OPENBOOT_VERSION_TAG: ci
+    steps:
+      - name: Toolchain
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates curl make clang lld llvm python3 python3-venv cargo rustc python3-pil python3-cairosvg python3-fonttools
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Default image hash
+        run: |
+          make -C openboot -j"$(nproc)" USE_CLANG=1 MTFW_NONE=1 build/openboot.bin
+          sha256sum openboot/build/openboot.bin
+      - name: Release image hash
+        run: |
+          make -C openboot clean
+          make -C openboot -j"$(nproc)" USE_CLANG=1 MTFW_NONE=1 OB_PROFILE=release build/openboot.bin
+          sha256sum openboot/build/openboot.bin
+
+  identity:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang lld llvm make python3 python3-venv cargo rustc python3-pil python3-cairosvg python3-fonttools python3-serial
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - name: Layout commits leave the build outputs byte-identical
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -eu
+          if [ -n "$PR_BASE" ]; then
+            from=$PR_BASE
+            to=$PR_HEAD
+          else
+            from=$BEFORE
+            to=$AFTER
+          fi
+          case "$from" in
+            *[!0]*) ;;
+            *) echo 'new ref, identity check skipped'; exit 0 ;;
+          esac
+          if ! git log --format=%s "$from..$to" | grep -q '^layout:'; then
+            echo 'no layout commit in range'
+            exit 0
+          fi
+          export OB_IDENTITY_DIR="$RUNNER_TEMP/identity"
+          tools/repro/identity.sh build "$from" a --profiles G1,G2,G3,G3p
+          tools/repro/identity.sh build "$to" b --profiles G1,G2,G3,G3p
+          tools/repro/identity.sh compare a b

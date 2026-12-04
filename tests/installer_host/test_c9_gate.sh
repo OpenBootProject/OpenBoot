@@ -42,7 +42,7 @@ echo "accepted: read back"
 X
 chmod +x "$B/md5" "$B/diskutil" "$B/nvram" "$B/dd" "$B/bputil" "$T/obinstall"
 
-# the disk: gptfake's layout; anchor = WinRE, gap A 40000000-40634999, the 1 MiB APFS partition lands at 40000000-40000255
+# the disk: gptfake's layout; anchor = WinRE, gap A 40000000-40634999, the 1 MiB Basic Data partition lands at 40000000-40000255
 export ROOT
 python3 -I - "$T" <<'P' > "$T/anchor"
 import sys, os, uuid
@@ -69,7 +69,7 @@ newrun() { # fresh disk image state, fresh state dir
 }
 run() { # phase args... (env from the caller)
     ph=$1; shift
-    env -i PATH="$B" C9_DIR="$C9_DIR" OB_GATE_ACK="${ACK-C9}" C9_MISPLACE="${C9_MISPLACE:-}" C9_NOERASE="${C9_NOERASE:-}" \
+    env -i PATH="$B" C9_DIR="$C9_DIR" OB_GATE_ACK="${ACK-C9}" C9_MISPLACE="${C9_MISPLACE:-}" C9_NOERASE="${C9_NOERASE:-}" C9_ERASE_FAIL="${C9_ERASE_FAIL:-}" \
         C9_ERASE_TAMPER="${C9_ERASE_TAMPER:-}" COIH="${COIH_ENV:-$COIH}" ACCEPT_FAIL="${ACCEPT_FAIL:-}" ACCEPT_BAD="${ACCEPT_BAD:-}" \
         "$B/sh" "$G/c9-accept.sh" "$ph" --state "$S" --disk disk0 --anchor-slice "${ASL:-disk0s6}" --anchor-guid "${AG_ARG:-$AG}" \
         --gap-first "${GF:-40000000}" --gap-last "${GL:-40634999}" --expect-range "${EXPR:-40000000-40000255}" \
@@ -82,7 +82,7 @@ acceptrun() { printf 'accept\n' | run accept "${ACC[@]}"; }
 newrun
 run add; chk add_pass 0 $?
 has add_report "GATE C9-add: PASS" "$S/out-add/report.txt"
-has add_ran_addpartition "diskutil addPartition disk0s6 %7C3457EF-0000-11AA-AA11-00306543ECAC% %noformat% 1048576B" "$C9_DIR/log"
+has add_ran_addpartition "diskutil addPartition disk0s6 %EBD0A0A2-B9E5-4433-87C0-68B6B72699C7% %noformat% 1048576B" "$C9_DIR/log"
 run add; chk add_twice_refused 2 $?
 acceptrun; chk accept_pass 0 $?
 has accept_pass_report "GATE C9-accept: PASS" "$S/out-accept/report.txt"
@@ -108,7 +108,7 @@ has undo_nvram_delete "nvram -d FD403708-AA82-4678-8ABD-058176114E5A:ob-apple-ac
 cmp -s "$C9_DIR/dump.bin" "$T/base.bin" && ok undo_image_equals_baseline || bad undo_image_equals_baseline
 run undo; chk undo_twice_refused 2 $?
 # only the planned disk commands ran
-grep '^diskutil' "$C9_DIR/log" | grep -Ev '^diskutil (info -plist [A-Za-z0-9-]+|addPartition disk0s6 %7C3457EF-0000-11AA-AA11-00306543ECAC% %noformat% 1048576B|eraseVolume free free disk0s[0-9]+)$' > "$T/viol" \
+grep '^diskutil' "$C9_DIR/log" | grep -Ev '^diskutil (info -plist [A-Za-z0-9-]+|addPartition disk0s6 %EBD0A0A2-B9E5-4433-87C0-68B6B72699C7% %noformat% 1048576B|eraseVolume free free disk0s[0-9]+)$' > "$T/viol" \
     && bad only_planned_diskutil "$(cat "$T/viol")" || ok only_planned_diskutil
 
 # ---- a lower-case --install-id-prefix matches the upper-case stored value
@@ -161,6 +161,18 @@ newrun; run add; C9_ERASE_TAMPER=1 run undo; chk undo_other_entry_changed_fails 
 has undo_tamper_reported "FAIL table-restored" "$S/out-undo/report.txt"
 newrun; run add; HM_ARG=$(printf '%032d' 1) run undo; chk undo_baseline_args_must_match_add 1 $?
 hasnt undo_baseline_args_no_erase "eraseVolume" "$C9_DIR/log"
+# undo order: the accept is deleted only after the erase worked and the GPT is verified; a failed erase keeps it
+newrun; run add; acceptrun; C9_ERASE_FAIL=1 run undo; chk undo_erase_failure_fails 1 $?
+has undo_erase_failure_reported "FAIL erase-free" "$S/out-undo/report.txt"
+has undo_erase_failure_recovery_line "RECOVERY" "$S/out-undo/report.txt"
+hasnt undo_erase_failure_keeps_accept_no_nvram_delete "nvram -d" "$C9_DIR/log"
+grep -q 'ob-apple-accept' "$C9_DIR/nvram.txt" && ok undo_erase_failure_accept_still_set || bad undo_erase_failure_accept_still_set
+run undo; chk undo_rerun_after_failed_erase_pass 0 $?
+[ ! -s "$C9_DIR/nvram.txt" ] && ok undo_rerun_deletes_accept || bad undo_rerun_deletes_accept
+newrun; run add; acceptrun; C9_NOERASE=1 run undo; chk undo_partition_left_with_accept_fails 1 $?
+hasnt undo_partition_left_keeps_accept "nvram -d" "$C9_DIR/log"
+newrun; run add; acceptrun; C9_ERASE_TAMPER=1 run undo; chk undo_tamper_with_accept_fails 1 $?
+hasnt undo_tamper_keeps_accept "nvram -d" "$C9_DIR/log"
 # undo also removes the accept
 newrun; run add; acceptrun; run undo; chk undo_after_accept_pass 0 $?
 [ ! -s "$C9_DIR/nvram.txt" ] && ok undo_after_accept_nvram_empty || bad undo_after_accept_nvram_empty "$(cat "$C9_DIR/nvram.txt")"
