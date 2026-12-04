@@ -26,9 +26,11 @@ class FakeOps:
     def __init__(self, root):
         self.root = root
         self.events = []
+        self.readonly = []
 
-    def mount(self, dev):
+    def mount(self, dev, readonly=False):
         self.events.append(("mount", dev))
+        self.readonly.append(readonly)
         return self.root
 
     def unmount(self, mp):
