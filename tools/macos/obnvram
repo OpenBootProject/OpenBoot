@@ -8,8 +8,8 @@
 #   obnvram show                          one line per variable: ob-autoboot=1, ob-default=esp:<GUID>[:<loader path>]|macos, ob-timeout=<absent>, ob-lastfail=<absent>
 #   obnvram set autoboot on|off           ob-autoboot=1|0
 #   obnvram set default <ESP GUID>|macos|internal
-#                                         ob-default=esp:<GUID> (upper case written) | macos; `internal` is the one internal EFI partition that
-#                                         `diskutil info -plist` reports with the Windows window's ESP GUID: none or more than one is refused
+#                                         ob-default=esp:<GUID> (upper case written) | macos | internal; `internal` is the Windows on the internal disk: OpenBoot finds
+#                                         its ESP inside the window of the install slot at boot, so nothing about the disk is named here
 #   obnvram set timeout <0..30>           ob-timeout=<seconds>
 #   obnvram clear-fail                    deletes ob-lastfail
 #   obnvram reset                         deletes every ob-* variable of our GUID
@@ -25,8 +25,6 @@
 # foreign GUID, the fallback is Apple's Common GUID with bare names; that is a change to nv_run and to the show filter, made after step N1.
 
 OB_NV_GUID=FD403708-AA82-4678-8ABD-058176114E5A
-# the ESP of the Windows window (openboot/src/nvme_window_cfg.h, NVME_WINDOW_ESP_GUID); tests/dbg_host/test_obnvram.sh keeps them equal
-OB_WIN_ESP_GUID=184DEB02-559C-4FF4-9451-DC8E645CAD76
 
 set -f
 PATH=$PATH:/usr/sbin:/usr/bin:/bin:/sbin
@@ -90,27 +88,6 @@ show_accept() {
     if [ -n "$line" ]; then printf '%s\n' "$line"; else printf 'ob-apple-accept=<absent>\n'; fi
 }
 
-# the one internal EFI partition with the Windows window's ESP GUID: prints it, status 1 with a line on stderr when there is none or several
-internal_esp() {
-    found=
-    n=0
-    for id in $(diskutil list -plist internal physical | sed -n 's|.*<string>\(disk[0-9]*s[0-9]*\)</string>.*|\1|p' | sort -u); do
-        info=$(diskutil info -plist "$id" | tr -d '\n\t') || continue
-        content=$(printf '%s' "$info" | sed -n 's|.*<key>Content</key><string>\([^<]*\)</string>.*|\1|p')
-        uuid=$(printf '%s' "$info" | sed -n 's|.*<key>DiskUUID</key><string>\([^<]*\)</string>.*|\1|p' | tr a-f A-F)
-        case "$info" in *'<key>Internal</key><true/>'*) ;; *) continue ;; esac
-        if [ "$content" = EFI ] && [ "$uuid" = "$OB_WIN_ESP_GUID" ]; then
-            found=$id
-            n=$((n + 1))
-        fi
-    done
-    if [ "$n" -ne 1 ]; then
-        echo "obnvram: found $n internal EFI partitions with unique GUID $OB_WIN_ESP_GUID, need exactly 1" >&2
-        return 1
-    fi
-    echo "$OB_WIN_ESP_GUID"
-}
-
 # the loader path rules of uefi/OpenBootPkg/Include/OpenBootLoaderPath.h (one validator for the hypervisor, the handoff and the boot manager)
 OB_LOADER_PATH_CHARS=86 # OPENBOOT_LOADER_PATH_CHARS of OpenBootLoaderPath.h (a value is at most 127 characters: "esp:<GUID>:" is 41); test_obnvram.sh compares them
 is_loader_path() {
@@ -165,10 +142,7 @@ set)
     default)
         case "$2" in
         macos) v=macos ;;
-        internal)
-            g=$(internal_esp) || exit 1
-            v=esp:$g
-            ;;
+        internal) v=internal ;;
         esp:*)
             # esp:<GUID>[:<loader path>]: the path is the one OpenBoot's firmware starts on that ESP (any OS loader), checked as the firmware does
             g=${2#esp:}

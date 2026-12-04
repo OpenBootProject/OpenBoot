@@ -53,7 +53,7 @@ import fbshot_decode  # the debug core's RGB565 RLE picture format (unrle, rgb88
 sys.path.insert(0, HERE)
 import hwrun_events as EV   # the waits that end on an event: tcp/ssh probes, the generic poll with a ceiling, the silence note
 sys.path.insert(0, os.path.join(REPO, "tools", "slot"))
-import expect as SHADOW     # the judge of the firmware's `shadow: window ...` line and the host model of its `new=` (tools/slot/expect.py)
+import expect as SHADOW     # the judge of the firmware's `slot: window=...` line and the host model of its window (tools/slot/expect.py)
 
 
 def load_site_config(path=None):
@@ -103,10 +103,21 @@ DEFAULT_FD = os.environ.get("HWRUN_DEFAULT_FD", SDD + "/OPENBOOT.fd")
 # (a development stream a48568f8 = main fba9e17f + ans-native 116857d4, edk2 2970e569, same FD_BASE 0x10110000000), which booted the same image in oblink-hw3.
 FD_ANS = "./scratch/obans/fd-native-prod-a48568f8/OPENBOOT.fd"
 FDS_BEFORE_ANS = ("6598d763ab6db7945679566e762f53a6c24408515a5fa8ddf2bf94c07721c9c7",)
-# first 8 hex digits of the unique GUID of the installed Windows' ESP (HWRUN_ESP_PREFIX, site config or environment)
-ESP_PREFIX = os.environ.get("HWRUN_ESP_PREFIX", "184DEB02")
-INTERNAL_ESP = re.compile(r"%s|HD\(3,GPT" % re.escape(ESP_PREFIX), re.I)         # the installed Windows' ESP in an EDK2 device path
-INTERNAL_PATH = re.compile(r"GPT,%s" % re.escape(ESP_PREFIX), re.I)             # the same in any line: a console that lost bytes cuts a line anywhere
+# The installed Windows' ESP is never a constant of this tool. It is learned from the image's own `boot: internal esp=<GUID> part=<n>` line (the unique GUID of the ESP the install
+# slot's window holds, found by derive_window on the live GPT), or from the console's `gpt: part` lines of an ESP-type entry inside the slot's area (--shadow-slot). HWRUN_ESP_PREFIX
+# (site config or environment) is an optional extra hint: the first hex digits of a GUID. While no ESP is known the check fails closed: a boot device with a GPT hard-drive node that is
+# not behind a USB node counts as the internal disk (a stick is told apart by STICK below).
+ESP_PREFIX = os.environ.get("HWRUN_ESP_PREFIX", "")
+ESP_LINE = re.compile(r"boot: internal esp=([0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}) part=(\d+)")
+HD_GPT = re.compile(r"HD\((\d+),GPT,", re.I)
+ESP_TYPE_TEXT = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
+
+
+def known_esp_regex(known, tail=""):
+    """the regex of the known ESP GUIDs / prefixes (None when none is known)"""
+    return re.compile("|".join(re.escape(k) for k in sorted(known)) + tail, re.I) if known else None
+
+
 # the Setup media: the Rufus stick's boot partition, or the carrier phone's fat32 profile (tools/pixel-flash: one MBR partition,
 # signature 0, start 0x800, 0x1FFF800 sectors; the phone may enumerate on either USB port), or the Raspberry Pi gadget (tools/rpi-flash: same geometry, any MBR signature)
 STICK = re.compile(r"/USB\(0x0,0x0\)/HD\(2,GPT|/USB\(0x[0-9A-Fa-f]+,0x[0-9A-Fa-f]+\)/HD\(1,MBR,0x[0-9A-Fa-f]{8},0x800,0x1FFF800\)")
@@ -617,7 +628,7 @@ def shadow_slot_check(profile, kc_image, write_owner_reason, flag_list, path):
 
 
 def require_shadow_check(profile, kc_image, write_owner_reason, flag_list):
-    """--require-shadow: the same read-only gate as --shadow-slot, without a slot file (the empty-slot run H1): the run fails unless the console shows an `obslot:` line and a `shadow: window` line."""
+    """--require-shadow: the same read-only gate as --shadow-slot, without a slot file (the empty-slot run H1): the run fails unless the console shows an `obslot:` line and a `slot: window=` line."""
     if profile != "boot" or not kc_image:
         return "--require-shadow is for the --kc-image run of the boot profile"
     if write_owner_reason is not None or any(f.startswith("NVME_NO_WRITE=") and f != "NVME_NO_WRITE=1" for f in flag_list) or any(f.startswith("NVME_WRITE_GATE=") for f in flag_list):
@@ -904,11 +915,14 @@ class Events:
         self.xpat = [(pre + n, re.compile(rx)) for kind, pre in (("required", "req:"), ("forbidden", "forb:")) for n, rx in (EXPECT[expect][kind] if expect else ())]
         self.lost_bytes = 0
         self.fatal_block = []
-        self.shadow_slot = None   # --shadow-slot: the slot bytes the host model derives `new=` from
+        self.shadow_slot = None   # --shadow-slot: the slot bytes the host model derives the window from
         self.shadow_ctx = []      # the console lines the model reads (nvme idns, gpt, obslot)
-        self.shadow_n = 0         # `shadow: window` lines of the console
+        self.shadow_n = 0         # `slot: window=` lines of the console
         self.obslot_n = 0         # `obslot:` lines of the console (the slot boot path ran)
         self.shadow_verdicts = []
+        self.esp_known = {ESP_PREFIX.lower()} if ESP_PREFIX else set()   # GUIDs / prefixes of the installed Windows' ESP: the site hint, then what this run learned
+        self.esp_parts = set()    # the partition numbers the learned ESP lines gave
+        self.area = None          # (first, last) of the shadow slot's area: an ESP-type `gpt: part` line inside it names the ESP
         self.console_lines = 0
         self.last_console_t = None
         self.last_console_line = ""
@@ -936,7 +950,8 @@ class Events:
         m = re.search(r"\[dbg\] lost (\d+) bytes", line)
         if m:
             self.lost_bytes += int(m.group(1))
-        if INTERNAL_PATH.search(line):      # OpenBoot's own `gpt: ... uniq=184deb02` lines have no "GPT," before the GUID
+        self.learn_esp(line)
+        if self.internal_path_in(line):      # OpenBoot's own `gpt: ... uniq=` lines have no "GPT," before the GUID
             self.add(t, "internal-esp", "console", line.strip()[-200:])
         self.bootdev_line(t, line, "console")
         if LOG_TAIL_BEGIN.search(line):
@@ -956,10 +971,40 @@ class Events:
 
     SHADOW_CTX = re.compile(r"^(nvme: idns |gpt: |obslot: )")
 
+    def learn_esp(self, line):
+        """the installed Windows' ESP, from the image's `boot: internal esp=<GUID> part=<n>` line or, with the shadow slot's area known, from an ESP-type `gpt: part` line inside it"""
+        text = re.sub(r"^\[[^\]]*\]\s*", "", line.strip())
+        m = ESP_LINE.search(text)
+        if m:
+            self.esp_known.add(m.group(1).lower())
+            self.esp_parts.add(int(m.group(2)))
+            return
+        m = re.match(r"gpt: part (\d+) first=0x([0-9a-f]+) last=0x([0-9a-f]+) type=(\S+) uniq=(\S+)", text)
+        if m and self.area and m.group(4).lower() == ESP_TYPE_TEXT and self.area[0] <= int(m.group(2), 16) and int(m.group(3), 16) <= self.area[1]:
+            self.esp_known.add(m.group(5).lower())
+
+    def internal_path_in(self, line):
+        """a console line (any: a console that lost bytes cuts a line anywhere) that names the installed Windows' ESP as `GPT,<guid>`; nothing is known, nothing matches"""
+        rx = known_esp_regex({k[:8] for k in self.esp_known})   # the first 8 digits: a console that lost bytes cuts the GUID anywhere
+        return bool(rx and re.search("GPT,(?:%s)" % rx.pattern, line, re.I))
+
+    def is_internal_device(self, path):
+        """a boot device that is the installed Windows' ESP: its GUID is known, or it is its partition number on a hard-drive node not behind USB; with no ESP known at all,
+        every GPT hard-drive node that is not behind a USB node (fail closed: the check cannot prove it is not the internal disk)"""
+        rx = known_esp_regex(self.esp_known)
+        if rx and rx.search(path):
+            return True
+        if "/USB(" in path.upper():
+            return False
+        m = HD_GPT.search(path)
+        if not m:
+            return False
+        return not self.esp_known or int(m.group(1)) in self.esp_parts
+
     def shadow_feed(self, t, line, src):
-        """The install slot's shadow compare (obslot_boot.h): a `shadow: window old=.. new=.. verdict=..` line must be well formed, its verdict must follow from its own old and new,
-        must not be one of the failing ones (disagree, new-refused, old-refused), and with --shadow-slot its new= must equal the host model's (tools/slot/expect.py) on the
-        console's own GPT lines. A bad line is the event `shadow-bad` (the run stops on it); the console counts, the ring only judges."""
+        """The install slot's window line (obslot_boot.h): a `slot: window=<w> verdict=<v> src=<s> path=<p>` line must be well formed, its verdict must follow from its window,
+        must not be the failing one (refused), and with --shadow-slot its window must equal the host model's (tools/slot/expect.py) on the console's own GPT lines.
+        A bad line is the event `shadow-bad` (the run stops on it); the console counts, the ring only judges."""
         text = re.sub(r"^\[[^\]]*\]\s*", "", line.strip())
         if src == "console" and text.startswith("obslot: "):
             self.obslot_n += 1
@@ -967,9 +1012,9 @@ class Events:
             if len(self.shadow_ctx) < 600:
                 self.shadow_ctx.append(text)
             return
-        if not text.startswith("shadow: window "):
+        if not text.startswith("slot: window="):
             return
-        want = SHADOW.expected_new(self.shadow_slot, "\n".join(self.shadow_ctx)) if self.shadow_slot is not None else None
+        want = SHADOW.expected_window(self.shadow_slot, "\n".join(self.shadow_ctx)) if self.shadow_slot is not None else None
         ok, why = SHADOW.judge_shadow_line(text, want)
         if src == "console":
             self.shadow_n += 1
@@ -983,9 +1028,10 @@ class Events:
         """`3rd party image[0] can be loaded after EndOfDxe: <device path>` -> the boot device (and the internal-ESP abort), from the console or from the ring."""
         if "3rd party image" in line:
             path = line.split("EndOfDxe:", 1)[-1].strip()
-            if INTERNAL_ESP.search(path):
+            internal = self.is_internal_device(path)
+            if internal:
                 self.add(t, "internal-esp", src, path)   # checked before anything else: the run aborts on it
-            kind = "internal" if INTERNAL_ESP.search(path) else "stick" if STICK.search(path) else "usb-other" if "/USB(" in path else "other"
+            kind = "internal" if internal else "stick" if STICK.search(path) else "usb-other" if "/USB(" in path else "other"
             self.add(t, "bootdev", src, kind + " " + path)
 
     def pattern_events(self, t, line, src):
@@ -996,7 +1042,8 @@ class Events:
     def ring_line(self, t, line):
         """A line read from the lifeline ring in RAM (`monitor log`) rather than from the console: what the console may have lost. It feeds the boot device,
         the internal-ESP abort and the expectation, and is not counted as a console line."""
-        if INTERNAL_PATH.search(line):
+        self.learn_esp(line)
+        if self.internal_path_in(line):
             self.add(t, "internal-esp", "ring", line.strip()[-200:])
         self.bootdev_line(t, line, "ring")
         self.shadow_feed(t, line, "ring")
@@ -1102,6 +1149,9 @@ class Run:
         if getattr(a, "shadow_slot", None):
             with open(a.shadow_slot, "rb") as f:
                 self.ev.shadow_slot = f.read()
+            sv = SHADOW.O.parse(self.ev.shadow_slot)
+            if not isinstance(sv, str) and not sv.get("empty"):
+                self.ev.area = (sv["area_first"], sv["area_last"])
         self.phases = []
         self.res = {"schema": "hw-run/1", "label": a.label, "profile": a.profile, "verdict": "FAILED", "exit_code": EXIT["HW"],
                     "reason": "", "started_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "ref": a.ref,
@@ -3232,10 +3282,10 @@ def build_parser():
                          "slot by the ref's obpack.py pack-kc), handed over with `sideload image ... kc`; the launch then boots that firmware as from a full object")
     ap.add_argument("--shadow-slot", metavar="SLOT.bin", default=None,
                     help="--kc-image, boot profile, NVME_NO_WRITE=1 only (read-only hardware gate H1): the packed KC object gets this install slot (the ref's obpack.py fill-slot) and the run judges the "
-                         "firmware's `shadow: window old=.. new=.. verdict=..` line against the host model (tools/slot/expect.py, the console's own GPT lines): new= must equal the model's, the "
-                         "verdict must not be disagree/new-refused/old-refused; no shadow line at all fails the run. The slot feeds the shadow print only: a sideloaded image never uses its own slot")
+                         "firmware's `slot: window=.. verdict=..` line against the host model (tools/slot/expect.py, the console's own GPT lines): window= must equal the model's, the "
+                         "verdict must not be refused; no slot window line at all fails the run. The slot feeds the shadow print only: a sideloaded image never uses its own slot")
     ap.add_argument("--require-shadow", action="store_true",
-                    help="--kc-image, boot profile, NVME_NO_WRITE=1 only (H1, H2): the run fails unless the console shows an `obslot:` line and a well-formed, non-failing `shadow: window` line; "
+                    help="--kc-image, boot profile, NVME_NO_WRITE=1 only (H1, H2): the run fails unless the console shows an `obslot:` line and a well-formed, non-failing `slot: window=` line; "
                          "independent of --shadow-slot (an empty-slot run has no slot file). A firmware without the slot boot path therefore cannot pass")
     ap.add_argument("--write-image-owner-ok", metavar="REASON", default=None,
                     help="MAINTAINER OPT-IN (2026-11-16: \"%s\"), --kc-image and the boot profile only: run a WRITE image in the maintainer's own Windows. --flags must carry exactly one NVME_NO_WRITE=0 and one "

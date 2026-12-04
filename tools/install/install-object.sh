@@ -5,23 +5,51 @@
 #   sh install-object.sh <object> <sha256 of the object>
 # Checks, in order: 1TR and paired, volume mounted, sha256 argument (64 hex) and object, sha256; then waits for Enter, runs kmutil, prints the coih line.
 # No bputil -n/-c (the policy is already permissive), no reboot. OB_DRYRUN=1 prints the kmutil line and does not run it;
-# OB_VOLUME replaces /Volumes/m1n1boot (tests only). OB_VGID is the volume-group UUID of the m1n1boot group (`bputil -d -v` shows it);
-# there is no default: set OB_VGID (OB_VGID=<uuid> sh install-object.sh ...).
+# The volume-group UUID is read from the install slot of the object (OBSLOT01 at the package offset + 0x4000, the vgid field; the slot is filled by the installer
+# from the very group this object is for); OB_VGID=<uuid> overrides it and must then equal the slot's when the object has one. The volume is the one of that group
+# (`diskutil info -plist` APFSVolumeGroupID) that holds the system: nothing about the machine is named in this script. OB_VOLUME overrides the volume (tests only).
 set -u
 PATH=$PATH:/usr/bin:/bin:/usr/sbin:/sbin
 export PATH
+OB_SLOT_OFF=41664512                   # OBFDPKG1 header at 41648128 (layout 3), the install slot 0x4000 behind it
 VGID=${OB_VGID:-}
-VOL=${OB_VOLUME:-/Volumes/m1n1boot}
+VOL=${OB_VOLUME:-}
 
 [ $# -eq 2 ] || { echo "usage: sh install-object.sh <object> <sha256>" >&2; exit 64; }
-[ -n "$VGID" ] || { echo "REFUSED: set OB_VGID to the volume-group UUID of the m1n1boot group" >&2; exit 64; }
 obj=$1
 want=$2
+
+# the vgid of the slot of <object> as an upper-case UUID text (the slot keeps the GUID in the mixed-endian order of the GPT); empty when the object has no filled slot
+slot_vgid() {
+    [ -f "$1" ] && [ "$(dd if="$1" bs=1 skip=$OB_SLOT_OFF count=8 2>/dev/null)" = OBSLOT01 ] || return 0
+    h=$(dd if="$1" bs=1 skip=$((OB_SLOT_OFF + 36)) count=16 2>/dev/null | od -An -tx1 | tr -d ' \n' | tr 'a-f' 'A-F')
+    [ ${#h} -eq 32 ] || return 0
+    a=$(echo "$h" | cut -c1-8); b=$(echo "$h" | cut -c9-12); c=$(echo "$h" | cut -c13-16)
+    rev4=$(echo "$a" | cut -c7-8)$(echo "$a" | cut -c5-6)$(echo "$a" | cut -c3-4)$(echo "$a" | cut -c1-2)
+    rev2b=$(echo "$b" | cut -c3-4)$(echo "$b" | cut -c1-2)
+    rev2c=$(echo "$c" | cut -c3-4)$(echo "$c" | cut -c1-2)
+    echo "$rev4-$rev2b-$rev2c-$(echo "$h" | cut -c17-20)-$(echo "$h" | cut -c21-32)"
+}
+sv=$(slot_vgid "$obj")
+if [ -n "$sv" ]; then
+    if [ -n "$VGID" ] && [ "$(echo "$VGID" | tr 'a-f' 'A-F')" != "$sv" ]; then echo "REFUSED: OB_VGID is not the volume group this object's install slot belongs to ($sv)" >&2; exit 64; fi
+    VGID=$sv
+fi
+[ -n "$VGID" ] || { echo "REFUSED: the object has no filled install slot to read the volume group from: set OB_VGID=<uuid> (bputil -d -v shows it)" >&2; exit 64; }
 
 pol=$(bputil -d -v "$VGID" 2>&1)
 echo "$pol" | grep Paired | grep -vq 'Not Paired' && echo "$pol" | grep -q 'one true recoveryOS' || {
     echo "REFUSED: not 1TR or not paired"; exit 2; }
-[ -d "$VOL" ] || { echo "REFUSED: m1n1boot is not mounted"; exit 2; }
+if [ -z "$VOL" ]; then # the mounted volume of the group that holds the system
+    n=0
+    for d in /Volumes/*; do
+        [ -d "$d/System/Library" ] || continue
+        diskutil info -plist "$d" 2>/dev/null | tr -d '\n\t' | grep -qi "<key>APFSVolumeGroupID</key><string>$VGID</string>" || continue
+        VOL=$d; n=$((n + 1))
+    done
+    [ $n -eq 1 ] || { VOL=; [ $n -eq 0 ] || { echo "REFUSED: $n mounted system volumes of group $VGID"; exit 2; }; }
+fi
+[ -n "$VOL" ] && [ -d "$VOL" ] || { echo "REFUSED: the volume of group $VGID is not mounted"; exit 2; }
 # the checksum argument: 32 hex digits = md5 (recoveryOS has /sbin/md5), 64 = sha256; the object a readable file
 case $want in *[!0-9a-fA-F]*) want= ;; esac
 want=$(echo "$want" | tr 'A-F' 'a-f')

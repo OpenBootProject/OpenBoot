@@ -233,20 +233,16 @@ echo "input_svc_mode: $(cat "$OUT/input_svc_mode"); tick_flags: $(cat "$OUT/tick
 echo "EL2_GUEST_CPUS / INPUT_SVC_TICK / TSO_GUEST as compiled: $(echo | $CC $CFLAGS -E -dM -x c - 2>/dev/null | grep -E 'EL2_GUEST_CPUS|INPUT_SVC_TICK|TSO_GUEST' | tr '\n' ' ')"
 echo "tick objects in OBJS: $(echo "$OBJS" | tr ' ' '\n' | grep -c 'input_svc_tick\.o\|tso_h2a\.o') (expect 2)"
 echo "--- Windows-internal-capable proof (the rejected test KC lacked the internal entry:"
-echo "---    BOOT_HAVE_WINDOW needs the native window ops + NVME_WINDOW_CFG_SET, i.e. exactly this write build)"
-# 1. the mediated write-gate banner: only a NVME_NO_WRITE=0 + gate build compiles the
-#    window cfg; the rejected test KC shows 'nvme: build NO_WRITE=1' instead.
-# 2. the compiled window ESP GUID bytes (the internal entry's partition).
+echo "---    BOOT_CAN_WINDOW needs the native window ops)"
+# 1. the mediated write-gate banner: only a NVME_NO_WRITE=0 + gate build carries it; the rejected test KC shows 'nvme: build NO_WRITE=1' instead.
 python3 - "$OUT/openboot.bin" "$OUT/openboot-nobx-kc.macho" <<'PYEOF'
 import sys
-import os, uuid; esp_guid = uuid.UUID(os.environ['OB_ESP_GUID']).bytes_le   # the ESP partition GUID of the target machine (text form)
 banner = b'nvme: build NO_WRITE=0 gate=m5pro-ansnative-20261118'
 for path in sys.argv[1:]:
     d = open(path, 'rb').read()
-    nb, ng = d.count(banner), d.count(esp_guid)
+    nb = d.count(banner)
     assert nb == 1, f"{path}: write-gate banner x{nb}, expect 1"
-    assert ng >= 1, f"{path}: window ESP GUID absent"
-    print(f"{path}: write-gate banner x{nb}, window ESP GUID x{ng}")
+    print(f"{path}: write-gate banner x{nb} (no disk GUID is compiled in: the window is the slot's)")
 PYEOF
 UP=$(llvm-nm "$KC_BUILD/openboot-nobx-kc.elf" | awk '$3=="uefi_prepare"{print $1}')
 [ -n "$UP" ] || { echo "FAIL: uefi_prepare not found"; exit 1; }

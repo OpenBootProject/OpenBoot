@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
-"""The expected `new=` field of the firmware's shadow line, computed on the host from the slot and the firmware's own console text.
+"""The expected window of the firmware's slot line, computed on the host from the slot and the firmware's own console text.
 
-The firmware prints (obslot_shadow_format): `shadow: window old=<w> new=<w> verdict=<v> src=<s> path=<p>` where <w> is `<first>-<last>[+<first2>-<last2>]`
-in decimal LBAs or `refused:<why>`. This tool runs the independent Python derive model (derive.py) on
+The firmware prints (obslot_window_format): `slot: window=<w> verdict=<v> src=<s> path=<p>` where <w> is `<first>-<last>[+<first2>-<last2>]`
+in decimal LBAs or `refused:<why>`, and <v> is ok | slot-empty | slot-readonly | refused. This tool runs the independent Python derive model (derive.py) on
 
   - the slot (--slot, the 256 KiB region as installed or as packed for a shadow run), and
   - the live disk as the console shows it: `nvme: idns nsze=... lbads=... nguid=... eui64=...` and the `gpt: part N first= last= type= uniq= name=` lines,
 
-and prints `new=<w>`. The console text does not carry the attributes and the UTF-16 names of the entries, so the table is rebuilt as a canonical GPT whose
+and prints `window=<w>`. The console text does not carry the attributes and the UTF-16 names of the entries, so the table is rebuilt as a canonical GPT whose
 entries take attr and name from the slot's Apple entry that matches on type, GUID, first and last LBA (what the install saw); an entry that differs there
 differs in what the console prints. The disk GUID comes from `gpt: apple ... disk=<guid>` when the console has it, else from the slot. The volume-group check
 follows the firmware's own `obslot: ... vgid=ok|DIFFERS|unknown` line (the firmware compares against /chosen; the host has no other source), or --vgid.
-When the console is not enough (GPT lines cut, no idns line) the result is `unknown:<why>` and a caller must not judge `new=`.
+When the console is not enough (GPT lines cut, no idns line) the result is `unknown:<why>` and a caller must not judge the window.
 
-verdict(old, new, has2) is the firmware's verdict rule (obslot_shadow_eval), so a caller can check the line's verdict too.
+verdict(window) is the firmware's verdict rule (window_verdict), so a caller can check the line's verdict too.
 
-Usage: expect.py --slot slot.bin --console console.log [--vgid <uuid>]      prints `new=<w>`
+Usage: expect.py --slot slot.bin --console console.log [--vgid <uuid>]      prints `window=<w>`
 """
 import argparse
 import re
@@ -28,8 +28,8 @@ import derive
 import gptmodel as G
 import obslot as O
 
-PASS_VERDICTS = ("agree", "slot-empty", "slot-readonly", "both-refused")
-FAIL_VERDICTS = ("disagree", "new-refused", "old-refused")
+PASS_VERDICTS = ("ok", "slot-empty", "slot-readonly")
+FAIL_VERDICTS = ("refused",)
 
 
 def guid(s):
@@ -71,7 +71,7 @@ def window_text(w):
     return t
 
 
-def expected_new(slot_bytes, console_text, vgid=None):
+def expected_window(slot_bytes, console_text, vgid=None):
     """`<first>-<last>[+<first2>-<last2>]`, `refused:<why>` or `unknown:<why>`."""
     s = O.parse(slot_bytes)
     if isinstance(s, str) or s.get("empty"):
@@ -100,59 +100,47 @@ def expected_new(slot_bytes, console_text, vgid=None):
 
 
 def end_problem(slot_given, n_lines, bad, require=False, n_obslot=None):
-    """The end-of-run rule of --shadow-slot: a reason when the run must fail (no `shadow: window` line although a slot was given, or a bad one), else None."""
+    """The end-of-run rule of --shadow-slot: a reason when the run must fail (no `slot: window=` line although a slot was given, or a bad one), else None."""
     if bad:
-        return "shadow compare failed: " + bad
+        return "slot window compare failed: " + bad
     if require and not n_obslot:
         return "--require-shadow: the console never showed an `obslot:` line (the firmware has no slot boot path)"
     if (slot_given or require) and not n_lines:
-        return "--shadow-slot/--require-shadow: the console never showed a `shadow: window` line"
+        return "--shadow-slot/--require-shadow: the console never showed a `slot: window=` line"
     return None
 
 
 def parse_shadow_line(line):
-    """dict(old, new, verdict, src, path) of a `shadow: window ...` line, or None."""
-    m = re.search(r"shadow: window old=(\S+) new=(\S+) verdict=(\S+) src=(\S+) path=(\S+)\s*$", line)
-    return dict(zip(("old", "new", "verdict", "src", "path"), m.groups())) if m else None
+    """dict(window, verdict, src, path) of a `slot: window=...` line, or None."""
+    m = re.search(r"slot: window=(\S+) verdict=(\S+) src=(\S+) path=(\S+)\s*$", line)
+    return dict(zip(("window", "verdict", "src", "path"), m.groups())) if m else None
 
 
-def verdict(old, new, has2):
-    """obslot_shadow_eval's verdict from the two window texts."""
-    why = new[len("refused:"):] if new.startswith("refused:") else ""
-    if why == "slot-empty":
-        return "slot-empty"
-    if why == "slot-readonly":
-        return "slot-readonly"
-    o_ref, n_ref = old.startswith("refused:"), new.startswith("refused:")
-    if o_ref and n_ref:
-        return "both-refused"
-    if n_ref:
-        return "new-refused"
-    if o_ref:
-        return "old-refused"
-    if not has2:
-        old, new = old.split("+")[0], new.split("+")[0]
-    return "agree" if old == new else "disagree"
+def verdict(window):
+    """window_verdict's verdict from the window text."""
+    if window.startswith("refused:"):
+        why = window[len("refused:"):]
+        return why if why in ("slot-empty", "slot-readonly") else "refused"
+    return "ok"
 
 
-def judge_shadow_line(line, expect_new=None):
-    """(ok, why) for one console line `shadow: window ...`: well formed, the verdict is the rule's verdict of its own old and new, not a failing verdict, and, when
-    expect_new is a window text (not `unknown:...`), new equals it."""
+def judge_shadow_line(line, expect=None):
+    """(ok, why) for one console line `slot: window=...`: well formed, the verdict is the rule's verdict of its own window, not a failing verdict, and, when
+    expect is a window text (not `unknown:...`), the window equals it."""
     d = parse_shadow_line(line)
     if d is None:
-        return False, "malformed shadow line: %s" % line.strip()[:160]
-    for k in ("old", "new"):
-        if not re.fullmatch(r"\d+-\d+(\+\d+-\d+)?|refused:\S+", d[k]):
-            return False, "shadow %s=%r is not a window" % (k, d[k])
+        return False, "malformed slot window line: %s" % line.strip()[:160]
+    if not re.fullmatch(r"\d+-\d+(\+\d+-\d+)?|refused:\S+", d["window"]):
+        return False, "slot window=%r is not a window" % d["window"]
     if d["verdict"] not in PASS_VERDICTS + FAIL_VERDICTS:
-        return False, "unknown shadow verdict %r" % d["verdict"]
-    want = verdict(d["old"], d["new"], d["path"].startswith("ans-native"))
+        return False, "unknown slot verdict %r" % d["verdict"]
+    want = verdict(d["window"])
     if want != d["verdict"]:
-        return False, "shadow verdict %s does not follow from old=%s new=%s (rule says %s)" % (d["verdict"], d["old"], d["new"], want)
+        return False, "slot verdict %s does not follow from window=%s (rule says %s)" % (d["verdict"], d["window"], want)
     if d["verdict"] in FAIL_VERDICTS:
-        return False, "shadow verdict %s: old=%s new=%s src=%s" % (d["verdict"], d["old"], d["new"], d["src"])
-    if expect_new and not expect_new.startswith("unknown:") and d["new"] != expect_new:
-        return False, "shadow new=%s, the host model expects %s" % (d["new"], expect_new)
+        return False, "slot verdict %s: window=%s src=%s" % (d["verdict"], d["window"], d["src"])
+    if expect and not expect.startswith("unknown:") and d["window"] != expect:
+        return False, "slot window=%s, the host model expects %s" % (d["window"], expect)
     return True, ""
 
 
@@ -166,7 +154,7 @@ def main(argv=None):
         slot = f.read()
     with open(a.console, "r", errors="replace") as f:
         text = f.read()
-    print("new=" + expected_new(slot, text, guid(a.vgid) if a.vgid else None))
+    print("window=" + expected_window(slot, text, guid(a.vgid) if a.vgid else None))
     return 0
 
 

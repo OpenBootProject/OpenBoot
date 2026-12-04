@@ -48,6 +48,10 @@ disk from a generic boot option (`--fd-ok "<reason>"` overrides once, recorded).
 `HWRUN_DEFAULT_FD` names the firmware used when `--fd` is not given. No firmware hash of any vendor image is
 part of this repository.
 
-## Building the dual-enforcement gate image
+## Building the slot-gate image
 
-`tools/build_dual_gate_image.sh` needs two inputs from the machine owner: `OB_WINDOW_CFG=<nvme_window_cfg.h of the disk under test>` (the tree carries placeholders, with which the old compiled check refuses `disk-guid`) and a build environment with cairosvg, pillow and fonttools (`OB_BUILD_VENV=<venv dir>`, recipe in AGENTS.md). The image is built from a scratch copy of the committed HEAD; the tracked header is never changed.
+`tools/build_dual_gate_image.sh` needs a build environment with cairosvg, pillow and fonttools (`OB_BUILD_VENV=<venv dir>`, recipe in AGENTS.md). No disk constants are compiled in: the window is derived from the install slot alone. The image is built from a scratch copy of the committed HEAD.
+
+## The installed Windows' ESP
+
+`hw-run` carries no ESP GUID. It learns it from the image's `boot: internal esp=<GUID> part=<n>` console line (the ESP found inside the install slot's window) or, with `--shadow-slot`, from an ESP-type `gpt: part` line inside the slot's area. `HWRUN_ESP_PREFIX` (the first hex digits of the GUID) is an optional extra hint. While no ESP is known, a boot device with a GPT hard-drive node that is not behind a USB node counts as the internal disk and the run aborts (fail closed).

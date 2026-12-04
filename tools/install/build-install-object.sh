@@ -49,6 +49,8 @@ if [[ " $* " == *" CPUPERF_GUARD=1 "* ]]; then
     done
 fi
 python3 -I "$root/tools/obpack.py" verify --bin "$out/openboot.bin" --fd "$OB_FD" "$out/openboot-full.bin" > "$out/obpack-verify.txt"
+# the slot is the only authority over the window: no disk GUID or window symbol in the ELF, the published object's slot region is zero (installer plan 2.5)
+bash "$root/tests/dbg_host/check_nvme_slotgate.sh" --elf "$out/openboot-raw.elf" --object "$out/openboot-full.bin" > "$out/check_nvme_slotgate.txt" 2>&1 || { tail -20 "$out/check_nvme_slotgate.txt" >&2; echo "build-install-object: check_nvme_slotgate failed" >&2; exit 1; }
 bash "$root/tests/dbg_host/check_fail_test_token.sh" "$out/openboot.bin" > /dev/null
 echo "token count $(grep -ac 'OBFAILTEST:' "$out/openboot.bin" || true)" > "$out/check_fail_test_token.txt"
 {
