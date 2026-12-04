@@ -134,6 +134,12 @@ sh tools/macos/obnvram reset
 `set default` takes `internal`, `macos` or an ESP GUID; `reset` deletes
 every `ob-*` variable of the project GUID.
 
+On macOS 27.3 `nvram -p` does not list a variable of a non-Apple GUID, so
+`nvram -p | grep` finds nothing even when the variable is set. Read one by its
+full key: `nvram FD403708-AA82-4678-8ABD-058176114E5A:ob-autoboot`. The
+installer and `obnvram` do this. That such a value survives a reboot has not
+been measured yet.
+
 ## A stuck machine
 
 1. Space at power-on opens the OpenBoot menu without writing anything.

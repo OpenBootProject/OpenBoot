@@ -13,6 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "tools", "obinstall", "src"))
 import verify  # noqa: E402
 
+G = "FD403708-AA82-4678-8ABD-058176114E5A"
 VG = "11111111-2222-3333-4444-555555555555"
 MD5 = "0123456789abcdef0123456789abcdef"
 SEAL = {"install_id8": "a1b2c3d4", "vgid": VG, "object_md5": MD5, "mode": 2,
@@ -40,7 +41,7 @@ class Fake:
         if argv[:2] == ["bputil", "-d"]:
             return SimpleNamespace(returncode=0, stdout=(b"Paired\ncoih: 0123456789ABCDEF\n" if self.coih else b"Paired\n"), stderr=b"")
         if argv[0] == "nvram" and len(argv) == 2:
-            v = self.nvram.get(argv[1])
+            v = self.nvram.get(argv[1][len(G) + 1:]) if argv[1].startswith(G + ":") else None  # bare names are Apple's GUID
             return SimpleNamespace(returncode=0 if v is not None else 1, stdout=(argv[1] + "\t" + v + "\n").encode() if v is not None else b"", stderr=b"")
         raise AssertionError("verify must only read: %r" % argv)
 

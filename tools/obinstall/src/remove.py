@@ -18,6 +18,7 @@ import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import diskutil  # noqa: E402
+import nvkey  # noqa: E402
 import state as state_mod  # noqa: E402
 import sysinfo  # noqa: E402
 
@@ -258,7 +259,7 @@ def _remove(run, ask, out, install, stub_only, legacy_vgid, other, predict, raw_
         if not (got & want):
             raise Stop("boot-volume is not the other OS after bless; nothing was deleted")
         for name, prev in sorted(install.get("nvram_set", {}).items()):
-            argv = ["nvram", "-d", name] if prev is None else ["nvram", "%s=%s" % (name, prev)]
+            argv = ["nvram", "-d", nvkey.key(name)] if prev is None else ["nvram", "%s=%s" % (nvkey.key(name), prev)]
             if run(argv).returncode != 0:
                 out("FAILED: restore %s" % name)
                 return 4

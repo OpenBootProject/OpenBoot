@@ -6,8 +6,8 @@ The stub container and the Windows area may sit in different gaps; the area is c
 the ESP alone with stub_only). Gaps touching an existing install's area or log are never used.
 
 Where diskutil puts a partition is not chosen by us: `addPartition <anchor> <type> ... <n>B` carves it from the free
-extent right after the anchor, and the start and length depend on the type (measured on a disk image, see
-tests/installer_mac/FACTS.md; `expected_range`). `plan` only uses placements that follow that rule, `check_placement`
+extent right after the anchor, and the start and length depend on the type (measured on disk images and on the
+4096-byte internal disk of a Mac17,8, see tests/installer_mac/FACTS.md; `expected_range`). `plan` only uses placements that follow that rule, `check_placement`
 asserts it at plan time and again on the freshly read table before every command, so a partition can only land at its
 planned LBAs. `apply` resolves every device from the partition GUID right before its command, re-reads the GPT after
 each command, records the GUID of what was created (durably, through the `record` callback) before the next command
@@ -36,7 +36,7 @@ TYPES = {"stub": APFS_T, "esp": ESP_T, "msr": MSR_T, "basic": BASIC_T, "winre": 
 NAMES = {"stub": "", "esp": "", "msr": "", "basic": "", "winre": "", "log": ""}
 APFS_VOLUME_NAME = "OpenBoot"
 LOG_BYTES = 256 << 20
-ESP_MIN_BYTES = 260 << 20  # FAT32 needs >= 65,525 clusters; Windows asks for 260 MB on 4Kn
+ESP_MIN_BYTES = 260 << 20  # FAT32 needs >= 65,525 clusters; 260 MiB at 4096-byte sectors gave 66,397 clusters (newfs_msdos + fsck_msdos clean, measured)
 BASIC_MIN_BYTES = 1 << 20
 MSR_BYTES = 16 << 20
 WINRE_BYTES = 1 << 30
@@ -63,7 +63,8 @@ def tguid(s):
     return G.guid_bytes(s)
 
 
-# Measured with diskutil on a disk image (tests/installer_mac/FACTS.md, 512-byte LBAs; 4096-byte behaviour unverified):
+# Measured with diskutil on disk images (512-byte LBAs) and on the real 4096-byte internal disk of a Mac17,8, macOS 27.3
+# (tests/installer_mac/FACTS.md, both agree):
 # these types start exactly at anchor.last+1 and have exactly n/lba blocks; a Microsoft Basic Data partition has its
 # start rounded up and its end rounded down to 1 MiB, inside [anchor.last+1, anchor.last+1+n).
 EXACT_TYPES = frozenset(tguid(t).hex() for t in (ESP_T, MSR_T, WINRE_T, APFS_T))

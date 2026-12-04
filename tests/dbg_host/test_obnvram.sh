@@ -24,7 +24,14 @@ if [ "$1" = "-p" ]; then
   cat "$STUB_NVRAM_P"
   exit 0
 fi
-exit "${STUB_NVRAM_WRC:-0}"
+case "$1" in
+*=*) exit "${STUB_NVRAM_WRC:-0}" ;;
+-*) exit "${STUB_NVRAM_WRC:-0}" ;;
+esac
+# a read by name: found in the listing file or in the by-name-only file (macOS 27.3 never lists a non-Apple GUID)
+awk -F'\t' -v k="$1" 'toupper($1) == toupper(k) { print; f = 1; exit } END { exit !f }' "$STUB_NVRAM_P" "$STUB_NVRAM_H" 2>/dev/null && exit 0
+echo "nvram: Error getting variable - '$1': (iokit/common) data was not found" >&2
+exit 1
 EOF
 cat > "$T/bin/sudo" << 'EOF'
 #!/bin/sh
@@ -43,7 +50,7 @@ exit 0
 EOF
 chmod +x "$T/bin/nvram" "$T/bin/sudo" "$T/bin/diskutil"
 
-export STUB_LOG=$T/log STUB_NVRAM_P=$T/nvram-p STUB_DISK=$T/disk
+export STUB_LOG=$T/log STUB_NVRAM_P=$T/nvram-p STUB_NVRAM_H=$T/nvram-hidden STUB_DISK=$T/disk
 mkdir "$T/disk"
 # a synthetic nvram -p: two of ours, one Apple's, one of another vendor's GUID with an ob- name (not ours: must not show)
 printf '%s\t%s\n' \
@@ -68,7 +75,7 @@ ob-lastfail=<absent>"
 # set autoboot on: exactly one nvram call, then show
 run sh "$OBN" set autoboot on
 [ $rc -eq 0 ] && [ "$(count "sudo nvram $GUID:ob-autoboot=1")" -eq 1 ] && [ "$(count "nvram $GUID:ob-autoboot=1")" -eq 1 ] \
-  && [ "$(grep -c -E '^nvram [^-]' "$STUB_LOG")" -eq 1 ] && tail -1 "$STUB_LOG" | grep -q -x 'nvram -p' || fail "set autoboot on rc=$rc: $(cat "$STUB_LOG")"
+  && [ "$(grep -c -E '^nvram [^-][^ ]*=' "$STUB_LOG")" -eq 1 ] && grep -q -x 'nvram -p' "$STUB_LOG" || fail "set autoboot on rc=$rc: $(cat "$STUB_LOG")"
 run sh "$OBN" set autoboot off
 [ $rc -eq 0 ] && [ "$(count "nvram $GUID:ob-autoboot=0")" -eq 1 ] || fail "set autoboot off rc=$rc"
 
@@ -172,7 +179,7 @@ ACC=4F4241434331$(printf '%0*d' 96 0)
 printf '%s\t%s\n' "$GUID:ob-autoboot" "1" "$GUID:ob-apple-accept" "$ACC" "4D1EDE05-38C7-4A6A-9CC6-4BCCA8B38C14:ob-apple-accept" "other" > "$STUB_NVRAM_P"
 run sh "$OBN" show apple-accept
 [ $rc -eq 0 ] && [ "$out" = "ob-apple-accept=$ACC" ] || fail "show apple-accept rc=$rc: $out"
-[ "$(count 'sudo nvram -p')" -eq 0 ] && [ "$(grep -c -E '^nvram [^-]' "$STUB_LOG")" -eq 0 ] || fail "show apple-accept changed something: $(cat "$STUB_LOG")"
+[ "$(count 'sudo nvram -p')" -eq 0 ] && [ "$(grep -c -E '^nvram [^-][^ ]*=' "$STUB_LOG")" -eq 0 ] || fail "show apple-accept changed something: $(cat "$STUB_LOG")"
 run sh "$OBN" show
 echo "$out" | grep -q -x "ob-apple-accept=$ACC" || fail "plain show lost the unknown ob- variable: $out"
 printf '%s\t%s\n' "$GUID:ob-autoboot" "1" > "$STUB_NVRAM_P"
@@ -180,7 +187,7 @@ run sh "$OBN" show apple-accept
 [ $rc -eq 0 ] && [ "$out" = "ob-apple-accept=<absent>" ] || fail "show apple-accept (absent) rc=$rc: $out"
 run sh "$OBN" clear apple-accept
 [ $rc -eq 0 ] && [ "$(count "sudo nvram -d $GUID:ob-apple-accept")" -eq 1 ] && [ "$(count "nvram -d $GUID:ob-apple-accept")" -eq 1 ] \
-  && [ "$(grep -c -E '^nvram -d' "$STUB_LOG")" -eq 1 ] && [ "$(grep -c -E '^nvram [^-]' "$STUB_LOG")" -eq 0 ] || fail "clear apple-accept rc=$rc: $(cat "$STUB_LOG")"
+  && [ "$(grep -c -E '^nvram -d' "$STUB_LOG")" -eq 1 ] && [ "$(grep -c -E '^nvram [^-][^ ]*=' "$STUB_LOG")" -eq 0 ] || fail "clear apple-accept rc=$rc: $(cat "$STUB_LOG")"
 for bad in "show apple" "show apple-accept x" "show all" "clear" "clear apple-accept x" "clear autoboot" "clear all"; do
   # shellcheck disable=SC2086
   run sh "$OBN" $bad
@@ -211,3 +218,19 @@ if command -v checkbashisms > /dev/null 2>&1; then checkbashisms "$OBN" || fail 
 
 [ $fails -eq 0 ] || exit 1
 echo "test_obnvram: PASS"
+
+# macOS 27.3: our variables are NOT in `nvram -p`, only readable by name: show and show apple-accept find them, reset deletes them
+printf '%s\t%s\n' "boot-volume" "synthetic" > "$STUB_NVRAM_P"
+printf '%s\t%s\n' "$GUID:ob-autoboot" "0" "$GUID:ob-apple-accept" "$ACC" > "$STUB_NVRAM_H"
+run sh "$OBN" show
+want="ob-autoboot=0
+ob-default=<absent>
+ob-timeout=<absent>
+ob-lastfail=<absent>
+ob-apple-accept=$ACC"
+[ $rc -eq 0 ] && [ "$out" = "$want" ] || fail "show by name rc=$rc: $out"
+run sh "$OBN" show apple-accept
+[ $rc -eq 0 ] && [ "$out" = "ob-apple-accept=$ACC" ] || fail "show apple-accept by name rc=$rc: $out"
+run sh "$OBN" reset
+dels=$(grep '^nvram -d' "$STUB_LOG" | sort | tr '\n' ' ')
+[ $rc -eq 0 ] && [ "$dels" = "nvram -d $GUID:ob-apple-accept nvram -d $GUID:ob-autoboot " ] || fail "reset by name rc=$rc dels=$dels"
