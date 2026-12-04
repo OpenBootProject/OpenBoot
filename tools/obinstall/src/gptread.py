@@ -2,8 +2,9 @@
 # SPDX-FileCopyrightText: 2026 Sasha Kot
 """Raw GPT reader and writer for the installer (pure, bytes in, bytes out).
 
-Input is the 6 head blocks (LBA 0-5) and the 5 tail blocks (backup array + header) of a 4096-byte-LBA disk, as the
-backup step dumps them. Everything is validated (CRCs, geometry, primary == backup); anything odd is a GptError.
+Input is the head blocks (PMBR, header, array: LBA 0-5 on a 4096-byte-LBA disk) and the tail blocks (backup array +
+header) as the backup step dumps them. Everything is validated (CRCs, geometry, primary == backup); anything odd is a
+GptError. 4096-byte LBAs only, except a 512-byte disk IMAGE when OB_TEST_IMAGE=1 (never set by the real entry point).
 `to_view` hands the table to the independent derive model (tools/slot/derive.py).
 """
 import os
@@ -24,6 +25,12 @@ HEAD_LBAS = 2 + ALEN  # 6: PMBR, header, array
 TAIL_LBAS = ALEN + 1  # 5: backup array, backup header
 MIB_LBAS = (1 << 20) // LBA
 ZERO16 = b"\0" * 16
+
+
+def dims(lba):
+    """(array LBAs, head LBAs, tail LBAs, LBAs per MiB) for a block size."""
+    alen = ESIZE * ECOUNT // lba
+    return alen, 2 + alen, alen + 1, (1 << 20) // lba
 
 
 class GptError(Exception):
@@ -61,14 +68,19 @@ class Gpt:
     nsze: int
     disk_guid: bytes
     entries: Tuple[Entry, ...]  # used entries only, in array order
+    lba: int = LBA
 
     @property
     def first_usable(self):
-        return HEAD_LBAS
+        return dims(self.lba)[1]
 
     @property
     def last_usable(self):
-        return self.nsze - 1 - ALEN - 1
+        return self.nsze - 1 - dims(self.lba)[0] - 1
+
+    @property
+    def mib(self):
+        return dims(self.lba)[3]
 
     def by_unique(self, guid: bytes) -> Optional[Entry]:
         for e in self.entries:
@@ -79,10 +91,11 @@ class Gpt:
 
 def check_lba(lba_bytes):
     """Only 4096-byte LBAs are supported; a test image may say otherwise with OB_TEST_IMAGE=1 (never set by the entry point)."""
-    if lba_bytes != LBA and os.environ.get("OB_TEST_IMAGE") != "1":
-        raise GptError("lba-size: %s-byte LBAs are not supported (4096 only)" % lba_bytes)
-    if lba_bytes != LBA:
-        raise GptError("lba-size: this reader parses 4096-byte LBAs only, even for test images")
+    if lba_bytes == LBA:
+        return
+    if lba_bytes == 512 and os.environ.get("OB_TEST_IMAGE") == "1":
+        return
+    raise GptError("lba-size: %s-byte LBAs are not supported (4096 only; 512 only for a test image)" % lba_bytes)
 
 
 def _hdr(h, my, alt, elba):
@@ -104,19 +117,21 @@ def _hdr(h, my, alt, elba):
 
 def parse(head: bytes, tail: bytes, nsze: int, lba_bytes: int = LBA) -> Gpt:
     check_lba(lba_bytes)
-    if len(head) < HEAD_LBAS * LBA or len(tail) < TAIL_LBAS * LBA:
-        raise GptError("gpt-geometry: short dump (need %d head and %d tail blocks)" % (HEAD_LBAS, TAIL_LBAS))
-    p = _hdr(head[LBA:2 * LBA], 1, nsze - 1, 2)
-    barr = tail[:ALEN * LBA]
-    b = _hdr(tail[ALEN * LBA:(ALEN + 1) * LBA], nsze - 1, 1, nsze - 1 - ALEN)
-    parr = head[2 * LBA:(2 + ALEN) * LBA]
+    lba = lba_bytes
+    alen, hl, tl, _ = dims(lba)
+    if len(head) < hl * lba or len(tail) < tl * lba:
+        raise GptError("gpt-geometry: short dump (need %d head and %d tail blocks)" % (hl, tl))
+    p = _hdr(head[lba:2 * lba], 1, nsze - 1, 2)
+    barr = tail[:alen * lba]
+    b = _hdr(tail[alen * lba:(alen + 1) * lba], nsze - 1, 1, nsze - 1 - alen)
+    parr = head[2 * lba:(2 + alen) * lba]
     for arr, d in ((parr, p), (barr, b)):
         if zlib.crc32(arr) & 0xFFFFFFFF != d["acrc"]:
             raise GptError("gpt-crc: entry array")
     if parr != barr or (p["guid"], p["fu"], p["lu"]) != (b["guid"], b["fu"], b["lu"]):
         raise GptError("gpt-mismatch: primary and backup differ")
     g = Gpt(nsze, p["guid"], tuple(Entry(i, parr[i * ESIZE:(i + 1) * ESIZE]) for i in range(ECOUNT)
-                                   if parr[i * ESIZE:i * ESIZE + 16] != ZERO16))
+                                   if parr[i * ESIZE:i * ESIZE + 16] != ZERO16), lba)
     if (p["fu"], p["lu"]) != (g.first_usable, g.last_usable):
         raise GptError("gpt-geometry: usable range is not the canonical one")
     seen = set()
@@ -133,12 +148,15 @@ def parse(head: bytes, tail: bytes, nsze: int, lba_bytes: int = LBA) -> Gpt:
     return g
 
 
-def parse_dump(data: bytes) -> Gpt:
-    """11 blocks: head 6 + tail 5 (the layout of tools/slot gptmodel.load_raw, bare form)."""
-    if len(data) != (HEAD_LBAS + TAIL_LBAS) * LBA:
-        raise GptError("gpt-geometry: a dump is 11 blocks of 4096 bytes")
-    nsze = struct.unpack_from("<Q", data, LBA + 32)[0] + 1
-    return parse(data[:HEAD_LBAS * LBA], data[HEAD_LBAS * LBA:], nsze)
+def parse_dump(data: bytes, lba_bytes: int = LBA) -> Gpt:
+    """Head blocks + tail blocks in one buffer (the layout of tools/slot gptmodel.load_raw, bare form)."""
+    check_lba(lba_bytes)
+    lba = lba_bytes
+    alen, hl, tl, _ = dims(lba)
+    if len(data) != (hl + tl) * lba:
+        raise GptError("gpt-geometry: a dump is %d blocks of %d bytes" % (hl + tl, lba))
+    nsze = struct.unpack_from("<Q", data, lba + 32)[0] + 1
+    return parse(data[:hl * lba], data[hl * lba:], nsze, lba)
 
 
 def _array(g: Gpt) -> bytes:
@@ -151,15 +169,17 @@ def _array(g: Gpt) -> bytes:
 def encode(g: Gpt) -> bytes:
     """Inverse of parse_dump (PMBR block is zero)."""
     arr = _array(g)
-    pri = G.header(1, g.nsze - 1, g.first_usable, g.last_usable, g.disk_guid, 2, arr)
-    bak = G.header(g.nsze - 1, 1, g.first_usable, g.last_usable, g.disk_guid, g.nsze - 1 - ALEN, arr)
-    return bytes(LBA) + pri + arr + arr + bak
+    alen = dims(g.lba)[0]
+    pri = G.header(1, g.nsze - 1, g.first_usable, g.last_usable, g.disk_guid, 2, arr, lba_bytes=g.lba)
+    bak = G.header(g.nsze - 1, 1, g.first_usable, g.last_usable, g.disk_guid, g.nsze - 1 - alen, arr, lba_bytes=g.lba)
+    return bytes(g.lba) + pri + arr + arr + bak
 
 
 def to_view(g: Gpt) -> "G.GptView":
     arr = _array(g)
-    pri = G.header(1, g.nsze - 1, g.first_usable, g.last_usable, g.disk_guid, 2, arr)
-    bak = G.header(g.nsze - 1, 1, g.first_usable, g.last_usable, g.disk_guid, g.nsze - 1 - ALEN, arr)
+    alen = dims(g.lba)[0]
+    pri = G.header(1, g.nsze - 1, g.first_usable, g.last_usable, g.disk_guid, 2, arr, lba_bytes=g.lba)
+    bak = G.header(g.nsze - 1, 1, g.first_usable, g.last_usable, g.disk_guid, g.nsze - 1 - alen, arr, lba_bytes=g.lba)
     return G.GptView(pri, arr, bak, arr)
 
 
@@ -176,12 +196,13 @@ def add_entry(g: Gpt, raw: bytes) -> Gpt:
 
 def usable_range(g: Gpt) -> Tuple[int, int]:
     """Where the installer may place anything: one LBA more conservative than the GPT at the tail
-    (LBAs 0-5 and nsze-6..nsze-1 are never touched)."""
-    return g.first_usable, g.nsze - 1 - ALEN - 2
+    (the head blocks and the last array-length + 2 blocks are never touched)."""
+    return g.first_usable, g.nsze - 1 - dims(g.lba)[0] - 2
 
 
 def free_gaps(g: Gpt) -> List[Tuple[int, int]]:
-    """Free LBA ranges (first, last inclusive) inside the installer's usable range, MiB-aligned inside."""
+    """Free LBA ranges (first, last inclusive) inside the installer's usable range, exactly as they are: no rounding.
+    Where diskutil starts a partition inside one is a property of diskutil (see partition.expected_range)."""
     lo, hi = usable_range(g)
     out = []
     cur = lo
@@ -191,10 +212,4 @@ def free_gaps(g: Gpt) -> List[Tuple[int, int]]:
         cur = max(cur, e.last + 1)
     if cur <= hi:
         out.append((cur, hi))
-    res = []
-    for f, l in out:
-        af = (f + MIB_LBAS - 1) // MIB_LBAS * MIB_LBAS
-        al = (l + 1) // MIB_LBAS * MIB_LBAS - 1
-        if al >= af:
-            res.append((af, al))
-    return res
+    return out

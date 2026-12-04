@@ -8,9 +8,6 @@ import diskutil
 import osenum
 from sysinfo import Refused, SysInfo, check_device
 
-ESP_TYPE = "C12A7328-F81F-11D2-BA4B-00A0C93EC93B"
-LBA = 4096
-GPT_FIRST_BYTE = 24 * 1024  # entries start after the protective MBR, header and array (6 LBAs)
 NEW_LABEL = "OpenBoot"
 FORBIDDEN_VERBS = ("resizeContainer", "eraseDisk", "eraseVolume", "deleteContainer", "splitPartition",
                    "mergePartitions", "resizeVolume", "apfs deleteVolume")
@@ -28,9 +25,7 @@ class Action:
 class Plan:
     mode: str  # "new" | "update"
     actions: List[Action] = field(default_factory=list)
-    new_gpt_preview: List[Tuple[str, int, int]] = field(default_factory=list)
-    area_first: Optional[int] = None
-    area_last: Optional[int] = None
+    partition_opts: Optional[dict] = None  # request for partition.plan (stage 1 step `ob:partition`), None when nothing is created
     warnings: List[str] = field(default_factory=list)
     manual_step2: bool = False
 
@@ -67,39 +62,14 @@ def plan(si: SysInfo, disk_plist: bytes, apfs_plist: bytes, grps: List[osenum.Gr
     if any(g.coih or g.label == NEW_LABEL for g in grps):
         raise Refused("an OpenBoot volume group already exists; give its VGID to update it, nothing is created")
 
-    disks = diskutil.parse_disks(disk_plist)
-    d0 = diskutil.internal_disk(disks)
-    stub = int(choice.get("stub_size", 2_500_000_000))
-    esp = int(choice.get("esp_size", 500_000_000))
-    win_min = int(choice.get("windows_min", 64_000_000_000))
-
-    resumed = bool(state.get("partitioned"))
-    if resumed:
-        if state.get("stub_disk") not in {x.device for x in d0.parts}:
-            raise Refused("state says partitioning ran but the disk does not show it: not partitioning again")
-        p.warnings.append("resuming after partitioning: partition steps skipped")
-    else:
-        need = _align_up(stub, diskutil.MIB) + _align_up(esp, diskutil.MIB) + win_min
-        if diskutil.free_tail(d0) < need:
-            raise Refused("not enough free space at the end of the disk (resizing existing partitions is not offered)")
-        used = sum(x.size for x in d0.parts)
-        s_first = _align_up(GPT_FIRST_BYTE + used, diskutil.MIB)
-        s_last = s_first + _align_up(stub, diskutil.MIB) - 1
-        e_first = s_last + 1
-        e_last = e_first + _align_up(esp, diskutil.MIB) - 1
-        w_first = e_last + 1
-        w_last = _align_down(d0.size - diskutil.GPT_RESERVE, diskutil.MIB) - 1
-        p.new_gpt_preview = [("stub", s_first // LBA, (s_last + 1) // LBA - 1),
-                             ("esp", e_first // LBA, (e_last + 1) // LBA - 1),
-                             ("windows-area", w_first // LBA, (w_last + 1) // LBA - 1)]
-        p.area_first = w_first // LBA
-        p.area_last = (w_last + 1) // LBA - 1
-        anchor = d0.parts[-1].device if d0.parts else d0.device
-        p.actions.append(Action(("diskutil", "addPartition", anchor, "apfs", NEW_LABEL, "%dB" % stub), 1, True,
-                                "stub container in the free tail"))
-        p.actions.append(Action(("diskutil", "addPartition", "{stub}", "%" + ESP_TYPE + "%", "%noformat%",
-                                 "%dB" % esp), 1, True, "ESP"))
-        p.actions.append(Action(("newfs_msdos", "-F", "32", "-v", "OPENBOOT", "/dev/{esp}"), 1, True, "format ESP"))
+    # Stage 1 partitioning is `partition.plan` + prediction gate + `partition.apply` (see stage1.py), never done here:
+    # the layout is read from the raw GPT, not from diskutil's list.
+    p.partition_opts = {"stub_bytes": int(choice.get("stub_size", 2_500_000_000)),
+                        "esp_bytes": int(choice.get("esp_size", 500_000_000)),
+                        "basic_bytes": int(choice.get("windows_min", 64_000_000_000)),
+                        "stub_only": bool(choice.get("stub_only")), "no_log": bool(choice.get("no_log"))}
+    p.actions.append(Action(("ob:partition",), 1, True,
+                            "stub container, ESP and Windows area: planned from the raw GPT, predicted, recorded, applied"))
     p.actions += [
         Action(("ob:build-stub", "{stub}"), 1, True, "stub volumes and boot object"),
         Action(("ob:fill-slot",), 1, True, "seal per-install data into the measured slot"),

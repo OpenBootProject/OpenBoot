@@ -47,33 +47,14 @@ class T(unittest.TestCase):
         self.assertEqual(osenum.find_openboot(g, VG_MAC2.lower()).container, "disk5")
         self.assertIsNone(osenum.find_openboot(g, "EEEEEEEE-0000-0000-0000-000000000009"))
 
-    def test_new_install_plan_and_preview(self):
+    def test_new_install_plan_has_one_partition_step_no_diskutil_writes(self):
         p = mk()
         self.assertEqual(p.mode, "new")
-        self.assertTrue(p.actions[0].cmd[:2] == ("diskutil", "addPartition"))
-        names = [n for n, _, _ in p.new_gpt_preview]
-        self.assertEqual(names, ["stub", "esp", "windows-area"])
-        f, l = p.area_first, p.area_last
-        self.assertGreater(l, f)
-        self.assertEqual((f * 4096) % (1 << 20), 0)
-        # previewed partitions do not overlap each other
-        prev = p.new_gpt_preview
-        for a, b in zip(prev, prev[1:]):
-            self.assertEqual(a[2] + 1, b[1])
-
-    def test_apple_entries_untouched(self):
-        p = mk()
-        existing = {x[0] for x in BASE_PARTS}
+        self.assertEqual(p.actions[0].cmd, ("ob:partition",))
+        self.assertEqual(p.partition_opts["stub_bytes"], 2_500_000_000)
         for a in p.actions:
+            self.assertNotIn(a.cmd[0], ("diskutil", "newfs_msdos"), a.cmd)  # partitioning goes through partition.py only
             self.assertFalse(any(v in " ".join(a.cmd) for v in planner.FORBIDDEN_VERBS), a.cmd)
-            for c in a.cmd:
-                if c in existing:
-                    self.assertEqual(a.cmd[1], "addPartition")  # only as the position anchor
-
-    def test_no_free_space(self):
-        parts = [("disk0s2", "Apple_APFS", 999 * GB)]
-        with self.assertRaises(sysinfo.Refused):
-            mk(parts=parts)
 
     def test_unsupported_model_refused(self):
         bad = sysinfo.SysInfo("Mac15,1", 0x6050, 0x0C, "27.0", "", "u", True, False, VG_MAC)
@@ -111,15 +92,6 @@ class T(unittest.TestCase):
         self.assertEqual(p.mode, "update")
         self.assertFalse(any(a.cmd[:2] == ("diskutil", "addPartition") for a in p.actions))
         self.assertFalse(any(a.cmd[0] == "bputil" for a in p.actions))  # already Permissive
-
-    def test_resume_after_partition(self):
-        parts = BASE_PARTS + [("disk0s4", "Apple_APFS", 2_500_000_000), ("disk0s5", "EFI", 500_000_000)]
-        p = mk(parts=parts, size=1000 * GB, state={"partitioned": True, "stub_disk": "disk0s4"})
-        self.assertFalse(any(a.cmd[:2] == ("diskutil", "addPartition") for a in p.actions))
-        self.assertTrue(any(a.cmd[0] == "ob:build-stub" for a in p.actions))
-        # state claims partitioning, disk disagrees: refuse, never partition again
-        with self.assertRaises(sysinfo.Refused):
-            mk(state={"partitioned": True, "stub_disk": "disk0s9"})
 
     def test_legacy_group_rules(self):
         c = MAC + [OB("m1n1boot", VG_LEG)]
@@ -163,7 +135,7 @@ class T(unittest.TestCase):
         rc = obmain.main(["--dry-run", "--device", self.devfile()], run=r, ask=lambda _: self.fail("prompted"),
                          out=lines.append)
         self.assertEqual(rc, 0)
-        self.assertTrue(any("addPartition" in x for x in lines))
+        self.assertTrue(any("ob:partition" in x for x in lines))
         for argv in r.log:
             self.assertIn(argv[0], ("sysctl", "sw_vers", "ioreg", "stat", "pmset", "fdesetup", "diskutil", "bputil"))
             if argv[0] == "diskutil":
@@ -183,7 +155,7 @@ class T(unittest.TestCase):
                          out=lines.append)
         self.assertEqual(rc, 2)
 
-    def test_confirmed_run_refuses_unresolved_placeholders(self):
+    def test_confirmed_run_without_partition_support_refuses_before_any_write(self):
         r = self.runner()
         rc = obmain.main(["--backup-ack", "--device", self.devfile()], run=r, ask=lambda _: "install", out=lambda x: None)
         self.assertEqual(rc, 3)

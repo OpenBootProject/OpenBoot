@@ -122,22 +122,29 @@ def read_slot(path):
 
 
 def read_gpt(run, disk="disk0"):
-    """Raw head (LBA 0-5) and tail (last 5 LBA) through dd; the size from diskutil. Read only."""
+    """Raw head and tail through dd; size and block size from diskutil. Read only. 4096-byte blocks only; a 512-byte
+    DISK IMAGE is read when OB_TEST_IMAGE=1 (tests on the M1), and only if diskutil says it is a disk image."""
     r = run(["diskutil", "info", "-plist", disk], capture_output=True)
     if r.returncode != 0:
         raise Refused("diskutil info %s failed" % disk)
-    size = plistlib.loads(r.stdout).get("TotalSize")
-    if not size or size % gptread.LBA:
-        raise Refused("disk size unknown or not a multiple of 4096")
-    nsze = size // gptread.LBA
+    info = plistlib.loads(r.stdout)
+    size, bs = info.get("TotalSize"), info.get("DeviceBlockSize")
+    if bs is None:
+        raise Refused("diskutil does not report DeviceBlockSize for %s" % disk)
+    if bs != gptread.LBA and not (os.environ.get("OB_TEST_IMAGE") == "1" and bs == 512
+                                  and info.get("VirtualOrPhysical") == "Virtual" and info.get("BusProtocol") == "Disk Image"):
+        raise Refused("%d-byte blocks are not supported (4096 only; 512 only for a disk image with OB_TEST_IMAGE=1)" % bs)
+    if not size or size % bs:
+        raise Refused("disk size unknown or not a multiple of %d" % bs)
+    nsze = size // bs
+    _, hl, tl, _ = gptread.dims(bs)
     raw = "/dev/r" + disk
-    head = run(["dd", "if=" + raw, "bs=4096", "count=%d" % gptread.HEAD_LBAS], capture_output=True)
-    tail = run(["dd", "if=" + raw, "bs=4096", "skip=%d" % (nsze - gptread.TAIL_LBAS), "count=%d" % gptread.TAIL_LBAS],
-               capture_output=True)
+    head = run(["dd", "if=" + raw, "bs=%d" % bs, "count=%d" % hl], capture_output=True)
+    tail = run(["dd", "if=" + raw, "bs=%d" % bs, "skip=%d" % (nsze - tl), "count=%d" % tl], capture_output=True)
     if head.returncode != 0 or tail.returncode != 0:
         raise Refused("raw GPT read failed")
     try:
-        return gptread.parse(head.stdout, tail.stdout, nsze)
+        return gptread.parse(head.stdout, tail.stdout, nsze, bs)
     except gptread.GptError as e:
         raise Refused("GPT unreadable: %s" % e)
 

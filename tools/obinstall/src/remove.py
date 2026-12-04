@@ -11,14 +11,17 @@ The diskutil/bless/nvram command shapes below are NOT yet proven on hardware (ho
 import argparse
 import os
 import plistlib
+import re
 import subprocess
 import sys
+import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import diskutil  # noqa: E402
 import state as state_mod  # noqa: E402
 
 ISC_PREBOOT = "/System/Volumes/iSCPreboot"
+UUID_RE = re.compile(r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$")
 
 
 class Stop(Exception):
@@ -64,15 +67,33 @@ def container_of_vgid(run, vgid):
     return None
 
 
+def container_of_store(run, store_dev):
+    """(container ref, [(volume device, group id)]) of the APFS container whose physical store is `store_dev`, or None."""
+    raw = run(["diskutil", "apfs", "list", "-plist"], capture_output=True).stdout
+    for c in diskutil.parse_containers(raw):
+        if c.store == store_dev:
+            return c.ref, [(v.device, v.group.upper()) for v in c.volumes]
+    return None
+
+
+def booted_group(run):
+    """APFSVolumeGroupID of the running system (`diskutil info -plist /`)."""
+    return str(_plist(run, ["diskutil", "info", "-plist", "/"]).get("APFSVolumeGroupID", "")).upper()
+
+
+def _guid_text(hex32):
+    return str(uuid.UUID(bytes_le=bytes.fromhex(hex32))).upper()
+
+
 def _fingerprint(entries, gone):
     """GUID -> (content, size) for every entry that is not one we deleted, plus the surviving order."""
     keep = [e for e in entries if e["guid"] not in gone]
     return {e["guid"]: (e["content"], e["size"]) for e in keep}, [e["guid"] for e in keep]
 
 
-def _delete_guid(run, out, guid, what):
+def _delete_guid(run, out, guid, what, disk="disk0"):
     """Resolve `guid` to a device now and free it. Returns False when a command failed."""
-    dev = dev_of(read_entries(run), guid)
+    dev = dev_of(read_entries(run, disk), guid)
     if dev is None:
         out("%s: already gone" % what)
         return True
@@ -83,28 +104,48 @@ def _delete_guid(run, out, guid, what):
     return True
 
 
-def run_remove(run, ask, out, install, stub_only=False, legacy_vgid=None, other=None, predict=None):
+def run_remove(run, ask, out, install, stub_only=False, legacy_vgid=None, other=None, predict=None, raw_reader=None,
+               disk="disk0"):
     """install: the record written at install time (vgid, stub_store_guid, esp_guid, log_guid, windows_guids,
-    nvram_set {name: previous value or None}). other: {"mount", "dev"} of the OS to bless (not --stub-only).
+    nvram_set {name: previous value or None}); for a partitioning that stage 1 recorded also `created`
+    ({part: {"guid", "raw"}}), `before` (unique GUIDs of the table before) and `protected` (other installs' areas/logs).
+    other: {"mount", "dev"} of the OS to bless (not --stub-only).
     predict: callable returning the prediction-gate verdict of the legacy group (--stub-only).
+    raw_reader: callable returning the raw whole-disk GPT (gptread.Gpt); required with `created`.
     Returns 0 ok, 2 refused, 3 stopped before a write, 4 command failed, 5 verification failed."""
     try:
-        return _remove(run, ask, out, install, stub_only, legacy_vgid, other, predict)
+        return _remove(run, ask, out, install, stub_only, legacy_vgid, other, predict, raw_reader, disk)
     except Stop as e:
         out("STOPPED: %s" % e)
         return 3
 
 
-def _remove(run, ask, out, install, stub_only, legacy_vgid, other, predict):
+WINDOWS_PARTS = ("msr", "basic", "winre")
+
+
+def _remove(run, ask, out, install, stub_only, legacy_vgid, other, predict, raw_reader=None, disk="disk0"):
+    created = install.get("created")
     vgid = str(install.get("vgid", "")).upper()
-    store_guid = str(install.get("stub_store_guid", "")).upper()
-    esp_guid = str(install.get("esp_guid", "")).upper()
-    log_guid = str(install.get("log_guid", "")).upper()
-    win = [str(g).upper() for g in install.get("windows_guids", [])]
-    if not (vgid and store_guid and esp_guid):
-        out("REFUSED: no install record (vgid, stub store GUID, ESP GUID); nothing is selected by name or size")
+    if vgid and not UUID_RE.match(vgid):
+        out("REFUSED: the recorded volume group id %r is not a UUID" % vgid)
         return 2
-    if install.get("legacy") or (legacy_vgid and vgid == legacy_vgid.upper()):
+    if created:
+        store_guid = _guid_text(created["stub"]["guid"]) if "stub" in created else ""
+        esp_guid = _guid_text(created["esp"]["guid"]) if "esp" in created else ""
+        log_guid = _guid_text(created["log"]["guid"]) if "log" in created else ""
+        win = [_guid_text(created[n]["guid"]) for n in WINDOWS_PARTS if n in created]
+        if not (store_guid or esp_guid or log_guid):
+            out("REFUSED: the install record lists no stub, ESP or log partition")
+            return 2
+    else:
+        store_guid = str(install.get("stub_store_guid", "")).upper()
+        esp_guid = str(install.get("esp_guid", "")).upper()
+        log_guid = str(install.get("log_guid", "")).upper()
+        win = [str(g).upper() for g in install.get("windows_guids", [])]
+        if not (vgid and store_guid and esp_guid):
+            out("REFUSED: no install record (vgid, stub store GUID, ESP GUID); nothing is selected by name or size")
+            return 2
+    if install.get("legacy") or (legacy_vgid and vgid and vgid == legacy_vgid.upper()):
         out("REFUSED: the legacy group is not removed by this tool")
         return 2
     if stub_only and predict is None:
@@ -113,21 +154,48 @@ def _remove(run, ask, out, install, stub_only, legacy_vgid, other, predict):
     if not stub_only and not (other and other.get("mount") and other.get("dev")):
         out("REFUSED: name the OS to boot instead (bless target)")
         return 2
+    if created and raw_reader is None:
+        out("REFUSED: the recorded partitions cannot be verified without a raw GPT read")
+        return 2
 
-    before = read_entries(run)
-    cont = container_of_vgid(run, vgid)
-    if cont is None:
-        raise Stop("no container holds volume group %s" % vgid)
-    ref, store_dev = cont
-    if dev_of(before, store_guid) != store_dev:
-        raise Stop("the container of %s is not on the recorded partition; refusing" % vgid)
-    if dev_of(before, esp_guid) is None:
-        raise Stop("the recorded ESP partition is not on the disk")
+    before = read_entries(run, disk)
+    raw0 = None
+    if created:
+        raw0 = _verify_recorded(raw_reader(), created, install)
+        # only what the record says we created, byte-identical, and nothing of the table before the install
+    store_dev = dev_of(before, store_guid) if store_guid else None
+    cont = None
+    if created:
+        if store_dev:
+            cont = container_of_store(run, store_dev)
+            if cont:
+                booted = booted_group(run)
+                groups = {g for _, g in cont[1] if g}
+                if booted and booted in groups:
+                    raise Stop("the container %s holds the running system's volume group; refusing" % cont[0])
+                if (vgid and groups - {vgid}) or (not vgid and len(groups) > 1):
+                    raise Stop("the container %s holds volumes of another group %s; refusing" % (cont[0], sorted(groups)))
+    else:
+        old = container_of_vgid(run, vgid)
+        if old is None:
+            raise Stop("no container holds volume group %s" % vgid)
+        if dev_of(before, store_guid) != old[1]:
+            raise Stop("the container of %s is not on the recorded partition; refusing" % vgid)
+        if dev_of(before, esp_guid) is None:
+            raise Stop("the recorded ESP partition is not on the disk")
+        cont = container_of_store(run, old[1]) or (old[0], [])
+    ref = cont[0] if cont else None
 
-    targets = [("stub container %s (%s)" % (ref, store_dev), store_guid),
-               ("ESP %s" % dev_of(before, esp_guid), esp_guid)]
-    if not stub_only and log_guid and dev_of(before, log_guid):
+    targets = []
+    if store_dev:
+        targets.append(("stub container %s (%s)" % (ref, store_dev) if ref else "stub partition %s" % store_dev, store_guid))
+    if esp_guid and dev_of(before, esp_guid):
+        targets.append(("ESP %s" % dev_of(before, esp_guid), esp_guid))
+    if log_guid and dev_of(before, log_guid) and (created or not stub_only):
         targets.append(("log partition %s" % dev_of(before, log_guid), log_guid))
+    if not targets:
+        out("nothing the install recorded is on the disk; nothing to remove")
+        return 0
     present_win = [g for g in win if dev_of(before, g)]
     out("will remove:")
     for t, g in targets:
@@ -144,12 +212,22 @@ def _remove(run, ask, out, install, stub_only, legacy_vgid, other, predict):
         if not do_win:
             out("Windows partitions kept")
 
+    if stub_only and cont:
+        gb = run(["bless", "--getBoot"], capture_output=True)
+        boot = gb.stdout.decode("utf-8", "replace").strip().split() if gb.returncode == 0 else []
+        vol_devs = {d for d, _ in cont[1]} | {cont[0]}
+        if not boot:
+            raise Stop("cannot read the boot volume; not deleting a container that might be it")
+        if any(b.replace("/dev/", "", 1) in vol_devs for b in boot):
+            raise Stop("boot-volume points into the stub container %s; nothing was deleted" % cont[0])
     if not stub_only:
         r = run(["bless", "--setBoot", "--mount", other["mount"]])
         if r.returncode != 0:
             raise Stop("bless failed; nothing was deleted")
         gb = run(["bless", "--getBoot"], capture_output=True)
-        if gb.returncode != 0 or other["dev"] not in gb.stdout.decode("utf-8", "replace"):
+        want = {"/dev/" + other["dev"], other["dev"]}
+        got = set(gb.stdout.decode("utf-8", "replace").split()) if gb.returncode == 0 else set()
+        if not (got & want):
             raise Stop("boot-volume is not the other OS after bless; nothing was deleted")
         for name, prev in sorted(install.get("nvram_set", {}).items()):
             argv = ["nvram", "-d", name] if prev is None else ["nvram", "%s=%s" % (name, prev)]
@@ -157,38 +235,49 @@ def _remove(run, ask, out, install, stub_only, legacy_vgid, other, predict):
                 out("FAILED: restore %s" % name)
                 return 4
 
-    gone = {store_guid, esp_guid}
-    # the container first (by the reference resolved from the VGID right now), then every partition by GUID
-    cont = container_of_vgid(run, vgid)
-    if cont is not None:
-        if dev_of(read_entries(run), store_guid) != cont[1]:
-            raise Stop("partition table changed under us; nothing more is deleted")
-        if run(["diskutil", "apfs", "deleteContainer", cont[0]]).returncode != 0:
-            out("FAILED: deleteContainer %s" % cont[0])
-            return 4
-    order = [("stub store", store_guid), ("ESP", esp_guid)]
-    if not stub_only and log_guid:
-        order.append(("log", log_guid))
-        gone.add(log_guid)
+    gone = {g for _, g in targets}
+    if ref:
+        # the container first (by the store resolved right now), then every partition by GUID
+        cont2 = container_of_store(run, dev_of(read_entries(run, disk), store_guid)) if created else container_of_vgid(run, vgid)
+        if cont2 is not None:
+            now = dev_of(read_entries(run, disk), store_guid)
+            if (created and now != store_dev) or (not created and now != cont2[1]):
+                raise Stop("partition table changed under us; nothing more is deleted")
+            if created:
+                _verify_recorded(raw_reader(), created, install)
+            if run(["diskutil", "apfs", "deleteContainer", cont2[0]]).returncode != 0:
+                out("FAILED: deleteContainer %s" % cont2[0])
+                return 4
+    order = [(t, g) for t, g in targets]
     if do_win:
         for g in present_win:
             order.append(("Windows partition", g))
             gone.add(g)
     for what, g in order:
-        if not _delete_guid(run, out, g, what):
+        if created:
+            _verify_recorded(raw_reader(), created, install)  # still exactly what we recorded, right before each delete
+        if not _delete_guid(run, out, g, what, disk):
             return 4
 
-    if not stub_only:
+    if not stub_only and vgid:
         path = "%s/%s" % (ISC_PREBOOT, vgid)
         if run(["rm", "-r", path]).returncode != 0:
             out("NOTE: iSCPreboot cleanup of %s was blocked (SIP); do it from 1TR or with `bputil -z`" % vgid)
 
-    after = read_entries(run)
+    after = read_entries(run, disk)
     fp_b, ord_b = _fingerprint(before, gone)
     fp_a, ord_a = _fingerprint(after, gone)
     if fp_b != fp_a or any(e["guid"] in gone for e in after):
         out("VERIFY FAILED: the partition table differs from the expected remainder")
         return 5
+    if raw0 is not None:
+        gone_raw = {uuid.UUID(g).bytes_le for g in gone}
+        a = {e.unique: e.raw for e in raw_reader().entries}
+        bad = [e.unique.hex() for e in raw0.entries if e.unique not in gone_raw and a.get(e.unique) != e.raw]
+        extra = [u.hex() for u in a if u not in {e.unique for e in raw0.entries}]
+        if bad or extra:
+            out("VERIFY FAILED: raw GPT entries differ from the expected remainder: %s" % (bad + extra))
+            return 5
     if ord_b != ord_a:
         out("note: table order of the remaining entries changed")
     if stub_only:
@@ -200,17 +289,55 @@ def _remove(run, ask, out, install, stub_only, legacy_vgid, other, predict):
     return 0
 
 
-def main(argv, run=subprocess.run, ask=input, out=print, predict=None):
+def _verify_recorded(gpt, created, install):
+    """Every recorded partition that is on the disk must be byte-identical to what stage 1 recorded, must not be an
+    entry of the table before the install and must not overlap another install's area or log. Returns the table."""
+    before = {k.lower() for k in install.get("before", {})}
+    prot = [tuple(x) for x in install.get("protected", [])]
+    for name, r in created.items():
+        gh = r["guid"].lower()
+        if gh in before:
+            raise Stop("recorded %s is an entry of the table before the install; refusing" % name)
+        e = gpt.by_unique(bytes.fromhex(gh))
+        if e is None:
+            continue
+        if e.raw.hex() != r["raw"].lower():
+            raise Stop("partition recorded as %s is not what was recorded (its entry changed); refusing" % name)
+        if any(not (e.last < pf or e.first > pl) for pf, pl in prot):
+            raise Stop("recorded %s overlaps another install's area or log; refusing" % name)
+    return gpt
+
+
+def install_record(st):
+    """The install record from a state file: what the installer wrote plus what stage 1 recorded."""
+    inst = dict(st.get("install", {}))
+    part = st.get("partition")
+    if part and part.get("created"):
+        inst["created"] = part["created"]
+        inst["before"] = part["plan"]["before"]
+        inst["protected"] = part["plan"].get("protected", [])
+    return inst
+
+
+def main(argv, run=subprocess.run, ask=input, out=print, predict=None, raw_reader=None):
     ap = argparse.ArgumentParser(prog="obinstall remove")
-    ap.add_argument("--state", default="obinstall-state.json")
+    ap.add_argument("--state", default=None, help="state file (default: %s, or $OB_STATE)" % state_mod.DEFAULT_PATH)
     ap.add_argument("--stub-only", action="store_true")
     ap.add_argument("--legacy-vgid")
     ap.add_argument("--other-mount")
     ap.add_argument("--other-dev")
+    ap.add_argument("--disk", default="disk0")
     a = ap.parse_args(argv)
-    install = state_mod.load(a.state).get("install", {})
+    try:
+        install = install_record(state_mod.load(a.state or state_mod.default_path()))
+    except state_mod.StateError as e:
+        out("REFUSED: %s" % e)
+        return 2
+    if raw_reader is None:
+        import accept
+        raw_reader = lambda: accept.read_gpt(run, a.disk)  # noqa: E731
     other = {"mount": a.other_mount, "dev": a.other_dev} if a.other_mount and a.other_dev else None
-    return run_remove(run, ask, out, install, a.stub_only, a.legacy_vgid, other, predict)
+    return run_remove(run, ask, out, install, a.stub_only, a.legacy_vgid, other, predict, raw_reader, a.disk)
 
 
 if __name__ == "__main__":

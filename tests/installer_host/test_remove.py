@@ -5,12 +5,15 @@ import os
 import plistlib
 import sys
 import unittest
+import uuid
 from types import SimpleNamespace
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "tools", "obinstall", "src"))
 
+import gptread  # noqa: E402
 import remove  # noqa: E402
+from fakes import gptfake as F  # noqa: E402
 
 VG_MAC = "AAAAAAAA-0000-0000-0000-000000000001"
 VG_LEG = "CCCCCCCC-0000-0000-0000-000000000003"
@@ -34,6 +37,9 @@ class FakeSystem:
         self.nvram = {}
         self.groups = {VG_MAC: "disk3", VG_LEG: "disk4", VG_NEW: "disk9"}  # vgid -> container ref
         self.decoy_name = {}
+        self.booted_group = VG_MAC
+        self.measured_delete = False
+        self.extra_group = None  # a volume of another group inside the new container
 
     def dev(self, i):
         return "disk0s%d" % (i + 1)
@@ -54,6 +60,8 @@ class FakeSystem:
                       "VolumeName": e.get("name", "")} for i, e in enumerate(self.entries)]
             return ok(plistlib.dumps({"AllDisksAndPartitions": [
                 {"DeviceIdentifier": "disk0", "Size": 10 ** 12, "Partitions": parts}]}))
+        if argv[:4] == ["diskutil", "info", "-plist", "/"]:
+            return ok(plistlib.dumps({"APFSVolumeGroupID": self.booted_group}))
         if argv[:3] == ["diskutil", "info", "-plist"]:
             i = self.index_of_dev(argv[3])
             if i is None:
@@ -65,19 +73,25 @@ class FakeSystem:
                 store = next((self.dev(i) for i, e in enumerate(self.entries) if e.get("vgid") == vg), None)
                 if store is None:
                     continue
+                vols = [{"DeviceIdentifier": ref + "s1", "Name": "V", "Roles": ["System"], "APFSVolumeGroupID": vg,
+                         "APFSVolumeUUID": vg}]
+                if self.extra_group and vg == VG_NEW:
+                    vols.append({"DeviceIdentifier": ref + "s9", "Name": "X", "Roles": ["System"],
+                                 "APFSVolumeGroupID": self.extra_group, "APFSVolumeUUID": self.extra_group})
                 cs.append({"ContainerReference": ref, "DesignatedPhysicalStore": store, "CapacityCeiling": 1,
-                           "CapacityFree": 1, "Volumes": [{"DeviceIdentifier": ref + "s1", "Name": "V",
-                                                           "Roles": ["System"], "APFSVolumeGroupID": vg,
-                                                           "APFSVolumeUUID": vg}]})
+                           "CapacityFree": 1, "Volumes": vols})
             return ok(plistlib.dumps({"Containers": cs}))
         if argv[:3] == ["diskutil", "apfs", "deleteContainer"]:
             ref = argv[3]
             vg = next((v for v, r in self.groups.items() if r == ref), None)
             if vg is None:
                 return bad
-            for e in self.entries:
+            for e in list(self.entries):
                 if e.get("vgid") == vg:
-                    e["content"] = "Free"  # the store stays as a partition until freed
+                    if self.measured_delete:
+                        self.entries.remove(e)  # measured: deleteContainer removes the entry from the partition map
+                    else:
+                        e["content"] = "Free"  # the store stays as a partition until freed
             self.groups.pop(vg)
             return ok()
         if argv[:4] == ["diskutil", "eraseVolume", "free", "free"]:
@@ -211,12 +225,12 @@ class TestRemove(unittest.TestCase):
         self.assertEqual(s.nvram, {"ob-autoboot": "1", "ob-apple-accept": "keep", "other": "x"})
 
     def test_stub_only_rollback_returns_legacy_to_window(self):
-        s = FakeSystem(entries(), boot="disk9s1")
+        s = FakeSystem(entries(), boot="disk3s1")
         rc, _ = go(s, Ask("remove"), stub_only=True, other=None, predict=lambda: "window")
         self.assertEqual(rc, 0)
         self.assertEqual(s.guids(), [G(1), G(2), G(3), G(12), G(13), G(4)])
-        self.assertFalse([c for c in s.log if c[0] in ("bless", "nvram", "rm")])
-        s = FakeSystem(entries(), boot="disk9s1")
+        self.assertFalse([c for c in s.log if c[0] in ("bless", "nvram", "rm") and c[1:] != ("--getBoot",)])
+        s = FakeSystem(entries(), boot="disk3s1")
         rc, _ = go(s, Ask("remove"), stub_only=True, other=None, predict=lambda: "apple-entries")
         self.assertEqual(rc, 5)
         s = FakeSystem(entries())
@@ -264,6 +278,158 @@ class TestRemove(unittest.TestCase):
         rc, _ = go(s, Ask("remove"), inst=install(stub_store_guid=G(2)))
         self.assertEqual(rc, 3)
         self.assertEqual(writes(s), [])
+
+    def test_bless_check_compares_the_exact_device(self):
+        s = FakeSystem(entries(), boot="disk3s11", bless_sets=False)  # disk3s11 contains "disk3s1"
+        s.boot = "disk3s11"
+        rc, _ = go(s, Ask("remove", ""))
+        self.assertEqual(rc, 3)
+        self.assertFalse([c for c in s.log if c[:3] == ("diskutil", "apfs", "deleteContainer") or c[:2] == ("diskutil", "eraseVolume")])
+
+    def test_vgid_must_be_a_uuid(self):
+        s = FakeSystem(entries(), boot="disk9s1")
+        rc, _ = go(s, Ask("remove", ""), inst=install(vgid="../../Volumes/Mac"))
+        self.assertEqual(rc, 2)
+        self.assertEqual(writes(s), [])
+
+
+def raw_table(sysm, mutate=None):
+    """The raw whole-disk GPT of a FakeSystem: one entry per partition, unique GUID from its text GUID."""
+    ents = []
+    for i, e in enumerate(sysm.entries):
+        first = 100_000 * int(e["guid"][-12:])  # a stable position per partition, whatever its index
+        raw = F.G.entry(F.G.T_APFS if e["content"] == APFS else F.G.T_BASIC, uuid.UUID(e["guid"]).bytes_le, first,
+                        first + e["size"] - 1, e.get("attr", 0))
+        ents.append(raw)
+    if mutate:
+        ents = mutate(ents)
+    return gptread.Gpt(10 ** 9, b"\x5a" * 16, tuple(gptread.Entry(i, r) for i, r in enumerate(ents)))
+
+
+def created_install(sysm, parts=("stub", "esp", "log"), **kw):
+    """The record stage 1 leaves: the raw entries of what it created and the unique GUIDs of the table before."""
+    ids = {"stub": G(10), "esp": G(11), "log": G(12), "basic": G(13)}
+    t = raw_table(sysm)
+    created = {}
+    for n in parts:
+        e = next((x for x in t.entries if x.unique == uuid.UUID(ids[n]).bytes_le), None)
+        if e is None:
+            e = next(x for x in raw_table(FakeSystem(entries())).entries if x.unique == uuid.UUID(ids[n]).bytes_le)
+        created[n] = {"guid": e.unique.hex(), "raw": e.raw.hex()}
+    before = {uuid.UUID(G(n)).bytes_le.hex(): "" for n in (1, 2, 3, 4)}
+    d = {"vgid": VG_NEW, "created": created, "before": before, "protected": [], "nvram_set": {}}
+    d.update(kw)
+    return d
+
+
+class TestRemoveCreated(unittest.TestCase):
+    """The record stage 1 wrote (F3/F6): delete the recorded subset, only byte-identical entries, nothing else."""
+
+    def go(self, s, ask, inst, **kw):
+        out = []
+        kw.setdefault("other", OTHER)
+        s.measured_delete = True  # measured on a disk image: deleteContainer removes the store's entry
+        kw.setdefault("raw_reader", lambda: raw_table(s))
+        rc = remove.run_remove(s, ask, out.append, inst, **kw)
+        return rc, out
+
+    def test_stub_only_deletes_stub_esp_and_log(self):
+        s = FakeSystem(entries(), boot="disk3s1")
+        s.measured_delete = True
+        rc, out = self.go(s, Ask("remove"), created_install(s), stub_only=True, other=None, predict=lambda: "window")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(s.guids(), [G(1), G(2), G(3), G(13), G(4)])  # Windows partition untouched in --stub-only
+
+    def test_stub_only_with_the_esp_missing_deletes_what_exists(self):
+        ents = [e for e in entries() if e["guid"] != G(11)]  # interrupted between the stub and the ESP
+        s = FakeSystem(ents, boot="disk3s1")
+        inst = created_install(s, parts=("stub",))
+        rc, out = self.go(s, Ask("remove"), inst, stub_only=True, other=None, predict=lambda: "window")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(s.guids(), [G(1), G(2), G(3), G(12), G(13), G(4)])
+
+    def test_stub_only_with_a_recorded_esp_but_no_stub_container(self):
+        ents = [e for e in entries() if e["guid"] not in (G(10),)]
+        s = FakeSystem(ents, boot="disk3s1")
+        inst = created_install(s, parts=("esp",))
+        rc, out = self.go(s, Ask("remove"), inst, stub_only=True, other=None, predict=lambda: "window")
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn(G(11), s.guids())
+
+    def test_works_when_deletecontainer_removes_the_entry(self):
+        s = FakeSystem(entries(), boot="disk3s1")
+        s.measured_delete = True
+        rc, _ = self.go(s, Ask("remove", ""), created_install(s, parts=("stub", "esp", "log")), predict=None)
+        self.assertEqual(rc, 0)
+
+    def test_guid_of_the_table_before_is_refused(self):
+        s = FakeSystem(entries(), boot="disk3s1")
+        inst = created_install(s)
+        e = next(x for x in raw_table(s).entries if x.unique == uuid.UUID(G(2)).bytes_le)
+        inst["created"]["esp"] = {"guid": e.unique.hex(), "raw": e.raw.hex()}  # an edited record naming a legacy entry
+        rc, out = self.go(s, Ask("remove"), inst, stub_only=True, other=None, predict=lambda: "window")
+        self.assertEqual(rc, 3)
+        self.assertEqual(writes(s), [])
+        self.assertIn(G(2), s.guids())
+
+    def test_entry_that_is_not_byte_identical_is_refused(self):
+        s = FakeSystem(entries(), boot="disk3s1")
+        inst = created_install(s)
+        s.entries[4]["attr"] = 1  # the ESP entry changed since it was recorded
+        rc, out = self.go(s, Ask("remove"), inst, stub_only=True, other=None, predict=lambda: "window")
+        self.assertEqual(rc, 3)
+        self.assertEqual(writes(s), [])
+
+    def test_stub_only_refused_when_boot_volume_is_in_the_stub_container(self):
+        s = FakeSystem(entries(), boot="disk9s1")
+        rc, _ = self.go(s, Ask("remove"), created_install(s), stub_only=True, other=None, predict=lambda: "window")
+        self.assertEqual(rc, 3)
+        self.assertFalse([c for c in s.log if c[:3] == ("diskutil", "apfs", "deleteContainer")])
+
+    def test_overlap_with_another_installs_area_is_refused(self):
+        s = FakeSystem(entries(), boot="disk3s1")
+        inst = created_install(s, protected=[[1, 10 ** 8]])
+        rc, _ = self.go(s, Ask("remove"), inst, stub_only=True, other=None, predict=lambda: "window")
+        self.assertEqual(rc, 3)
+        self.assertEqual(writes(s), [])
+
+    def test_container_of_the_running_system_is_refused(self):
+        s = FakeSystem(entries(), boot="disk3s1")
+        s.booted_group = VG_NEW
+        rc, _ = self.go(s, Ask("remove"), created_install(s), stub_only=True, other=None, predict=lambda: "window")
+        self.assertEqual(rc, 3)
+        self.assertEqual(writes(s), [])
+
+    def test_container_holding_another_group_is_refused(self):
+        s = FakeSystem(entries(), boot="disk3s1")
+        s.extra_group = VG_LEG
+        rc, _ = self.go(s, Ask("remove"), created_install(s), stub_only=True, other=None, predict=lambda: "window")
+        self.assertEqual(rc, 3)
+        self.assertEqual(writes(s), [])
+
+    def test_raw_remainder_is_compared_byte_for_byte(self):
+        class Tamper(FakeSystem):
+            def __call__(self, argv, **kw):
+                r = super().__call__(argv, **kw)
+                if list(argv[:2]) == ["diskutil", "eraseVolume"]:
+                    self.entries[0]["attr"] = 7  # same Content and Size, different raw entry
+                return r
+        s = Tamper(entries(), boot="disk3s1")
+        rc, out = self.go(s, Ask("remove"), created_install(s), stub_only=True, other=None, predict=lambda: "window")
+        self.assertEqual(rc, 5)
+
+    def test_record_without_a_raw_reader_is_refused(self):
+        s = FakeSystem(entries(), boot="disk3s1")
+        out = []
+        rc = remove.run_remove(s, Ask("remove"), out.append, created_install(s), stub_only=True, predict=lambda: "window")
+        self.assertEqual(rc, 2)
+        self.assertEqual(writes(s), [])
+
+    def test_state_record_is_assembled_from_the_stage1_state(self):
+        st = {"partition": {"plan": {"before": {"aa": "bb"}, "protected": [[1, 2]]},
+                            "created": {"stub": {"guid": "cc", "raw": "dd"}}}}
+        inst = remove.install_record(st)
+        self.assertEqual((inst["created"], inst["before"], inst["protected"]), (st["partition"]["created"], {"aa": "bb"}, [[1, 2]]))
 
 
 if __name__ == "__main__":

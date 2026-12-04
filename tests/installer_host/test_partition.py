@@ -38,9 +38,11 @@ class Plan(unittest.TestCase):
         self.assertEqual(pp.area, (e.first, e.last))
         self.assertGreaterEqual(s.nbytes, 2_500_000_000)
         self.assertLess(s.nbytes - 2_500_000_000, MIB)
+        # measured diskutil rule: an APFS or ESP partition starts exactly after the entry before it (no rounding)
+        self.assertEqual(s.first, F.GAP_A[0])
+        self.assertEqual(e.first, F.LOG[1] + 1)
         for p in pp.parts:
-            self.assertEqual(p.first % 256, 0)
-            self.assertEqual((p.last + 1) % 256, 0)
+            self.assertEqual(p.nbytes % MIB, 0)
 
     def test_25gib_stub_refused_in_gap_a(self):
         with self.assertRaises(P.PlanRefused) as c:
@@ -99,9 +101,10 @@ class Plan(unittest.TestCase):
         with self.assertRaises(P.PlanRefused):
             plan(g, [F.legacy_slot(g), s])  # 2.5 GB stub no longer fits anywhere
 
-    def test_the_hole_inside_the_legacy_area_is_never_a_gap(self):
-        for f, l in gptread.free_gaps(F.gpt()):
-            self.assertFalse(F.AREA[0] <= f <= F.AREA[1])
+    def test_the_hole_inside_the_legacy_area_is_never_used(self):
+        g, pp = plan(no_log=False, stub_bytes=500_000_000)
+        for p in pp.parts:
+            self.assertFalse(F.AREA[0] <= p.first <= F.AREA[1] or F.AREA[0] <= p.last <= F.AREA[1])
 
     def test_never_touches_head_and_tail(self):
         g = F.gpt([G.entry(G.T_APFS, G.uid(11), 6, 1_000_000)], nsze=60_000_000)
@@ -129,7 +132,8 @@ class Plan(unittest.TestCase):
         self.assertEqual(names, ["esp", "msr", "basic", "winre"])
         ps = sorted((p for p in pp.parts if p.name != "stub"), key=lambda p: p.first)
         for x, y in zip(ps, ps[1:]):
-            self.assertEqual(x.last + 1, y.first)  # contiguous
+            # contiguous, except the < 1 MiB that diskutil skips to start a Basic Data partition on a MiB boundary
+            self.assertTrue(0 <= y.first - (x.last + 1) < 256, (x, y))
 
     def test_resize_below_limits_or_growing_refused(self):
         g = F.gpt()
@@ -342,6 +346,227 @@ class Apply(unittest.TestCase):
         g2 = gptread.with_entries(g, [gptread.Entry(x.index, bytes(raw)) if x is e else x for x in g.entries])
         with self.assertRaises(P.ApplyError):
             self.run_plan(F.FakeDisk(g2), pp)
+
+
+class Placement(unittest.TestCase):
+    """F1: the plan is only valid if diskutil's measured start rule puts each partition exactly at its LBAs."""
+
+    def test_free_area_tail_is_never_written_into(self):
+        # the legacy install's WinRE is gone: the tail of its area is free but still belongs to it
+        ents = [e for e in F.base_entries() if e[16:32] != G.uid(4)]
+        g = F.gpt(ents)
+        for stub in (500_000_000, 100_000_000):
+            try:
+                _, pp = plan(g, [F.legacy_slot(F.gpt())], stub_bytes=stub)
+            except P.PlanRefused:
+                continue
+            for p in pp.parts:
+                self.assertFalse(F.AREA[0] <= p.first <= F.AREA[1] or F.AREA[0] <= p.last <= F.AREA[1], p)
+            d = F.FakeDisk(g)
+            P.apply(pp, d.read_gpt, d)
+            for e in d.g.entries:
+                if e.unique.hex() not in pp.before:
+                    self.assertFalse(F.AREA[0] <= e.first <= F.AREA[1], e)
+
+    def test_gap_not_reachable_from_an_anchor_is_refused(self):
+        ents = [e for e in F.base_entries() if e[16:32] != G.uid(4)]
+        g = F.gpt(ents)
+        with self.assertRaises(P.PlanRefused):  # gap A starts after the free area tail, not after an entry
+            P.plan(g, [F.legacy_slot(F.gpt())], dict(BASE, stub_bytes=2_500_000_000, esp_bytes=300_000_000,
+                                                      stub_only=True, no_log=True))
+
+    def test_check_placement_rejects(self):
+        t = G.T_ESP.hex()
+        ok = P.check_placement([(0, 99)], [], 99, t, 256 * 4096, (100, 355), 4096, 10_000)
+        self.assertIsNone(ok)
+        with self.assertRaises(P.PlacementError):  # the plan is not where the rule puts it
+            P.check_placement([(0, 99)], [], 99, t, 256 * 4096, (356, 611), 4096, 10_000)
+        with self.assertRaises(P.PlacementError):  # something exists inside the extent it would write
+            P.check_placement([(0, 99), (200, 300)], [], 99, t, 256 * 4096, (100, 355), 4096, 10_000)
+        with self.assertRaises(P.PlacementError):  # another install's area between the anchor and the plan
+            P.check_placement([(0, 99)], [(100, 150)], 99, t, 256 * 4096, (100, 355), 4096, 10_000)
+        with self.assertRaises(P.PlacementError):  # past the usable range
+            P.check_placement([(0, 99)], [], 99, t, 256 * 4096, (100, 355), 4096, 300)
+
+    def test_basic_data_is_rounded_inward_exact_types_are_not(self):
+        lba = 4096
+        # anchor ends at LBA 999: free extent starts at 1000 (not MiB aligned: 1 MiB = 256 LBAs)
+        self.assertEqual(P.expected_range(G.T_ESP.hex(), 1000, 300 * 256 * 4096, lba), (1000, 1000 + 300 * 256 - 1))
+        self.assertEqual(P.expected_range(G.T_APFS.hex(), 1000, 4096 * 512, lba), (1000, 1511))
+        self.assertEqual(P.expected_range(G.T_BASIC.hex(), 1000, (1280 - 1000 + 256) * 4096, lba), (1024, 1535))
+        self.assertIsNone(P.expected_range(G.T_BASIC.hex(), 1000, 100 * 4096, lba))
+
+    def test_every_planned_partition_follows_the_rule_from_its_anchor(self):
+        g = F.gpt()
+        cont = g.entries[1].unique
+        pp = P.plan(g, [F.legacy_slot(g)], dict(stub_bytes=2_500_000_000, basic_bytes=40 * GB, no_log=False,
+                                                resize=dict(container_guid=cont.hex(), new_bytes=60 * GB, min_bytes=50 * GB)))
+        d = F.FakeDisk(g)
+        final = P.apply(pp, d.read_gpt, d)
+        for p in pp.parts:
+            self.assertIsNotNone(P._find(final, p.type_guid.hex(), p.first, p.last), p)
+
+    def test_different_start_rules_are_caught_by_the_recheck_not_silently_accepted(self):
+        for rule in ("all-aligned", "all-exact", "gap128", "align-up-256"):
+            g = F.gpt()
+            d = F.FakeDisk(g, rule=rule)
+            _, pp = plan(g)
+            try:
+                P.apply(pp, d.read_gpt, d)
+            except P.ApplyError:
+                # the offending write landed in free space; nothing was started after it
+                self.assertEqual(sum(1 for a in d.log if a[:2] == ("diskutil", "addPartition")), d.writes, rule)
+                continue
+            for p in pp.parts:  # a rule that coincides with the measured one for these sizes: everything is where planned
+                self.assertIsNotNone(P._find(d.g, p.type_guid.hex(), p.first, p.last), (rule, p))
+        # the rules that really differ for this layout are among them
+        d = F.FakeDisk(F.gpt(), rule="gap128")
+        with self.assertRaises(P.ApplyError):
+            P.apply(plan(F.gpt())[1], d.read_gpt, d)
+        self.assertEqual(d.writes, 1)
+
+    def test_oversized_request_shortened_by_diskutil_is_caught(self):
+        g = F.gpt()
+        d = F.FakeDisk(g)
+        _, pp = plan(g)
+        s = next(x for x in pp.steps if x.id == "add-stub")
+        bad = P.Step(s.id, s.kind, s.cmd[:-1] + ("%dB" % (int(s.cmd[-1][:-1]) + 100 * 4096 * 256),), s.target, s.expect)
+        pp.steps[pp.steps.index(s)] = bad
+        with self.assertRaises(P.ApplyError):  # pre-command check: the rule gives another range than the plan
+            P.apply(pp, d.read_gpt, d)
+        self.assertEqual(d.writes, 0)
+
+
+class Recording(unittest.TestCase):
+    """F3/F5/F7/F15: what was created is known and durable before anything else runs."""
+
+    def test_each_created_partition_recorded_before_the_next_command(self):
+        g = F.gpt()
+        d = F.FakeDisk(g)
+        _, pp = plan(g)
+        order = []
+        orig = d.__call__
+
+        def spy(argv, **kw):
+            argv = tuple(argv)
+            if argv[0] in ("newfs_msdos",) or argv[:2] == ("diskutil", "addPartition"):
+                order.append(("cmd", argv[1] if argv[0] == "diskutil" else "newfs"))
+            return orig(argv, **kw)
+        rec = {}
+        P.apply(pp, d.read_gpt, spy, record=lambda n, raw: (order.append(("rec", n)), rec.__setitem__(n, raw)))
+        self.assertEqual([x for x in order if x[0] == "rec"], [("rec", "stub"), ("rec", "esp")])
+        # the stub is recorded before the ESP command, the ESP before the format
+        self.assertLess(order.index(("rec", "stub")), order.index(("cmd", "addPartition"), 1))
+        self.assertLess(order.index(("rec", "esp")), order.index(("cmd", "newfs")))
+        for p in pp.parts:
+            e = P._find(d.g, p.type_guid.hex(), p.first, p.last)
+            self.assertEqual(rec[p.name], e.raw.hex())
+
+    def test_command_that_wrote_but_reports_failure_is_still_recorded(self):
+        g = F.gpt()
+        d = F.FakeDisk(g, fail_after_write=True)
+        _, pp = plan(g)
+        rec = {}
+        with self.assertRaises(P.ApplyError):
+            P.apply(pp, d.read_gpt, d, record=lambda n, raw: rec.__setitem__(n, raw))
+        self.assertEqual(list(rec), ["stub"])
+        self.assertEqual(d.writes, 1)
+
+    def test_crash_between_command_and_record_is_adopted_on_resume(self):
+        g = F.gpt()
+        d = F.FakeDisk(g)
+        _, pp = plan(g)
+
+        def boom(n, raw):
+            raise KeyboardInterrupt("killed while recording")
+        with self.assertRaises(KeyboardInterrupt):
+            P.apply(pp, d.read_gpt, d, record=boom)
+        rec = {}
+        P.apply(pp, d.read_gpt, d, record=lambda n, raw: rec.__setitem__(n, raw))
+        self.assertEqual(sorted(rec), ["esp", "stub"])  # the stub was found at its planned LBAs and recorded now
+        self.assertEqual(d.writes, 3)
+
+    def test_extra_entry_created_by_diskutil_stops_the_run(self):
+        g = F.gpt()
+        extra = G.entry(G.T_BASIC, G.uid(4242), 40_620_000, 40_620_100)
+        d = F.FakeDisk(g, extra_entry=extra)
+        _, pp = plan(g)
+        rec = {}
+        with self.assertRaises(P.ApplyError) as c:
+            P.apply(pp, d.read_gpt, d, record=lambda n, raw: rec.__setitem__(n, raw))
+        self.assertIn("unknown new partition", str(c.exception))
+        self.assertEqual(d.writes, 1)  # nothing further was started
+
+    def test_foreign_new_entry_on_resume_is_refused_before_any_command(self):
+        g = F.gpt()
+        _, pp = plan(g)
+        g2 = gptread.add_entry(g, G.entry(G.T_BASIC, G.uid(5001), 40_620_000, 40_620_100))
+        d = F.FakeDisk(g2)
+        with self.assertRaises(P.ApplyError):
+            P.apply(pp, d.read_gpt, d)
+        self.assertEqual(d.writes, 0)
+
+    def test_sigint_during_a_command_lets_it_finish_and_records(self):
+        import os
+        import signal
+        g = F.gpt()
+        d = F.FakeDisk(g)
+        _, pp = plan(g)
+        orig = d.__call__
+        sent = []
+
+        def run(argv, **kw):
+            argv = tuple(argv)
+            r = orig(argv, **kw)
+            if argv[:2] == ("diskutil", "addPartition") and not sent:
+                sent.append(1)
+                self.assertTrue(kw.get("start_new_session"))
+                os.kill(os.getpid(), signal.SIGINT)
+            return r
+        rec = {}
+        with self.assertRaises(P.ApplyInterrupted):
+            P.apply(pp, d.read_gpt, run, record=lambda n, raw: rec.__setitem__(n, raw))
+        self.assertEqual(list(rec), ["stub"])
+        self.assertEqual(d.writes, 1)
+
+    def test_format_step_remembered_through_on_step(self):
+        g = F.gpt()
+        d = F.FakeDisk(g)
+        _, pp = plan(g)
+        steps = []
+        P.apply(pp, d.read_gpt, d, on_step=steps.append)
+        self.assertIn("format-esp", steps)
+        d.log.clear()
+        P.apply(pp, d.read_gpt, d, done={"format-esp"})
+        self.assertFalse([a for a in d.log if a[0] == "newfs_msdos"])
+
+
+class Lba512(unittest.TestCase):
+    def setUp(self):
+        os.environ["OB_TEST_IMAGE"] = "1"
+
+    def tearDown(self):
+        del os.environ["OB_TEST_IMAGE"]
+
+    def test_image_table_roundtrips_and_plans_in_512_blocks(self):
+        mib = 2048
+        ents = [G.entry(G.T_APFS, G.uid(1), 40, 3_339_327)]
+        g = gptread.Gpt(16_777_216, b"\x5a" * 16, tuple(gptread.Entry(i, e) for i, e in enumerate(ents)), 512)
+        raw = gptread.encode(g)
+        self.assertEqual(gptread.parse_dump(raw, 512).entries, g.entries)
+        pp = P.plan(g, [], dict(stub_bytes=GIB, esp_bytes=300 * MIB, stub_only=True, no_log=True))
+        s = part(pp, "esp")
+        self.assertEqual(s.first, 3_339_328)  # right after the entry, as diskutil does for an ESP
+        self.assertEqual(s.nbytes % MIB, 0)
+        self.assertEqual(pp.lba, 512)
+
+    def test_512_refused_without_the_switch(self):
+        del os.environ["OB_TEST_IMAGE"]
+        try:
+            with self.assertRaises(gptread.GptError):
+                gptread.parse_dump(b"\0" * 512 * 70, 512)
+        finally:
+            os.environ["OB_TEST_IMAGE"] = "1"
 
 
 if __name__ == "__main__":

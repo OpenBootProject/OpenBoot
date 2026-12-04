@@ -9,6 +9,7 @@ sys.path.insert(0, HERE)
 
 from fakes import gptfake as F  # noqa: E402
 import devmap  # noqa: E402
+import gptread  # noqa: E402
 
 
 class T(unittest.TestCase):
@@ -47,6 +48,61 @@ class T(unittest.TestCase):
             devmap.resolve(F.G.uid(1), mk("disk0", "disk0"))
         with self.assertRaises(devmap.DevmapError):
             devmap.resolve(F.G.uid(1), mk("disk5s1", "disk5"))
+
+    def test_missing_parent_key_and_size_mismatch_refused(self):
+        import plistlib
+        from types import SimpleNamespace
+        want = devmap.guid_text(F.G.uid(1))
+
+        def mk(**kw):
+            d = {"DeviceIdentifier": "disk0s2", "DiskUUID": want}
+            d.update(kw)
+            return lambda argv, capture_output=False: SimpleNamespace(returncode=0, stdout=plistlib.dumps(d))
+        with self.assertRaises(devmap.DevmapError):  # fails closed: ParentWholeDisk must be reported
+            devmap.resolve(F.G.uid(1), mk())
+        self.assertEqual(devmap.resolve(F.G.uid(1), mk(ParentWholeDisk="disk0", TotalSize=4096), size=4096), "disk0s2")
+        with self.assertRaises(devmap.DevmapError):
+            devmap.resolve(F.G.uid(1), mk(ParentWholeDisk="disk0", TotalSize=8192), size=4096)
+        self.assertEqual(devmap.resolve(F.G.uid(1), mk(ParentWholeDisk="disk9"), whole="disk9"), "disk0s2")
+
+
+class ReadGpt(unittest.TestCase):
+    """accept.read_gpt: block size from diskutil, 4096 only (512 only for a disk image with the test switch)."""
+
+    def run_for(self, info, g=None):
+        import plistlib
+        from types import SimpleNamespace
+        g = g or F.gpt()
+        raw = gptread.encode(g)
+        bs = 4096
+
+        def run(argv, capture_output=False):
+            if argv[:3] == ["diskutil", "info", "-plist"]:
+                return SimpleNamespace(returncode=0, stdout=plistlib.dumps(info))
+            if argv[0] == "dd":
+                blk = int(argv[2][3:])
+                cnt = int([a for a in argv if a.startswith("count=")][0][6:])
+                skip = [int(a[5:]) for a in argv if a.startswith("skip=")]
+                head, tail = raw[:6 * bs], raw[6 * bs:]
+                return SimpleNamespace(returncode=0, stdout=tail if skip else head)
+            raise AssertionError(argv)
+        return run
+
+    def test_block_size_required_and_4096_only(self):
+        import accept
+        Refused = accept.Refused
+        g = F.gpt()
+        ok = {"TotalSize": g.nsze * 4096, "DeviceBlockSize": 4096}
+        self.assertEqual(accept.read_gpt(self.run_for(ok, g)).entries, g.entries)
+        for bad in ({"TotalSize": g.nsze * 4096}, dict(ok, DeviceBlockSize=512)):
+            with self.assertRaises(Refused):
+                accept.read_gpt(self.run_for(bad, g))
+        os.environ["OB_TEST_IMAGE"] = "1"
+        try:
+            with self.assertRaises(Refused):  # 512 bytes but not a disk image
+                accept.read_gpt(self.run_for(dict(ok, DeviceBlockSize=512), g))
+        finally:
+            del os.environ["OB_TEST_IMAGE"]
 
 
 if __name__ == "__main__":
