@@ -90,7 +90,7 @@ def test_an_image_that_reports_the_old_gate_id_banner_is_not_the_release_image()
     the one hw-run knows (the release line, then the slot decision)."""
     assert hw.write_nvme_line() == "nvme: build WRITE-CAPABLE profile=release" and "gate" not in hw.write_nvme_line()
     assert hw.RELEASE_BANNER.match("nvme: build WRITE-CAPABLE profile=release slot=empty window=refused slot-empty")
-    assert hw.RELEASE_BANNER.match("nvme: build WRITE-CAPABLE profile=release slot=b10e24d8 window=168841977-242083327")
+    assert hw.RELEASE_BANNER.match("nvme: build WRITE-CAPABLE profile=release slot=5a5a5a5a window=1000-2000")
     assert not hw.RELEASE_BANNER.match("nvme: build NO_WRITE=0 gate=m5pro-main-20261112")
     assert not hw.RELEASE_BANNER.match("nvme: build WRITE-CAPABLE profile=release slot=ABCDEF window=1-2")
 
@@ -100,12 +100,12 @@ def test_the_release_banner_judges_the_class():
     assert p("gate", None) is None and p(None, None) is None
     assert p("release-readonly", ("empty", "refused slot-empty")) is None
     assert p("release-readonly", ("empty", "refused slot-readonly")) is None
-    assert "read-only gate" in p("release-readonly", ("b10e24d8", "100-200"))                 # a window opened in a read-only gate: the run fails
+    assert "read-only gate" in p("release-readonly", ("5a5a5a5a", "100-200"))                 # a window opened in a read-only gate: the run fails
     assert "read-only gate" in p("release-readonly", ("empty", "1-2"))                          # an empty slot with a window: no gate may pass it
     assert "not seen" in p("release-readonly", None) and "not seen" in p("release-window", None)
-    assert p("release-window", ("b10e24d8", "168841977-242083327")) is None
+    assert p("release-window", ("5a5a5a5a", "1000-2000")) is None
     assert "no window stands" in p("release-window", ("empty", "refused slot-empty"))
-    assert "no window stands" in p("release-window", ("b10e24d8", "refused straddle"))
+    assert "no window stands" in p("release-window", ("5a5a5a5a", "refused straddle"))
 
 
 def test_the_sideload_commands_carry_noslot_only_when_asked():

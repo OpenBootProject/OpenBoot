@@ -275,7 +275,7 @@ class Windows(R.FakeM5):
         r = super().op_launch(kw)
         self.pending = [x for x in self.pending if "HD(2,GPT" not in str(x[2])]
         self.emit(self.clock + 1.0, {"t": "con", "l": "[1970-01-01 00:00:05] " + R.INTERNAL})
-        self.emit(self.clock + 1.0, {"t": "con", "l": "[1970-01-01 00:00:05] nvme: build WRITE-CAPABLE profile=release slot=b10e24d8 window=168841977-242083327"})
+        self.emit(self.clock + 1.0, {"t": "con", "l": "[1970-01-01 00:00:05] nvme: build WRITE-CAPABLE profile=release slot=5a5a5a5a window=1000-2000"})
         return r
 
     def monitor(self, cmd):
@@ -391,7 +391,7 @@ class MenuBoot(Windows):
             self.emit(t0 + 10.0, {"t": "con", "l": "boot: policy autoboot target=2"})
             self.emit(t0 + 10.5, {"t": "con", "l": "[uptime 880.0] uefi: jumping to 0x10110011800"})
             self.emit(t0 + 11.0, {"t": "con", "l": "[1970-01-01 00:00:05] " + R.INTERNAL})
-            self.emit(t0 + 11.0, {"t": "con", "l": "nvme: build WRITE-CAPABLE profile=release slot=b10e24d8 window=168841977-242083327"})
+            self.emit(t0 + 11.0, {"t": "con", "l": "nvme: build WRITE-CAPABLE profile=release slot=5a5a5a5a window=1000-2000"})
             self.emit(t0 + 15.0, {"t": "con", "l": "[uptime 885.0] ExitBootServices -> Success"})
         return BOOT_AUTO_OK
 
