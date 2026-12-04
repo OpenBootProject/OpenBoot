@@ -3,14 +3,18 @@
 # SPDX-FileCopyrightText: 2026 Sasha Kot
 # 1TR step 2 for a stub install (Task 4.11). Runs in the stub's recoveryOS: sh step2.sh
 # POSIX sh and 1TR tools only (md5 -q is the only checksum tool recoveryOS has; openssl is used for sha256 when it is there).
-# Order: digests -> volume by volume group id -> Paired + one true recoveryOS -> [bputil -n] -> print digests -> kmutil
-#   -> [on kmutil's refusal naming the policy/kexts: typed "retry-with-kexts", bputil -n -k, kmutil once more]
+# Order: volume by volume group id -> mount -u -w (refuse if it fails; nothing is written before it) -> digests
+#   -> Paired + one true recoveryOS (bputil -j -d -v, the text form as a fallback) -> [bputil <baked policy>] -> print digests -> kmutil
+#   -> [plain installs only: on kmutil's refusal naming the policy/kexts: typed "retry-with-kexts", bputil -n -k, kmutil once more]
 #   -> coih equals the installed suffix -> installed payload md5 -> restore SystemVersion.plist, remove .IAPhysicalMedia
 #   -> OpenBoot/step2-result.txt on the stub System volume -> Enter -> reboot.
 # On the final kmutil failure the rollback object is offered (typed "rollback"), when this install has one.
 # OB_DRYRUN=1 prints what would run and writes nothing. Exit: 0 ok, 2 refused (not 1TR, not paired, not generated),
 #   3 digest mismatch, 4 no Enter / not typed, 5 volume or installed object not identified, 6 kmutil failed, 7 post-check failed.
-# Knobs for the host tests only: OB_NO_OPENSSL (act as if recoveryOS had no openssl), OB_VOLROOT (default /Volumes), OB_KCDIR_GLOB (see ob-common.sh), OB_REBOOT (default reboot).
+# The policy is baked at generation: '-n' (plain install) or '-n -k' (adopt install, the proven legacy policy; no typed retry).
+# Knobs for the host tests only, honoured only when the generator baked OB_TEST=1: OB_NO_OPENSSL (act as if recoveryOS had no openssl),
+#   OB_VOLROOT (default /Volumes), OB_KCDIR_GLOB (see ob-common.sh), OB_REBOOT (default reboot). Without the bake they are ignored.
+# OB_DRYRUN=1 is a real operator option, not a test knob.
 set -u
 PATH=$PATH:/usr/bin:/bin:/usr/sbin:/sbin
 export PATH
@@ -21,14 +25,21 @@ OBJ_SHA256=@OB_OBJ_SHA256@
 RB_MD5=@OB_RB_MD5@
 RB_SHA256=@OB_RB_SHA256@
 RB_TAG=@OB_RB_TAG@
+POLICY='@OB_POLICY@'
+OB_TESTMODE=@OB_TEST@
 STUB_VER='@OB_STUB_VER@'
 REST_VER='@OB_RESTORED_VER@'
 case "$VGID" in *@*) echo "REFUSED: step 2 not generated (VGID unset)"; exit 2 ;; esac
+case "$POLICY" in '-n'|'-n -k') ;; *) echo "REFUSED: step 2 has no valid baked policy"; exit 2 ;; esac
+if [ "$OB_TESTMODE" != 1 ]; then # test knobs are inert in a production script, whatever the environment holds
+    unset OB_NO_OPENSSL OB_VOLROOT OB_KCDIR_GLOB OB_REBOOT
+fi
 . "$here/ob-common.sh"
 O=openboot-nobx-kc.macho
 DRY=${OB_DRYRUN:-}
 TMPD=/tmp/ob-step2.$$
 trap 'rm -f "$TMPD".*' EXIT
+RESF=$TMPD.result   # results stay in /tmp until the volume is writable (then they move to OpenBoot/step2-result.txt)
 
 ask_enter() { # prompt: exits 4 without an Enter
     echo "$1"
@@ -40,6 +51,8 @@ ask_typed() { # word prompt: returns 0 only when the typed line equals word exac
     [ "$ans" = "$1" ]
 }
 res() { [ -n "${RESF:-}" ] && [ -z "$DRY" ] && echo "$1=$2" >> "$RESF"; return 0; }
+# jval <key> <json text>: the string value of "<key>" in the (flattened) JSON, empty when absent
+jval() { printf '%s' "$2" | tr '\n' ' ' | sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p"; }
 die() { # code message
     echo "$2"; res status "$2"; exit "$1"
 }
@@ -133,13 +146,18 @@ offer_rollback() {
 say "step 1/8: volume of volume group $VGID"
 ob_find_vol || die 5 "REFUSED: no unique System volume with group id $VGID under ${OB_VOLROOT:-/Volumes} (found $vn). Nothing was changed."
 OBJDIR=$OB_VOL/OpenBoot
-RESF=$OBJDIR/step2-result.txt
-if [ -z "$DRY" ]; then
-    mkdir -p "$OBJDIR" && : > "$RESF" || die 5 "REFUSED: cannot write $RESF"
-fi
+: > "$RESF"
 res vgid "$VGID"
 res volume "$OB_VOL"
 say "volume: $OB_VOL"
+if [ -z "$DRY" ]; then
+    # the stub's System volume is read-only in recoveryOS: nothing is written before this succeeds
+    mount -u -w "$OB_VOL" || die 5 "REFUSED: cannot remount $OB_VOL read-write. Nothing was changed."
+    mkdir -p "$OBJDIR" || die 5 "REFUSED: cannot create $OBJDIR"
+    cp "$RESF" "$OBJDIR/step2-result.txt" || die 5 "REFUSED: cannot write $OBJDIR/step2-result.txt"
+    rm -f "$RESF"
+    RESF=$OBJDIR/step2-result.txt
+fi
 
 say "step 2/8: digests of the objects"
 check_obj "$OBJDIR/$O" "$OBJ_MD5" "$OBJ_SHA256"
@@ -154,9 +172,17 @@ if [ -n "$RB_MD5" ]; then
 fi
 
 say "step 3/8: recoveryOS and pairing"
-pol=$(bputil -d -v "$VGID" </dev/null 2>&1)
-echo "$pol" | grep Paired | grep -vq 'Not Paired' || die 2 "REFUSED: this volume group is not Paired. Nothing was changed."
-echo "$pol" | grep -q 'one true recoveryOS' || die 2 "REFUSED: not the one true recoveryOS of this volume group. Nothing was changed."
+pol=$(bputil -d -v "$VGID" </dev/null 2>&1)          # text form: Permissive check, coih, and the fallback for the checks below
+polj=$(bputil -j -d -v "$VGID" </dev/null 2>/dev/null) || polj=
+pj=$(jval "OS Pairing Status" "$polj")
+if [ -n "$pj" ]; then
+    say "pairing (bputil -j): $pj"
+    [ "$pj" = Paired ] || die 2 "REFUSED: this volume group is not Paired ($pj). Nothing was changed."
+else
+    say "bputil -j gave no pairing status: using the text form"
+    echo "$pol" | grep Paired | grep -vq 'Not Paired' || die 2 "REFUSED: this volume group is not Paired. Nothing was changed."
+fi
+{ printf '%s\n' "$polj"; printf '%s\n' "$pol"; } | grep -q 'one true recoveryOS' || die 2 "REFUSED: not the one true recoveryOS of this volume group. Nothing was changed."
 
 say "step 4/8: installed object"
 skip_kmutil=0
@@ -178,15 +204,18 @@ say "step 5/8: security policy"
 res branch plain
 if [ $skip_kmutil = 1 ]; then
     say "nothing to configure"
-elif echo "$pol" | grep -qi permissive; then
+elif [ "$POLICY" = '-n' ] && echo "$pol" | grep -qi permissive; then
     say "policy is already Permissive: bputil -n is skipped"
     res bputil_n skipped
 else
-    echo "About to run: bputil -n -v $VGID  (Permissive; it recreates the policy with only this option)"
+    # '-n -k' is always run: Permissive does not say that kernel extensions are allowed
+    echo "About to run: bputil $POLICY -v $VGID  (Permissive$([ "$POLICY" = '-n -k' ] && echo ' with kernel extensions'); it recreates the policy with only these options)"
     ask_enter "Press Enter to go on or Ctrl-C to stop:"
     if [ -n "$DRY" ]; then echo "OB_DRYRUN=1, not run"; else
-        retry "bputil -n" bputil -n -v "$VGID" || die 6 "FAILED: bputil -n. The object was not installed."
+        # shellcheck disable=SC2086
+        retry "bputil $POLICY" bputil $POLICY -v "$VGID" || die 6 "FAILED: bputil $POLICY. The object was not installed."
         res bputil_n done
+        [ "$POLICY" = '-n -k' ] && res branch kexts
     fi
 fi
 
@@ -200,7 +229,10 @@ if [ $skip_kmutil = 0 ]; then
         echo "OB_DRYRUN=1, not run"
     else
         do_kmutil "$OBJDIR/$O"; krc=$?
-        if [ $krc = 9 ]; then
+        if [ $krc = 9 ] && [ "$POLICY" = '-n -k' ]; then
+            echo "kmutil refused although the baked policy is -n -k (see above)."
+            offer_rollback
+        elif [ $krc = 9 ]; then
             echo "kmutil refused because of the boot policy or kernel extensions (see above)."
             echo "A second branch exists: bputil -n -k -v $VGID allows kernel extensions for this stub, then kmutil runs once more."
             if ask_typed retry-with-kexts "Type retry-with-kexts to take it, anything else stops:"; then
