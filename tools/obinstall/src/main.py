@@ -77,6 +77,7 @@ def _parser():
     ap.add_argument("--vgid")
     ap.add_argument("--legacy-vgid")
     ap.add_argument("--adopt", default=None, metavar="VGID", help="install: adopt the area and log of the OpenBoot install in this volume group (stub only)")
+    ap.add_argument("--rollback-object", default=None, metavar="PATH", help="install --adopt: an older slot-capable object (listed in the manifest's rollback_objects) to rebind to the stub as its rollback")
     ap.add_argument("--state", default=None, help="state file (default: %s, or $OB_STATE)" % state_mod.DEFAULT_PATH)
     ap.add_argument("--device", default=DEFAULT_DEVICE, help="device descriptor (devices/<soc>/<board>.toml; default: the release's)")
     ap.add_argument("--installed-keyset", default=None, help="update: the key-set id sealed in the installed seal.json")
@@ -145,6 +146,9 @@ def main(argv, run=subprocess.run, ask=input, out=print, hooks=None, env=None, p
     if a.vgid and a.legacy_vgid:
         out("REFUSED: give --vgid or --legacy-vgid, not both")
         return 2
+    if a.rollback_object and not (cmd == "install" and a.adopt):
+        out("REFUSED: --rollback-object belongs to `install --adopt`")
+        return 2
     if a.adopt and (cmd != "install" or a.vgid or a.legacy_vgid or a.shrink_to or a.stub_only):
         out("REFUSED: --adopt belongs to `install` alone (not with --vgid, --legacy-vgid, --shrink-to or --stub-only: it creates the stub only)")
         return 2
@@ -178,7 +182,8 @@ def main(argv, run=subprocess.run, ask=input, out=print, hooks=None, env=None, p
                 return entry.preboot_of(g, run, conts, run_ref)
             kw = dict(run=run, state_path=state_path, out=out, disk=a.disk, si=si, board=board,
                       release_dir=a.local or (env if env is not None else os.environ).get("OB_RELEASE_DIR"),
-                      bundle_dir=a.bundle, groups=grps, keyset=a.keyset, adopt=a.adopt, preboot_for=preboot_for)
+                      bundle_dir=a.bundle, groups=grps, keyset=a.keyset, adopt=a.adopt, preboot_for=preboot_for,
+                      rollback_object=a.rollback_object)
             kw.update(ctx_args or {})
             hctx = hooks_mod.Ctx(**kw)
             hooks = entry.default_hooks(run, grps, a.disk, ctx=hctx, preboot_for=hctx.preboot_for)
