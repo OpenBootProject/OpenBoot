@@ -45,10 +45,14 @@ int derive_window_live_apple(const struct obslot_view *s, const struct gpt_view 
                              struct med_window *win2, u8 esp_out[16], const char **why, u8 live_sha[32]);
 
 
-/* The Identify CNS 0x02 page (active namespace ID list: 1024 little endian u32, ascending, a zero entry ends the list) to the number of active namespaces.
- * Pure. false (and *nn 0) for a malformed list: a non-ascending or repeated id, or a non-zero id after the terminating zero. A list with no zero entry
- * (all 1024 used) is well formed. */
-#define NVME_NSLIST_ENTRIES 1024u
-bool nvme_nslist_count(const u8 *page, u32 *nn);
+/* The number of active namespaces on the Apple ANS controller, from admin Identify commands only (no I/O). ANS answers Identify CNS 0x02 (active namespace ID list)
+ * with status 0x0B (Invalid Namespace or Format; seen on hardware), so the count comes from two reads that work: Identify Controller (CNS 0x01), whose field NN
+ * (bytes 516..519, little endian) is the number of namespaces, and a probe of NSID 2 with Identify Namespace (CNS 0x00; NSID 1 is the one S1 reads).
+ * nvme_ctrl_nn: false (and *nn 0) for no page or NN == 0. nvme_nn_decide: 0 = unknown (ctrl_nn 0); NN as read, but at least 2 when NSID 2 identified as a namespace
+ * with a non-zero size (ns2_active), because a probe that finds a second namespace beats a controller that says 1. A failed or empty probe leaves NN: NN above 1 stays
+ * above 1 (derive_window refuses `nn`), NN 1 stays 1. */
+#define NVME_CTRL_NN_OFF 516u
+bool nvme_ctrl_nn(const u8 *page, u32 *nn);
+u32 nvme_nn_decide(u32 ctrl_nn, bool ns2_active);
 
 #endif

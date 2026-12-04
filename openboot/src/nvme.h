@@ -104,7 +104,7 @@ bool nvme_write(u32 nsid, u64 lba, void *buffer);
 #endif
 bool nvme_identify_ns(u32 nsid, void *buffer);
 /* Identify CNS 0x02 (active namespace ID list, ids above 0): one admin command, no I/O; buffer is a 4 KiB aligned page of 1024 little endian NSIDs. */
-bool nvme_identify_nslist(void *buffer);
+bool nvme_identify_ctrl(void *buffer); /* CNS 1: Identify Controller (admin read, no I/O) */
 bool nvme_is_initialized(void);
 
 /* Prints "nvme: write path compiled out" once per boot in an NVME_NO_WRITE build; nothing otherwise. */

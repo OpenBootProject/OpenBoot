@@ -229,26 +229,21 @@ int derive_window_live_apple(const struct obslot_view *s, const struct gpt_view 
     return derive(s, v, g, vgid, win, win2, esp_out, why, true, live_sha);
 }
 
-bool nvme_nslist_count(const u8 *page, u32 *nn)
+bool nvme_ctrl_nn(const u8 *page, u32 *nn)
 {
-    u32 n = 0, prev = 0;
-    bool ended = false;
+    const u8 *p;
 
     *nn = 0;
     if (!page)
         return false;
-    for (u32 i = 0; i < NVME_NSLIST_ENTRIES; i++) {
-        u32 id = page[4 * i] | page[4 * i + 1] << 8 | page[4 * i + 2] << 16 | (u32)page[4 * i + 3] << 24;
+    p = page + NVME_CTRL_NN_OFF;
+    *nn = p[0] | p[1] << 8 | p[2] << 16 | (u32)p[3] << 24;
+    return *nn != 0;
+}
 
-        if (!id) {
-            ended = true;
-            continue;
-        }
-        if (ended || id <= prev)
-            return false;
-        prev = id;
-        n++;
-    }
-    *nn = n;
-    return true;
+u32 nvme_nn_decide(u32 ctrl_nn, bool ns2_active)
+{
+    if (!ctrl_nn)
+        return 0;
+    return ns2_active && ctrl_nn < 2 ? 2 : ctrl_nn;
 }

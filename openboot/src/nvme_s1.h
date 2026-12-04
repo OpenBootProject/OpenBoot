@@ -87,8 +87,8 @@ struct nvme_status {
 #define NVME_S1_SART_FMT  "nvme-probe: sart[%u]=0x%x 0x%x\n"
 #define NVME_S1_IDNS_FMT                                                                                              \
     "nvme: idns nsze=0x%lx ncap=0x%lx lbads=%u nlbaf=%u flbas=%u nguid=%016lx%016lx eui64=%016lx noiob=%u\n"
-#define NVME_S1_NSLIST_FMT     "nvme: nslist nn=%u\n"
-#define NVME_S1_NSLIST_BAD_FMT "nvme: nslist unreadable (nn unknown)\n"
+#define NVME_S1_NN_FMT     "nvme: nn=%u (controller NN=%u, nsid 2 %s)\n"
+#define NVME_S1_NN_BAD_FMT "nvme: nn unknown (identify controller unreadable or NN 0)\n"
 #define NVME_MED_STATS_FMT "nvme-med: rd=%lu bytes=%lu wr=%lu refused=%lu adm=%lu bad_dma=%lu bad_op=%lu bad_tag=%lu resets=%lu late=%lu ignored=%lu real-ans-touch=%lu maxlat=%uus bounce=%u\n"
 #define NVME_MED_WRITES_NONE 0u /* an NVME_NO_WRITE build: no write path exists */
 #define NVME_MED_WRITES_ON   1u /* a write build whose boot window check passed */

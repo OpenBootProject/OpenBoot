@@ -32,7 +32,7 @@ extern u8 _vectors_start[];
 
 static struct nvme_status st;
 static u8 *idns_page;
-static u32 s1_nn; /* active namespaces by Identify CNS 2 (nvme_s1_nn); 0 = not read or not a good list */
+static u32 s1_nn; /* active namespaces by Identify Controller NN and an NSID 2 probe (nvme_s1_nn, nvme_nn_decide); 0 = not read or not read */
 static bool bringup_done;
 static u64 s1_bak_first, s1_bak_last; /* the backup array and header LBAs of the GPT S1 read; 0 when it read no good backup */
 static struct gpt_view *s1_view; /* kept for the mediator's window check (nvme_s1_gpt_window) */
@@ -248,17 +248,22 @@ static bool s1_start_tail(void)
     }
     idns_page = pg;
     print_idns();
-    { /* one more admin Identify, no I/O: how many namespaces are active (derive_window refuses unless exactly the one S1 reads); a failure leaves nn unknown, S1 stays up */
-        u8 *lp = memalign(SZ_4K, SZ_4K);
-        u32 nn = 0;
+    { /* two more admin Identify reads, no I/O: the namespace count derive_window needs (nvme_nn_decide); a failure leaves nn unknown, S1 stays up. The probe of NSID 2
+       * is expected to fail with status 0x0B on a one-namespace ANS (the console shows that failure line). */
+        u8 *cp = memalign(SZ_4K, SZ_4K);
+        u8 *np = memalign(SZ_4K, SZ_4K);
+        u32 cnn = 0;
 
-        if (lp && nvme_identify_nslist(lp) && nvme_nslist_count(lp, &nn) && nn) {
-            s1_nn = nn;
-            printf(NVME_S1_NSLIST_FMT, nn);
+        if (cp && np && nvme_identify_ctrl(cp) && nvme_ctrl_nn(cp, &cnn)) {
+            bool ns2 = nvme_identify_ns(2, np) && (np[0] | np[1] | np[2] | np[3] | np[4] | np[5] | np[6] | np[7]);
+
+            s1_nn = nvme_nn_decide(cnn, ns2);
+            printf(NVME_S1_NN_FMT, s1_nn, cnn, ns2 ? "active" : "not active");
         } else {
-            printf(NVME_S1_NSLIST_BAD_FMT);
+            printf(NVME_S1_NN_BAD_FMT);
         }
-        free(lp);
+        free(cp);
+        free(np);
     }
     gpt_check();
     st_begin();

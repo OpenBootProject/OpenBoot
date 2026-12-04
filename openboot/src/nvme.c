@@ -900,7 +900,7 @@ bool nvme_identify_ns(u32 nsid, void *buffer)
     return nvme_exec_command(&adminq, &cmd, NULL);
 }
 
-bool nvme_identify_nslist(void *buffer)
+bool nvme_identify_ctrl(void *buffer)
 {
     struct nvme_command cmd;
     u64 buffer_addr = (u64)buffer;
@@ -913,9 +913,9 @@ bool nvme_identify_nslist(void *buffer)
 
     memset(&cmd, 0, sizeof(cmd));
     nvme_sqe_set_opcode(&cmd, NVME_ADMIN_CMD_IDENTIFY);
-    cmd.nsid = 0; // the list starts after NSID 0: every active namespace
+    cmd.nsid = 0;
     cmd.prp1 = (u64)buffer_addr;
-    cmd.cdw10 = 2; // CNS 2: active namespace ID list
+    cmd.cdw10 = 1; // CNS 1: Identify Controller (CNS 2 is refused by ANS with status 0x0B)
 
     return nvme_exec_command(&adminq, &cmd, NULL);
 }

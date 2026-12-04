@@ -537,72 +537,51 @@ TEST(derive_primary_header_must_sit_at_lba_1_with_its_array_at_2)
     refuses(&c, "gpt-geometry");
 }
 
-/* Identify CNS 2 page to the active namespace count (nvme_nslist_count) */
-static void nsl(u8 pg[4096], const u32 *ids, u32 n)
+/* Identify Controller NN and the NSID 2 probe to the active namespace count (nvme_ctrl_nn, nvme_nn_decide) */
+static void ctrl_page(u8 pg[4096], u32 nn)
 {
     memset(pg, 0, 4096);
-    for (u32 i = 0; i < n; i++)
-        for (int b = 0; b < 4; b++)
-            pg[4 * i + b] = (u8)(ids[i] >> (8 * b));
+    for (int b = 0; b < 4; b++)
+        pg[516 + b] = (u8)(nn >> (8 * b));
 }
 
-TEST(nslist_counts_active_ids_until_the_zero_entry)
+TEST(ctrl_nn_reads_bytes_516_to_519_little_endian)
 {
     static u8 pg[4096];
-    u32 nn = 99, one[] = {1}, two[] = {1, 2}, gap[] = {1, 7, 4096};
+    u32 nn = 99;
 
-    nsl(pg, NULL, 0);
-    CHECK(nvme_nslist_count(pg, &nn) && nn == 0); /* no namespace */
-    nsl(pg, one, 1);
-    CHECK(nvme_nslist_count(pg, &nn) && nn == 1);
-    nsl(pg, two, 2);
-    CHECK(nvme_nslist_count(pg, &nn) && nn == 2);
-    nsl(pg, gap, 3);
-    CHECK(nvme_nslist_count(pg, &nn) && nn == 3);
+    ctrl_page(pg, 1);
+    CHECK(nvme_ctrl_nn(pg, &nn) && nn == 1);
+    ctrl_page(pg, 0x01020304);
+    CHECK(nvme_ctrl_nn(pg, &nn) && nn == 0x01020304);
+    memset(pg, 0, sizeof pg);
+    pg[515] = 0xFF; /* neighbours are not part of the field */
+    pg[520] = 0xFF;
+    CHECK(!nvme_ctrl_nn(pg, &nn) && nn == 0); /* NN 0 is not a valid count */
+    CHECK(!nvme_ctrl_nn(NULL, &nn) && nn == 0);
 }
 
-TEST(nslist_malformed_is_refused)
+TEST(nn_decide_combines_controller_nn_and_the_nsid2_probe)
 {
-    static u8 pg[4096];
-    u32 nn = 99, desc[] = {2, 1}, dup[] = {1, 1}, after_zero[] = {1, 0, 3};
-
-    nsl(pg, desc, 2);
-    CHECK(!nvme_nslist_count(pg, &nn) && nn == 0);
-    nsl(pg, dup, 2);
-    CHECK(!nvme_nslist_count(pg, &nn));
-    nsl(pg, after_zero, 3);
-    CHECK(!nvme_nslist_count(pg, &nn)); /* an id behind the terminating zero */
-    CHECK(!nvme_nslist_count(NULL, &nn));
+    CHECK_EQ(nvme_nn_decide(1, false), 1); /* NSID 2 refused: one namespace */
+    CHECK_EQ(nvme_nn_decide(1, true), 2);  /* a second namespace answers although NN says 1: refuse */
+    CHECK_EQ(nvme_nn_decide(2, false), 2); /* NN above 1 stays above 1 */
+    CHECK_EQ(nvme_nn_decide(5, true), 5);
+    CHECK_EQ(nvme_nn_decide(0, false), 0); /* unknown */
+    CHECK_EQ(nvme_nn_decide(0, true), 0);
 }
 
-TEST(nslist_full_page_without_a_zero_entry_is_well_formed)
-{
-    static u8 pg[4096];
-    u32 nn = 0;
-
-    for (u32 i = 0; i < 1024; i++) {
-        u32 id = i + 1;
-        for (int b = 0; b < 4; b++)
-            pg[4 * i + b] = (u8)(id >> (8 * b));
-    }
-    CHECK(nvme_nslist_count(pg, &nn) && nn == 1024);
-}
-
-TEST(nslist_count_feeds_derive_nn)
+TEST(nn_decide_feeds_derive_nn)
 {
     static struct cx c;
-    static u8 pg[4096];
-    u32 nn, two[] = {1, 2}, one[] = {1};
 
     base(&c);
-    nsl(pg, one, 1);
-    CHECK(nvme_nslist_count(pg, &nn));
-    c.g.nn = nn;
+    c.g.nn = nvme_nn_decide(1, false);
     accepts(&c);
-    nsl(pg, two, 2);
-    CHECK(nvme_nslist_count(pg, &nn));
-    c.g.nn = nn;
-    refuses(&c, "nn"); /* two namespaces */
-    c.g.nn = 0; /* an unread count (nvme_s1_nn() == 0) */
+    c.g.nn = nvme_nn_decide(1, true);
+    refuses(&c, "nn"); /* a second namespace answered */
+    c.g.nn = nvme_nn_decide(2, false);
+    refuses(&c, "nn");
+    c.g.nn = 0; /* unread (nvme_s1_nn() == 0) */
     refuses(&c, "nn");
 }
