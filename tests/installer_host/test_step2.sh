@@ -18,11 +18,25 @@ mkdir -p "$T/bin" "$T/ropt"
 for t in sh bash cat grep tr cut awk wc dirname head sed ls dd mkdir cp mv rm sync; do ln -s "$(command -v "$t")" "$T/bin/$t"; done
 printf '#!/bin/sh\n[ "$1" = "-q" ] && shift\nif [ $# -gt 0 ]; then exec md5sum "$1" | cut -d" " -f1; else exec md5sum | cut -d" " -f1; fi\n' > "$T/bin/md5"
 printf '#!/bin/sh\necho "reboot" >> "$LOG"\n' > "$T/bin/reboot"
+# mount -u -w <vol>: records whether a result file already existed on the volume (it must not)
+cat > "$T/bin/mount" <<'X'
+#!/bin/sh
+if [ -e "$3/OpenBoot/step2-result.txt" ]; then echo "mount $* written-before" >> "$LOG"; else echo "mount $* clean" >> "$LOG"; fi
+[ -n "${MOUNTFAIL:-}" ] && { echo "mount: cannot remount" >&2; exit 1; }
+exit 0
+X
 # bputil: -d -v prints the policy from files in $ST; -n / -n -k change it
 cat > "$T/bin/bputil" <<'X'
 #!/bin/sh
 echo "bputil $*" >> "$LOG"
 case "$*" in
+  "-j -d -v "*)
+    case "${JMODE:-json}" in
+      fail) exit 1 ;;
+      nokey) echo '{ "Security Mode": "Permissive" }' ;;
+      *) [ "${PAIRED:-1}" = 1 ] && pj=Paired || pj="Not Paired"
+         printf '{\n  "OS Pairing Status" : "%s",\n  "note" : "%s"\n}\n' "$pj" "$([ "${ONETRUE:-1}" = 1 ] && echo 'one true recoveryOS')" ;;
+    esac ;;
   "-d -v "*)
     [ "${PAIRED:-1}" = 1 ] && echo "Paired: yes" || echo "Not Paired"
     [ "${ONETRUE:-1}" = 1 ] && echo "one true recoveryOS"
@@ -40,6 +54,7 @@ echo "kmutil $*" >> "$LOG"
 case "$KMODE" in
   fail) echo "kmutil: error: could not write the boot object"; exit 1 ;;
   failnew) case "$3" in */rollback/*) ;; *) echo "kmutil: error: could not write the boot object"; exit 1 ;; esac ;;
+  kextalways) echo "kmutil: error: the security policy does not allow kernel extensions"; exit 1 ;;
   nokext) [ -f "$ST/kexts" ] || { echo "kmutil: error: the security policy of this volume does not allow kernel extensions (needs Reduced Security with kexts)"; exit 1; } ;;
 esac
 { head -c 75 /dev/zero; cat "$3"; head -c 100 /dev/zero; } > "$KCDIR/kernelcache.custom.${SUFFIX:-0123456789ABCDEF}"
@@ -52,7 +67,7 @@ if [ "$1" = info ] && [ "$2" = -plist ]; then
 fi
 exit 0
 X
-chmod +x "$T/bin/md5" "$T/bin/reboot" "$T/bin/bputil" "$T/bin/kmutil" "$T/bin/diskutil"
+chmod +x "$T/bin/mount" "$T/bin/md5" "$T/bin/reboot" "$T/bin/bputil" "$T/bin/kmutil" "$T/bin/diskutil"
 
 python3 -I - "$T" <<'P'
 import sys
@@ -78,10 +93,11 @@ env_new() { # [rollback]
     : > "$T/e/vols/zz-real/.IAPhysicalMedia"
     SYS=$T/e/vols/zz-real
     python3 -I - "$SRC" "$SYS" "$T/new" "${1:+$T/old}" "$VG" "$STUBV" "$RESTV" <<'P' || { echo "FAIL generate"; exit 1; }
-import sys
+import os, sys
 sys.path.insert(0, sys.argv[1])
 import step2gen as g
-g.stage_objects(sys.argv[2], sys.argv[3], sys.argv[5], sys.argv[6], sys.argv[7], sys.argv[4] or None, out=lambda *_: None)
+g.stage_objects(sys.argv[2], sys.argv[3], sys.argv[5], sys.argv[6], sys.argv[7], sys.argv[4] or None, out=lambda *_: None,
+                adopt=bool(os.environ.get("ADOPT")), test=not os.environ.get("NOTEST"))
 P
     S2="$SYS/Finish Installation.app/Contents/Resources/step2.sh"
 }
@@ -90,7 +106,7 @@ LOGF=$T/log
 run() {
     : > "$LOGF"; if [ $# = 0 ]; then : > "$T/in"; else printf '%s\n' "$@" > "$T/in"; fi
     env -i PATH="$T/bin" LOG="$LOGF" ST="$T/e/st" KCDIR="$T/e/kc" OB_KCDIR_GLOB="$T/e/kc" OB_VOLROOT="$T/e/vols" OB_REBOOT=reboot \
-        PAIRED="${PAIRED:-1}" ONETRUE="${ONETRUE:-1}" KMODE="${KMODE:-}" COIH="${COIH:-0123456789ABCDEF}" SUFFIX="${SUFFIX:-0123456789ABCDEF}" BPUTIL_FAIL="${BPUTIL_FAIL:-}" \
+        PAIRED="${PAIRED:-1}" ONETRUE="${ONETRUE:-1}" KMODE="${KMODE:-}" COIH="${COIH:-0123456789ABCDEF}" SUFFIX="${SUFFIX:-0123456789ABCDEF}" BPUTIL_FAIL="${BPUTIL_FAIL:-}" MOUNTFAIL="${MOUNTFAIL:-}" JMODE="${JMODE:-json}" \
         ${DRY:+OB_DRYRUN=1} ${OPENSSL:-OB_NO_OPENSSL=1} "$T/bin/sh" "${SCRIPT:-$S2}" > "$T/out" 2>&1 < "$T/in"
 }
 RES() { echo "$SYS/OpenBoot/step2-result.txt"; }
@@ -102,6 +118,9 @@ has kmutil_argv "^kmutil configure-boot -c $SYS/OpenBoot/openboot-nobx-kc.macho 
 hasnt no_k_on_plain "bputil -n -k" "$LOGF"
 has reboot_after_enter "^reboot" "$LOGF"
 has post_check "POST-CHECK OK" "$T/out"
+has remount_called "^mount -u -w $SYS clean" "$LOGF"
+[ "$(grep -n '^mount' "$LOGF" | head -1 | cut -d: -f1)" -lt "$(grep -n '^bputil -n' "$LOGF" | head -1 | cut -d: -f1)" ] && ok remount_before_policy_change || bad remount_before_policy_change
+has pairing_from_json "pairing (bputil -j): Paired" "$T/out"
 [ ! -e "$SYS/.IAPhysicalMedia" ] && ok iaphysicalmedia_removed || bad iaphysicalmedia_removed
 grep -q "<string>$RESTV</string>" "$SYS/System/Library/CoreServices/SystemVersion.plist" && ok systemversion_restored || bad systemversion_restored
 # result_file_written
@@ -117,6 +136,52 @@ hasnt already_permissive_skips_bputil_n "bputil -n" "$LOGF"
 has already_permissive_kmutil_runs "^kmutil" "$LOGF"
 has permissive_in_result "bputil_n=skipped" "$(RES)"
 rm -f "$T/e/st/permissive"
+
+# 2b remount: refused when it fails, nothing written, no policy change
+env_new; MOUNTFAIL=1 run "" ""; chk remount_failure_refuses 5 $?
+hasnt remount_fail_no_change "bputil -n\|kmutil" "$LOGF"
+[ ! -e "$SYS/OpenBoot/step2-result.txt" ] && [ -e "$SYS/.IAPhysicalMedia" ] && ok remount_fail_nothing_written || bad remount_fail_nothing_written
+env_new; DRY=1 run "" "" ""; hasnt dryrun_no_remount "^mount" "$LOGF"
+
+# 2c bputil -j checks and the text fallback
+env_new; PAIRED=0 run ""; chk not_paired_by_json 2 $?
+has not_paired_by_json_text "not Paired (Not Paired)" "$T/out"
+env_new; JMODE=fail PAIRED=0 run ""; chk json_fail_text_fallback_refuses 2 $?
+has text_fallback_said "using the text form" "$T/out"
+env_new; JMODE=nokey run "" "" ""; chk json_nokey_text_fallback_ok 0 $?
+env_new; JMODE=nokey PAIRED=0 run ""; chk json_nokey_text_not_paired 2 $?
+env_new; JMODE=fail run "" "" ""; chk json_fail_text_fallback_ok 0 $?
+env_new; ONETRUE=0 run ""; chk json_not_one_true 2 $?
+
+# 2d baked policy: '-n -k' for adopt, no typed retry branch
+export ADOPT=1; env_new; run "" "" ""; chk adopt_happy 0 $?
+has adopt_bputil_n_k "^bputil -n -k -v $VG" "$LOGF"
+hasnt adopt_no_plain_n "^bputil -n -v" "$LOGF"
+has adopt_branch_kexts "branch=kexts" "$(RES)"
+env_new; : > "$T/e/st/permissive"; run "" "" ""; has adopt_runs_k_even_when_permissive "^bputil -n -k -v $VG" "$LOGF"
+env_new; KMODE=kextalways run "" "" "retry-with-kexts"; chk adopt_kmutil_refusal_no_typed_branch 6 $?
+[ "$(grep -c '^bputil -n -k' "$LOGF")" = 1 ] && ok adopt_k_not_repeated || bad adopt_k_not_repeated
+hasnt adopt_no_retry_offer "Type retry-with-kexts" "$T/out"
+has script_bakes_adopt "POLICY='-n -k'" "$S2"
+# update keeps the baked policy and the test bake
+python3 -I - "$SRC" "$SYS" "$T/old" "$VG" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+import step2gen as g
+g.update(sys.argv[2], sys.argv[3], sys.argv[4], "26.3 (stub)", "26.3", out=lambda *_: None)
+PY
+has update_keeps_adopt_policy "POLICY='-n -k'" "$S2"
+has update_keeps_test_bake "OB_TESTMODE=1" "$S2"
+unset ADOPT
+env_new; has script_bakes_plain "POLICY='-n'" "$S2"
+hasnt plain_no_unfilled_placeholder "@OB_" "$S2"
+
+# 2e knobs inert without the baked OB_TEST
+export NOTEST=1; env_new; has production_bake_zero "OB_TESTMODE=0" "$S2"
+run "" "" ""; chk knobs_inert_in_production 5 $?
+has knobs_ignored_volroot "no unique System volume" "$T/out"
+unset NOTEST
+env_new; has test_bake_present "OB_TESTMODE=1" "$S2"
 
 # 3 digests
 env_new; printf 'Z' | dd of="$SYS/OpenBoot/openboot-nobx-kc.macho" bs=1 seek=100 conv=notrunc 2>/dev/null

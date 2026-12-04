@@ -95,8 +95,13 @@ def _check_ids(vgid, stub_ver, restored_ver):
             raise Step2Error("bad version string %r" % v)
 
 
-def finish_app_files(vgid, obj_md5, obj_sha, rollback=None, stub_ver="", restored_ver=""):
-    """Files of `Finish Installation.app`, relative to the app. rollback = (tag, md5, sha256) or None (first install)."""
+POLICIES = {False: "-n", True: "-n -k"}
+
+
+def finish_app_files(vgid, obj_md5, obj_sha, rollback=None, stub_ver="", restored_ver="", adopt=False, test=False):
+    """Files of `Finish Installation.app`, relative to the app. rollback = (tag, md5, sha256) or None (first install).
+
+    adopt bakes the policy '-n -k' (D-L3), otherwise '-n'. test bakes OB_TEST=1, which makes the test knobs of step2.sh live."""
     _check_ids(vgid, stub_ver, restored_ver)
     for h, ln in ((obj_md5, 32), (obj_sha, 64)):
         if not re.fullmatch(r"[0-9a-f]{%d}" % ln, h):
@@ -111,7 +116,7 @@ def finish_app_files(vgid, obj_md5, obj_sha, rollback=None, stub_ver="", restore
     s2 = step2_dir()
     tpl = open(os.path.join(s2, "step2.sh.in")).read()
     script = _render(tpl, {"OB_VGID": vgid.upper(), "OB_OBJ_MD5": obj_md5, "OB_OBJ_SHA256": obj_sha, "OB_RB_MD5": rmd5,
-                           "OB_RB_SHA256": rsha, "OB_RB_TAG": tag, "OB_STUB_VER": stub_ver, "OB_RESTORED_VER": restored_ver})
+                           "OB_RB_SHA256": rsha, "OB_RB_TAG": tag, "OB_POLICY": POLICIES[bool(adopt)], "OB_TEST": "1" if test else "0", "OB_STUB_VER": stub_ver, "OB_RESTORED_VER": restored_ver})
     common = _render(open(os.path.join(kc_dir(), "ob-common.sh.in")).read(), {"OB_NEW_MD5": obj_md5, "OB_KNOWN": known})
     app = os.path.join(s2, APP, "Contents")
     return {
@@ -146,15 +151,30 @@ def _paths(sys_path):
     return d, os.path.join(d, OBJ), os.path.join(d, "rollback", OBJ)
 
 
-def write_step2(sys_path, vgid, stub_ver, restored_ver, tag=None):
-    """(Re)generate step2.sh from the objects that are on the volume now; returns {"object": md5, "rollback": md5|None}."""
+def _baked(sys_path):
+    """(adopt, test) of the step2.sh that is on the volume now, so update and rollback keep them."""
+    p = os.path.join(sys_path, APP, "Contents", "Resources", "step2.sh")
+    try:
+        t = open(p).read()
+    except OSError:
+        return False, False
+    return "POLICY='-n -k'" in t, "OB_TESTMODE=1" in t
+
+
+def write_step2(sys_path, vgid, stub_ver, restored_ver, tag=None, adopt=None, test=None):
+    """(Re)generate step2.sh from the objects that are on the volume now; returns {"object": md5, "rollback": md5|None}.
+
+    adopt / test None keep what the existing step2.sh has baked."""
+    old_adopt, old_test = _baked(sys_path)
+    adopt = old_adopt if adopt is None else adopt
+    test = old_test if test is None else test
     _, cur, rb = _paths(sys_path)
     omd5, osha = check_object(cur)
     rbinfo = None
     if os.path.exists(rb):
         rmd5, rsha = check_object(rb)
         rbinfo = (tag or rmd5[:9], rmd5, rsha)
-    files = finish_app_files(vgid, omd5, osha, rbinfo, stub_ver, restored_ver)
+    files = finish_app_files(vgid, omd5, osha, rbinfo, stub_ver, restored_ver, adopt, test)
     for rel, data in files.items():
         p = os.path.join(sys_path, APP, *rel.split("/"))
         os.makedirs(os.path.dirname(p), exist_ok=True)
@@ -165,7 +185,7 @@ def write_step2(sys_path, vgid, stub_ver, restored_ver, tag=None):
     return {"object": omd5, "rollback": rbinfo[1] if rbinfo else None}
 
 
-def stage_objects(sys_path, obj, vgid, stub_ver, restored_ver, rollback_obj=None, dry=False, out=print):
+def stage_objects(sys_path, obj, vgid, stub_ver, restored_ver, rollback_obj=None, dry=False, out=print, adopt=False, test=False):
     """First install: object (and an optional rollback object) onto the stub System volume, then step2.sh."""
     omd5, _ = check_object(obj)
     rmd5 = check_object(rollback_obj)[0] if rollback_obj else None
@@ -177,7 +197,7 @@ def stage_objects(sys_path, obj, vgid, stub_ver, restored_ver, rollback_obj=None
     _atomic_copy(obj, cur)
     if rollback_obj:
         _atomic_copy(rollback_obj, rb)
-    return write_step2(sys_path, vgid, stub_ver, restored_ver)
+    return write_step2(sys_path, vgid, stub_ver, restored_ver, adopt=adopt, test=test)
 
 
 def update(sys_path, new_obj, vgid, stub_ver, restored_ver, expect_current_md5=None, dry=False, out=print):
@@ -238,6 +258,9 @@ def main(argv=None, out=print):
         p.add_argument("--stub-version", required=True)
         p.add_argument("--restored-version", required=True)
         p.add_argument("--dry-run", action="store_true")
+        if name == "stage":
+            p.add_argument("--adopt", action="store_true", help="adopt install: bake bputil -n -k")
+            p.add_argument("--test-knobs", action="store_true", help="bake OB_TEST=1 (host tests only)")
         if name != "rollback":
             p.add_argument("--object", required=True)
         if name == "stage":
@@ -255,7 +278,7 @@ def main(argv=None, out=print):
         if a.cmd == "legacy":
             return legacy_kit(a.vgid, a.volume, a.object, a.rollback, a.out)
         if a.cmd == "stage":
-            stage_objects(a.sys, a.object, a.vgid, a.stub_version, a.restored_version, a.rollback_object, a.dry_run, out)
+            stage_objects(a.sys, a.object, a.vgid, a.stub_version, a.restored_version, a.rollback_object, a.dry_run, out, a.adopt, a.test_knobs)
         elif a.cmd == "update":
             update(a.sys, a.object, a.vgid, a.stub_version, a.restored_version, a.expect_current_md5, a.dry_run, out)
         else:

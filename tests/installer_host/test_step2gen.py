@@ -150,5 +150,23 @@ class T(unittest.TestCase):
         self.assertEqual(rc, 2)
 
 
+    def test_policy_and_test_bake(self):
+        self.stage()
+        s = self.script()
+        self.assertIn("POLICY='-n'\n", s)
+        self.assertIn("OB_TESTMODE=0\n", s)
+        g.stage_objects(self.sys, self.p("a"), VG, "26.3 (stub)", "26.3", None, out=self.out.append, adopt=True, test=True)
+        s = self.script()
+        self.assertIn("POLICY='-n -k'\n", s)
+        self.assertIn("OB_TESTMODE=1\n", s)
+
+    def test_update_and_rollback_keep_the_bake(self):
+        g.stage_objects(self.sys, self.p("a"), VG, "26.3 (stub)", "26.3", None, out=self.out.append, adopt=True)
+        g.update(self.sys, self.p("b"), VG, "26.3 (stub)", "26.3", out=self.out.append)
+        self.assertIn("POLICY='-n -k'\n", self.script())
+        g.rollback(self.sys, VG, "26.3 (stub)", "26.3", out=self.out.append)
+        self.assertIn("POLICY='-n -k'\n", self.script())
+        self.assertIn("OB_TESTMODE=0\n", self.script())
+
 if __name__ == "__main__":
     unittest.main()
