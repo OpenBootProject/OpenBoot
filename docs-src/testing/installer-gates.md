@@ -23,6 +23,7 @@ runs only after the approval is written in the journal and exported as
 
 | Gate | Class | Where | Script | Changes |
 |---|---|---|---|---|
+| C9 | needs approval, reversible | the target's macOS | `c9-accept.sh` | a 1 MiB partition in the stub's gap and one NVRAM value, both removed again |
 | G4a | read-only | the target's macOS | `g4a.sh` | nothing outside its output directory |
 | G4b prep | needs approval | the target's Windows | checklist | a driver package (rolled back from WinPE) |
 | G4b | owner at 1TR | recovery of the legacy group | `g4b-preflight.sh` before, `gatelines.py` after | boot policy object of the legacy group |
@@ -30,6 +31,26 @@ runs only after the approval is written in the journal and exported as
 | G4c1 | owner at 1TR | recovery of the stub | checklist, `gatelines.py` | boot policy of the stub, `boot-volume` |
 | G4d | needs approval | macOS | `g4d.sh` | removes the G4c1 install |
 | G4c2 | owner at 1TR, own session | see [owner sessions](installer-owner-sessions.md) | checklist | container resize, Windows Setup |
+
+## C9: accept rehearsal
+
+Before the stub exists, the accept path is rehearsed with the installed object:
+a 1 MiB APFS-type partition is added in the gap the stub will use, so the legacy
+install sees a changed Apple set and offers an accept (`accept: offer`). Run as
+root in macOS with `OB_GATE_ACK=C9`. The anchor slice and GUID, the gap, the
+expected range and the raw GPT head and tail md5 of the known state are
+arguments, never constants; the script refuses when the disk differs from them.
+
+| Phase | What it does |
+|---|---|
+| `add` | md5 of the raw GPT equals the baseline, the anchor GUID is on the given slice, the gap is free and maximal, `partition.check_placement` accepts the placement; then `diskutil addPartition`, then every baseline entry is byte-identical by GUID and exactly one new entry sits at the expected range |
+| `accept` | the installed object is found by the `coih` of `bputil -d -v <vgid>` (never by listing), `obinstall accept-apple --object <that path>` runs (the typed word comes from stdin), the stored value is read back by name |
+| `undo` | `diskutil eraseVolume free free` on the slice resolved from the new partition's GUID (it must be 1 MiB), the raw GPT md5 must equal the baseline (a difference fails loudly), the table must equal the baseline, `nvram -d` of the accept and a read back |
+| `check` | read only: the hold log against a file of expected lines (`!line` must be absent); run after each hold |
+
+The phases run in this order only, with the state kept in `--state`. The hold
+checks between them (`accept: offer`, then `accept: accepted` with the window
+open, then no accept line) are made by the person running the gate.
 
 ## G4a: read-only dry runs
 

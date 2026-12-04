@@ -46,3 +46,16 @@ gate_finish() { # gate id
     echo "GATE $1: FAIL ($GATE_FAILS)" | tee -a "$GATE_OUT/report.txt"
     exit 1
 }
+
+# gate_md5 <file>: md5 of a file (macOS `md5 -q`; the host fallback is md5sum). 1TR has md5 only, so md5 is the format of record.
+gate_md5() { md5 -q "$1" 2>/dev/null || md5sum "$1" | cut -d' ' -f1; }
+
+# gate_gpt_dump <disk> <prefix>: read-only raw dump of the GPT blocks to <prefix>.info.plist, <prefix>.head and <prefix>.tail
+# (head = PMBR, header and entry array; tail = backup array and header; block counts come from the disk's own geometry).
+gate_gpt_dump() {
+    diskutil info -plist "$1" > "$2.info.plist" 2>/dev/null || return 1
+    _geo=$(python3 -I "$here/../src/c9gate.py" geom "$2.info.plist") || return 1
+    set -- "$1" "$2" $_geo
+    dd if="/dev/r$1" bs="$3" count="$5" of="$2.head" 2>/dev/null || return 1
+    dd if="/dev/r$1" bs="$3" skip=$(($4 - $6)) count="$6" of="$2.tail" 2>/dev/null || return 1
+}
