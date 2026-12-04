@@ -2998,8 +2998,9 @@ def kit_dir():
     return "%s/kit-%s" % (M1DIR, hashlib.sha256(b"".join(open(f, "rb").read() for f in KIT_FILES)).hexdigest()[:12])
 
 
-def ensure_kit():
-    """The agent kit on the debug host (uploaded when the debug host does not hold this hash), for the commands that need the agent without a run. The directory name is the hash of the files."""
+def ensure_kit(oblink=False):
+    """The agent kit on the debug host (uploaded when the debug host does not hold this hash), for the commands that need the agent without a run. The directory name is the hash of the files.
+    oblink: oblink_agent.py goes next to hwrun_m1.py (which it imports), as a run with --link oblink does."""
     kit = kit_dir()
     r = sh(["ssh", "-n", "-o", "ConnectTimeout=10", M1, "mkdir -p %s; ls %s/hwrun_m1.py %s/stage-fd.py 2>/dev/null | wc -l" % (kit, kit, kit)])
     if r.returncode not in (0, 1):
@@ -3007,6 +3008,8 @@ def ensure_kit():
     if r.stdout.strip().splitlines()[:1] != ["2"]:
         if sh(["scp", "-q"] + KIT_FILES + ["%s:%s/" % (M1, kit)]).returncode:
             raise Stop("HW", "cannot copy the kit to the debug host")
+    if oblink and sh(["scp", "-q", HERE + "/m1/oblink_agent.py", "%s:%s/" % (M1, kit)]).returncode:
+        raise Stop("HW", "cannot copy oblink_agent.py to the debug host")
     return kit
 
 
@@ -3421,10 +3424,14 @@ def cmd_wait_hold(argv, link_cls=None, kit=None, out=print):
     ap.add_argument("--bounce", action="store_true", help="require the port to re-attach (count grows, or a No sample) before the quiet counts: for a reboot sent just now")
     ap.add_argument("--quiet", type=int, default=HOLD_QUIET, metavar="S", help="seconds of attached, unchanged port (default %d, the gate's)" % HOLD_QUIET)
     ap.add_argument("--timeout", type=int, default=CEIL["hold_back"], metavar="S", help="ceiling in seconds (default %d)" % CEIL["hold_back"])
+    ap.add_argument("--link", choices=("oblink", "kis"), default="oblink", help="the debug link (OBLink is the only one; kis was removed)")
     a = ap.parse_args(argv)
+    if a.link == "kis":
+        out("hw-run wait-hold: --link kis was removed: OBLink is the only debug link")
+        return EXIT["HW"]
     try:
-        kit = kit or ensure_kit()
-        link = (link_cls or M1Link)("wait-hold-%d" % os.getpid(), kit)
+        kit = kit or ensure_kit(oblink=True)
+        link = (link_cls or M1Link)("wait-hold-%d" % os.getpid(), kit, agent="oblink_agent.py")
         try:
             r = link.request("port_hold", ceiling=a.timeout, quiet=a.quiet, need_bounce=a.bounce, restart=a.bounce, timeout=a.timeout + 60)
         finally:
