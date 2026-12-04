@@ -573,6 +573,9 @@ ifeq ($(WLAN_UP),1)
 ifeq ($(RELEASE),1)
 $(error WLAN_UP=1 is a test image: not with RELEASE=1)
 endif
+ifeq ($(OB_PROFILE),release)
+$(error WLAN_UP=1 is a test image: not with OB_PROFILE=release (its monitor path `wlan boot <len>` sends an unpinned blob))
+endif
 ifeq ($(or $(filter 1,$(SMC_INIT_PROBE)),$(filter 1,$(CPUPERF_GUARD))),)
 $(error WLAN_UP=1 needs the SMC session (SMC_INIT_PROBE=1 or CPUPERF_GUARD=1))
 endif
@@ -1293,9 +1296,22 @@ HV_OBJECTS := $(patsubst %,hv/%, \
 
 # The trackpad firmware blob is generated from the machine's own multitouch firmware plist into build/; a missing plist fails the build.
 # MTFW_NONE=1 links the empty stub instead (an image without the trackpad).
+# OB_PROFILE=release (installer plan 5.1): the release image never carries trackpad firmware; the blob comes from the measured slot (mtfw_src.c) or there is none. MTFW_NONE=1 is forced,
+# a MTFW_PLIST (command line or environment) and MTFW_NONE=0 are refused.
 MTFW_PLIST ?= multitouch.payload.plist
+ifeq ($(OB_PROFILE),release)
+ifneq ($(filter-out file undefined,$(origin MTFW_PLIST)),)
+$(error OB_PROFILE=release carries no embedded trackpad firmware: MTFW_PLIST is refused (the blob comes from the install slot))
+endif
+ifneq ($(filter-out 1,$(MTFW_NONE)),)
+$(error OB_PROFILE=release carries no embedded trackpad firmware: MTFW_NONE=1 is forced, $(MTFW_NONE) is refused)
+endif
+override MTFW_NONE := 1
+endif
 ifeq ($(MTFW_NONE),1)
+ifneq ($(OB_PROFILE),release)
 $(warning MTFW_NONE=1: this image has NO trackpad firmware)
+endif
 MTFW_OBJECT := ui_mtfw_stub.o
 MTFW_SEL := none
 else
@@ -1405,7 +1421,7 @@ OBJECTS := \
 	rtkit.o \
 	$(if $(filter 1,$(PMP_M5B)),$(if $(filter 1,$(RELEASE)),,pmp_m5b_main.o)) \
 	$(if $(filter 1,$(PMP_M5C)),$(if $(filter 1,$(RELEASE)),,pmp_m5c.o)) \
-	$(if $(filter 1,$(WLAN_BOOT)),wlan_boot.o wlan_dart.o wlan_vcfg.o wlan_msi.o $(if $(filter 1,$(USBPT)),,usbpt_dart.o) apcie_smc_gp13.o apcie_smc_pwr.o apcie_smcfn.o apcie_t6050_bringup.o apcie_t6050_ctrl.o apcie_t6050_params.o apcie_t6050_params_adt.o apcie_t6050_ps.o apcie_tunables.o) \
+	$(if $(filter 1,$(WLAN_BOOT)),wlan_boot.o fwpin.o wlan_dart.o wlan_vcfg.o wlan_msi.o $(if $(filter 1,$(USBPT)),,usbpt_dart.o) apcie_smc_gp13.o apcie_smc_pwr.o apcie_smcfn.o apcie_t6050_bringup.o apcie_t6050_ctrl.o apcie_t6050_params.o apcie_t6050_params_adt.o apcie_t6050_ps.o apcie_tunables.o) \
 	$(if $(filter 1,$(WLAN_UP)),wlan_up.o apcie_smc_gp13.o apcie_smc_pwr.o apcie_smcfn.o apcie_t6050_bringup.o apcie_t6050_ctrl.o apcie_t6050_params.o apcie_t6050_params_adt.o apcie_t6050_ps.o apcie_tunables.o) \
 	sart.o \
 	sep.o \

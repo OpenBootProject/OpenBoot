@@ -58,6 +58,20 @@ if grep -qF 'MTFW  build/mtfw_sel' <<<"$out"; then
     echo "check_mtfw: an unchanged choice must not rewrite the stamp" >&2
     fail=1
 fi
+# 2c. The release profile carries no trackpad firmware (installer plan 5.1): MTFW_NONE=1 is forced and no warning is printed, a plist or MTFW_NONE=0 is refused, the stub object is linked
+# (release_no_embedded_symbol), and the gate build keeps the embedded blob (gate_build_keeps_embedded).
+out=$(sc OB_PROFILE=release build/mtfw_sel)
+{ [ "$(sel)" = none ] && ! grep -qF 'NO trackpad firmware' <<<"$out"; } || { echo "check_mtfw: OB_PROFILE=release must force the none stamp without the opt-out warning" >&2; fail=1; }
+objs=$(sc -pn OB_PROFILE=release build/mtfw_sel | grep -E '^MTFW_OBJECT')
+grep -qF 'ui_mtfw_stub.o' <<<"$objs" && ! grep -qF 'ui_mtfw_blob.o' <<<"$objs" || { echo "check_mtfw: the release profile must link the stub, not the blob ($objs)" >&2; fail=1; }
+out=$(sc OB_PROFILE=release MTFW_PLIST=/p1 build/mtfw_sel)
+{ [ $? -ne 0 ] && grep -qF 'MTFW_PLIST is refused' <<<"$out"; } || { echo "check_mtfw: OB_PROFILE=release must refuse MTFW_PLIST" >&2; fail=1; }
+out=$(sc OB_PROFILE=release MTFW_NONE=0 build/mtfw_sel)
+grep -qF 'MTFW_NONE=1 is forced' <<<"$out" || { echo "check_mtfw: OB_PROFILE=release must refuse MTFW_NONE=0" >&2; fail=1; }
+out=$(MTFW_PLIST=/p1 env -u MTFW_NONE make -C "$tmp/openboot" USE_CLANG=1 OB_PROFILE=release build/mtfw_sel 2>&1)
+grep -qF 'MTFW_PLIST is refused' <<<"$out" || { echo "check_mtfw: OB_PROFILE=release must refuse MTFW_PLIST from the environment" >&2; fail=1; }
+sc MTFW_PLIST=/p1 build/mtfw_sel >/dev/null
+[ "$(sel)" = "blob /p1" ] || { echo "check_mtfw: the gate build must keep the embedded blob" >&2; fail=1; }
 db=$(sc -pn MTFW_PLIST=/p2 build/openboot-raw.elf build/openboot.elf)
 for e in build/openboot-raw.elf build/openboot.elf; do
     grep -E "^$e:" <<<"$db" | grep -qF build/mtfw_sel || { echo "check_mtfw: $e does not depend on build/mtfw_sel" >&2; fail=1; }
@@ -89,7 +103,10 @@ fi
 size=-
 if [ -e "$elf" ]; then
     size=$(llvm-nm -S --defined-only "$elf" | awk '$4 == "ui_mtfw_blob" { print $2 }')
-    if [ "$size" = 0000000000000008 ] && { [ ! -e "$plist" ] || [ "${MTFW_NONE:-}" = 1 ]; }; then
+    if grep -qaF 'ob-release-marker: profile=release v1' "$elf"; then
+        # a release image: the stub only, and no trace of the embedded firmware's sha256 line
+        [ "$size" = 0000000000000008 ] || { echo "check_mtfw: a release image holds an embedded trackpad blob (ui_mtfw_blob size '$size')" >&2; fail=1; }
+    elif [ "$size" = 0000000000000008 ] && { [ ! -e "$plist" ] || [ "${MTFW_NONE:-}" = 1 ]; }; then
         echo "SKIP mtfw: the image was built without a trackpad blob (MTFW_NONE=1 or no firmware plist here)"
         skipped=$((skipped + 1))
     elif [ "$size" = 0000000000000008 ]; then
@@ -119,6 +136,15 @@ gate_line ui_mtp_probe.c 'mtfw_select(&g_mtfw, mtfw_slot_view(), ui_mtfw_blob, u
 gate_line ui_mtp_probe.c 'mtfw_verdict(ui_mtfw_blob, ui_mtfw_blob_len, ui_mtfw_blob_crc32)' || fail=1
 gate_line input_core.c '"input: settled in %u ms: mtp %s, keyboard %s, trackpad load %s\n"' || fail=1
 gate_line input_core.c '"input: mtp serviced by cpu %d (poll %u us), status at 0x%lx (monitor input)\n"' || fail=1
+# The release branch of the selection offers no embedded blob and names its none line; the gate branch above is what the lines before check (release_slot_only_line).
+gate_line ui_mtp_probe.c 'mtfw_select(&g_mtfw, mtfw_slot_view(), NULL, 0, 0);' || fail=1
+gate_line ui_mtp_probe.c '"mtfw: blob none (no slot blob)\n"' || fail=1
+# the release selection call lies inside an #ifdef OB_RELEASE_PROFILE ... #else block that never names the embedded blob
+rel_branch=$(awk '/^#ifdef OB_RELEASE_PROFILE/ { on = 1; next } on && /^#else/ { on = 0; next } on && /^#endif/ { on = 0; next } on { print }' "$root/openboot/src/ui_mtp_probe.c")
+if ! grep -qF 'mtfw_select(&g_mtfw, mtfw_slot_view(), NULL, 0, 0);' <<<"$rel_branch" || grep -qE 'ui_mtfw_blob|mtfw_verdict' <<<"$rel_branch"; then
+    echo "check_mtfw: the release branches of ui_mtp_probe.c are missing or name the embedded blob" >&2
+    fail=1
+fi
 # Self-test (owner binding 1): a source tree whose ui_mtp_probe.c lost the "mtfw: load ok" line must fail the gate line check.
 mkdir -p "$tmp/gate"
 grep -vF '"mtfw: load ok src=' "$root/openboot/src/ui_mtp_probe.c" >"$tmp/gate/ui_mtp_probe.c"

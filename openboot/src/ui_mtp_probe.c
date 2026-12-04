@@ -997,13 +997,26 @@ UI_BX void ui_mtp_tick(u32 now_ms)
     static bool inited;
     if (!inited) {
         inited = true;
+#ifdef OB_RELEASE_PROFILE
+        /* the release profile carries no trackpad firmware (installer plan 5.1): the slot's blob or none, never an embedded fallback */
+        mtfw_select(&g_mtfw, mtfw_slot_view(), NULL, 0, 0);
+#else
         mtfw_select(&g_mtfw, mtfw_slot_view(), ui_mtfw_blob, ui_mtfw_blob_len, ui_mtfw_blob_crc32);
+#endif
         if (g_mtfw.rejected)
-            MPRINTF("mtfw: slot blob rejected %s\n", g_mtfw.rejected); /* never loaded; the embedded blob below is what stays */
+            MPRINTF("mtfw: slot blob rejected %s\n", g_mtfw.rejected); /* never loaded; any embedded blob below is what stays */
+#ifdef OB_RELEASE_PROFILE
+        u32 v = g_mtfw.src == MTFW_SRC_SLOT ? MTFW_OK : MTFW_NONE;
+#else
         u32 v = g_mtfw.src == MTFW_SRC_SLOT ? MTFW_OK : mtfw_verdict(ui_mtfw_blob, ui_mtfw_blob_len, ui_mtfw_blob_crc32);
+#endif
         input_status_init(&g_in, v, g_mtfw.len, g_mtfw.crc32);
         if (g_mtfw.src == MTFW_SRC_SLOT)
             MPRINTF("mtfw: blob %u bytes crc32 %08x src=slot ok\n", g_mtfw.len, g_mtfw.crc32);
+#ifdef OB_RELEASE_PROFILE
+        else
+            MPRINTF("mtfw: blob none (no slot blob)\n");
+#else
         else if (v == MTFW_OK)
             MPRINTF("mtfw: blob %u bytes crc32 %08x sha256 %s ok\n", ui_mtfw_blob_len, ui_mtfw_blob_crc32, ui_mtfw_blob_sha256);
         else if (v == MTFW_CORRUPT)
@@ -1011,6 +1024,7 @@ UI_BX void ui_mtp_tick(u32 now_ms)
                     dbg_crc32(0, ui_mtfw_blob, ui_mtfw_blob_len), ui_mtfw_blob_crc32);
         else
             MPRINTF("mtfw: blob none (MTFW_NONE=1 build)\n");
+#endif
     }
     if (g_quiet) /* the single owner after the hand-over is ui_mtp_service on the input core */
         return;
