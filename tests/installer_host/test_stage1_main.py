@@ -281,6 +281,17 @@ class Refusals(Base):
         self.assertEqual(self.run_main(["--dry-run", "--vgid", VG_LEG, "--legacy-vgid", VG_LEG], runner=Runner(t), hooks=self.hooks(), cmd=["update"]), 2)
 
 
+    def test_update_keyset_change_needs_the_typed_word(self):
+        c = MAC + [("disk4", [{"DeviceIdentifier": "disk4s1", "Name": "m1n1boot", "Roles": ["System"],
+                               "APFSVolumeGroupID": VG_LEG, "APFSVolumeUUID": VG_LEG}])]
+        t = table({("diskutil", "apfs", "list", "-plist"): apfs_plist(c),
+                   ("bputil", "-d", "-v", VG_LEG): b"Paired: yes\ncoih: 1\nSecurity Mode: Permissive\n"})
+        extra = ["--legacy-vgid", VG_LEG, "--backup-ack", "--installed-keyset", "prod-1", "--new-keyset", "prod-2"]
+        rc = self.run_main(extra, runner=Runner(t), hooks=self.hooks(), cmd=["update"], ask=lambda _: "install")
+        self.assertEqual(rc, 2, self.out)
+        self.assertTrue(any("Secure Boot key set changes" in x for x in self.out))
+        self.assertNotIn("partition", state.load(self.state))
+
     def test_legacy_vgid_selects_the_legacy_group_for_update(self):
         c = MAC + [("disk4", [{"DeviceIdentifier": "disk4s1", "Name": "m1n1boot", "Roles": ["System"],
                                "APFSVolumeGroupID": VG_LEG, "APFSVolumeUUID": VG_LEG}])]

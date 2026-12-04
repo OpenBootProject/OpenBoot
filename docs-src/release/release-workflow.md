@@ -32,9 +32,10 @@ ceremony has not been done, so the inputs it needs do not exist yet.
    `tools/release/release-inputs.lock`; a package signed by another key set (the lab set) has another fingerprint and is
    refused. Then `tools/release/mkmanifest.py` writes the unsigned manifest.
 3. **Offline signing.** The maintainer rebuilds the tag locally with `ci-build.sh`, and `tools/release/sign-release.sh` signs the
-   manifest only when the local `SHA256SUMS` equals the CI one. The signature is attached to the draft release.
+   manifest only when the local `SHA256SUMS` equals the CI one and every manifest entry (sha256, md5, size, and the set of names) equals
+   the local rebuild's file (`check_manifest_files.py`). The signature is attached to the draft release.
 4. **Publish.** After the reviewer approves, the workflow verifies the signature against the pinned root key
-   (`tools/release/verify.sh`) and only then uploads the files and publishes the release. A tag containing `-rc` is published as
+   (`tools/release/verify.sh`), re-hashes the artefact it is about to upload against that signed manifest, and only then uploads the files and publishes the release. A tag containing `-rc` is published as
    a pre-release. A final release additionally needs the hardware gate for a real Windows install; the reviewer checks that
    before approving.
 

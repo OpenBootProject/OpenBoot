@@ -453,5 +453,59 @@ class TestRemoveCreated(unittest.TestCase):
         self.assertEqual((inst["created"], inst["before"], inst["protected"]), (st["partition"]["created"], {"aa": "bb"}, [[1, 2]]))
 
 
+
+class StubOnlyRealGate(unittest.TestCase):
+    """Review 2 H1: `obinstall remove --stub-only` driven through main.main with NO injected predict builds the real prediction gate
+    (legacy slots read from the remaining OpenBoot groups, the live raw table, the verdict of every one must be window)."""
+
+    def run_main(self, slots, verdict="window"):
+        import tempfile
+        from unittest import mock
+        import main as obmain
+        import state as st
+        s = FakeSystem(entries(), boot="disk3s1")
+        s.measured_delete = True
+        inner = s.__call__
+        calls = []
+
+        def runner(argv, **kw):
+            if list(argv)[:2] == ["bputil", "-d"]:
+                calls.append(argv)
+                return SimpleNamespace(returncode=0, stdout=b"Paired\ncoih\n")
+            return inner(argv, **kw)
+        c = created_install(s)
+        path = os.path.join(tempfile.mkdtemp(), "state.json")
+        st.save(path, {"install": {"vgid": VG_NEW, "nvram_set": {}},
+                       "partition": {"created": c["created"], "plan": {"before": c["before"], "protected": []}}})
+        out = []
+        with mock.patch("accept.read_gpt", lambda run, disk="disk0": raw_table(s)), \
+                mock.patch("entry.existing_slots", lambda groups, *a, **k: slots(groups)), \
+                mock.patch("predict.verdict_for", lambda slot, gpt: verdict):
+            rc = obmain.main(["remove", "--stub-only", "--state", path], run=runner, ask=Ask("remove"), out=out.append)
+        return rc, out, calls
+
+    def test_real_gate_passes_on_window(self):
+        rc, out, calls = self.run_main(lambda groups: [(g.vgid, {}) for g in groups if g.coih])
+        self.assertFalse(any("needs the prediction gate" in l for l in out), out)
+        self.assertEqual(rc, 0, out)
+        self.assertTrue(calls)  # it read the boot policy of the groups
+
+    def test_real_gate_refuses_other_verdict(self):
+        rc, out, _ = self.run_main(lambda groups: [(g.vgid, {}) for g in groups if g.coih], verdict="apple-entries")
+        self.assertEqual(rc, 5, out)
+
+    def test_real_gate_refuses_when_no_install_is_left_to_check(self):
+        rc, out, _ = self.run_main(lambda groups: [])
+        self.assertEqual(rc, 5, out)
+
+    def test_real_gate_refuses_unreadable_slot(self):
+        import accept
+
+        def bad(groups):
+            raise accept.Refused("no object")
+        rc, out, _ = self.run_main(bad)
+        self.assertEqual(rc, 5, out)
+
+
 if __name__ == "__main__":
     unittest.main()

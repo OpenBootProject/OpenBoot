@@ -115,6 +115,9 @@ jobs:
           sed "s|@OB_ROOT_PUBKEY@|$(cut -d' ' -f1,2 tools/release/root.pub)|" tools/release/allowed_signers.in > allowed_signers
           cp unsigned/manifest.json sig/manifest.json
           sh tools/release/verify.sh allowed_signers sig/manifest.json
+          gh release download "$GITHUB_REF_NAME" --dir inputs --pattern 'obans_pkg*' --pattern 'cks_policy*'
+          cp inputs/* out/
+          python3 -I tools/release/check_manifest_files.py sig/manifest.json out
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Publish

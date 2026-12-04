@@ -66,7 +66,7 @@ For each release the maintainer, on the offline machine:
 1. Verifies the sha256 of every input listed in the release inputs lock against the CI build output and the local rebuild.
 2. Signs the public boot-object package and the code-integrity policy with the driver CA key (see
    `tools/release/ceremony/sign-driver-offline.md`) and records their digests and the signer fingerprint in the lock.
-3. Signs the release manifest with `tools/release/sign-release.sh <release-key> manifest.json <ci-SHA256SUMS> <local-SHA256SUMS>`,
+3. Signs the release manifest with `tools/release/sign-release.sh <release-key> manifest.json <ci-SHA256SUMS> <local-SHA256SUMS> <local-out-dir>`,
    which refuses unless the local rebuild equals the CI build (see [Release workflow](release-workflow.md)).
 4. Copies the signed files and the public keys to removable media; nothing private is on that media.
 
