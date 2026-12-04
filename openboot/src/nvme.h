@@ -14,6 +14,8 @@
    "nvme: build WRITE-CAPABLE profile=release" (OB_PROFILE=release). A gate run without the first form is void. */
 void nvme_build_banner(void);
 #ifdef OB_RELEASE_PROFILE
+extern const char ob_keyset_name[]; /* src/ob_profile.c, the OB_KEYSET text */
+extern const char ob_lab_hold_marker[]; /* src/ob_profile.c, `ob-lab-hold: <0|1>` */
 extern const char ob_release_marker[]; /* src/ob_profile.c, linked only into OB_PROFILE=release */
 #endif
 

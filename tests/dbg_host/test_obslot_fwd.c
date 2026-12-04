@@ -533,7 +533,7 @@ TEST(window_slot_opens_and_latches)
     obslot_window_banner(line, sizeof line, &sh, true);
     CHECK(has(line, "nvme: slot window=") && !has(line, "refused"));
     obslot_release_banner(line, sizeof line, obslot_boot_get(), &sh, true);
-    CHECK(has(line, "nvme: build WRITE-CAPABLE profile=release slot=") && !has(line, "slot=empty") && !has(line, "refused"));
+    CHECK(has(line, "nvme: build WRITE-CAPABLE profile=release lab-hold=0 slot=") && !has(line, "slot=empty") && !has(line, "refused"));
     CHECK(has(line, " window=") && line[strlen(line) - 1] == '\n');
 }
 
@@ -570,7 +570,7 @@ TEST(window_empty_slot_never_opens)
     CHECK(!obslot_window_decide(&sh, &w, &w2, why, sizeof why));
     CHECK_STR(why, "refused slot-empty");
     obslot_release_banner(line, sizeof line, NULL, &sh, false);
-    CHECK_STR(line, "nvme: build WRITE-CAPABLE profile=release slot=empty window=refused slot-empty\n");
+    CHECK_STR(line, "nvme: build WRITE-CAPABLE profile=release lab-hold=0 slot=empty window=refused slot-empty\n");
 }
 
 /* the controller's NN (3 on the Apple ANS) is not an input of the decision: only the bound namespace's identity is */

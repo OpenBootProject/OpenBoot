@@ -595,7 +595,23 @@ def mediator_built(flag_list):
 MIGRATION_NOTE = "docs-src/developers/nvme-write-gate-migration.md"
 RELEASE_LINE = "nvme: build WRITE-CAPABLE profile=release"       # the first line of `monitor nvme` of an OB_PROFILE=release image (openboot/src/nvme_s1.h NVME_BUILD_TEXT)
 RELEASE_MARKER = "ob-release-marker: profile=release v1"
-RELEASE_BANNER = re.compile(r"^nvme: build WRITE-CAPABLE profile=release slot=(empty|[0-9a-f]{8}) window=(refused \S.*|\d+-\d+)$")
+RELEASE_BANNER = re.compile(r"^nvme: build WRITE-CAPABLE profile=release lab-hold=([01]) slot=(empty|[0-9a-f]{8}) window=(refused \S.*|\d+-\d+)$")
+
+
+def run_class_label(run_class, lab_hold):
+    """The label of a run in the summary and the result record: `release+lab-hold` for a release image that says lab-hold=1, else the class itself (run_class keeps its values for the logic)."""
+    if run_class in ("release-readonly", "release-window") and lab_hold == 1:
+        return "release+lab-hold"
+    return run_class
+
+
+def lab_hold_problem(expect, lab_hold):
+    """--expect-lab-hold: None when the banner's lab-hold value equals the expected 0|1 (or nothing is expected), else the failure text. A banner never seen is release_banner_problem's."""
+    if expect is None or lab_hold is None:
+        return None
+    if int(expect) != lab_hold:
+        return "the object's banner says lab-hold=%d, the run expects lab-hold=%s" % (lab_hold, expect)
+    return None
 
 
 def release_banner_problem(run_class, banner):
@@ -604,7 +620,7 @@ def release_banner_problem(run_class, banner):
     if run_class not in ("release-readonly", "release-window"):
         return None
     if banner is None:
-        return "no `nvme: build WRITE-CAPABLE profile=release slot=.. window=..` line: the slot decision of the %s run was not seen" % run_class
+        return "no `nvme: build WRITE-CAPABLE profile=release lab-hold=<0|1> slot=.. window=..` line: the slot decision of the %s run was not seen" % run_class
     slot, window = banner
     if run_class == "release-readonly" and (slot != "empty" or not window.startswith("refused")):
         return "the release image of a read-only gate reports slot=%s window=%s: a window opened, which a read-only gate must not allow" % (slot, window)
@@ -1033,7 +1049,8 @@ class Events:
         self.shadow_n = 0         # `slot: window=` lines of the console
         self.obslot_n = 0         # `obslot:` lines of the console (the slot boot path ran)
         self.fw_gate = {}            # the firmware gate lines (fw_gate_problem): mtfw, wlan, wlan_refused, keyset
-        self.release_banner = None   # (slot, window) of `nvme: build WRITE-CAPABLE profile=release slot=<empty|id> window=<f>-<l>|refused <why>` (a release image's slot decision)
+        self.lab_hold = None         # 0|1 of the same banner (`lab-hold=`)
+        self.release_banner = None   # (slot, window) of `nvme: build WRITE-CAPABLE profile=release lab-hold=<0|1> slot=<empty|id> window=<f>-<l>|refused <why>` (a release image's slot decision)
         self.shadow_verdicts = []
         self.esp_known = {ESP_PREFIX.lower()} if ESP_PREFIX else set()   # GUIDs / prefixes of the installed Windows' ESP: the site hint, then what this run learned
         self.esp_parts = set()    # the partition numbers the learned ESP lines gave
@@ -1133,7 +1150,8 @@ class Events:
                 self.fw_gate["keyset"] = km.group(1)
         m = RELEASE_BANNER.match(text)
         if m:
-            self.release_banner = (m.group(1), m.group(2))
+            self.release_banner = (m.group(2), m.group(3))
+            self.lab_hold = int(m.group(1))
             self.add(t, "release-banner", src, text[:200])
         if src == "console" and text.startswith("obslot: "):
             self.obslot_n += 1
@@ -2979,6 +2997,11 @@ class Run:
         problem = SHADOW.end_problem(bool(getattr(a, "shadow_slot", None)), self.ev.shadow_n, self.ev.seen["shadow-bad"][1] if "shadow-bad" in self.ev.seen else None,
                                  bool(getattr(a, "require_shadow", False)), self.ev.obslot_n)
         problem = problem or release_banner_problem(self.run_class, self.ev.release_banner)
+        problem = problem or (lab_hold_problem(getattr(a, "expect_lab_hold", None), self.ev.lab_hold) if self.release else None)
+        label = run_class_label(self.run_class, self.ev.lab_hold)
+        if self.run_class:
+            self.res["run_class_label"] = label
+            self.log("run class: %s" % label)
         if getattr(a, "require_fw_gates", False) and kind == "OK":
             problem = problem or fw_gate_problem(self.ev.fw_gate, getattr(a, "expect_keyset", None))
         if kind == "OK" and problem:
@@ -3465,6 +3488,8 @@ def build_parser():
     ap.add_argument("--require-fw-gates", action="store_true",
                     help="an installed-object run (installer plan 5.4): the run fails unless the console or the `wlanpt` log shows `mtfw: load ok src=slot`, `wlan: fw ok src=esp pin=slot` and an `sb: keyset` line "
                          "(with --expect-keyset NAME, equal to NAME). A refused firmware (`wlan: fw refused <why>`) is named in the failure")
+    ap.add_argument("--expect-lab-hold", choices=("0", "1"), default=None,
+                    help="a release run: the object's banner (`nvme: build WRITE-CAPABLE profile=release lab-hold=<0|1> ..`) must carry this lab-hold value, else the run fails as EXPECT; an object without lab-hold= has no matching banner and fails as having none")
     ap.add_argument("--expect-keyset", metavar="NAME", default=None, help="with --require-fw-gates: the text the `sb: keyset` line must carry")
     ap.add_argument("--no-parent-slot", action="store_true",
                     help="release profile with an empty or read-only slot (class release-readonly, the read-only hardware gate): the handover is `sideload image ... noslot`, so the installed OpenBoot leaves the "
