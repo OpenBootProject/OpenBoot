@@ -1893,7 +1893,7 @@ build/$(NAME)-full.bin: build/$(NAME).bin build/$(NAME)-raw.elf $(OB_FD) ../tool
 	IMAGE_LAYOUT_GATE=1 IMAGE_LAYOUT_MODE=installed IMAGE_LAYOUT_OBJ=$@ IMAGE_LAYOUT_ELF=build/$(NAME)-raw.elf bash ../tests/dbg_host/check_image_layout.sh || \
 	{ rm -f $@; echo "check failed: no boot object left in build/"; exit 1; }
 
-.INTERMEDIATE: build-tag build-cfg build-dbgcfg build-mtfw
+.INTERMEDIATE: build-tag build-cfg build-dbgcfg
 build-tag src/../build/build_tag.h &:
 	$(QUIET)mkdir -p build
 	$(QUIET)./version.sh > build/build_tag.tmp
@@ -1907,7 +1907,8 @@ build-cfg src/../build/build_cfg.h &:
 	( mv -f build/build_cfg.tmp build/build_cfg.h && echo "  CFG   build/build_cfg.h" )
 
 # The trackpad firmware choice (blob and plist, or none) is a link input: switching MTFW_NONE or MTFW_PLIST relinks and regenerates the blob.
-build-mtfw build/mtfw_sel &:
+# FORCE: the intermediate group member `build-mtfw` is not re-evaluated by GNU make 4.3 (Ubuntu 24.04), so a changed choice left a stale stamp.
+build/mtfw_sel: FORCE
 	$(QUIET)mkdir -p build
 	$(QUIET)echo "$(MTFW_SEL)" > build/mtfw_sel.tmp
 	$(QUIET)cmp -s build/mtfw_sel build/mtfw_sel.tmp 2>/dev/null || \
