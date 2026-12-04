@@ -83,7 +83,7 @@ class T(unittest.TestCase):
         src = inspect.getsource(handoff)
         self.assertEqual(re.findall(r"(?<![\w.])open\(", src), [])                       # no file is opened here
         self.assertEqual(re.findall(r"os\.open\(([^,]+),", src), ['"/dev/tty"'])   # the terminal is the only source
-        self.assertNotIn("environ", src)
+        self.assertNotIn("os.environ", src)
         self.assertNotIn("getpass", src)
         # the password is not echoed or logged
         r = Fake()

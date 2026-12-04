@@ -133,13 +133,13 @@ def run_handoff(stub, run=subprocess.run, ask=input, password=tty_password, out=
     out(POWER_TEXT)
     if net_note:
         out(NET_TEXT)
-    if state_path:
-        state_mod.update(state_path, **{DONE: True})
     try:
         ask("Press Enter to shut down now: ")
     except EOFError:
         out("no Enter: not shutting down")
         return 1
+    if state_path:
+        state_mod.update(state_path, **{DONE: True})
     r = run(["shutdown", "-h", "now"])
     return 0 if r.returncode == 0 else 5
 

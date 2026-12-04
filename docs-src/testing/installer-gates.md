@@ -1,0 +1,122 @@
++++
+title = "Installer hardware gates"
+summary = "The hardware gates of the installer (G4a, G4b, G4c1, G4d, G4c2): what each one needs, the scripts that prepare and judge it, the lines that must appear, and how each one is rolled back."
+status = "draft"
+facts_source = "own-code"
+last_verified = "not verified"
++++
+
+The installer is tested on hardware in gates. Every gate has an entry list, a
+script or checklist, the lines that decide pass or fail, and a rollback. The
+scripts live in `tools/obinstall/gates/` and are tested on the host against
+fake tools (`tests/installer_host/test_gates.sh`). **None of them has been run
+on hardware yet**: this page describes what a run will do, not a recipe that
+was re-run.
+
+Rules for every gate: the debug link is up before the target boots, the host
+that holds the link stays awake, one hardware run at a time, the rollback kit
+is on the carrier with its checksum table, and a gate that changes the machine
+runs only after the approval is written in the journal and exported as
+`OB_GATE_ACK=<gate id>`.
+
+## The gates
+
+| Gate | Class | Where | Script | Changes |
+|---|---|---|---|---|
+| G4a | read-only | the target's macOS | `g4a.sh` | nothing outside its output directory |
+| G4b prep | needs approval | the target's Windows | checklist | a driver package (rolled back from WinPE) |
+| G4b | owner at 1TR | recovery of the legacy group | `g4b-preflight.sh` before, `gatelines.py` after | boot policy object of the legacy group |
+| G4c1 evening | needs approval, then unattended | macOS | `g4c1-evening.sh` | a stub container and an ESP in the free gaps |
+| G4c1 | owner at 1TR | recovery of the stub | checklist, `gatelines.py` | boot policy of the stub, `boot-volume` |
+| G4d | needs approval | macOS | `g4d.sh` | removes the G4c1 install |
+| G4c2 | owner at 1TR, own session | see [owner sessions](installer-owner-sessions.md) | checklist | container resize, Windows Setup |
+
+## G4a: read-only dry runs
+
+Run on the target's macOS with a release signed by a throwaway root key.
+
+```text illustrative
+sh tools/obinstall/gates/g4a.sh --out <new dir> --obinstall <entry> --legacy-vgid <uuid> \
+   [--bootstrap <bootstrap.sh built for a local HTTP directory>] \
+   [--gpt-file <raw GPT written by the backup> --expect-gpt <fixture>] \
+   [--log-dev <raw disk> --log-lba <n> --log-count <n>]
+```
+
+It snapshots `diskutil list -plist` and `nvram -p`, runs `install --dry-run
+--legacy-vgid` and `install --dry-run --stub-only`, reads the prediction table,
+optionally compares the raw GPT with a fixture and reads the log partition, then
+snapshots again. Pass means: both dry runs exit 0; every `prediction:` line is
+`window` for the new install and `window` or `apple-entries` for an existing
+one; the two snapshots are byte-identical. The output directory must be new.
+
+## G4b: first pure-slot release install, legacy group
+
+Prep, in this order: confirm which driver package is installed today and skip
+the swap if it already is the release package; read the EL2 info page and stop
+unless the write flag and the window are present; swap to the release package,
+reboot once and check that writes work with Secure Boot on. The rollback is the
+WinPE route that restores the previous package offline. Removing the package
+with `pnputil` is not a rollback: a read-only disk bugchecks before a session
+exists.
+
+Before the visit, `g4b-preflight.sh --out <dir> --kit <carrier>/obinstall
+--rollback-md5 <tag>=<md5>` checks the kit on the carrier: every file against
+`MD5SUMS`, the object's package header, filled install slot and size, the named
+rollback objects by checksum, that the kit was made with `--require-slot`, and
+that no placeholder is left. It prints the checksum table to compare in 1TR.
+
+After the boot, `gatelines.py --gate g4b` judges the captured console: the
+profile line with the lab hold, the key-set line equal to the lab set, the
+`obslot` line with `src=measured`, the window line, `mtfw: load ok src=slot`,
+`wlan: fw ok src=esp pin=slot`. Then `obinstall verify` must pass. On failure
+run the carrier's rollback script in the same 1TR visit.
+
+## G4c1: a fresh stub next to the legacy group
+
+Entry: G4b passed; stage-1 partitioning, the prediction gate, `accept-apple`
+and `remove --stub-only` are merged and host-tested; G4a re-run with the G4b
+object installed shows the predicted verdicts; the stub recoveryOS offers the
+owner as an admin user; the network answer for personalisation is on the
+checklist.
+
+Evening part (`g4c1-evening.sh`, needs `OB_GATE_ACK=g4c1-evening`):
+`install --stub-only --no-log --stop-before-handoff`, then the prediction lines,
+then a check that no `ob-*` NVRAM value changed, then `accept-apple` for the
+legacy group. Any failure runs `remove --stub-only` at once and the legacy boot
+is re-checked by hand. The last step by hand is a read-only boot of the legacy
+install: its window opens and Windows writes.
+
+Session part: see [S2](installer-owner-sessions.md#s2-the-stub-and-its-removal).
+Expected after the stub boots: `obslot` line `src=measured`, the window is the
+new ESP range, `mtfw: load ok src=slot`, `wlan: fw ok src=esp pin=slot`
+(`gatelines.py --gate g4c1`). Then the legacy group is blessed back and booted:
+its window opens and the accept value is still valid.
+
+## G4d: remove the G4c1 install
+
+`g4d.sh` (needs `OB_GATE_ACK=g4d`) runs `remove`, checks that the remaining
+partition entries are unchanged, that the legacy system is the default boot
+again, that `verify` reports the legacy Apple set equal to its sealed set
+(verdict `window` without the accept value), and clears the stale accept value
+with `obnvram clear apple-accept`.
+
+## G4c2
+
+G4c2 (container resize, a fresh install with a Windows area, stock Windows
+Setup from a stick) is its own session. Entry: G4c1 and G4d passed, the QEMU
+Setup tripwire evidence is clean, the resize image test passed, a verified
+backup exists, and the DFU rehearsal is done with the firmware image cached.
+Pass: Windows boots from its own ESP, the Apple set is unchanged except the
+resized container's last block, the legacy group is accepted again. No tag
+other than a release candidate ships before G4c2 passes.
+
+## Not verified
+
+- The command shapes of `bless`, `bless --getBoot`, `nvram boot-volume`,
+  `diskutil apfs deleteContainer` and the `kmutil` refusal text are host-faked
+  only; each gate is the first real use.
+- Whether the stub's recovery opens `Finish Installation` by itself is a G4c1
+  question; the script runs by hand either way.
+- The subcommand names used by the scripts (`install --stub-only --no-log
+  --stop-before-handoff`, `verify --seal`, `remove --stub-only`) follow the
+  plan; the installer's command line (Task 4.3) is not merged yet.
