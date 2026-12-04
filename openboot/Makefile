@@ -243,27 +243,16 @@ endif
 DBG_CFG_VAL += NVME_WRITE_GATE_ID=\"$(NVME_WRITE_GATE)\"
 endif
 
-# OB_DUAL_ENFORCE=1 (default 0, compiled out): dual enforcement of the old compiled window and the install slot's derive_window (installer .1, the H4
-# object): a window opens only when both agree and the slot is authoritative; otherwise `dual: ...` and no window. Needs the latch enforced, a write build and a real
-# binding of the window to ONE namespace (NSID 1; the other namespaces of the controller are listed by S1 as `nvme: ns table:` and refused for every write-class command). Default 0: the slot is only compared and printed (shadow).
-OB_DUAL_ENFORCE ?= 0
-ifeq ($(OB_DUAL_ENFORCE),1)
-ifeq ($(NVME_NO_WRITE),1)
-$(error OB_DUAL_ENFORCE=1 is a write-build switch: refused with NVME_NO_WRITE=1)
-endif
-ifneq ($(NVME_WLATCH),1)
-$(error OB_DUAL_ENFORCE=1 needs NVME_WLATCH=1)
-endif
-DBG_CFG_VAL += OB_DUAL_ENFORCE=1
-endif
-
 # OB_GATE_IGNORE_PARENT_SLOT=1 (default 0): the 3.1 hardware-gate image only. A sideloaded child discards the slot its parent forwards and treats the slot as empty
-# (src=none, a banner line on the console), so the dual decision refuses and the write latch can never open: the write-capable gate image cannot write.
-# Valid only with OB_DUAL_ENFORCE=1 and a gate id (NVME_WRITE_GATE); refused with RELEASE=1 or OB_PROFILE=release.
+# (src=none, a banner line on the console), so the slot decision refuses and the write latch can never open: the write-capable gate image cannot write.
+# Valid only with the latch enforced (NVME_WLATCH=1), a write build and a gate id (NVME_WRITE_GATE); refused with RELEASE=1 or OB_PROFILE=release.
 OB_GATE_IGNORE_PARENT_SLOT ?= 0
 ifeq ($(OB_GATE_IGNORE_PARENT_SLOT),1)
-ifneq ($(OB_DUAL_ENFORCE),1)
-$(error OB_GATE_IGNORE_PARENT_SLOT=1 needs OB_DUAL_ENFORCE=1)
+ifeq ($(NVME_NO_WRITE),1)
+$(error OB_GATE_IGNORE_PARENT_SLOT=1 is a write-build switch: refused with NVME_NO_WRITE=1)
+endif
+ifneq ($(NVME_WLATCH),1)
+$(error OB_GATE_IGNORE_PARENT_SLOT=1 needs NVME_WLATCH=1)
 endif
 ifeq ($(NVME_WRITE_GATE),)
 $(error OB_GATE_IGNORE_PARENT_SLOT=1 is a gate image: it needs NVME_WRITE_GATE=<gate id>)
@@ -1006,13 +995,6 @@ ifeq ($(NVME_S1_HALT),1)
 $(error ANS_NATIVE=1 launches a guest: NVME_S1_HALT=1 is refused)
 endif
 DBG_CFG += ANS_NATIVE
-# ANS_NATIVE_WINDOW=scratch (write tests): the write window of the info page is the scratch partition of nvme_window_cfg.h (OBLLLOG) alone, not the
-# Windows partitions. Anything else but the default is refused.
-ifeq ($(ANS_NATIVE_WINDOW),scratch)
-DBG_CFG += ANS_NATIVE_WINDOW_SCRATCH
-else ifneq ($(ANS_NATIVE_WINDOW),)
-$(error ANS_NATIVE_WINDOW is scratch or empty)
-endif
 # ANS_NATIVE_CRC=1 (test images): EL2 prints the CRC32 of 1 MiB at disk offsets 0 and 700 GiB before the release, for rdbench --crc in the guest
 ifeq ($(ANS_NATIVE_CRC),1)
 DBG_CFG += ANS_NATIVE_CRC

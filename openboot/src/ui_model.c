@@ -148,13 +148,8 @@ UI_BX void ui_model_init(void)
     cpy(ui_m.entries[UIB_OPTIONS].name, "Options", 24);
     cpy(ui_m.entries[UIB_OPTIONS].sub, "Settings", 40);
     ui_m.entries[UIB_OPTIONS].enabled = 1;
-    if (ui_boot_win_esp(ui_m.entries[UIB_WIN].esp)) { /* from the compiled window, not from a disk read: the NVMe is first touched at the launch */
-        char g[37];
-
-        ob_guid_to_text(ui_m.entries[UIB_WIN].esp, g);
-        g[8] = 0;
-        cpy(ui_m.entries[UIB_WIN].sub, "ESP ", 40);
-        cpy(ui_m.entries[UIB_WIN].sub + 4, g, 36);
+    if (ui_boot_win_esp(ui_m.entries[UIB_WIN].esp)) { /* a build that can serve a window: the ESP is found in the slot's window at the start, not read from a disk here (the NVMe is first touched at the launch) */
+        cpy(ui_m.entries[UIB_WIN].sub, "window from the install slot", 40);
         ui_m.entries[UIB_WIN].enabled = OB_FD_READY;
     }
 

@@ -17,7 +17,6 @@
 #include "nvme_gpt.h"
 #include "nvme_s1.h"
 #include "nvme_med_guard.h"
-#include "nvme_window_cfg.h"
 #include "sart.h"
 #include "string.h"
 #include "utils.h"
@@ -35,7 +34,7 @@ static u8 *idns_page;
 static u32 s1_nn; /* active namespaces by Identify Controller NN and an NSID 2 probe (nvme_s1_nn, nvme_nn_decide); 0 = not read or not read */
 static bool bringup_done;
 static u64 s1_bak_first, s1_bak_last; /* the backup array and header LBAs of the GPT S1 read; 0 when it read no good backup */
-static struct gpt_view *s1_view; /* kept for the mediator's window check (nvme_s1_gpt_window) */
+static struct gpt_view *s1_view; /* kept for the window decision (nvme_s1_gpt_view) */
 static struct gpt_raw *s1_raw;   /* the 11 raw GPT blocks; kept for `monitor nvme gpt-hex` and the write classifier */
 
 /* EL2 writes, the debug core reads: seq is odd while a record changes (nvme_s1.h). */
@@ -204,8 +203,8 @@ static void gpt_check(void)
     for (u32 i = 0; i < GPT_MAX_ENTRIES; i++)
         if (gpt_fmt_entry(v, i, line, sizeof(line)) >= 0)
             printf("%s\n", line);
-    /* the digest of the Apple set under the build's window (all zero: every used slot) is what the maintainer copies into nvme_window_cfg.h */
-    u32 apple_count, digest = med_apple_digest(v, NVME_WINDOW_FIRST, NVME_WINDOW_LAST, &apple_count);
+    /* the digest of every used slot (an empty window excludes none): a print for the reader of the log, no decision reads it */
+    u32 apple_count, digest = med_apple_digest(v, 1, 0, &apple_count);
     char guid[40];
     if (gpt_fmt_guid(gpt_src_hdr(v)->disk_guid, guid, sizeof(guid)) >= 0)
         printf(NVME_S1_APPLE_FMT, digest, apple_count, guid);
@@ -471,16 +470,6 @@ int nvme_s1_kc_run(char *text, u32 max)
     return 0;
 }
 #endif
-
-int nvme_s1_gpt_window(const struct med_window_cfg *c, struct med_window *w, const char **reason)
-{
-    if (!s1_view) {
-        memset(w, 0, sizeof(*w));
-        *reason = "no-gpt";
-        return -1;
-    }
-    return med_window_check(s1_view, c, w, reason);
-}
 
 const struct gpt_view *nvme_s1_gpt_view(void)
 {

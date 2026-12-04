@@ -24,7 +24,7 @@ bool ob_menu_can_default(const struct ob_entry *e)
 {
     if (!e || !e->present)
         return false;
-    return (is_esp_kind(e) && !zero16(e->esp)) || e->kind == OBE_MACOS;
+    return e->kind == OBE_WIN_ESP || (e->kind == OBE_USB && !zero16(e->esp)) || e->kind == OBE_MACOS; /* the internal Windows is named by its kind: its ESP is found at boot */
 }
 
 int ob_menu_default(const struct ob_entry *e, u32 n, const struct ob_settings *s)
@@ -34,7 +34,9 @@ int ob_menu_default(const struct ob_entry *e, u32 n, const struct ob_settings *s
     for (u32 i = 0; i < n; i++) {
         if (!ob_menu_can_default(&e[i]))
             continue;
-        if (s->default_macos ? e[i].kind == OBE_MACOS : is_esp_kind(&e[i]) && !memcmp(e[i].esp, s->default_esp, 16))
+        if (s->default_macos ? e[i].kind == OBE_MACOS
+            : s->default_internal ? e[i].kind == OBE_WIN_ESP
+                                  : e[i].kind != OBE_WIN_ESP && is_esp_kind(&e[i]) && !memcmp(e[i].esp, s->default_esp, 16))
             return (int)i;
     }
     return -1;
@@ -105,7 +107,8 @@ u32 ob_menu_action_vars(enum ob_action a, const struct ob_entry *e, const struct
         }
         t.has_default = true;
         t.default_macos = e->kind == OBE_MACOS;
-        memcpy(t.default_esp, t.default_macos ? (const u8[16]){0} : e->esp, 16);
+        t.default_internal = e->kind == OBE_WIN_ESP;
+        memcpy(t.default_esp, t.default_macos || t.default_internal ? (const u8[16]){0} : e->esp, 16);
         t.default_loader_len = 0;
         return one_var(&t, OBV_DEFAULT, vars, vbuf, max, why);
     case OBA_TOGGLE_AUTOBOOT:
@@ -184,8 +187,12 @@ u32 ob_menu_banner(const struct ob_entry *e, u32 n, const struct ob_settings *s,
         put(&b, "Default macOS is not available");
         return b.n;
     }
+    if (s->default_internal) {
+        put(&b, "Default Windows (internal) is not available");
+        return b.n;
+    }
     for (u32 i = 0; i < n; i++)
-        if (is_esp_kind(&e[i]) && !zero16(e[i].esp) && !memcmp(e[i].esp, s->default_esp, 16))
+        if (e[i].kind != OBE_WIN_ESP && is_esp_kind(&e[i]) && !zero16(e[i].esp) && !memcmp(e[i].esp, s->default_esp, 16))
             what = e[i].name; /* the entry exists but is not there now */
     ob_guid_to_text(s->default_esp, g);
     put(&b, "Default ");

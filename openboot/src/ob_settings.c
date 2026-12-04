@@ -121,7 +121,7 @@ static void clear_var(struct ob_settings *o, enum ob_var v)
         o->autoboot = false;
         break;
     case OBV_DEFAULT:
-        o->has_default = o->default_macos = false;
+        o->has_default = o->default_macos = o->default_internal = false;
         for (u32 i = 0; i < 16; i++)
             o->default_esp[i] = 0;
         o->default_loader_len = 0;
@@ -155,6 +155,10 @@ static bool apply(struct ob_settings *o, enum ob_var v, const u8 *d, u32 n)
     case OBV_DEFAULT:
         if (is(d, len, "macos")) {
             o->has_default = o->default_macos = true;
+            return true;
+        }
+        if (is(d, len, "internal")) { /* the internal Windows entry: its ESP is the one the install slot's window holds, found at boot (nothing about it is stored) */
+            o->has_default = o->default_internal = true;
             return true;
         }
         /* esp:<GUID>, optionally :<loader path> (owner override 2026-11-11: the file the firmware starts on that ESP). The path is not copied (value
@@ -309,7 +313,7 @@ void ob_settings_parse(const u8 *bank, u32 len, struct ob_settings *out)
             out->raw[v][0] = 0;
         }
         out->unknown = 0;
-        out->autoboot = out->has_default = out->default_macos = false;
+        out->autoboot = out->has_default = out->default_macos = out->default_internal = false;
         out->default_loader_len = 0;
         for (u32 i = 0; i < 16; i++)
             out->default_esp[i] = 0;
@@ -431,6 +435,8 @@ u32 ob_settings_value(const struct ob_settings *s, enum ob_var v, char *out, u32
             return out[0] = 0, 0;
         if (s->default_macos) {
             put(&b, "macos");
+        } else if (s->default_internal) {
+            put(&b, "internal");
         } else {
             char g[37];
 

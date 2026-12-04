@@ -212,7 +212,7 @@ int ui_boot_hook(int idx);                                   /* weak default ret
 const struct ob_settings *ui_boot_settings(void);            /* OpenBoot's NVRAM settings as of now; NULL = none */
 const struct ob_accept *ui_boot_accept(void);                /* the Apple-entry accept state of the last window decision (ob_menu.h); NULL = none */
 void ui_boot_show_accept(void);                              /* the launch of the internal system was refused: put the Apple-entries page into the log when an accept is on offer */
-bool ui_boot_win_esp(u8 esp[16]);                            /* the internal ESP this build's window names; false = none, no internal entry */
+bool ui_boot_win_esp(u8 esp[16]);                            /* true: the build serves a window (esp is all zero: the ESP is found in the slot-derived window at the start); false = no internal entry */
 enum { UIW_OK, UIW_NOOP, UIW_REFUSED, UIW_FAILED };          /* written / already so / refused, nothing written / failed, NVRAM latched until reset */
 int ui_settings_write(const struct nvb_var *vars, u32 n, char *why, u32 cap); /* why: one line when the result is not OK / NOOP */
 void ui_boot_ready(void);                            /* Init finished -> Boot page */

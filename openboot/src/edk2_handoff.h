@@ -74,9 +74,14 @@
 //
 // Layout->Flags bit (boot policy): the EXT_BOOTPOLICY record is written from BootTarget (OPENBOOT_BOOT_TARGET_*) and BootEspGuid (the chosen entry's
 // partition: the window's ESP for the internal Windows, a stick's for a removable entry). Without the flag there is no record and the firmware ranks volumes as it always did. INTERNAL
-// with no window configured (NVME_WINDOW_CFG_SET not defined) is written as AUTO: the validator refuses INTERNAL with a zero GUID.
+// needs a named ESP: the producer refuses to write it with a zero GUID (the firmware downgrades the target to AUTO before it asks, when this boot's slot opened no window).
 //
 #define EDK2_HANDOFF_LAYOUT_BOOTPOLICY  BIT7
+
+// Layout->Flags bit 19, with BOOTPOLICY and BootTarget INTERNAL: BootEspGuid may be all zero. The ESP of the internal Windows is the one inside the slot-derived window, which is
+// decided after the handoff is built; the record is then written with a zero GUID and edk2_handoff_set_boot_esp fills it (or downgrades the target to AUTO) before the launch.
+// A handoff left unpatched carries INTERNAL with no ESP, which the validator refuses.
+#define EDK2_HANDOFF_LAYOUT_BOOT_ESP_PENDING  (1U << 19)
 
 // Layout->Flags bit (CPUSPEED_EXT): the OPENBOOT_EXT_CPUSPEED record (type 19) is produced: the processor name, the guest CPU to
 // cluster map, each cluster's L2 size, its boot-time speed (the PSC reading at launch) and its maximum speed (the ADT p-state table's top state)
@@ -210,6 +215,10 @@ typedef struct {
 INT32 edk2_handoff_build(CONST VOID *Adt, UINTN AdtSize,
                          CONST EDK2_HANDOFF_LAYOUT *Layout,
                          VOID *Output, UINTN OutputCapacity);
+
+// A handoff built with EDK2_HANDOFF_LAYOUT_BOOT_ESP_PENDING: fills the boot-policy record's ESP GUID with esp (the ESP inside this boot's window) and seals the CRC again; with esp NULL or
+// all zero (the window holds no ESP) the INTERNAL target becomes AUTO and a loader path is dropped. False (nothing changed) for a handoff with no pending record.
+bool edk2_handoff_set_boot_esp(VOID *Handoff, CONST UINT8 Esp[16]);
 
 // The AIC register base and size as CPU physical addresses, read the way the producer reads them (arm-io/aic reg[0] plus the producer's fixed
 // 0x200000000 arm-io offset, an M5 constant: inventory A9). Size may be NULL. True on success: uefi_launch.c falls back to it when dl_aic_base cannot read the node.

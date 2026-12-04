@@ -16,7 +16,6 @@
 #include "nvme_med_guard.h"
 #include "nvme_med_wlog.h"
 #include "nvme_s1.h"
-#include "nvme_window_cfg.h"
 #include "obslot_boot_hw.h"
 #include "smp.h"
 #include "med_ram.h"
@@ -37,7 +36,7 @@ static bool g_busy;    /* nvme_med_busy as of the last locked call: the lock-fre
 static u64 g_serr_grace_end; /* CNTPCT_EL0 until which a further SError counts as the same incident as the first absorbed one; under g_lock */
 static bool g_hw_off;  /* a guest SError followed a hardware access of ours: no hardware call from here on; under g_lock */
 static u64 g_ticks_per_us;
-static bool g_window_ok;           /* med_window_check at the last prepare accepted the GPT (a no-write build's "ok (not enabled)" counts) */
+static bool g_window_ok;           /* the slot-derived window of the last prepare opened (a no-write build's "ok (not enabled)" counts) */
 static char g_window_reason[24] = "not prepared";
 #ifndef NVME_NO_WRITE
 static char g_wdis_why[24]; /* the window check's reason when it refused, for `monitor nvme` */
@@ -335,22 +334,8 @@ bool el2_nvme_med_prepare(const struct med_range *ram, u32 n_ram, const struct m
         c.idns = idns;
         c.shadow = shadow;
         c.shadow_pa = (u64)(uintptr_t)shadow;
-        {
-            struct med_window_cfg wc = {.first = NVME_WINDOW_FIRST,
-                                        .last = NVME_WINDOW_LAST,
-                                        .disk_guid = NVME_WINDOW_DISK_GUID,
-                                        .esp = NVME_WINDOW_ESP_GUID,
-                                        .win = NVME_WINDOW_WIN_GUID,
-                                        .msr = NVME_WINDOW_MSR_GUID,
-                                        .winre = NVME_WINDOW_WINRE_GUID,
-                                        .apple_digest = NVME_WINDOW_APPLE_DIGEST,
-                                        .apple_count = NVME_WINDOW_APPLE_COUNT,
-                                        .lba_bytes = c.lba_bytes};
-
-            wrc = nvme_s1_gpt_window(&wc, &w, &why);
-        }
-        /* shadow: the install slot's derive_window beside the old check, printed; the old check decides (dual build: both must agree) */
-        wrc = obslot_boot_hw_window("nvme-med", wrc, &why, &w, NULL, false, nsze, c.lba_bytes, idns);
+        /* the window is derive_window of the install slot on the live GPT (obslot_boot_hw_window): no compiled constant decides it */
+        wrc = obslot_boot_hw_window("nvme-med", &why, &w, NULL, nsze, c.lba_bytes, idns);
 #ifndef NVME_NO_WRITE
         if (wrc == 0 && nvme_s1_gpt_raw() && nvme_s1_gpt_view()) {
             g_wmap = (struct wlog_map){.v = nvme_s1_gpt_view(), .raw = nvme_s1_gpt_raw(), .nsze = nsze, .win_first = w.first, .win_last = w.last};

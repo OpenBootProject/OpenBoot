@@ -17,7 +17,6 @@
 #include "nvme.h"
 #include "nvme_med_guard.h"
 #include "nvme_s1.h"
-#include "nvme_window_cfg.h"
 #include "obslot_boot_hw.h"
 #include "string.h"
 #include "utils.h"
@@ -85,16 +84,7 @@ static void native_crc(u64 nsze, u32 lba_bytes)
 
 bool el2_ans_native_prepare(void)
 {
-    struct med_window_cfg wc = {.first = NVME_WINDOW_FIRST,
-                                .last = NVME_WINDOW_LAST,
-                                .disk_guid = NVME_WINDOW_DISK_GUID,
-                                .esp = NVME_WINDOW_ESP_GUID,
-                                .win = NVME_WINDOW_WIN_GUID,
-                                .msr = NVME_WINDOW_MSR_GUID,
-                                .winre = NVME_WINDOW_WINRE_GUID,
-                                .apple_digest = NVME_WINDOW_APPLE_DIGEST,
-                                .apple_count = NVME_WINDOW_APPLE_COUNT};
-    struct med_window w = {0};
+    struct med_window w = {0}, w2 = {0};
     struct ansn_info i = {0};
     const char *why = "";
     const u8 *idns = nvme_s1_idns_page();
@@ -137,52 +127,11 @@ bool el2_ans_native_prepare(void)
     nvme_s1_gpt_backup(&i.gpt_bak_first, &i.gpt_bak_last);
     memcpy(i.nguid, idns + 104, 16);
     memcpy(i.eui64, idns + 120, 8);
-    wc.lba_bytes = i.lba_bytes;
-    wrc = nvme_s1_gpt_window(&wc, &w, &why);
-#ifdef ANS_NATIVE_WINDOW_SCRATCH
-    if (wrc == 0) { /* the audit passed: the window becomes the scratch partition alone, found by its GUID at its known LBAs */
-        static const u8 guid[16] = NVME_WINDOW_SCRATCH_GUID;
-        const struct gpt_view *v = nvme_s1_gpt_view();
-        bool found = false;
-
-        for (u32 k = 0; v && k < GPT_MAX_ENTRIES; k++)
-            if (!memcmp(v->e[k].uniq, guid, 16) && v->e[k].first == NVME_WINDOW_SCRATCH_FIRST && v->e[k].last == NVME_WINDOW_SCRATCH_LAST)
-                found = true;
-        if (found) {
-            w.first = NVME_WINDOW_SCRATCH_FIRST;
-            w.last = NVME_WINDOW_SCRATCH_LAST;
-        } else {
-            wrc = -1;
-            why = "no scratch entry";
-        }
-    }
-#endif
-#ifndef ANS_NATIVE_WINDOW_SCRATCH
-    if (wrc == 0) { /* the Windows window plus the OBLLLOG partition (maintainer decision: our own log volume is writable): a second window, only for the entry found by GUID at its exact LBAs
-                     * after the whole-disk audit (which has already compared the digest of the Apple-set slots, OBLLLOG among them) */
-        static const u8 guid[16] = NVME_WINDOW_SCRATCH_GUID;
-        const struct gpt_view *v = nvme_s1_gpt_view();
-
-        for (u32 k = 0; v && k < GPT_MAX_ENTRIES; k++)
-            if (!memcmp(v->e[k].uniq, guid, 16) && v->e[k].first == NVME_WINDOW_SCRATCH_FIRST && v->e[k].last == NVME_WINDOW_SCRATCH_LAST &&
-                (NVME_WINDOW_SCRATCH_FIRST > w.last || NVME_WINDOW_SCRATCH_LAST < w.first)) { /* disjoint from the first window */
-                i.win2_first = NVME_WINDOW_SCRATCH_FIRST;
-                i.win2_last = NVME_WINDOW_SCRATCH_LAST;
-            }
-    }
-#endif
-    { /* shadow: the install slot's derive_window beside the old check, printed; the old check decides (dual build: both must agree) */
-        struct med_window ow2 = {.first = i.win2_first, .last = i.win2_last, .enabled = i.win2_last != 0};
-
-        wrc = obslot_boot_hw_window(
-#ifdef ANS_NATIVE_WINDOW_SCRATCH
-            "ans-native-scratch",
-#else
-            "ans-native",
-#endif
-            wrc, &why, &w, &ow2, true, nsze, i.lba_bytes, idns);
-        if (wrc != 0)
-            i.win2_first = i.win2_last = 0;
+    /* the window is derive_window of the install slot on the live GPT (obslot_boot_hw_window): no compiled constant decides it */
+    wrc = obslot_boot_hw_window("ans-native", &why, &w, &w2, nsze, i.lba_bytes, idns);
+    if (wrc == 0 && w2.enabled) {
+        i.win2_first = w2.first;
+        i.win2_last = w2.last;
     }
     if (wrc == 0) {
         i.win_first = w.first;
@@ -202,19 +151,13 @@ bool el2_ans_native_prepare(void)
     strncpy(g_why, wrc == 0 ? "ok" : why, sizeof(g_why) - 1);
     printf("ans-native: info nsze=0x%lx lba=%u tags=%u asc=0x%lx nvme=0x%lx sart=0x%lx dram-mask=0x%lx\n", i.nsze, i.lba_bytes, i.hw_tags, i.asc_pa, i.nvme_pa,
            i.sart_pa, i.asc_dram_mask);
-    if (wrc == 0)
-        printf("ans-native: window%s first=0x%lx last=0x%lx %s\n",
-#ifdef ANS_NATIVE_WINDOW_SCRATCH
-               " (scratch partition only)",
-#else
-               "",
-#endif
-               i.win_first, i.win_last,
-               (i.flags & ANSN_F_WRITE_ENABLED) ? "enabled" : "ok (not enabled: NO_WRITE build)");
-    if (wrc == 0 && i.win2_last)
-        printf("ans-native: window 2 (OBLLLOG) first=0x%lx last=0x%lx\n", i.win2_first, i.win2_last);
-    else
+    if (wrc == 0) {
+        printf("ans-native: window first=0x%lx last=0x%lx %s\n", i.win_first, i.win_last, (i.flags & ANSN_F_WRITE_ENABLED) ? "enabled" : "ok (not enabled: NO_WRITE build)");
+        if (i.win2_last)
+            printf("ans-native: window 2 (OBLLLOG) first=0x%lx last=0x%lx\n", i.win2_first, i.win2_last);
+    } else {
         printf("ans-native: window REFUSED %s: the drivers get no write window\n", why);
+    }
     return true;
 }
 

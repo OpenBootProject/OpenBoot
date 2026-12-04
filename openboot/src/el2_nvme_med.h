@@ -29,7 +29,7 @@
 bool el2_nvme_med_prepare(const struct med_range *ram, u32 n_ram, const struct med_range *resv, u32 n_resv);
 
 /* The window check of the last prepare: true when it accepted the GPT (a no-write build's "ok (not enabled)" counts), else false with the reason
- * (the first failed rule of med_window_check, or "off" when the mediator is off, or "not prepared"). */
+ * (the refusal reason of the slot decision, or "off" when the mediator is off, or "not prepared"). */
 bool el2_nvme_med_window_ok(const char **reason);
 
 /* Any vCPU. EL2_VGIC_NOT_MINE outside the window or for a load/store that cannot be decoded; EL2_VGIC_EMULATED once the register file answered and

@@ -221,9 +221,9 @@ void obslot_boot_latch(const struct med_window *win, const struct med_window *wi
 }
 #endif
 
-/* ---- shadow and dual ---- */
+/* ---- the window decision ---- */
 
-static void wres_from(struct obslot_wres *r, int rc, const char *why, const struct med_window *w, const struct med_window *w2, bool take2)
+static void wres_from(struct obslot_wres *r, int rc, const char *why, const struct med_window *w, const struct med_window *w2, const u8 *esp, const struct gpt_view *v)
 {
     memset(r, 0, sizeof *r);
     r->rc = rc ? -1 : 0;
@@ -234,71 +234,69 @@ static void wres_from(struct obslot_wres *r, int rc, const char *why, const stru
     }
     r->first = w->first;
     r->last = w->last;
-    if (take2 && w2 && w2->enabled) {
+    if (w2 && w2->enabled) {
         r->has2 = true;
         r->first2 = w2->first;
         r->last2 = w2->last;
     }
-}
+    if (esp)
+        memcpy(r->esp, esp, 16);
+    for (u32 i = 0; v && esp && i < GPT_MAX_ENTRIES; i++) { /* the number of the ESP in the array, for the `boot: internal` line */
+        static const u8 zero[16];
 
-static void shadow_verdict(struct obslot_shadow *out)
-{
-    if (!strcmp(out->newr.why, "slot-empty"))
-        out->verdict = "slot-empty";
-    else if (!strcmp(out->newr.why, "slot-readonly"))
-        out->verdict = "slot-readonly";
-    else if (out->oldr.rc && out->newr.rc)
-        out->verdict = "both-refused";
-    else if (out->newr.rc)
-        out->verdict = "new-refused";
-    else if (out->oldr.rc)
-        out->verdict = "old-refused";
-    else {
-        bool same = out->oldr.first == out->newr.first && out->oldr.last == out->newr.last;
-
-        if (same && out->old_has_win2)
-            same = out->oldr.has2 == out->newr.has2 && (!out->oldr.has2 || (out->oldr.first2 == out->newr.first2 && out->oldr.last2 == out->newr.last2));
-        out->verdict = same ? "agree" : "disagree";
+        if (memcmp(esp, zero, 16) && !memcmp(v->e[i].uniq, esp, 16)) {
+            r->esp_part = i + 1;
+            break;
+        }
     }
 }
 
-void obslot_shadow_eval(struct obslot_shadow *out, int old_rc, const char *old_why, const struct med_window *old_w, const struct med_window *old_w2,
-                        bool old_has_win2, const struct obslot_view *slot, enum obslot_src src, const struct gpt_view *v, const struct nvme_geom *g_,
-                        const u8 *vgid)
+static void window_verdict(struct obslot_window *out)
+{
+    if (!out->res.rc)
+        out->verdict = "ok";
+    else if (!strcmp(out->res.why, "slot-empty"))
+        out->verdict = "slot-empty";
+    else if (!strcmp(out->res.why, "slot-readonly"))
+        out->verdict = "slot-readonly";
+    else
+        out->verdict = "refused";
+}
+
+void obslot_window_eval(struct obslot_window *out, const struct obslot_view *slot, enum obslot_src src, const struct gpt_view *v, const struct nvme_geom *g_, const u8 *vgid)
 {
     struct med_window w = {0}, w2 = {0};
+    u8 esp[16] = {0};
     const char *why = "";
     int rc;
 
     memset(out, 0, sizeof *out);
-    out->old_has_win2 = old_has_win2;
     out->src = slot ? src : OBSLOT_SRC_NONE;
-    wres_from(&out->oldr, old_rc, old_why, old_w, old_w2, old_has_win2);
     if (!slot || !v || !g_) {
-        wres_from(&out->newr, -1, !slot ? "slot-empty" : "gpt-geometry", NULL, NULL, false);
+        wres_from(&out->res, -1, !slot ? "slot-empty" : "gpt-geometry", NULL, NULL, NULL, NULL);
     } else {
-        rc = derive_window(slot, v, g_, vgid, &w, &w2, NULL, &why);
-        wres_from(&out->newr, rc, why, &w, &w2, true);
+        rc = derive_window(slot, v, g_, vgid, &w, &w2, esp, &why);
+        wres_from(&out->res, rc, why, &w, &w2, esp, v);
     }
-    shadow_verdict(out);
+    window_verdict(out);
 }
 
-bool obslot_shadow_accept(struct obslot_shadow *s, const struct obslot_view *slot, const struct gpt_view *v, const struct nvme_geom *g_, const u8 *vgid, const u8 *nv,
-                          u32 nv_len)
+bool obslot_window_accept(struct obslot_window *s, const struct obslot_view *slot, const struct gpt_view *v, const struct nvme_geom *g_, const u8 *vgid, const u8 *nv, u32 nv_len)
 {
     struct med_window w = {0}, w2 = {0};
+    u8 esp[16] = {0};
     const char *why = "";
     u8 sha[32];
 
     s->accepted = false;
-    if (!slot || !v || !g_ || !vgid || !nv || !s->newr.rc || (strcmp(s->newr.why, "apple-count") && strcmp(s->newr.why, "apple-entries")))
+    if (!slot || !v || !g_ || !vgid || !nv || !s->res.rc || (strcmp(s->res.why, "apple-count") && strcmp(s->res.why, "apple-entries")))
         return false;
     memset(sha, 0, sizeof sha);
-    if (derive_window_live_apple(slot, v, g_, vgid, &w, &w2, NULL, &why, sha) != 0 || !apple_accept_ok(sha, slot->install_id, nv, nv_len))
+    if (derive_window_live_apple(slot, v, g_, vgid, &w, &w2, esp, &why, sha) != 0 || !apple_accept_ok(sha, slot->install_id, nv, nv_len))
         return false;
-    wres_from(&s->newr, 0, "", &w, &w2, true);
+    wres_from(&s->res, 0, "", &w, &w2, esp, v);
     s->accepted = true;
-    shadow_verdict(s);
+    window_verdict(s);
     return true;
 }
 
@@ -311,65 +309,54 @@ static u32 wtext(char *buf, u32 max, const struct obslot_wres *r)
     return (u32)snprintf(buf, max, "%lu-%lu", r->first, r->last);
 }
 
-u32 obslot_shadow_format(char *buf, u32 max, const struct obslot_shadow *s, const char *path)
+u32 obslot_window_format(char *buf, u32 max, const struct obslot_window *s, const char *path)
 {
     u32 n = 0;
 
     if (!max)
         return 0;
-    n += (u32)snprintf(buf + n, max - n, "shadow: window old=");
+    n += (u32)snprintf(buf + n, max - n, "slot: window=");
     if (n < max)
-        n += wtext(buf + n, max - n, &s->oldr);
-    if (n < max)
-        n += (u32)snprintf(buf + n, max - n, " new=");
-    if (n < max)
-        n += wtext(buf + n, max - n, &s->newr);
+        n += wtext(buf + n, max - n, &s->res);
     if (n < max)
         n += (u32)snprintf(buf + n, max - n, " verdict=%s src=%s path=%s\n", s->verdict, obslot_src_name(s->src), path);
     return n < max ? n : max - 1;
 }
 
-bool obslot_dual_decide(const struct obslot_shadow *s, struct med_window *win, struct med_window *win2, char *why, u32 whymax)
+bool obslot_window_decide(const struct obslot_window *s, struct med_window *win, struct med_window *win2, char *why, u32 whymax)
 {
     memset(win, 0, sizeof *win);
     memset(win2, 0, sizeof *win2);
     if (whymax)
         why[0] = 0;
     if (s->src != OBSLOT_SRC_MEASURED && s->src != OBSLOT_SRC_PARENT) {
-        snprintf(why, whymax, "refused old=%s|new=%s", s->oldr.rc ? s->oldr.why : "ok", s->src == OBSLOT_SRC_SIDELOAD_SHADOW ? "not-authoritative" : s->newr.why);
+        snprintf(why, whymax, "refused %s", s->src == OBSLOT_SRC_SIDELOAD_SHADOW ? "not-authoritative" : s->res.rc ? s->res.why : "no-slot");
         return false;
     }
-    if (s->oldr.rc || s->newr.rc) {
-        snprintf(why, whymax, "refused old=%s|new=%s", s->oldr.rc ? s->oldr.why : "ok", s->newr.rc ? s->newr.why : "ok");
-        return false;
-    }
-    if (strcmp(s->verdict, "agree")) {
-        snprintf(why, whymax, "DIFFER old=%lu-%lu new=%lu-%lu", s->oldr.first, s->oldr.last, s->newr.first, s->newr.last);
+    if (s->res.rc) {
+        snprintf(why, whymax, "refused %s", s->res.why);
         return false;
     }
     win->enabled = true;
-    win->first = s->newr.first;
-    win->last = s->newr.last;
-    if (s->newr.has2) {
+    win->first = s->res.first;
+    win->last = s->res.last;
+    if (s->res.has2) {
         win2->enabled = true;
-        win2->first = s->newr.first2;
-        win2->last = s->newr.last2;
+        win2->first = s->res.first2;
+        win2->last = s->res.last2;
     }
     return true;
 }
 
-u32 obslot_dual_format(char *buf, u32 max, const struct obslot_shadow *s, bool opened)
+u32 obslot_window_banner(char *buf, u32 max, const struct obslot_window *s, bool opened)
 {
     u32 n;
 
     if (!max)
         return 0;
-    n = (u32)snprintf(buf, max, "nvme: dual old=%s new=%s window=", s->oldr.rc ? s->oldr.why : "ok", s->newr.rc ? s->newr.why : "ok");
-    if (n < max) {
-        if (opened)
-            n += (u32)snprintf(buf + n, max - n, "%lu-%lu\n", s->newr.first, s->newr.last);
-        else
-            n += (u32)snprintf(buf + n, max - n, "refused\n");
-    }
+    if (opened)
+        n = (u32)snprintf(buf, max, "nvme: slot window=%lu-%lu\n", s->res.first, s->res.last);
+    else
+        n = (u32)snprintf(buf, max, "nvme: slot window=refused %s\n", s->res.rc ? s->res.why : "not-authoritative");
     return n < max ? n : max - 1;
 }

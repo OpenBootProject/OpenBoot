@@ -29,9 +29,11 @@ static bool g_accept_set;
 static bool g_init;
 static u8 g_vgid[16];
 static bool g_vgid_ok;
-#if OB_DUAL_ENFORCE
-static char g_dual_why[80];
-#endif
+static char g_win_why[80];
+static u32 g_win_esp_part; /* its number in the live partition array */
+static u8 g_win_esp[16];   /* the ESP inside the derived window (derive's esp_out) of this boot's decision, zero when none */
+static bool g_win_open;    /* this boot's decision opened a window */
+static bool g_win_decided; /* obslot_boot_hw_window ran in this boot */
 
 static u8 *fwd_rec_page(void)
 {
@@ -112,14 +114,15 @@ void obslot_boot_hw_forward(void)
     printf("sideload: slot forward: %s\n", n ? "the install slot is left for the next image" : "no authoritative slot to leave");
 }
 
-int obslot_boot_hw_window(const char *path, int old_rc, const char **why, struct med_window *w, struct med_window *w2, bool old_has_win2, u64 nsze, u32 lba_bytes,
-                          const u8 *idns)
+int obslot_boot_hw_window(const char *path, const char **why, struct med_window *w, struct med_window *w2, u64 nsze, u32 lba_bytes, const u8 *idns)
 {
-    struct obslot_shadow sh;
+    struct obslot_window sh;
     struct nvme_geom geo;
     enum obslot_src src;
     const struct obslot_view *slot;
+    struct med_window dw, dw2;
     char line[200];
+    bool open;
 
     obslot_boot_hw_init();
     slot = obslot_boot_shadow_view(&src);
@@ -140,43 +143,60 @@ int obslot_boot_hw_window(const char *path, int old_rc, const char **why, struct
 
         ob_menu_accept_eval(&g_accept, aslot, nvme_s1_gpt_view(), &geo, g_vgid_ok ? g_vgid : NULL, have_nv ? nv : NULL, sizeof nv);
         g_accept_set = true;
-        obslot_shadow_eval(&sh, old_rc, old_rc ? *why : "", old_rc ? NULL : w, old_rc ? NULL : w2, old_has_win2, slot, src, nvme_s1_gpt_view(), &geo,
-                       g_vgid_ok ? g_vgid : NULL);
+        obslot_window_eval(&sh, slot, src, nvme_s1_gpt_view(), &geo, g_vgid_ok ? g_vgid : NULL);
         if (have_nv && aslot)
-            obslot_shadow_accept(&sh, aslot, nvme_s1_gpt_view(), &geo, g_vgid_ok ? g_vgid : NULL, nv, sizeof nv);
+            obslot_window_accept(&sh, aslot, nvme_s1_gpt_view(), &geo, g_vgid_ok ? g_vgid : NULL, nv, sizeof nv);
     }
     if (g_accept.state != OBAC_NONE)
         printf("accept: %s why=%s diffs=%d\n", g_accept.state == OBAC_OFFER ? "offer" : g_accept.state == OBAC_ACCEPTED ? "accepted" : "not-offered", g_accept.why, g_accept.ndiff);
-    obslot_shadow_format(line, sizeof line, &sh, path);
+    obslot_window_format(line, sizeof line, &sh, path);
     printf("%s", line);
-#if OB_DUAL_ENFORCE
-    {
-        struct med_window dw, dw2;
-        char dwhy[64];
-        bool open = obslot_dual_decide(&sh, &dw, &dw2, dwhy, sizeof dwhy);
-
-        obslot_dual_format(line, sizeof line, &sh, open);
-        printf("%s", line);
-        if (open) {
-            obslot_boot_latch(&dw, &dw2);
-        } else {
-            printf("dual: %s\n", dwhy);
-            snprintf(g_dual_why, sizeof g_dual_why, "dual: %s", dwhy);
-            *why = g_dual_why;
-            memset(w, 0, sizeof *w);
-            if (w2)
-                memset(w2, 0, sizeof *w2);
-            obslot_boot_latch(NULL, NULL);
-            return -1;
-        }
-        return old_rc;
-    }
-#else
+    open = obslot_window_decide(&sh, &dw, &dw2, g_win_why, sizeof g_win_why);
+    obslot_window_banner(line, sizeof line, &sh, open);
+    printf("%s", line);
+    memset(w, 0, sizeof *w);
+    if (w2)
+        memset(w2, 0, sizeof *w2);
+    g_win_open = open;
+    g_win_decided = true;
+    memset(g_win_esp, 0, sizeof g_win_esp);
+    g_win_esp_part = 0;
+    if (!open) {
+        *why = g_win_why;
 #ifndef NVME_NO_WRITE
-    obslot_boot_latch(old_rc ? NULL : w, old_rc ? NULL : w2); /* shadow: the latch holds the old check's window; nothing asks it unless NVME_WLATCH=1 */
+        obslot_boot_latch(NULL, NULL);
 #endif
-    return old_rc;
+        return -1;
+    }
+    *w = dw;
+    if (w2)
+        *w2 = dw2;
+    memcpy(g_win_esp, sh.res.esp, 16);
+    g_win_esp_part = sh.res.esp_part;
+#ifndef NVME_NO_WRITE
+    obslot_boot_latch(&dw, &dw2); /* the window that stands: nothing asks the latch unless NVME_WLATCH=1 */
 #endif
+    return 0;
+}
+
+u32 obslot_boot_hw_window_esp_part(void)
+{
+    return g_win_open ? g_win_esp_part : 0;
+}
+
+bool obslot_boot_hw_window_decided(void)
+{
+    return g_win_decided;
+}
+
+bool obslot_boot_hw_window_esp(u8 esp[16])
+{
+    static const u8 zero[16] = {0};
+
+    if (!g_win_open || !memcmp(g_win_esp, zero, 16))
+        return false;
+    memcpy(esp, g_win_esp, 16);
+    return true;
 }
 
 const struct ob_accept *obslot_boot_hw_accept(void)

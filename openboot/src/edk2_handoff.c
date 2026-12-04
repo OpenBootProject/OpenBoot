@@ -13,7 +13,6 @@
 #include "el2_guest_cfg.h"
 #include "cpuspeed.h"
 #include "dbg/dbg_region.h"
-#include "nvme_window_cfg.h"
 #include <string.h>
 #include <stdio.h>
 
@@ -293,6 +292,14 @@ static UINT32 handoff_crc_update(UINT32 crc, CONST UINT8 *data, UINTN size)
             crc = (crc >> 1) ^ (0xedb88320U & (0U - (crc & 1U)));
     }
     return ~crc;
+}
+
+/* the CRC of the whole handoff: the core up to the field, then everything behind the core */
+static void handoff_seal(OPENBOOT_UEFI_HANDOFF *core)
+{
+    core->HandoffCrc32 = 0;
+    core->HandoffCrc32 = handoff_crc_update(~0U, (CONST UINT8 *)core, OFFSET_OF(OPENBOOT_UEFI_HANDOFF, HandoffCrc32));
+    core->HandoffCrc32 = handoff_crc_update(core->HandoffCrc32, (CONST UINT8 *)(core + 1), core->TotalSize - sizeof(*core));
 }
 
 static bool emit(VOID *output, UINTN capacity, UINTN *offset, CONST VOID *record, UINTN size)
@@ -1178,15 +1185,13 @@ static bool produce_bootpolicy(CONST OPENBOOT_UEFI_HANDOFF *core, CONST EDK2_HAN
     extension.Version = OPENBOOT_BOOTPOLICY_VERSION;
     extension.Target = layout->BootTarget;
     memcpy(&extension.EspGuid, layout->BootEspGuid, sizeof(extension.EspGuid));
-#ifndef NVME_WINDOW_CFG_SET
-    if (extension.Target == OPENBOOT_BOOT_TARGET_INTERNAL)
-        extension.Target = OPENBOOT_BOOT_TARGET_AUTO;
-#endif
-    /* the validator's rule: INTERNAL names an ESP */
+    /* the validator's rule: INTERNAL names an ESP. The ESP of the internal Windows is found in this boot's slot-derived window, which is decided after the handoff is
+     * built: with EDK2_HANDOFF_LAYOUT_BOOT_ESP_PENDING the record is written with a zero GUID and edk2_handoff_set_boot_esp fills it (or downgrades the target to AUTO)
+     * before the launch; a handoff that was never patched is refused by the validator. */
     if (extension.Target == OPENBOOT_BOOT_TARGET_INTERNAL) {
         static const UINT8 zero[sizeof(extension.EspGuid)];
 
-        if (!memcmp(&extension.EspGuid, zero, sizeof(zero)))
+        if (!memcmp(&extension.EspGuid, zero, sizeof(zero)) && !(layout->Flags & EDK2_HANDOFF_LAYOUT_BOOT_ESP_PENDING))
             return false;
     }
     /* the loader path of the chosen entry: validated here as the firmware's handoff validator will (it needs a named volume and a target that starts one) */
@@ -1196,7 +1201,9 @@ static bool produce_bootpolicy(CONST OPENBOOT_UEFI_HANDOFF *core, CONST EDK2_HAN
         while (length < sizeof(layout->BootLoader) && layout->BootLoader[length])
             length++;
         if (length >= sizeof(extension.LoaderPath) || !OpenBootLoaderPathValid(layout->BootLoader, (unsigned)length) ||
-            extension.Target == OPENBOOT_BOOT_TARGET_MENU || !memcmp(&extension.EspGuid, (const UINT8[16]){0}, sizeof(extension.EspGuid)))
+            extension.Target == OPENBOOT_BOOT_TARGET_MENU ||
+            (!memcmp(&extension.EspGuid, (const UINT8[16]){0}, sizeof(extension.EspGuid)) &&
+             !(extension.Target == OPENBOOT_BOOT_TARGET_INTERNAL && (layout->Flags & EDK2_HANDOFF_LAYOUT_BOOT_ESP_PENDING))))
             return false;
         memcpy(extension.LoaderPath, layout->BootLoader, length);
         extension.Flags |= OPENBOOT_BOOTPOLICY_F_LOADER;
@@ -1682,11 +1689,39 @@ INT32 edk2_handoff_build(CONST VOID *Adt, UINTN AdtSize,
         return HANDOFF_ERROR;
     if (offset != core->TotalSize)
         return HANDOFF_ERROR;
-    core->HandoffCrc32 = 0;
-    core->HandoffCrc32 = handoff_crc_update(~0U, (CONST UINT8 *)core,
-                                             OFFSET_OF(OPENBOOT_UEFI_HANDOFF, HandoffCrc32));
-    core->HandoffCrc32 = handoff_crc_update(core->HandoffCrc32,
-                                             (CONST UINT8 *)(core + 1),
-                                             core->TotalSize - sizeof(*core));
+    handoff_seal(core);
     return 0;
+}
+
+bool edk2_handoff_set_boot_esp(VOID *handoff, CONST UINT8 esp[16])
+{
+    OPENBOOT_UEFI_HANDOFF *core = handoff;
+    static const UINT8 zero[16];
+    UINTN offset = sizeof(*core);
+
+    if (!core || core->TotalSize < sizeof(*core) || core->TotalSize > OPENBOOT_HANDOFF_MAX_TOTAL_SIZE)
+        return false;
+    while (offset + sizeof(OPENBOOT_EXTENSION_HEADER) <= core->TotalSize) {
+        OPENBOOT_EXTENSION_HEADER *header = (OPENBOOT_EXTENSION_HEADER *)((UINT8 *)core + offset);
+
+        if (header->Size < sizeof(*header) || (header->Size & 7) || header->Size > core->TotalSize - offset)
+            return false;
+        if (header->Type == OPENBOOT_EXT_BOOTPOLICY) {
+            OPENBOOT_BOOTPOLICY_EXTENSION *policy = (OPENBOOT_BOOTPOLICY_EXTENSION *)header;
+
+            if (header->Size != sizeof(*policy) || policy->Target != OPENBOOT_BOOT_TARGET_INTERNAL || memcmp(&policy->EspGuid, zero, sizeof(zero)))
+                return false; /* not a pending record: nothing to fill */
+            if (esp && memcmp(esp, zero, sizeof(zero))) {
+                memcpy(&policy->EspGuid, esp, sizeof(policy->EspGuid));
+            } else { /* no ESP in this boot's window: nothing names an internal volume, the firmware ranks as for AUTO, with no loader path (it needs a named volume) */
+                policy->Target = OPENBOOT_BOOT_TARGET_AUTO;
+                policy->Flags &= ~OPENBOOT_BOOTPOLICY_F_LOADER;
+                memset(policy->LoaderPath, 0, sizeof(policy->LoaderPath));
+            }
+            handoff_seal(core);
+            return true;
+        }
+        offset += header->Size;
+    }
+    return false;
 }

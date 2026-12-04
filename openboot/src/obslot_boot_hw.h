@@ -8,15 +8,8 @@
 
 #include "types.h"
 #include "nvme_med_guard.h"
-#ifndef DBG_HOST
-#include "dbg/dbg_config.h" /* OB_DUAL_ENFORCE */
-#endif
 
 struct ob_accept;
-
-#ifndef OB_DUAL_ENFORCE
-#define OB_DUAL_ENFORCE 0
-#endif
 
 /* where the forward record lies in the boot-args page: behind the sideload handover record (SL_REC_OFF + SL_REC_SIZE = 0x3f40) */
 #define OBSLOT_FWD_REC_OFF 0x3f80u
@@ -28,16 +21,25 @@ void obslot_boot_hw_init(void);
  * a zero record when there is nothing to leave. */
 void obslot_boot_hw_forward(void);
 
-/* The one call of a window prepare path, after the old check (and its second window, if the path has one) ran. old_rc 0: *w (and *w2) the old window; else *why the old
- * reason. Prints the `shadow:` line. In a write build it hands the window that stands to the latch (obslot_boot_latch). Shadow build (default): returns old_rc, changes
- * nothing. Dual build (OB_DUAL_ENFORCE=1): returns -1 with *w, *w2 disabled and *why = "dual: ..." unless the slot and the old check agree on an authoritative slot.
- * path: "nvme-med" or "ans-native". idns: the Identify Namespace page (NGUID at +104, EUI-64 at +120). */
-int obslot_boot_hw_window(const char *path, int old_rc, const char **why, struct med_window *w, struct med_window *w2, bool old_has_win2, u64 nsze, u32 lba_bytes,
-                          const u8 *idns);
+/* The one call of a window prepare path, after S1 read the GPT: derive_window of the authoritative slot on the live disk (obslot_window_*), the stored accept digest
+ * included. Prints the `slot: window=` line and the `nvme: slot window=` banner. 0: *w (and *w2, disabled when the slot names no second window) is the window, and in a write
+ * build it is handed to the latch (obslot_boot_latch). -1: nothing opens (no slot, a slot of another install or disk, a changed Apple set, a sideload-shadow slot...):
+ * *w and *w2 are disabled and *why names the reason. path: "nvme-med" or "ans-native". idns: the Identify Namespace page (NGUID at +104, EUI-64 at +120). w2 may be NULL. */
+int obslot_boot_hw_window(const char *path, const char **why, struct med_window *w, struct med_window *w2, u64 nsze, u32 lba_bytes, const u8 *idns);
+
+/* true once obslot_boot_hw_window has run in this boot (the window and its ESP are then known, or refused). */
+bool obslot_boot_hw_window_decided(void);
+
+/* The 1-based number of that ESP in the live partition array (0: none). */
+u32 obslot_boot_hw_window_esp_part(void);
+
+/* The unique GUID of the ESP inside this boot's window (derive_window's esp_out): true with it in esp when the decision opened a window and the area holds an ESP. This is
+ * the only source of the internal Windows ESP: nothing about it is compiled in. */
+bool obslot_boot_hw_window_esp(u8 esp[16]);
 
 /* The Apple-entry accept state of the last window decision (ob_menu_accept_eval on the live GPT S1 read, the stored ob-apple-accept read once): what the menu shows when
- * the launch of the internal system was refused. NULL before any window decision. The stored digest also feeds that same decision (obslot_shadow_accept): the next boot
- * after an accept opens the slot's window, and the old check, while it exists, must still agree in a dual build. */
+ * the launch of the internal system was refused. NULL before any window decision. The stored digest also feeds that same decision (obslot_window_accept): the next boot
+ * after an accept opens the slot's window. */
 const struct ob_accept *obslot_boot_hw_accept(void);
 
 #endif

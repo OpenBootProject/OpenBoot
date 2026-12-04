@@ -36,9 +36,10 @@ struct ob_settings {
     u32 generation;                           /* the bank header's generation (0 when the header did not parse) */
     u32 present;                              /* present records walked, of every GUID */
     bool autoboot;
-    bool has_default;                         /* ob-default holds a usable value: esp:<GUID> or macos */
+    bool has_default;                         /* ob-default holds a usable value: esp:<GUID>, internal or macos */
+    bool default_internal;                    /* the default is the internal Windows entry, whose ESP is not stored: the firmware finds it in the slot-derived window at boot; default_esp is then zero */
     bool default_macos;                       /* the default is the macOS entry (owner override 2026-11-11); default_esp is then zero */
-    u8 default_esp[16];                       /* GPT on-disk byte order, as NVME_WINDOW_ESP_GUID */
+    u8 default_esp[16];                       /* GPT on-disk byte order */
     u8 default_loader[87];                    /* ob-default's ":<path>", a COPY (the bank buffer is rewritten by the next commit; OB_NV_VALUE_MAX does not hold it); valid
                                                * (OpenBootLoaderPath.h, at most OPENBOOT_LOADER_PATH_CHARS = 86 characters), not NUL terminated */
     u8 default_loader_len;                    /* 0: no path */

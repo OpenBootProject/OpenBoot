@@ -8,12 +8,11 @@
  *   parent    a sideloaded boot: the slot the image that sideloaded this one holds (measured, or itself from its parent), passed through the
  *             forward record and the bytes the parent left in the debug region, verified here (record CRC, sha256 of the bytes, obslot_parse).
  *   none      anything else: the slot is empty, bad, or this image was sideloaded and its parent had none. Read-only.
- * A sideloaded image never supplies its own slot. A valid slot in its own package feeds the shadow print only (src=sideload-shadow, a way to
+ * A sideloaded image never supplies its own slot. A valid slot in its own package feeds the printed line only (src=sideload-shadow, a way to
  * exercise derive_window on hardware with a development image); obslot_boot_get() never returns it, nothing is latched from it and it is never forwarded.
  *
- * Shadow mode: the old compiled-constant check keeps deciding. obslot_shadow_eval runs derive_window beside it and obslot_shadow_format makes the one
- * line `shadow: window old=<w> new=<w> verdict=<v> src=<s> path=<p>`. Dual enforcement (a later object, compiled out unless OB_DUAL_ENFORCE=1) uses the
- * same evaluation: obslot_dual_decide opens a window only when the old check and the slot agree and the slot is authoritative. */
+ * The window is derive_window of the authoritative slot on the live disk, and nothing else: obslot_window_eval evaluates it, obslot_window_format makes the one
+ * line `slot: window=<w> verdict=<v> src=<s> path=<p>`, obslot_window_decide opens it only for an authoritative slot. No window constant is compiled in. */
 
 #ifndef OBSLOT_BOOT_H
 #define OBSLOT_BOOT_H
@@ -23,7 +22,7 @@
 #include "nvme_med_guard.h"
 #include "obslot.h"
 #ifndef DBG_HOST
-#include "dbg/dbg_config.h" /* NVME_NO_WRITE, OB_DUAL_ENFORCE come from build/dbg_cfg.h */
+#include "dbg/dbg_config.h" /* NVME_NO_WRITE comes from build/dbg_cfg.h */
 #endif
 #ifndef OB_GATE_IGNORE_PARENT_SLOT
 #define OB_GATE_IGNORE_PARENT_SLOT 0 /* gate image only (Makefile): a sideloaded child discards the parent's forwarded slot, so the slot is empty and the latch never opens */
@@ -65,7 +64,7 @@ bool obslot_boot_done(void);
 /* The authoritative slot (src measured or parent), NULL for none and for a sideload-shadow slot. */
 const struct obslot_view *obslot_boot_get(void);
 enum obslot_src obslot_boot_src(void);
-/* What the shadow compare reads: the authoritative slot, else a sideload-shadow slot, else NULL. *src says which. */
+/* What the window decision reads: the authoritative slot, else a sideload-shadow slot, else NULL. *src says which. */
 const struct obslot_view *obslot_boot_shadow_view(enum obslot_src *src);
 /* The one or two console lines of init (each ends in \n):
  *   obslot: empty src=none | obslot: bad <slot-...> src=none | obslot: none (sideloaded, no parent slot) src=none
@@ -83,50 +82,47 @@ void obslot_boot_reset_for_test(void);
 #endif
 
 /* ---- the latch ----
- * The only caller of nvme_wlatch_set (check_nvme_nowrite.sh rule 7a). Write builds only: a NVME_NO_WRITE image carries no latch object. In shadow
- * mode it is given the old check's window (behaviour as before); a NULL or disabled window latches empty. */
+ * The only caller of nvme_wlatch_set (check_nvme_nowrite.sh rule 7a). Write builds only: a NVME_NO_WRITE image carries no latch object. A NULL or disabled window latches empty. */
 #if defined(DBG_HOST) || !defined(NVME_NO_WRITE)
 void obslot_boot_latch(const struct med_window *win, const struct med_window *win2);
 #endif
 
-/* ---- shadow and dual ---- */
+/* ---- the window decision ----
+ * The write window is derive_window of the authoritative slot on the live disk and nothing else (no compiled constants). */
 struct obslot_wres {
     int rc;                 /* 0 a window, -1 refused */
-    char why[28];           /* the refusal reason (a derive reason name or the old check's text), empty for a window */
+    char why[28];           /* the refusal reason (a derive reason name), empty for a window */
     u64 first, last;        /* the window */
     bool has2;
-    u64 first2, last2;      /* the second window (OBLLLOG), only when has2 */
+    u64 first2, last2;      /* the second window (the log volume), only when has2 */
+    u8 esp[16];             /* the unique GUID of the ESP inside the window (derive_window's esp_out), zero when there is none or no window */
+    u32 esp_part;           /* its 1-based number in the live partition array, 0 when there is no ESP */
 };
 
-struct obslot_shadow {
-    struct obslot_wres oldr, newr;
-    enum obslot_src src;    /* where the slot of newr came from, none when there was no slot */
-    bool old_has_win2;      /* the old path of this image has a second window at all (ans-native yes, the mediator no): win2 is judged only then */
-    bool accepted;          /* the slot refused only on the Apple set and the stored accept digest (this install, this live set) opened the live window (obslot_shadow_accept) */
-    const char *verdict;    /* agree | disagree | slot-empty | slot-readonly | both-refused | new-refused | old-refused */
+struct obslot_window {
+    struct obslot_wres res;
+    enum obslot_src src;    /* where the slot came from, none when there was no slot */
+    bool accepted;          /* the slot refused only on the Apple set and the stored accept digest (this install, this live set) opened the live window (obslot_window_accept) */
+    const char *verdict;    /* ok | slot-empty | slot-readonly | refused */
 };
 
-/* old_*: the old check's result (rc 0 with old_w, old_w2 NULL or disabled for none). slot may be NULL (no slot: new = refused slot-empty). v, g and
- * vgid are the live disk and /chosen (vgid NULL: refused slot-vgid). The pure derive_window does the rest. */
-void obslot_shadow_eval(struct obslot_shadow *out, int old_rc, const char *old_why, const struct med_window *old_w, const struct med_window *old_w2,
-                        bool old_has_win2, const struct obslot_view *slot, enum obslot_src src, const struct gpt_view *v, const struct nvme_geom *g,
+/* slot may be NULL (no slot: refused slot-empty). v, g and vgid are the live disk and /chosen (vgid NULL: refused slot-vgid). The pure derive_window does the rest. */
+void obslot_window_eval(struct obslot_window *out, const struct obslot_view *slot, enum obslot_src src, const struct gpt_view *v, const struct nvme_geom *g,
                         const u8 *vgid);
-/* The accept path (ob-apple-accept, installer plan 3.2). After obslot_shadow_eval: when the slot refused only on the Apple set (apple-count / apple-entries), every other
- * rule passes on the live disk (derive_window_live_apple) and nv (nv_len bytes, NULL when nothing is stored) is exactly "OBACC1" || install_id || live digest, newr becomes the
- * live window (the slot's area and log entry) and s->accepted is set. Any other state, a digest of another live set and an install id of another install change nothing. In a
- * dual build the old check still has to agree. */
-bool obslot_shadow_accept(struct obslot_shadow *s, const struct obslot_view *slot, const struct gpt_view *v, const struct nvme_geom *g, const u8 *vgid, const u8 *nv,
+/* The accept path (ob-apple-accept, installer plan 3.2). After obslot_window_eval: when the slot refused only on the Apple set (apple-count / apple-entries), every other
+ * rule passes on the live disk (derive_window_live_apple) and nv (nv_len bytes, NULL when nothing is stored) is exactly "OBACC1" || install_id || live digest, res becomes the
+ * live window (the slot's area and log entry) and s->accepted is set. Any other state, a digest of another live set and an install id of another install change nothing. */
+bool obslot_window_accept(struct obslot_window *s, const struct obslot_view *slot, const struct gpt_view *v, const struct nvme_geom *g, const u8 *vgid, const u8 *nv,
                           u32 nv_len);
 
-/* `shadow: window old=<w> new=<w> verdict=<v> src=<s> path=<path>\n`; w is `<first>-<last>[+<first2>-<last2>]` in decimal LBAs or `refused:<why>`. Returns the length. */
-u32 obslot_shadow_format(char *buf, u32 max, const struct obslot_shadow *s, const char *path);
+/* `slot: window=<w> verdict=<v> src=<s> path=<path>\n`; w is `<first>-<last>[+<first2>-<last2>]` in decimal LBAs or `refused:<why>`. Returns the length. */
+u32 obslot_window_format(char *buf, u32 max, const struct obslot_window *s, const char *path);
 
-/* Dual enforcement. true: *win and *win2 are the window to open (the old check's own, equal to the slot's). false: nothing opens; *win and *win2 are
- * the disabled state, why holds `DIFFER <detail>` or `refused old=<why>|new=<why>` for the `dual:` line. A slot that is not authoritative
- * (src none or sideload-shadow) never opens anything. */
-bool obslot_dual_decide(const struct obslot_shadow *s, struct med_window *win, struct med_window *win2, char *why, u32 whymax);
-/* `nvme: dual old=<ok|why> new=<ok|why> window=<f>-<l>|refused\n` */
-u32 obslot_dual_format(char *buf, u32 max, const struct obslot_shadow *s, bool opened);
+/* true: *win and *win2 are the window to open (the slot's, as derive_window gave it). false: nothing opens; *win and *win2 are the disabled state and why holds
+ * `refused <reason>`. A slot that is not authoritative (src none or sideload-shadow) never opens anything. */
+bool obslot_window_decide(const struct obslot_window *s, struct med_window *win, struct med_window *win2, char *why, u32 whymax);
+/* `nvme: slot window=<f>-<l>\n` or `nvme: slot window=refused <why>\n` */
+u32 obslot_window_banner(char *buf, u32 max, const struct obslot_window *s, bool opened);
 
 /* The bytes readable at a package's slot region: what its header claims (slot_size), never more than the region (an over-read is never made). */
 static inline u64 obslot_own_avail(u32 hdr_slot_size)

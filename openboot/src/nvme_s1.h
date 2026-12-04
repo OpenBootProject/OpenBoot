@@ -171,11 +171,6 @@ const u8 *nvme_s1_idns_page(void);
 /* The controller's NN (Identify Controller bytes 516..519) as S1 read it; 0 when not read. Informational: the namespace table prints it, derive_window does not use it. */
 u32 nvme_s1_nn(void);
 
-struct med_window_cfg;
-struct med_window;
-/* med_window_check on the GPT view S1 read (both copies); -1 with reason "no-gpt" when S1 read none. */
-int nvme_s1_gpt_window(const struct med_window_cfg *c, struct med_window *w, const char **reason);
-
 struct gpt_view;
 /* The GPT view S1 read (both copies), or NULL when S1 read none: the write classifier maps LBAs to entries with it. */
 const struct gpt_view *nvme_s1_gpt_view(void);

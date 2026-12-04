@@ -15,7 +15,6 @@
 #include "edk2_handoff.h"
 #include "boot_fail.h"
 #include "boot_policy.h"
-#include "nvme_window_cfg.h"
 #include "fd_embed.h"
 #include "ob_cmdline.h"
 #include "ob_menu.h"
@@ -534,13 +533,48 @@ static int uefi_prepare_once(u64 fd_base, u64 fd_size, u64 entry, u64 fv_base, u
  * while another runs is refused, so the outer one keeps its reservation and its stack. */
 static bool g_preparing;
 
-/* INTERNAL is only honoured with an audited disk window (the vANS window of NVME_MED, or the native info page of ANS_NATIVE) and a configured ESP GUID (nvme_window_cfg.h): tests/dbg_host/check_boot_window.sh proves this
- * unit sees both macros, the way the firmware build does. */
-#if (defined(NVME_MED) || defined(ANS_NATIVE)) && defined(NVME_WINDOW_CFG_SET)
-#define BOOT_HAVE_WINDOW true
+/* The build can serve a disk window at all (the vANS of NVME_MED, or the native info page of ANS_NATIVE). Whether this boot HAS one, and which ESP is in it, is decided per boot by
+ * the install slot (obslot_boot_hw_window: derive_window on the live GPT) once S1 has read the disk; nothing about the disk is compiled in. tests/dbg_host/check_boot_window.sh proves
+ * this unit sees the macros, the way the firmware build does. */
+#if defined(NVME_MED) || defined(ANS_NATIVE)
+#define BOOT_CAN_WINDOW true
 #else
-#define BOOT_HAVE_WINDOW false
+#define BOOT_CAN_WINDOW false
 #endif
+
+/* INTERNAL is only honoured with a window this boot's slot opened and an ESP found inside it: decided at run time, true only after the window decision of this boot */
+static bool boot_have_window(void)
+{
+    u8 esp[16];
+
+    return BOOT_CAN_WINDOW && obslot_boot_hw_window_esp(esp);
+}
+
+/* The boot-policy record of the handoff built last names an INTERNAL target whose ESP was not known when it was built: filled (or downgraded) when the window decision is made */
+static bool g_esp_pending;
+static bool g_layout_internal; /* the target of the last layout was INTERNAL: the launch needs an ESP in the window */
+
+static void boot_esp_settle(void)
+{
+    u8 esp[16];
+    bool found = boot_have_window() && obslot_boot_hw_window_esp(esp);
+
+    if (g_esp_pending) {
+        g_esp_pending = false;
+        edk2_handoff_set_boot_esp(g_handoff, found ? esp : NULL);
+    }
+    if (!g_layout_internal)
+        return;
+    if (found) {
+        char g[37];
+
+        ob_guid_to_text(esp, g);
+        /* the line the host tools learn the ESP from (tools/hw-run): the unique GUID of the ESP found inside the slot's window, and its number */
+        printf("boot: internal esp=%s part=%u\n", g, obslot_boot_hw_window_esp_part());
+    } else {
+        printf("boot: internal esp=none (no ESP in this boot's window): auto\n");
+    }
+}
 
 static bool g_debug_released; /* `boot auto` ended the debug hold of this boot (uefi_boot_auto) */
 static u32 g_boot_target;    /* the target of uefi_autoboot or of the menu entry being started: what the next prepare puts into the layout */
@@ -601,18 +635,22 @@ static void boot_inputs(struct boot_in *in, char *boot, char *target, u32 cap)
  * with no instruction hands over what it always did). INTERNAL needs the vANS window and a configured ESP: without them it is AUTO, said on the console. */
 static bool boot_target_for_layout(u32 *target, u8 esp[16], u8 loader[96])
 {
-    static const u8 window_esp[16] = NVME_WINDOW_ESP_GUID;
+    u8 window_esp[16] = {0};
     struct boot_in in;
     char boot[16], tgt[16];
-    bool downgraded;
+    bool downgraded, decided = obslot_boot_hw_window_decided(), can = BOOT_CAN_WINDOW && (!decided || obslot_boot_hw_window_esp(window_esp));
 
+    g_esp_pending = false;
+    g_layout_internal = false;
     boot_inputs(&in, boot, tgt, sizeof boot);
-    if (!boot_layout_target(&in, g_boot_target_set, g_boot_target, BOOT_HAVE_WINDOW, target, &downgraded))
+    if (!boot_layout_target(&in, g_boot_target_set, g_boot_target, can, target, &downgraded))
         return false;
     if (downgraded)
-        printf("uefi: boot target internal needs the vANS window and a configured ESP GUID: auto\n");
-    /* the chosen entry's partition; a token or a resume flag: the window's ESP, as before */
-    boot_layout_esp(*target, g_boot_esp, window_esp, BOOT_HAVE_WINDOW, esp);
+        printf("uefi: boot target internal needs a window with an ESP: auto\n");
+    /* the chosen entry's partition; a token or a resume flag: the window's ESP, which is unknown (zero) until this boot's window decision and is patched in then */
+    boot_layout_esp(*target, g_boot_esp, window_esp, can, esp);
+    g_layout_internal = *target == OPENBOOT_BOOT_TARGET_INTERNAL;
+    g_esp_pending = g_layout_internal && !decided && !memcmp(esp, (const u8[16]){0}, 16);
     boot_layout_loader(in.use_settings ? in.set : NULL, *target, esp, loader);
     if (g_boot_loader[0])
         memcpy(loader, g_boot_loader, 96);
@@ -846,8 +884,13 @@ static int uefi_prepare_once(u64 fd_base, u64 fd_size, u64 entry, u64 fv_base, u
 #endif
     }
     /* the firmware reports a boot that could not start to EL2: the record is for a guest under EL2 only */
-    if ((layout.Flags & EDK2_HANDOFF_LAYOUT_EL2) && boot_target_for_layout(&layout.BootTarget, layout.BootEspGuid, layout.BootLoader))
+    if ((layout.Flags & EDK2_HANDOFF_LAYOUT_EL2) && boot_target_for_layout(&layout.BootTarget, layout.BootEspGuid, layout.BootLoader)) {
         layout.Flags |= EDK2_HANDOFF_LAYOUT_BOOTPOLICY;
+        if (g_esp_pending)
+            layout.Flags |= EDK2_HANDOFF_LAYOUT_BOOT_ESP_PENDING;
+    } else {
+        g_esp_pending = false;
+    }
     /* Secure Boot for this boot only (nothing persists it): ON for the boot command line's ob.secureboot=1|on, the monitor's ob.secureboot=on|1
      * flag (UEFI_FLAG_SECBOOT), or the build's OB_SECUREBOOT_DEFAULT for the internal Windows (the boot-policy record's target INTERNAL); the
      * command line's ob.secureboot=0|off turns the default off. An FD without the capability ignores the record it produces. */
@@ -1315,6 +1358,7 @@ static void window_prepare_raw(void *ctx)
     /* both arrays are copied by el2_nvme_med_prepare: the mediator outlives this frame and keeps no pointer into it.
      * false: the vANS answers CSTS.CFS=1 (it printed why); the guest still launches and sees a failed controller */
     el2_nvme_med_prepare(&ram, 1, resv, n_resv);
+    boot_esp_settle(); /* the window decision is made: the record's ESP is the one in it */
 }
 
 /* S1 is dead: the controller is not usable and the guest would be told about a vANS it cannot get. No launch; the log is cleaned and the core
@@ -1358,7 +1402,13 @@ static bool start_window_ok(void *ctx, const char **reason)
         *reason = "nvme not up";
         return false;
     }
-    return el2_nvme_med_window_ok(reason);
+    if (!el2_nvme_med_window_ok(reason))
+        return false;
+    if (g_layout_internal && !boot_have_window()) { /* the internal Windows needs an ESP inside the window: a fresh area (Setup not run) has none */
+        *reason = "no ESP in the window";
+        return false;
+    }
+    return true;
 }
 #endif
 
@@ -1369,8 +1419,10 @@ static bool start_window_ok(void *ctx, const char **reason)
 static void start_window_prepare(void *ctx)
 {
     (void)ctx;
-    if (nvme_s1_bringup())
+    if (nvme_s1_bringup()) {
         el2_ans_native_prepare();
+        boot_esp_settle();
+    }
 }
 
 static void auto_window_prepare(void *ctx)
@@ -1381,7 +1433,13 @@ static void auto_window_prepare(void *ctx)
 static bool start_window_ok(void *ctx, const char **reason)
 {
     (void)ctx;
-    return el2_ans_native_window_ok(reason);
+    if (!el2_ans_native_window_ok(reason))
+        return false;
+    if (g_layout_internal && !boot_have_window()) { /* the internal Windows needs an ESP inside the window: a fresh area (Setup not run) has none */
+        *reason = "no ESP in the window";
+        return false;
+    }
+    return true;
 }
 #endif
 
@@ -1734,8 +1792,10 @@ int uefi_launch(u64 fd_base, u64 fd_size, u64 entry, u64 fv_base, u64 fv_size, i
     nvme_s1_bringup();
 #endif
 #ifdef ANS_NATIVE
-    if (mode == UEFI_MODE_EL1)
-        el2_ans_native_prepare(); /* the info page from S1's Identify and GPT audit; a dead S1 leaves it without a magic */
+    if (mode == UEFI_MODE_EL1) {
+        el2_ans_native_prepare(); /* the info page from S1's Identify and the slot-derived window; a dead S1 leaves it without a magic */
+        boot_esp_settle();
+    }
 #endif
 #ifdef NVME_BENCH
     {
@@ -1977,12 +2037,9 @@ const struct ob_settings *ui_boot_settings(void)
 
 bool ui_boot_win_esp(u8 esp[16])
 {
-    static const u8 window_esp[16] = NVME_WINDOW_ESP_GUID;
-
-    if (!BOOT_HAVE_WINDOW)
-        return false;
-    memcpy(esp, window_esp, 16);
-    return true;
+    /* the entry exists when the build can serve a window; its ESP is found in this boot's window at the start (nothing is compiled in, so there is none to show here) */
+    memset(esp, 0, 16);
+    return BOOT_CAN_WINDOW;
 }
 
 int ui_settings_write(const struct nvb_var *vars, u32 n, char *why, u32 cap)
@@ -2044,10 +2101,10 @@ int uefi_autoboot(u32 target, const u8 esp[16], bool chosen)
     u64 entry = 0;
     int rc;
 
-    /* an unattended start needs the mediated window and the maintainer's ESP: without them the guest would get the real ANS and a generic ranking */
-    if (!BOOT_HAVE_WINDOW) {
-        printf("boot: refused -3 window this image has no vANS window or no configured ESP GUID\n");
-        boot_fail_report(BOOT_E1_NO_TARGET, "no vANS window or ESP GUID");
+    /* an unattended start needs the mediated window (its ESP is found in it at the start): without them the guest would get the real ANS and a generic ranking */
+    if (!BOOT_CAN_WINDOW) {
+        printf("boot: refused -3 window this image has no vANS window\n");
+        boot_fail_report(BOOT_E1_NO_TARGET, "no vANS window");
         return -3;
     }
     g_boot_target = target;
