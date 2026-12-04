@@ -72,7 +72,7 @@ def take(dirpath, run, groups, disk="disk0", preboot=entry.PREBOOT, glob=None, o
         files["bputil-%s.txt" % g.vgid] = r.stdout
         if g.coih:
             try:
-                path = entry.installed_object(g.vgid, preboot, *( [glob] if glob else []))
+                path = entry.installed_object(g.vgid, g.coih_words, preboot, *([glob] if glob else []))
             except entry.EntryError as e:
                 raise BackupError(str(e))
             objs.append("%s  %s" % (_must(run, ["md5", "-q", path], "md5 of %s" % path).decode().strip(), path))
