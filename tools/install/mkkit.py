@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Sasha Kot
 """Generate the 1TR install kit (obinstall/) for one volume group.
 
-usage: mkkit.py --object KC [--rollback [TAG=]KC ...] --vgid UUID --volume PATH --out DIR
+usage: mkkit.py --object KC [--rollback [TAG=]KC ...] [--require-slot] --vgid UUID --volume PATH --out DIR
 A rollback object is required (exit 2). Objects must be exactly 50331648 bytes.
 """
 import argparse
@@ -60,6 +60,7 @@ def main(argv=None):
     ap.add_argument("--vgid", required=True)
     ap.add_argument("--volume", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--require-slot", action="store_true", help="install.sh also refuses an object whose install slot is not a filled OBSLOT01")
     a = ap.parse_args(argv)
 
     if not a.rollback:
@@ -108,13 +109,20 @@ def main(argv=None):
         add_obj("rollback-%s/%s" % (tag, OBJ), path, md5, sha)
 
     subst = {"OB_VGID": a.vgid.upper(), "OB_VOLUME": a.volume}
+    known = " ".join("%s=%s" % (md5, tag) for tag, _, md5, _ in rb_info)
+    slotchk = ('ob_magic_at "$here/$o" $((OB_PKG_OFF + 16384)) OBSLOT01 || { echo "REFUSED: no filled OBSLOT01 install slot in the object"; exit 3; }'
+               if a.require_slot else ":")
+    common = render(open(os.path.join(KC, "ob-common.sh.in")).read(), {"OB_NEW_MD5": info[0][2], "OB_KNOWN": known})
+    inst = render(open(os.path.join(KC, "install.sh")).read(),
+                  {"OB_VGID": a.vgid.upper(), "OB_SLOTCHK": slotchk, "OB_SLOTCHK_TXT": " and filled slot" if a.require_slot else ""})
     scripts = []
     kc = open(os.path.join(KC, "install-kc.sh")).read()
     scripts.append(("install-kc.sh", render(kc, subst)))
-    scripts.append(("install.sh", open(os.path.join(KC, "install.sh")).read()))
+    scripts.append(("ob-common.sh", common))
+    scripts.append(("install.sh", inst))
     rb_tpl = open(os.path.join(KC, "rollback.sh.in")).read()
     for i, (tag, _, _, _) in enumerate(rb_info):
-        body = render(rb_tpl, {"TAG": tag})
+        body = render(rb_tpl, {"TAG": tag, "OB_VGID": a.vgid.upper()})
         scripts.append(("rollback-%s.sh" % tag, body))
         if i == 0:
             scripts.append(("rollback.sh", body))

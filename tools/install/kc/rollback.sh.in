@@ -1,9 +1,29 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
-# sh <kit>/obinstall/rollback-@TAG@.sh  -- installs the older object @TAG@ (1TR terminal).
+# SPDX-FileCopyrightText: 2026 Sasha Kot
+# sh <kit>/obinstall/rollback-@TAG@.sh  -- installs the older object @TAG@ (1TR terminal). Works from any installed state.
 # The md5 comes from MD5SUMS beside this script (md5 -q is the only checksum tool in 1TR). OB_DRYRUN=1: check and print only.
+# After kmutil the installed file is re-read and its payload compared with the rollback object.
+set -u
+PATH=$PATH:/usr/bin:/bin:/usr/sbin:/sbin
+export PATH
 here=$(cd "$(dirname "$0")" && pwd)
+VGID=${OB_VGID:-@OB_VGID@}
+case "$VGID" in *@*) echo "REFUSED: kit not generated (VGID unset)"; exit 2 ;; esac
+. "$here/ob-common.sh"
 o=rollback-@TAG@/openboot-nobx-kc.macho
 sum=$(grep "[ *]$o\$" "$here/MD5SUMS" | cut -d' ' -f1)
 [ -n "$sum" ] || { echo "REFUSED: no md5 for $o in MD5SUMS"; exit 3; }
-exec sh "$here/install-kc.sh" "$here/$o" "$sum"
+sh "$here/install-kc.sh" "$here/$o" "$sum"
+rc=$?
+[ $rc = 0 ] || exit $rc
+[ -z "${OB_DRYRUN:-}" ] || exit 0
+if ob_find_installed; then
+    p=$(lc "$(payload_md5 "$OB_CUR")")
+    if [ "$p" = "$sum" ]; then say "ROLLBACK CHECK OK: $OB_CUR carries the @TAG@ object (payload md5 $p)."
+    else say "ROLLBACK CHECK: $OB_CUR payload md5 is $p, expected $sum: check by hand, run this script again"; exit 7; fi
+else
+    say "ROLLBACK CHECK: could not identify the installed file by coih; check by hand"
+fi
+say "Reboot."
+exit 0
