@@ -95,6 +95,10 @@ void obslot_boot_hw_init(void)
     }
     obslot_boot_describe(text, sizeof text);
     printf("%s", text);
+#if OB_GATE_IGNORE_PARENT_SLOT
+    if (sideloaded)
+        printf("obslot: parent slot IGNORED (gate build)\n");
+#endif
     if (!g_vgid_ok)
         printf("obslot: /chosen apfs-preboot-uuid is missing or not a UUID\n");
 }

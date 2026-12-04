@@ -257,6 +257,26 @@ endif
 DBG_CFG_VAL += OB_DUAL_ENFORCE=1
 endif
 
+# OB_GATE_IGNORE_PARENT_SLOT=1 (default 0): the 3.1 hardware-gate image only. A sideloaded child discards the slot its parent forwards and treats the slot as empty
+# (src=none, a banner line on the console), so the dual decision refuses and the write latch can never open: the write-capable gate image cannot write.
+# Valid only with OB_DUAL_ENFORCE=1 and a gate id (NVME_WRITE_GATE); refused with RELEASE=1 or OB_PROFILE=release.
+OB_GATE_IGNORE_PARENT_SLOT ?= 0
+ifeq ($(OB_GATE_IGNORE_PARENT_SLOT),1)
+ifneq ($(OB_DUAL_ENFORCE),1)
+$(error OB_GATE_IGNORE_PARENT_SLOT=1 needs OB_DUAL_ENFORCE=1)
+endif
+ifeq ($(NVME_WRITE_GATE),)
+$(error OB_GATE_IGNORE_PARENT_SLOT=1 is a gate image: it needs NVME_WRITE_GATE=<gate id>)
+endif
+ifneq ($(filter 1,$(RELEASE)),)
+$(error OB_GATE_IGNORE_PARENT_SLOT=1 is refused with RELEASE=1)
+endif
+ifneq ($(filter release,$(OB_PROFILE)),)
+$(error OB_GATE_IGNORE_PARENT_SLOT=1 is refused with OB_PROFILE=release)
+endif
+DBG_CFG_VAL += OB_GATE_IGNORE_PARENT_SLOT=1
+endif
+
 # OB_HOLD=1 (default): the hold module (src/dbg_hold.c) brings up the m1n1 proxy's CDC gadget on usb-drd0 right after pmgr_init and stops the boot in the
 # proxy, before any NVMe command, when a host sends a valid proxy request within HOLD_CONNECT_MS + HOLD_TOKEN_MS (src/hold_decide.h). OB_HOLD=0 is the sealed
 # build: no proxy, no gadget, verdict always DARK (the debug core is never started). The restored proxy objects link only with OB_HOLD=1.

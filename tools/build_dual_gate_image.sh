@@ -14,13 +14,14 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 sha=$(git -C "$here" rev-parse --short HEAD)
 gate=dualgate-$sha
 out=${1:-./scratch/dual-gate}
-flags="NVME_MED=1 NVME_KC_BOOT_START=1 NVME_NO_WRITE=0 NVME_WRITE_GATE=$gate NVME_WLATCH=1 OB_DUAL_ENFORCE=1"
+flags="NVME_MED=1 NVME_KC_BOOT_START=1 NVME_NO_WRITE=0 NVME_WRITE_GATE=$gate NVME_WLATCH=1 OB_DUAL_ENFORCE=1 OB_GATE_IGNORE_PARENT_SLOT=1"
 # shellcheck disable=SC2086
 make -C "$here/openboot" -j"$(nproc)" USE_CLANG=1 MTFW_NONE=1 $flags build/openboot.bin
 img=$here/openboot/build/openboot.bin
 txt=$(strings "$img")
 grep -q "nvme: build NO_WRITE=0 gate=" <<<"$txt" || { echo "build_dual_gate_image: the image is not a write build" >&2; exit 1; }
 grep -q "nvme: nslist nn=%u" <<<"$txt" || { echo "build_dual_gate_image: the image has no namespace count line" >&2; exit 1; }
+grep -q "obslot: parent slot IGNORED" <<<"$txt" || { echo "build_dual_gate_image: the image does not ignore the parent slot" >&2; exit 1; }
 grep -q "nvme: dual old=%s" <<<"$txt" || { echo "build_dual_gate_image: the image has no dual enforcement" >&2; exit 1; }
 mkdir -p "$out"
 dst=$out/openboot-dual-gate-$sha.bin

@@ -25,6 +25,9 @@
 #ifndef DBG_HOST
 #include "dbg/dbg_config.h" /* NVME_NO_WRITE, OB_DUAL_ENFORCE come from build/dbg_cfg.h */
 #endif
+#ifndef OB_GATE_IGNORE_PARENT_SLOT
+#define OB_GATE_IGNORE_PARENT_SLOT 0 /* gate image only (Makefile): a sideloaded child discards the parent's forwarded slot, so the slot is empty and the latch never opens */
+#endif
 
 enum obslot_src { OBSLOT_SRC_NONE, OBSLOT_SRC_MEASURED, OBSLOT_SRC_PARENT, OBSLOT_SRC_SIDELOAD_SHADOW };
 const char *obslot_src_name(enum obslot_src s); /* "none" "measured" "parent" "sideload-shadow" */

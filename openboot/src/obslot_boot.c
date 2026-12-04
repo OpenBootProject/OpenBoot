@@ -104,7 +104,7 @@ void obslot_boot_init(const struct obslot_boot_in *in)
         return;
     }
     /* sideloaded: the parent's slot or none; the image's own slot is a shadow candidate only */
-    if (in->fwd && in->fwd_rec) {
+    if (!OB_GATE_IGNORE_PARENT_SLOT && in->fwd && in->fwd_rec) {
         struct obslot_fwd f;
 
         if (obslot_fwd_decode(in->fwd_rec, &f) && in->fwd_avail >= OBSLOT_REGION_SIZE) {

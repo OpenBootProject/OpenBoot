@@ -215,6 +215,7 @@ static u32 parent_forwards(void)
     return n;
 }
 
+#if !OB_GATE_IGNORE_PARENT_SLOT
 TEST(fwd_parent_slot_forwarded)
 {
     u8 child_own[OBSLOT_REGION_SIZE] = {0};
@@ -242,6 +243,7 @@ TEST(fwd_parent_slot_forwarded)
     CHECK_EQ(obslot_boot_src(), OBSLOT_SRC_PARENT);
 }
 
+#endif
 TEST(fwd_child_slot_ignored)
 {
     /* the parent holds nothing; the sideloaded image carries a perfectly valid slot of its own: it is not the child's slot */
@@ -258,6 +260,7 @@ TEST(fwd_child_slot_ignored)
     CHECK_EQ(src, OBSLOT_SRC_SIDELOAD_SHADOW);
 }
 
+#if !OB_GATE_IGNORE_PARENT_SLOT
 TEST(fwd_child_slot_ignored_even_when_the_parent_has_another)
 {
     u8 child_own[OBSLOT_REGION_SIZE];
@@ -274,6 +277,7 @@ TEST(fwd_child_slot_ignored_even_when_the_parent_has_another)
     CHECK_EQ(obslot_boot_src(), OBSLOT_SRC_PARENT);
     CHECK_EQ(obslot_boot_get()->area_first, c.s.area_first); /* the parent's */
 }
+#endif
 
 TEST(fwd_shadow_slot_not_latched_and_not_forwarded)
 {
@@ -297,6 +301,7 @@ TEST(fwd_shadow_slot_not_latched_and_not_forwarded)
     CHECK(!nvme_wlatch_is_set());
 }
 
+#if !OB_GATE_IGNORE_PARENT_SLOT /* it needs a parent slot to tamper with */
 TEST(fwd_tampered_forward_is_none)
 {
     u8 child_own[OBSLOT_REGION_SIZE] = {0};
@@ -339,6 +344,7 @@ TEST(fwd_tampered_forward_is_none)
     init(true, child_own, fwdbuf, rec, c.vgid);
     CHECK(obslot_boot_get() != NULL);
 }
+#endif
 
 TEST(fwd_record_fields)
 {
@@ -394,6 +400,7 @@ TEST(fwd_too_small_target_forwards_nothing)
     CHECK_EQ(obslot_boot_forward(small, sizeof small, rec), 0);
 }
 
+#if !OB_GATE_IGNORE_PARENT_SLOT
 TEST(fwd_the_view_lies_in_private_storage)
 {
     fresh();
@@ -402,6 +409,7 @@ TEST(fwd_the_view_lies_in_private_storage)
     CHECK_EQ(obslot_boot_get()->area_first, c.s.area_first);
     CHECK_EQ(obslot_boot_get()->mode, OBSLOT_MODE_LOG);
 }
+#endif
 
 TEST(fwd_vgid_text_matches_the_installer_byte_order)
 {
@@ -737,3 +745,28 @@ TEST(accept_never_overrides_geometry_or_the_old_check)
     eval(&sh, 0, "", &a, &b, true);
     CHECK(!obslot_shadow_accept(&sh, obslot_boot_get(), &c.v, &c.g, c.vgid, val, sizeof val));
 }
+
+#if OB_GATE_IGNORE_PARENT_SLOT
+/* ---- the gate build: a forwarded parent slot is discarded, the slot is empty, the latch cannot open ---- */
+TEST(gate_forwarded_parent_slot_is_ignored_and_dual_refuses_slot_empty)
+{
+    u8 child_own[OBSLOT_REGION_SIZE] = {0};
+    u8 saved_rec[OBSLOT_FWD_REC_SIZE];
+    struct obslot_shadow sh;
+    struct med_window a = W(c.s.area_first, c.s.area_last), b = W(c.s.log_first, c.s.log_last), w, w2;
+    char why[96];
+
+    CHECK(parent_forwards() == OBSLOT_REGION_SIZE); /* a real forward is present */
+    memcpy(saved_rec, rec, sizeof rec);
+    obslot_boot_reset_for_test();
+    init(true, child_own, fwdbuf, saved_rec, c.vgid);
+    CHECK_EQ(obslot_boot_src(), OBSLOT_SRC_NONE);
+    CHECK(obslot_boot_get() == NULL);
+    eval(&sh, 0, "", &a, &b, true);
+    CHECK(!obslot_dual_decide(&sh, &w, &w2, why, sizeof why));
+    CHECK(has(why, "refused old=ok|new=slot-empty"));
+    CHECK(!w.enabled);
+    obslot_boot_latch(&w, &w2);
+    CHECK(!nvme_wlatch_allows(false, NVME_WLATCH_OP_WRITE, a.first, 8)); /* nothing writable */
+}
+#endif
