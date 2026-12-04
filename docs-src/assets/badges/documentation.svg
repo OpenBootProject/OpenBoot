@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="140" height="20" role="img" aria-label="read: documentation">
+  <!-- SPDX-License-Identifier: CC-BY-4.0 -->
+  <!-- SPDX-FileCopyrightText: 2026 Sasha Kot -->
+  <title>read: documentation</title>
+  <clipPath id="r"><rect width="140" height="20" rx="3" fill="#fff"/></clipPath>
+  <g clip-path="url(#r)">
+    <rect width="38" height="20" fill="#555"/>
+    <rect x="38" width="102" height="20" fill="#3a3f47"/>
+  </g>
+  <g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="11">
+    <text x="19" y="14">read</text>
+    <text x="89" y="14">documentation</text>
+  </g>
+</svg>
