@@ -266,7 +266,7 @@ SRC_bootmac_ui := $(D)/../bootmac_ui.c
 SRC_ob_settings := $(D)/../ob_settings.c $(D)/../nvram_parse.c $(D)/../hold_cfg.c
 SRC_ob_settings_write := $(D)/../ob_settings_write.c $(D)/../ob_settings.c $(D)/../nvram_parse.c $(D)/../nvram_build.c $(D)/../altboot_gate.c
 SRC_ob_settings_write_on := $(SRC_ob_settings_write)
-SRC_ob_menu := $(D)/../ob_menu.c $(D)/../ob_settings.c $(D)/../nvram_parse.c
+SRC_ob_menu = $(D)/../ob_menu.c $(D)/../ob_settings.c $(D)/../nvram_parse.c $(SRC_apple_accept)
 # mon_nogadget: the monitor as a DBG_GADGET=0 image has it, with no dwc3 and no KIS channel code in the link
 SRC_mon_nogadget := $(D)/dbg_rsp.c $(D)/dbg_mon.c $(D)/dbg_prof_core.c $(D)/dbg_obhid_inj.c $(D)/dbg_usbpt.c $(D)/dbg_fbshot.c $(D)/dbg_mbox.c $(D)/dbg_util.c fake_mem.c
 build/test_mon_nogadget: CFLAGS += -DDBG_GADGET=0 -DNVME_NO_WRITE=1

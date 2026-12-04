@@ -11,6 +11,8 @@
 #ifndef OB_MENU_H
 #define OB_MENU_H
 
+#include "apple_accept.h"
+#include "nvme_derive.h"
 #include "nvram_build.h"
 #include "ob_settings.h"
 #include "types.h"
@@ -51,5 +53,45 @@ u32 ob_menu_timeout_vars(u8 secs, const struct ob_settings *s, struct nvb_var *v
 /* The line under the entry row: why the stored default starts nothing ("Default <name> {184DEB02...} is not on this disk"), or the first
  * ob- variable that does not parse. Empty (and 0 returned) when there is nothing to say. Returns the length. */
 u32 ob_menu_banner(const struct ob_entry *e, u32 n, const struct ob_settings *s, char *out, u32 cap);
+
+/* ---- the Apple-entry accept page (installer plan, 3.2) ----
+ * When macOS changes a partition entry outside the Windows area, derive_window refuses (apple-count / apple-entries) and no window opens. The menu then
+ * shows what changed, and one physical confirmation stores the accepted digest in NVRAM (ob-apple-accept, bound to this install and to exactly this live
+ * set). The offer is made only when every rule except the Apple-set comparison passes on the live disk (derive_window_live_apple), so a changed geometry,
+ * a foreign disk or a wrong binding is never offered. The pure side only: the caller supplies the slot, the live GPT view and the geometry, and does the
+ * physical confirmation and the write (ob_settings_commit). */
+#define OB_ACCEPT_LINES 8
+
+enum ob_accept_state {
+    OBAC_NONE,        /* the window derives: nothing to accept */
+    OBAC_OFFER,       /* only the Apple set differs and every other rule passes: show the page, INTERNAL is refused until accepted */
+    OBAC_ACCEPTED,    /* only the Apple set differs and the stored digest matches this install and this live set */
+    OBAC_NOT_OFFERED  /* refused for another reason (why): nothing to accept; the window stays closed */
+};
+
+struct ob_accept {
+    u8 state;                       /* enum ob_accept_state */
+    const char *why;                /* the derive reason (a literal): empty for NONE, apple-count / apple-entries for OFFER and ACCEPTED */
+    int ndiff;                      /* differences found (may exceed the lines stored) */
+    struct apple_diff_line line[OB_ACCEPT_LINES];
+    u8 live_sha[32];                /* the live Apple set digest, valid for OFFER and ACCEPTED */
+    u8 install_id[16];
+};
+
+/* nv, nv_len: the decoded stored value (ob_settings_apple_accept), NULL when the variable is absent or unreadable. slot NULL: NOT_OFFERED slot-empty. */
+void ob_menu_accept_eval(struct ob_accept *out, const struct obslot_view *slot, const struct gpt_view *v, const struct nvme_geom *g, const u8 vgid[16],
+                         const u8 *nv, u32 nv_len);
+
+/* Starting the internal system is refused while an accept is on offer (OBAC_OFFER). Every other state starts it as before (a closed window is read-only). */
+bool ob_menu_internal_allowed(const struct ob_accept *a);
+
+/* The page text, lines ending in \n; empty (0 returned) unless the state is OFFER. Returns the length. */
+u32 ob_menu_accept_page(const struct ob_accept *a, char *out, u32 cap);
+
+/* The physical confirmation's write: one variable ob-apple-accept (our GUID) with the hex text of apple_accept_value(install_id, live_sha) in val
+ * (OB_APPLE_ACCEPT_TEXT_LEN + 1 bytes). 0 and *why set unless the state is OFFER; the caller commits with ob_settings_commit. */
+u32 ob_menu_accept_vars(const struct ob_accept *a, struct nvb_var *vars, char *val, u32 valcap, const char **why);
+/* The clearing form: ob-apple-accept deleted. */
+u32 ob_menu_accept_clear_vars(struct nvb_var *vars);
 
 #endif

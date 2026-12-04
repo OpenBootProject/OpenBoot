@@ -6,6 +6,7 @@
 #include "boot_policy.h"
 #include "dbg_test.h"
 #include "ob_menu.h"
+#include "derive_fx.h"
 
 static const u8 OB[16] = OB_NV_GUID;
 static const char E_TEXT[] = "184DEB02-559C-4FF4-9451-DC8E645CAD76";
@@ -335,4 +336,150 @@ TEST(banner_empty_when_the_default_is_found_or_none_is_stored)
     CHECK_EQ(ob_menu_banner(a, 2, &found, b, sizeof b), 0);
     CHECK_STR(b, "");
     CHECK_EQ(ob_menu_banner(a, 2, &none, b, sizeof b), 0);
+}
+
+/* ---- the Apple-entry accept page (derive_fx.h: the synthetic owner disk, a slot a correct install wrote for it) ---- */
+
+#define RECOVERY 3 /* gfx_m5: ISC 0, APFS 1, OBLLLOG 2, Recovery 3 */
+
+static void recovery_shrunk(struct cx *c)
+{
+    base(c);
+    st64(E(c, RECOVERY) + 40, 0xE8F5C23 - 0x1000); /* macOS shrank Recovery */
+    reread(c, true);
+}
+
+static void eval_accept(struct ob_accept *a, struct cx *c, const u8 *nv, u32 nv_len)
+{
+    ob_menu_accept_eval(a, &c->s, &c->v, &c->g, c->vgid, nv, nv_len);
+}
+
+TEST(accept_page_shown_on_apple_mismatch)
+{
+    static struct cx c;
+    static struct ob_accept a;
+    char page[512];
+
+    base(&c);
+    eval_accept(&a, &c, NULL, 0);
+    CHECK_EQ(a.state, OBAC_NONE); /* the disk as installed: nothing to accept */
+    CHECK(ob_menu_internal_allowed(&a));
+    CHECK_EQ(ob_menu_accept_page(&a, page, sizeof page), 0);
+
+    recovery_shrunk(&c);
+    eval_accept(&a, &c, NULL, 0);
+    CHECK_EQ(a.state, OBAC_OFFER);
+    CHECK_STR(a.why, "apple-entries");
+    CHECK_EQ(a.ndiff, 1);
+    CHECK(!ob_menu_internal_allowed(&a)); /* INTERNAL is refused until accepted */
+    CHECK(ob_menu_accept_page(&a, page, sizeof page) > 0);
+    CHECK(strstr(page, "Apple entries changed\n") == page);
+    CHECK(strstr(page, "~ Apple entry 2 last LBA 0x") != NULL);
+    CHECK(strstr(page, " -> 0x") != NULL);
+    CHECK(strstr(page, "read-only until you accept") != NULL);
+
+    /* an added entry and a removed one are lines of their own */
+    memset(E(&c, 0), 0, 128);
+    put(&c, 6, GFX_LINUX, "77777777-0000-0000-0000-000000000001", 0xE800000, 0xE80FFFF);
+    reread(&c, true);
+    eval_accept(&a, &c, NULL, 0);
+    CHECK_EQ(a.state, OBAC_OFFER);
+    CHECK(ob_menu_accept_page(&a, page, sizeof page) > 0);
+    CHECK(strstr(page, "- removed, was Apple entry 0\n") != NULL);
+    CHECK(strstr(page, "+ added at table index 6\n") != NULL);
+}
+
+TEST(accept_writes_value)
+{
+    static struct cx c;
+    static struct ob_accept a;
+    struct nvb_var var[1];
+    char val[OB_APPLE_ACCEPT_TEXT_LEN + 1];
+    u8 raw[APPLE_ACCEPT_LEN], want[APPLE_ACCEPT_LEN];
+    const char *why = NULL;
+
+    recovery_shrunk(&c);
+    eval_accept(&a, &c, NULL, 0);
+    CHECK_EQ(ob_menu_accept_vars(&a, var, val, sizeof val, &why), 1);
+    CHECK(why == NULL);
+    CHECK(!memcmp(var[0].guid, OB, 16));
+    CHECK_STR(var[0].name, "ob-apple-accept");
+    CHECK_EQ(strlen(var[0].value), OB_APPLE_ACCEPT_TEXT_LEN);
+    CHECK(ob_apple_accept_decode(var[0].value, strlen(var[0].value), raw));
+    apple_accept_value(c.s.install_id, a.live_sha, want);
+    CHECK_MEM(raw, want, APPLE_ACCEPT_LEN);
+    CHECK_MEM(raw, "OBACC1", 6);
+
+    /* a too small buffer writes nothing */
+    CHECK_EQ(ob_menu_accept_vars(&a, var, val, OB_APPLE_ACCEPT_TEXT_LEN, &why), 0);
+    CHECK(why != NULL);
+
+    /* the stored value accepts exactly this live set of this install */
+    eval_accept(&a, &c, raw, sizeof raw);
+    CHECK_EQ(a.state, OBAC_ACCEPTED);
+    CHECK(ob_menu_internal_allowed(&a));
+    CHECK_EQ(ob_menu_accept_page(&a, val, sizeof val), 0);
+    CHECK_EQ(ob_menu_accept_vars(&a, var, val, sizeof val, &why), 0); /* nothing on offer to accept again */
+    CHECK(why != NULL);
+
+    /* macOS changes another thing: the old digest is not the new set */
+    st64(E(&c, 0) + 40, 0x500000);
+    reread(&c, true);
+    eval_accept(&a, &c, raw, sizeof raw);
+    CHECK_EQ(a.state, OBAC_OFFER);
+
+    /* the same digest for another install id does not accept */
+    recovery_shrunk(&c);
+    c.s.install_id[0] ^= 1;
+    eval_accept(&a, &c, raw, sizeof raw);
+    CHECK_EQ(a.state, OBAC_OFFER);
+
+    /* the clearing form is a delete of the one name */
+    CHECK_EQ(ob_menu_accept_clear_vars(var), 1);
+    CHECK_STR(var[0].name, "ob-apple-accept");
+    CHECK(var[0].value == NULL);
+}
+
+TEST(accept_not_offered_when_geometry_fails)
+{
+    static struct cx c;
+    static struct ob_accept a;
+    struct nvb_var var[1];
+    char val[OB_APPLE_ACCEPT_TEXT_LEN + 1], page[256];
+    const char *why = NULL;
+
+    /* the Apple set differs and so does the binding: another volume group's slot is never offered */
+    recovery_shrunk(&c);
+    c.vgid[0] ^= 1;
+    eval_accept(&a, &c, NULL, 0);
+    CHECK_EQ(a.state, OBAC_NOT_OFFERED);
+    CHECK_STR(a.why, "slot-vgid");
+    CHECK(ob_menu_internal_allowed(&a)); /* a closed window is read-only, as for an empty slot */
+    CHECK_EQ(ob_menu_accept_page(&a, page, sizeof page), 0);
+    CHECK_EQ(ob_menu_accept_vars(&a, var, val, sizeof val, &why), 0);
+
+    /* the Apple set differs and a foreign entry sits inside the Windows area */
+    recovery_shrunk(&c);
+    put(&c, 5, GFX_LINUX, "88888888-0000-0000-0000-000000000001", 0xA020100, 0xA02A0FF);
+    reread(&c, true);
+    eval_accept(&a, &c, NULL, 0);
+    CHECK_EQ(a.state, OBAC_NOT_OFFERED);
+    CHECK_STR(a.why, "type");
+
+    /* a changed disk size, a foreign disk GUID, a refusal that is not about the Apple set at all */
+    recovery_shrunk(&c);
+    c.g.nsze += 1;
+    eval_accept(&a, &c, NULL, 0);
+    CHECK_EQ(a.state, OBAC_NOT_OFFERED);
+    recovery_shrunk(&c);
+    c.s.disk_guid[3] ^= 1;
+    eval_accept(&a, &c, NULL, 0);
+    CHECK_EQ(a.state, OBAC_NOT_OFFERED);
+
+    /* no slot, no live view */
+    ob_menu_accept_eval(&a, NULL, &c.v, &c.g, c.vgid, NULL, 0);
+    CHECK_EQ(a.state, OBAC_NOT_OFFERED);
+    CHECK_STR(a.why, "slot-empty");
+    ob_menu_accept_eval(&a, &c.s, NULL, &c.g, c.vgid, NULL, 0);
+    CHECK_EQ(a.state, OBAC_NOT_OFFERED);
 }

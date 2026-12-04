@@ -537,3 +537,96 @@ TEST(hold_cfg_defaults_and_overrides)
     c = hold_cfg_resolve(NULL, 2, false, 99, false); /* an out-of-range build window is 1500 */
     CHECK_EQ(c.win_ms, 1500);
 }
+
+/* ---- ob-apple-accept: the 54 byte digest stored as 108 hex characters, not one of the five ob_var values ---- */
+
+static const char ACC_HEX[] = "4F4241434331000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F202122232425262728292A2B2C2D2E2F";
+
+TEST(apple_accept_value_is_read_from_the_bank)
+{
+    u8 out[OB_APPLE_ACCEPT_LEN], ref[OB_APPLE_ACCEPT_LEN];
+    char back[OB_APPLE_ACCEPT_TEXT_LEN + 1], low[sizeof ACC_HEX];
+    struct row r[2];
+
+    CHECK_EQ(strlen(ACC_HEX), OB_APPLE_ACCEPT_TEXT_LEN);
+    CHECK(ob_apple_accept_decode(ACC_HEX, strlen(ACC_HEX), ref));
+    CHECK_MEM(ref, "OBACC1", 6);
+    CHECK_EQ(ref[6], 0x00);
+    CHECK_EQ(ref[53], 0x2F);
+    ob_apple_accept_encode(ref, back);
+    CHECK_STR(back, ACC_HEX);
+
+    parse1n(OB, "ob-apple-accept", ACC_HEX, strlen(ACC_HEX));
+    CHECK(ob_settings_apple_accept(bank, BANK, out));
+    CHECK_MEM(out, ref, sizeof ref);
+    CHECK_EQ(s.unknown, 1); /* not an enum ob_var: counted, not interpreted, no variable goes BAD */
+    for (int v = 0; v < OBV_COUNT; v++)
+        CHECK_EQ(s.state[v], OBVS_ABSENT);
+
+    /* lower case hex and a trailing NUL are the same value */
+    for (u32 i = 0; i < sizeof low; i++)
+        low[i] = ACC_HEX[i] >= 'A' && ACC_HEX[i] <= 'F' ? ACC_HEX[i] + 32 : ACC_HEX[i];
+    parse1n(OB, "ob-apple-accept", low, sizeof low); /* vlen includes the NUL */
+    memset(out, 0, sizeof out);
+    CHECK(ob_settings_apple_accept(bank, BANK, out));
+    CHECK_MEM(out, ref, sizeof ref);
+
+    /* the same value twice is one value; a second, different one is a conflict */
+    r[0] = (struct row){0x7F, OB, "ob-apple-accept", ACC_HEX, strlen(ACC_HEX), true};
+    r[1] = r[0];
+    mk_bank(bank, r, 2);
+    CHECK(ob_settings_apple_accept(bank, BANK, out));
+    r[1].value = low;
+    mk_bank(bank, r, 2);
+    CHECK(ob_settings_apple_accept(bank, BANK, out));
+    {
+        char other[sizeof ACC_HEX];
+
+        memcpy(other, ACC_HEX, sizeof other);
+        other[107] = '0';
+        r[1].value = other;
+        mk_bank(bank, r, 2);
+        CHECK(!ob_settings_apple_accept(bank, BANK, out));
+    }
+}
+
+TEST(apple_accept_value_refuses_what_is_not_exactly_that)
+{
+    u8 out[OB_APPLE_ACCEPT_LEN];
+    char bad[sizeof ACC_HEX + 2];
+    struct row r = {0x7F, OB, "ob-apple-accept", ACC_HEX, strlen(ACC_HEX), true};
+
+    memset(bank, 0xFF, BANK);
+    CHECK(!ob_settings_apple_accept(bank, BANK, out)); /* no bank */
+    CHECK(!ob_settings_apple_accept(NULL, 0, out));
+    mk_bank(bank, &r, 0);
+    CHECK(!ob_settings_apple_accept(bank, BANK, out)); /* absent */
+    r.crc_ok = false;
+    mk_bank(bank, &r, 1);
+    CHECK(!ob_settings_apple_accept(bank, BANK, out));
+    r.crc_ok = true;
+    r.guid = COM; /* another vendor's GUID */
+    mk_bank(bank, &r, 1);
+    CHECK(!ob_settings_apple_accept(bank, BANK, out));
+    r.guid = OB;
+    r.state = 0x7E; /* not a present record */
+    mk_bank(bank, &r, 1);
+    CHECK(!ob_settings_apple_accept(bank, BANK, out));
+    r.state = 0x7F;
+    r.vlen = strlen(ACC_HEX) - 1; /* one character short, one over, a non hex one */
+    mk_bank(bank, &r, 1);
+    CHECK(!ob_settings_apple_accept(bank, BANK, out));
+    strcpy(bad, ACC_HEX);
+    strcat(bad, "0");
+    r.value = bad;
+    r.vlen = strlen(bad);
+    mk_bank(bank, &r, 1);
+    CHECK(!ob_settings_apple_accept(bank, BANK, out));
+    strcpy(bad, ACC_HEX);
+    bad[10] = 'G';
+    r.vlen = strlen(ACC_HEX);
+    mk_bank(bank, &r, 1);
+    CHECK(!ob_settings_apple_accept(bank, BANK, out));
+    CHECK(!ob_apple_accept_decode(ACC_HEX, strlen(ACC_HEX) - 2, out));
+    CHECK(!ob_apple_accept_decode(NULL, OB_APPLE_ACCEPT_TEXT_LEN, out));
+}

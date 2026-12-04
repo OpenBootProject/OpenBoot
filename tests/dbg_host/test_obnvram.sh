@@ -205,10 +205,33 @@ printf '%s\t%s\n' "$GUID:ob-autoboot" "1" > "$STUB_NVRAM_P"
 run sh "$OBN" set default internal
 [ $rc -eq 0 ] && [ "$(count "nvram $GUID:ob-default=esp:$ESP")" -eq 1 ] || fail "internal with repeated ids rc=$rc: $out"
 
+# apple-accept: show and clear touch only ob-apple-accept of our GUID
+ACC=4F4241434331$(printf '%0*d' 96 0)
+printf '%s\t%s\n' "$GUID:ob-autoboot" "1" "$GUID:ob-apple-accept" "$ACC" "4D1EDE05-38C7-4A6A-9CC6-4BCCA8B38C14:ob-apple-accept" "other" > "$STUB_NVRAM_P"
+run sh "$OBN" show apple-accept
+[ $rc -eq 0 ] && [ "$out" = "ob-apple-accept=$ACC" ] || fail "show apple-accept rc=$rc: $out"
+[ "$(count 'sudo nvram -p')" -eq 0 ] && [ "$(grep -c -E '^nvram [^-]' "$STUB_LOG")" -eq 0 ] || fail "show apple-accept changed something: $(cat "$STUB_LOG")"
+run sh "$OBN" show
+echo "$out" | grep -q -x "ob-apple-accept=$ACC" || fail "plain show lost the unknown ob- variable: $out"
+printf '%s\t%s\n' "$GUID:ob-autoboot" "1" > "$STUB_NVRAM_P"
+run sh "$OBN" show apple-accept
+[ $rc -eq 0 ] && [ "$out" = "ob-apple-accept=<absent>" ] || fail "show apple-accept (absent) rc=$rc: $out"
+run sh "$OBN" clear apple-accept
+[ $rc -eq 0 ] && [ "$(count "sudo nvram -d $GUID:ob-apple-accept")" -eq 1 ] && [ "$(count "nvram -d $GUID:ob-apple-accept")" -eq 1 ] \
+  && [ "$(grep -c -E '^nvram -d' "$STUB_LOG")" -eq 1 ] && [ "$(grep -c -E '^nvram [^-]' "$STUB_LOG")" -eq 0 ] || fail "clear apple-accept rc=$rc: $(cat "$STUB_LOG")"
+for bad in "show apple" "show apple-accept x" "show all" "clear" "clear apple-accept x" "clear autoboot" "clear all"; do
+  # shellcheck disable=SC2086
+  run sh "$OBN" $bad
+  [ $rc -eq 2 ] && [ ! -s "$STUB_LOG" ] || fail "$bad rc=$rc log=$(cat "$STUB_LOG")"
+done
+# set cannot write it: the value is the menu's to make (obnvram has no set for it)
+run sh "$OBN" set apple-accept "$ACC"
+[ $rc -eq 2 ] && [ ! -s "$STUB_LOG" ] || fail "set apple-accept rc=$rc"
+
 # nothing in this whole run named an Apple variable or a name without ob-: every nvram write/delete argument is GUID:ob-*
 # (the log of the last run alone is not enough, so replay every kind once more into one log)
 : > "$T/all"
-for a in "set autoboot on" "set autoboot off" "set timeout 7" "set default macos" "set default $ESP" "clear-fail" "reset" "show"; do
+for a in "set autoboot on" "set autoboot off" "set timeout 7" "set default macos" "set default $ESP" "clear-fail" "clear apple-accept" "show apple-accept" "reset" "show"; do
   # shellcheck disable=SC2086
   run sh "$OBN" $a; cat "$STUB_LOG" >> "$T/all"
 done

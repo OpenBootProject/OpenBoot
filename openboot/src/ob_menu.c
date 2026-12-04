@@ -198,3 +198,176 @@ u32 ob_menu_banner(const struct ob_entry *e, u32 n, const struct ob_settings *s,
     put(&b, "...} is not on this disk");
     return b.n;
 }
+
+/* ---- the Apple-entry accept page ---- */
+
+_Static_assert(OB_APPLE_ACCEPT_LEN == APPLE_ACCEPT_LEN, "the stored accept value is apple_accept_value()");
+
+void ob_menu_accept_eval(struct ob_accept *out, const struct obslot_view *slot, const struct gpt_view *v, const struct nvme_geom *g, const u8 vgid[16],
+                         const u8 *nv, u32 nv_len)
+{
+    struct med_window w, w2;
+    const char *why = "";
+    u8 sha[32];
+
+    memset(out, 0, sizeof *out);
+    out->why = "";
+    if (!slot || !v || !g || !vgid) {
+        out->state = OBAC_NOT_OFFERED;
+        out->why = !slot ? "slot-empty" : "gpt-geometry";
+        return;
+    }
+    if (derive_window(slot, v, g, vgid, &w, &w2, NULL, &why) == 0) {
+        out->state = OBAC_NONE;
+        return;
+    }
+    out->why = why;
+    if (strcmp(why, "apple-count") && strcmp(why, "apple-entries")) {
+        out->state = OBAC_NOT_OFFERED;
+        return;
+    }
+    /* only the Apple set differs on the face of it: every other rule must pass on the live set before anything is offered */
+    memset(sha, 0, sizeof sha);
+    if (derive_window_live_apple(slot, v, g, vgid, &w, &w2, NULL, &why, sha) != 0) {
+        out->state = OBAC_NOT_OFFERED;
+        out->why = why;
+        return;
+    }
+    memcpy(out->live_sha, sha, 32);
+    memcpy(out->install_id, slot->install_id, 16);
+    out->ndiff = apple_diff(slot, v, out->line, OB_ACCEPT_LINES);
+    out->state = nv && apple_accept_ok(sha, slot->install_id, nv, nv_len) ? OBAC_ACCEPTED : OBAC_OFFER;
+}
+
+bool ob_menu_internal_allowed(const struct ob_accept *a)
+{
+    return a->state != OBAC_OFFER;
+}
+
+static void put_hex(struct sb *b, const u8 *p, u32 n, bool le)
+{
+    static const char hexd[] = "0123456789abcdef";
+
+    for (u32 i = 0; i < n; i++) {
+        u8 x = p[le ? n - 1 - i : i];
+        char t[3] = {hexd[x >> 4], hexd[x & 15], 0};
+
+        put(b, t);
+    }
+}
+
+static void put_int(struct sb *b, int v)
+{
+    char t[12];
+    u32 i = sizeof t - 1;
+    u32 u = v < 0 ? 0 : (u32)v;
+
+    t[i] = 0;
+    do {
+        t[--i] = (char)('0' + u % 10);
+        u /= 10;
+    } while (u);
+    put(b, t + i);
+}
+
+static void put_field(struct sb *b, u8 field, const u8 *p, u8 len)
+{
+    char g[37];
+
+    switch (field) {
+    case APPLE_F_TYPE:
+    case APPLE_F_UNIQUE:
+        ob_guid_to_text(p, g);
+        put(b, g);
+        break;
+    case APPLE_F_NAME:
+        for (u32 i = 0; i + 1 < len && (p[i] || p[i + 1]) && i < 2 * 24; i += 2) {
+            char t[2] = {p[i + 1] || p[i] < 0x20 || p[i] > 0x7E ? '?' : (char)p[i], 0};
+
+            put(b, t);
+        }
+        break;
+    default:
+        put(b, "0x");
+        put_hex(b, p, len, true); /* the 8 bytes are little endian */
+        break;
+    }
+}
+
+static const char *const field_name[] = {"", "type", "unique GUID", "first LBA", "last LBA", "attributes", "name"};
+
+u32 ob_menu_accept_page(const struct ob_accept *a, char *out, u32 cap)
+{
+    struct sb b = {out, 0, cap};
+    int shown = a->ndiff < OB_ACCEPT_LINES ? a->ndiff : OB_ACCEPT_LINES;
+
+    if (!cap)
+        return 0;
+    out[0] = 0;
+    if (a->state != OBAC_OFFER)
+        return 0;
+    put(&b, "Apple entries changed\n");
+    for (int i = 0; i < shown; i++) {
+        const struct apple_diff_line *l = &a->line[i];
+
+        switch (l->kind) {
+        case APPLE_ADDED:
+            put(&b, "+ added at table index ");
+            put_int(&b, (int)l->slot_index);
+            put(&b, "\n");
+            break;
+        case APPLE_REMOVED:
+            put(&b, "- removed, was Apple entry ");
+            put_int(&b, (int)l->slot_index);
+            put(&b, "\n");
+            break;
+        default:
+            put(&b, "~ Apple entry ");
+            put_int(&b, (int)l->slot_index);
+            put(&b, " ");
+            put(&b, field_name[l->field <= APPLE_F_NAME ? l->field : 0]);
+            put(&b, " ");
+            put_field(&b, l->field, l->old_v, l->len);
+            put(&b, " -> ");
+            put_field(&b, l->field, l->new_v, l->len);
+            put(&b, "\n");
+            break;
+        }
+    }
+    if (a->ndiff > shown) {
+        put(&b, "... and ");
+        put_int(&b, a->ndiff - shown);
+        put(&b, " more\n");
+    }
+    put(&b, "Windows stays read-only until you accept this set.\n");
+    return b.n;
+}
+
+u32 ob_menu_accept_vars(const struct ob_accept *a, struct nvb_var *vars, char *val, u32 valcap, const char **why)
+{
+    u8 raw[OB_APPLE_ACCEPT_LEN];
+
+    *why = NULL;
+    if (a->state != OBAC_OFFER) {
+        *why = "no Apple-entry change is on offer";
+        return 0;
+    }
+    if (valcap < OB_APPLE_ACCEPT_TEXT_LEN + 1) {
+        *why = "no room for the value";
+        return 0;
+    }
+    apple_accept_value(a->install_id, a->live_sha, raw);
+    ob_apple_accept_encode(raw, val);
+    vars[0].guid = OB_GUID;
+    vars[0].name = OB_APPLE_ACCEPT_NAME;
+    vars[0].value = val;
+    return 1;
+}
+
+u32 ob_menu_accept_clear_vars(struct nvb_var *vars)
+{
+    vars[0].guid = OB_GUID;
+    vars[0].name = OB_APPLE_ACCEPT_NAME;
+    vars[0].value = NULL;
+    return 1;
+}

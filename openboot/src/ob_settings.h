@@ -16,6 +16,13 @@
 #define OB_NV_GUID_TEXT "FD403708-AA82-4678-8ABD-058176114E5A"
 #define OB_NV_VALUE_MAX 48
 
+/* ob-apple-accept (installer plan, 3.2): the Apple-entry accept digest, apple_accept_value() = "OBACC1" || install_id || live_sha, 54 bytes. NVRAM values
+ * are printable text, so it is stored as upper case hex (108 characters). It is longer than OB_NV_VALUE_MAX and is not one of enum ob_var: it is read from the
+ * bank with ob_settings_apple_accept and written by the menu (ob_menu_accept_vars) and by macOS root (obnvram), and no other code writes it. */
+#define OB_APPLE_ACCEPT_NAME     "ob-apple-accept"
+#define OB_APPLE_ACCEPT_LEN      54u
+#define OB_APPLE_ACCEPT_TEXT_LEN (2u * OB_APPLE_ACCEPT_LEN)
+
 enum ob_var { OBV_AUTOBOOT, OBV_DEFAULT, OBV_TIMEOUT, OBV_LASTFAIL, OBV_HOLD, OBV_COUNT };
 enum ob_var_state { OBVS_ABSENT, OBVS_OK, OBVS_BAD };
 /* NOPROP: no ADT property; FORMAT: not v3; WALK: a record did not parse */
@@ -54,6 +61,14 @@ extern const char *const ob_var_name[OBV_COUNT]; /* "ob-autoboot", "ob-default",
  * wins, a second present record of the name with another value, a bad CRC or a value outside Am1.2's table make the variable BAD
  * (and its typed fields 0). A store error leaves every variable ABSENT. */
 void ob_settings_parse(const u8 *bank, u32 len, struct ob_settings *out);
+
+/* The stored accept value of the bank: true with the 54 bytes in out for a present record of our GUID named ob-apple-accept with a good CRC and exactly
+ * OB_APPLE_ACCEPT_TEXT_LEN hex characters (either case); the first record of the name wins and a second present record with another value makes it false.
+ * False for an absent, malformed or conflicting value (the digest then matches nothing). */
+bool ob_settings_apple_accept(const u8 *bank, u32 len, u8 out[OB_APPLE_ACCEPT_LEN]);
+/* hex text to the 54 bytes (false unless exactly OB_APPLE_ACCEPT_TEXT_LEN hex characters) and back (upper case, NUL terminated) */
+bool ob_apple_accept_decode(const char *text, u32 len, u8 out[OB_APPLE_ACCEPT_LEN]);
+void ob_apple_accept_encode(const u8 val[OB_APPLE_ACCEPT_LEN], char out[OB_APPLE_ACCEPT_TEXT_LEN + 1]);
 
 /* 36 characters, hex in either case, to GPT on-disk bytes (the first three groups little endian) */
 bool ob_guid_from_text(const char *t, u32 len, u8 out[16]);

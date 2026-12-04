@@ -1,6 +1,10 @@
 #!/bin/sh
 # obnvram: show and set OpenBoot's settings in the Mac's NVRAM from macOS (design Amendment 1, Am1.2).
 #
+#   obnvram show apple-accept             the Apple-entry accept value (ob-apple-accept=<108 hex characters>|<absent>): a convenience control for the digest the boot menu
+#                                         stores after you accept a changed Apple partition set; OpenBoot ties it to the install and to exactly that set, so a value
+#                                         written here only matters if it equals the one the menu would write. It is not a security boundary.
+#   obnvram clear apple-accept            deletes ob-apple-accept (the next boot offers the accept page again if the Apple entries still differ)
 #   obnvram show                          one line per variable: ob-autoboot=1, ob-default=esp:<GUID>[:<loader path>]|macos, ob-timeout=<absent>, ob-lastfail=<absent>
 #   obnvram set autoboot on|off           ob-autoboot=1|0
 #   obnvram set default <ESP GUID>|macos|internal
@@ -30,7 +34,7 @@ TAB=$(printf '\t')
 OB_KNOWN="ob-autoboot ob-default ob-timeout ob-lastfail"
 
 usage() {
-    echo "usage: obnvram show | set autoboot on|off | set default <ESP GUID>|macos|internal | set timeout 0..30 | clear-fail | reset" >&2
+    echo "usage: obnvram show [apple-accept] | clear apple-accept | set autoboot on|off | set default <ESP GUID>|macos|internal | set timeout 0..30 | clear-fail | reset" >&2
     exit 2
 }
 
@@ -75,6 +79,15 @@ show() {
         case " $OB_KNOWN " in *" $k "*) continue ;; esac
         printf '%s=%s\n' "$k" "$v"
     done
+}
+
+# the accept value alone: one line, name=value or name=<absent>
+show_accept() {
+    present=$(nv_present) || return 1
+    line=$(printf '%s\n' "$present" | while IFS=$TAB read -r k v; do
+        [ "$k" = ob-apple-accept ] && { printf '%s=%s' "$k" "$v"; break; }
+    done)
+    if [ -n "$line" ]; then printf '%s\n' "$line"; else printf 'ob-apple-accept=<absent>\n'; fi
 }
 
 # the one internal EFI partition with the Windows window's ESP GUID: prints it, status 1 with a line on stderr when there is none or several
@@ -125,8 +138,17 @@ cmd=$1
 shift
 case "$cmd" in
 show)
-    [ $# -eq 0 ] || usage
-    show
+    case $# in
+    0) show ;;
+    1) [ "$1" = apple-accept ] || usage
+       show_accept ;;
+    *) usage ;;
+    esac
+    ;;
+clear)
+    [ $# -eq 1 ] && [ "$1" = apple-accept ] || usage
+    nv_run del ob-apple-accept || exit $?
+    show_accept
     ;;
 set)
     [ $# -eq 2 ] || usage
