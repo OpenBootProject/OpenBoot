@@ -249,9 +249,12 @@ def plan(gpt: Gpt, slots_of_existing_installs: List[dict], opts: dict) -> PartPl
     lba = gpt.lba
     mib = gpt.mib
     stub_b = _size("stub_bytes", opts["stub_bytes"])
-    stub_only = bool(opts.get("stub_only"))
-    esp_b = _size("esp_bytes", opts.get("esp_bytes", 500_000_000), ESP_MIN_BYTES)
-    area_seq = [("esp", TYPES["esp"], esp_b)]
+    adopt = opts.get("adopt")  # {"area": (first, last), "log": (first, last) | None}: an existing install's, kept as it is
+    stub_only = bool(opts.get("stub_only")) or bool(adopt)
+    area_seq = []
+    if not adopt:
+        esp_b = _size("esp_bytes", opts.get("esp_bytes", 500_000_000), ESP_MIN_BYTES)
+        area_seq = [("esp", TYPES["esp"], esp_b)]
     if not stub_only:
         area_seq += [("msr", TYPES["msr"], _size("msr_bytes", opts.get("msr_bytes", MSR_BYTES))),
                      ("basic", TYPES["basic"], _size("basic_bytes", opts["basic_bytes"], BASIC_MIN_BYTES)),
@@ -267,6 +270,14 @@ def plan(gpt: Gpt, slots_of_existing_installs: List[dict], opts: dict) -> PartPl
     steps: List[Step] = []
     rz = None
     prot = _protected(slots_of_existing_installs)
+    if adopt:  # the adopted area and log must be exactly those of an install the caller read the slot of
+        if opts.get("resize"):
+            raise PlanRefused("adopt: a resize is not combined with adopting an existing install")
+        if not adopt.get("area"):
+            raise PlanRefused("adopt: no area to adopt")
+        for what, rng in (("area", adopt.get("area")), ("log", adopt.get("log"))):
+            if rng is not None and tuple(rng) not in prot:
+                raise PlanRefused("adopt: the %s %s is not that of an existing install's slot" % (what, tuple(rng)))
     r = opts.get("resize")
     if r:
         guid = bytes.fromhex(r["container_guid"])
@@ -298,13 +309,13 @@ def plan(gpt: Gpt, slots_of_existing_installs: List[dict], opts: dict) -> PartPl
     gaps = [g for g in raw_gaps if g[0] in ends]
     if not gaps:
         raise PlanRefused("no-space: no free gap outside the existing installs' areas and logs that starts right after an entry")
-    want_log = not opts.get("no_log")
+    want_log = not opts.get("no_log") and not adopt
     log_seq = [("log", tguid(TYPES["log"]).hex(), LOG_BYTES)]
     stub_seq = [("stub", tguid(APFS_T).hex(), stub_b)]
     al = None
     for with_log in ((True, False) if want_log else (False,)):
         for first_group in ("area", "stub"):
-            order = [("area", area_seq), ("stub", stub_seq)]
+            order = [("area", area_seq), ("stub", stub_seq)] if area_seq else [("stub", stub_seq)]
             if first_group == "stub":
                 order.reverse()
             al = _alloc(gaps, order + ([("log", log_seq)] if with_log else []), lba)
@@ -314,6 +325,9 @@ def plan(gpt: Gpt, slots_of_existing_installs: List[dict], opts: dict) -> PartPl
             break
     if al is None:
         sizes = ", ".join("%d MiB" % ((g[1] - g[0] + 1) // mib) for g in gaps)
+        if adopt:
+            raise PlanRefused("no-fit: the stub (%d MiB) does not fit any free gap (%s); nothing else is created when adopting"
+                              % (stub_b >> 20, sizes or "none"))
         raise PlanRefused("no-fit: stub %d MiB and area %d MiB do not fit the free gaps (%s)"
                           % (stub_b >> 20, sum(b for _, _, b in area_seq) >> 20, sizes or "none"))
     warnings = []
@@ -327,12 +341,16 @@ def plan(gpt: Gpt, slots_of_existing_installs: List[dict], opts: dict) -> PartPl
             sent[name] = sb
     parts.sort(key=lambda p: p.first)
     stub_gap = al["stub"][1]
-    area = (al["area"][0][0][1], al["area"][0][-1][2])
-    log = None
-    if "log" in al:
-        log = (al["log"][0][0][1], al["log"][0][0][2])
-    elif want_log:
-        warnings.append("no-log: no gap holds a 256 MiB log after the rest; installing without it")
+    if adopt:
+        area = tuple(adopt["area"])
+        log = tuple(adopt["log"]) if adopt.get("log") else None
+    else:
+        area = (al["area"][0][0][1], al["area"][0][-1][2])
+        log = None
+        if "log" in al:
+            log = (al["log"][0][0][1], al["log"][0][0][2])
+        elif want_log:
+            warnings.append("no-log: no gap holds a 256 MiB log after the rest; installing without it")
     lo, hi = gptread.usable_range(gpt)
     taken = [(e.first, e.last) for e in virt]
     for p in parts:

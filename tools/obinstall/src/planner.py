@@ -28,6 +28,7 @@ class Plan:
     partition_opts: Optional[dict] = None  # request for partition.plan (stage 1 step `ob:partition`), None when nothing is created
     warnings: List[str] = field(default_factory=list)
     manual_step2: bool = False
+    adopt: Optional[dict] = None  # {"vgid", "area", "log"} of the adopted install: the stub is the only thing created
 
 
 def _align_up(v, a):
@@ -44,6 +45,10 @@ def partition_opts(choice: dict) -> dict:
          "esp_bytes": int(choice.get("esp_size", 500_000_000)),
          "basic_bytes": int(choice.get("windows_min", 64_000_000_000)),
          "stub_only": bool(choice.get("stub_only")), "no_log": bool(choice.get("no_log"))}
+    ad = choice.get("adopt")
+    if ad and ad.get("area"):  # adopt (an unusable source is refused by preflight and planner.plan before this is used): the stub alone, in a free gap; the area and the log are the adopted install's and are not created
+        o["stub_only"] = True
+        o["adopt"] = {"area": tuple(ad["area"]), "log": tuple(ad["log"]) if ad.get("log") else None}
     rz = choice.get("resize")
     if rz:  # the one shrink of the user's container (resize.request): exact bytes, partition.plan rounds to 1 MiB and checks it
         o["resize"] = {k: rz[k] for k in ("container_guid", "new_bytes", "min_bytes")}
@@ -63,28 +68,47 @@ def plan(si: SysInfo, disk_plist: bytes, apfs_plist: bytes, grps: List[osenum.Gr
     if any(c.snapshots for c in containers):
         p.warnings.append("APFS snapshots exist (Time Machine local snapshots); they are not touched")
 
+    adopt = choice.get("adopt")
     vgid = choice.get("vgid")
+    if adopt and vgid:
+        raise Refused("--adopt makes a new install next to an existing one; it is not combined with an update")
     if vgid:
         g = osenum.find_openboot(grps, vgid)
         if g is None:
             raise Refused("no volume group with VGID %s" % vgid)
         return _update_plan(p, g)
 
-    # new install: refuse when an OpenBoot group already exists or the label is ambiguous
-    if any(g.coih or g.label == NEW_LABEL for g in grps):
+    ad_vg = ""
+    if adopt:
+        ad_vg = str(adopt.get("vgid", "")).upper()
+        src = osenum.find_openboot(grps, ad_vg)
+        if src is None:
+            raise Refused("no volume group with VGID %s to adopt" % adopt.get("vgid"))
+        if not src.coih:
+            raise Refused("group %s has no installed OpenBoot object (its boot policy has no coih); nothing to adopt" % src.vgid)
+        if not adopt.get("area") or adopt.get("mode") == 0:
+            raise Refused("the install in group %s has no usable window slot (mode 0 or no area); nothing to adopt" % src.vgid)
+    # new install: refuse when an OpenBoot group already exists or the label is ambiguous; the adopt group is the one exception
+    if any((g.coih or g.label == NEW_LABEL) and g.vgid.upper() != ad_vg for g in grps):
         raise Refused("an OpenBoot volume group already exists; give its VGID to update it, nothing is created")
 
     # Stage 1 partitioning is `partition.plan` + prediction gate + `partition.apply` (see stage1.py), never done here:
     # the layout is read from the raw GPT, not from diskutil's list.
     p.partition_opts = partition_opts(choice)
-    p.actions.append(Action(("ob:partition",), 1, True,
-                            "stub container, ESP and Windows area: planned from the raw GPT, predicted, recorded, applied"))
+    if adopt:
+        p.adopt = {"vgid": src.vgid, "area": tuple(adopt["area"]), "log": tuple(adopt["log"]) if adopt.get("log") else None}
+        p.warnings.append("adopt: the Windows area and log of group %s stay as they are; only the stub container is created" % src.vgid)
+        p.actions.append(Action(("ob:partition",), 1, True, "stub container only, in a free gap: planned from the raw GPT, predicted, recorded, applied"))
+    else:
+        p.actions.append(Action(("ob:partition",), 1, True,
+                                "stub container, ESP and Windows area: planned from the raw GPT, predicted, recorded, applied"))
     p.actions += [
         Action(("ob:build-stub", "{stub}"), 1, True, "stub volumes and boot object"),
         Action(("ob:fill-slot",), 1, True, "seal per-install data into the measured slot"),
         Action(("ob:winprep",), 1, True, "ESP content (digest-named N1, install record) and NVRAM defaults"),
         Action(("ob:write-step2",), 1, True, "step 2 script with the object md5"),
-        Action(("bputil", "-nc", "-v", "{vgid}"), 2, True, "step 2 in 1TR: permissive policy for the new group"),
+        Action(("bputil", "-n", "-k", "-v", "{vgid}") if adopt else ("bputil", "-nc", "-v", "{vgid}"), 2, True,
+               "step 2 in 1TR: permissive policy for the new group"),
         Action(("kmutil", "configure-boot", "-c", "{object}", "-v", "{volume}"), 2, True, "step 2 in 1TR"),
     ]
     return p
