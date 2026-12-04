@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
-"""Extract trackpad and N1 firmware from the user's own macOS files.
+"""Extract trackpad and N1 firmware from the pinned restore bundle (preferred) or the user's own macOS files.
 
-usage: obfwextract.py (--preboot DIR | --dir DIR) --board j716s --out DIR
+usage: obfwextract.py (--bundle DIR | --preboot DIR | --dir DIR) --board j716s --out DIR
          [--allow manifest.json --macos-build BUILD] [--only tp|n1] [--accept-unlisted]
+
+--bundle DIR   the directory the installer fetched the pinned bundle members into (tools/obinstall restore_bundle).
+               The source digests must be in firmware_allow[BUILD]: --allow and --macos-build are required and
+               --accept-unlisted is ignored, so nothing from a bundle is extracted unless it is pinned.
+--preboot DIR  fallback from the running macOS; same rule: only on an allow-list hit.
+--dir DIR      lab/test layout; the allow list is optional.
 
 Writes tp-mtfw.bin, n1-ftab.bin and fw.manifest into --out. Nothing is read from or written to any
 network or repository path; the outputs are firmware and must never be committed or published.
@@ -41,6 +47,9 @@ def locate(root: str, mode: str, board: str):
     if mode == "dir":
         tp = [os.path.join(root, "%s_Multitouch.im4p" % b)]
         fw = [os.path.join(root, "Centauri")]
+    elif mode == "bundle":
+        tp = [os.path.join(root, d, "%s_Multitouch.im4p" % b) for d in ("Firmware", "restore/Firmware")]
+        fw = [os.path.join(root, d, "Centauri") for d in ("Firmware", "restore/Firmware")]
     else:
         base = os.path.join(root, "restore", "Firmware")
         tp = [os.path.join(base, "%s_Multitouch.im4p" % b)]
@@ -93,7 +102,16 @@ def run(args) -> int:
     if allow is not None and not args.macos_build:
         print("refused: --allow needs --macos-build", file=sys.stderr)
         return 2
-    mode, root = ("dir", args.dir) if args.dir else ("preboot", args.preboot)
+    if args.bundle:
+        mode, root = "bundle", args.bundle
+    elif args.dir:
+        mode, root = "dir", args.dir
+    else:
+        mode, root = "preboot", args.preboot
+    pinned_only = mode in ("bundle", "preboot")
+    if pinned_only and allow is None:
+        print("refused: --%s needs --allow (firmware is extracted only on an allow-list hit)" % mode, file=sys.stderr)
+        return 2
     tpf, ftab, ticket = locate(root, mode, args.board)
     want = [args.only] if args.only else ["tp", "n1"]
     os.makedirs(args.out, exist_ok=True)
@@ -121,7 +139,7 @@ def run(args) -> int:
             rc = 2
             continue
         if not allowed(allow, args.macos_build, kind + "-src-sha256", src):
-            if not args.accept_unlisted:
+            if pinned_only or not args.accept_unlisted:
                 print("%s refused not-allowed" % kind)
                 rc = 2
                 continue
@@ -136,6 +154,7 @@ def run(args) -> int:
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="obfwextract")
     g = ap.add_mutually_exclusive_group(required=True)
+    g.add_argument("--bundle")
     g.add_argument("--preboot")
     g.add_argument("--dir")
     ap.add_argument("--board", required=True)
