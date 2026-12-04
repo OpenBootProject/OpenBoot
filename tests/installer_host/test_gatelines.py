@@ -42,6 +42,16 @@ class T(unittest.TestCase):
         r = self.names(LOG, "g4c1")
         self.assertEqual(set(r), {"obslot", "window", "mtfw", "wlan"})
 
+    def test_rollback_gate(self):
+        emb = LOG.replace("src=slot", "src=embedded").replace("wlan: fw ok src=esp pin=slot\n", "")
+        r = self.names(emb, "rollback")
+        self.assertEqual(set(r), {"obslot", "window", "mtfw"})
+        self.assertTrue(all(r.values()))
+        self.assertTrue(all(self.names(LOG.replace("wlan: fw ok src=esp pin=slot\n", ""), "rollback").values()))
+        self.assertFalse(self.names(emb.replace("src=embedded", "src=bogus"), "rollback")["mtfw"])
+        self.assertFalse(self.names(emb.replace("id=a1b2c3d4", "id=b10e24d8"), "rollback")["obslot"])
+        self.assertFalse(self.names(emb.replace("0x20", "0x21"), "rollback")["window"])
+
     def test_g4b_needs_keyset_and_unknown_gate(self):
         with self.assertRaises(ValueError):
             G.expected("g4b", "a", "1", "w")

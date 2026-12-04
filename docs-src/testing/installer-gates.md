@@ -24,6 +24,7 @@ runs only after the approval is written in the journal and exported as
 | Gate | Class | Where | Script | Changes |
 |---|---|---|---|---|
 | C9 | needs approval, reversible | the target's macOS | `c9-accept.sh` | a 1 MiB partition in the stub's gap and one NVRAM value, both removed again |
+| Live adopt | read-only | macOS (`precheck`), any host (`s8`, `rollback`) | `live-adopt.sh` | nothing outside its output directory |
 | G4a | read-only | the target's macOS | `g4a.sh` | nothing outside its output directory |
 | G4b prep | needs approval | the target's Windows | checklist | a driver package (rolled back from WinPE) |
 | G4b | owner at 1TR | recovery of the legacy group | `g4b-preflight.sh` before, `gatelines.py` after | boot policy object of the legacy group |
@@ -115,6 +116,20 @@ Expected after the stub boots: `obslot` line `src=measured`, the window is the
 new ESP range, `mtfw: load ok src=slot`, `wlan: fw ok src=esp pin=slot`
 (`gatelines.py --gate g4c1`). Then the legacy group is blessed back and booted:
 its window opens and the accept value is still valid.
+
+## Live adopt: prechecks and stub boot gates
+
+`live-adopt.sh` serves the live-adopt session, where the stub adopts the existing
+Windows area. It changes nothing. `precheck` runs in macOS and checks, by name,
+the installed object (C2: one `coih`, its payload md5), the group, the
+`deleteVolumeGroup` verb and the crypto users (C3), the Apple reference layout
+(C4), NVRAM with no stored `ob-apple-accept` (C5) and the `install --adopt
+--dry-run` rehearsal (C6: legacy `apple-entries`, new `window`, exactly one
+`addPartition`). The partition table and every `ob-*` variable must be unchanged
+afterwards. `s8` checks the stub's first boot text against its `seal.json`
+(`gatelines.py --gate g4c1` plus the profile and key-set lines). `rollback` does
+the same for the rebound rollback object: the trackpad firmware may come from the
+embedded copy and there is no Wi-Fi line (`gatelines.py --gate rollback`).
 
 ## G4d: remove the G4c1 install
 

@@ -6,10 +6,24 @@ A gate PASSES only when every expected line is present after the last `obslot:` 
 plan: G4b (release object with the lab hold, lab key set) and G4c1 session S2 (the stub's first boot). Pure text logic; the
 capture itself is taken by hw-run or read from OBLLLOG.
 
-usage: gatelines.py --gate g4b|g4c1 --log FILE --install-id8 HEX8 --mode N --window-line TEXT [--keyset-line TEXT]
+The `rollback` gate is the in-stub rollback object (an older slot-v1 object rebound to the stub): the slot lines and the window,
+and the trackpad firmware from the slot or from the object's embedded copy; there is no N1 pin, so no `wlan:` line.
+
+usage: gatelines.py --gate g4b|g4c1|rollback --log FILE --install-id8 HEX8 --mode N --window-line TEXT [--keyset-line TEXT]
 """
 import argparse
 import sys
+
+
+MTFW_ROLLBACK = "mtfw: load ok src="  # followed by slot or embedded
+MTFW_SOURCES = ("slot", "embedded")
+
+
+def _line_ok(line, want):
+    if want != MTFW_ROLLBACK:
+        return want in line
+    i = line.find(want)
+    return i >= 0 and line[i + len(want):].split(" ", 1)[0].strip() in MTFW_SOURCES
 
 
 def expected(gate, install_id8, mode, window_line, keyset_line=None):
@@ -26,6 +40,8 @@ def expected(gate, install_id8, mode, window_line, keyset_line=None):
         return [("profile", "profile=release lab-hold=1"), ("keyset", keyset_line)] + common
     if gate == "g4c1":
         return common
+    if gate == "rollback":
+        return common[:2] + [("mtfw", MTFW_ROLLBACK)]
     raise ValueError("unknown gate %r" % gate)
 
 
@@ -37,7 +53,7 @@ def check(text, gate, install_id8, mode, window_line, keyset_line=None):
     res = []
     for name, want in expected(gate, install_id8, mode, window_line, keyset_line):
         hay = text if name in ("profile", "keyset") else tail
-        res.append((name, any(want in l for l in hay.splitlines()), want))
+        res.append((name, any(_line_ok(l, want) for l in hay.splitlines()), want))
     return res
 
 
