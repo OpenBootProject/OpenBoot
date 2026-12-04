@@ -168,7 +168,107 @@ def run_remove(run, ask, out, install, stub_only=False, legacy_vgid=None, other=
 WINDOWS_PARTS = ("msr", "basic", "winre")
 
 
+# Keys that only a container-mode record carries (the stub group lives inside an existing APFS container, no partition is made).
+CONTAINER_KEYS = ("placement", "container", "container_ref", "container_id", "container_store_guid", "stub_volume_uuids")
+
+
+def _container_record_problem(install):
+    """Why `install` is not a well-formed container-mode record, or "" when it is. The shape is its own: it never carries
+    `created`, `stub_store_guid`, `esp_guid`, `log_guid` or `windows_guids`, because nothing in it may select a partition or
+    a whole container for deletion."""
+    if install.get("placement") != "container":
+        return "placement is %r, not 'container'" % (install.get("placement"),)
+    for k in ("created", "stub_store_guid", "esp_guid", "log_guid", "windows_guids"):
+        if k in install:
+            return "a container-mode record must not carry %r" % k
+    vgid = install.get("vgid")
+    if not isinstance(vgid, str) or not UUID_RE.match(vgid):
+        return "the recorded volume group id is not a UUID"
+    ids = install.get("stub_volume_uuids")
+    if not isinstance(ids, list) or not ids or not all(isinstance(u, str) and UUID_RE.match(u) for u in ids):
+        return "stub_volume_uuids is not a non-empty list of UUIDs"
+    if len({u.upper() for u in ids}) != len(ids):
+        return "stub_volume_uuids has a duplicate"
+    src = install.get("adopted")
+    if not isinstance(src, dict) or not isinstance(src.get("from_vgid"), str) or not UUID_RE.match(src["from_vgid"]):
+        return "the adopt source (adopted.from_vgid) is not recorded as a UUID"
+    if src["from_vgid"].upper() == vgid.upper():
+        return "the recorded group is the adopt source"
+    return ""
+
+
+def _guard_container(run, cont, vgid, what="container"):
+    """Branch-independent guard before any deleteContainer: `cont` = (ref, [(volume device, group id)]) must not hold the running
+    system's group, and must hold no group other than the recorded one (and at least that one is not unknown)."""
+    booted = booted_group(run)
+    groups = {g for _, g in cont[1] if g}
+    if booted in groups:
+        raise Stop("the %s %s holds the running system's volume group; refusing" % (what, cont[0]))
+    if (vgid and groups - {vgid}) or (not vgid and len(groups) > 1):
+        raise Stop("the %s %s holds volumes of another group %s; refusing" % (what, cont[0], sorted(groups)))
+
+
+def _remove_container(run, ask, out, install, stub_only, legacy_vgid, predict):
+    """Removal of a stub group that lives inside an existing container. The only destructive command is
+    `diskutil apfs deleteVolumeGroup <recorded VGID>`; never deleteContainer, eraseVolume or a partition command."""
+    bad = _container_record_problem(install)
+    if bad:
+        out("REFUSED: container-mode record: %s" % bad)
+        return 2
+    vgid = install["vgid"].upper()
+    want = {u.upper() for u in install["stub_volume_uuids"]}
+    if install.get("legacy") or (legacy_vgid and vgid == legacy_vgid.upper()):
+        out("REFUSED: the legacy group is not removed by this tool")
+        return 2
+    if stub_only and predict is None:
+        out("REFUSED: --stub-only needs the prediction gate")
+        return 2
+    if vgid == booted_group(run):
+        raise Stop("the recorded group %s is the running system's group; refusing" % vgid)
+    raw = run(["diskutil", "apfs", "list", "-plist"], capture_output=True).stdout
+    conts = diskutil.parse_containers(raw)
+    vg = _vgmap(run, conts)
+    g = vg.get(vgid)
+    if g is None:
+        out("nothing the install recorded is on the disk; nothing to remove")
+        return 0
+    c = next(c for c in conts if c.ref == g["container"])
+    members = set(g["systems"]) | set(g["datas"])
+    have = {v.uuid.upper() for v in c.volumes if v.device in members}
+    if have != want:
+        raise Stop("the volumes of group %s (%s) are not the recorded set (%s); refusing" % (vgid, sorted(have), sorted(want)))
+    out("will remove: volume group %s in %s (volumes %s)" % (vgid, c.ref, ", ".join(sorted(members))))
+    if ask('Type "remove" to continue: ').strip() != "remove":
+        out("not confirmed, nothing changed")
+        return 1
+    gb = run(["bless", "--getBoot"], capture_output=True)
+    boot = gb.stdout.decode("utf-8", "replace").strip().split() if gb.returncode == 0 else []
+    if not boot:
+        raise Stop("cannot read the boot volume; not deleting a group that might be it")
+    if any(b.replace("/dev/", "", 1) in members for b in boot):
+        raise Stop("boot-volume points into the stub group %s; nothing was deleted" % vgid)
+    if run(["diskutil", "apfs", "deleteVolumeGroup", vgid]).returncode != 0:
+        out("FAILED: deleteVolumeGroup %s" % vgid)
+        return 4
+    after = _vgmap(run, diskutil.parse_containers(run(["diskutil", "apfs", "list", "-plist"], capture_output=True).stdout))
+    if vgid in after:
+        out("VERIFY FAILED: group %s is still present" % vgid)
+        return 5
+    if stub_only:
+        verdict = predict()
+        if verdict != "window":
+            out("VERIFY FAILED: the legacy group predicts %r, not 'window'" % verdict)
+            return 5
+    out("removed group %s; no partition and no container was touched" % vgid)
+    return 0
+
+
 def _remove(run, ask, out, install, stub_only, legacy_vgid, other, predict, raw_reader=None, disk="disk0"):
+    if install.get("placement") == "container":
+        return _remove_container(run, ask, out, install, stub_only, legacy_vgid, predict)
+    if any(k in install for k in CONTAINER_KEYS):
+        out("REFUSED: a record with container fields but not in the container-mode shape is not removed")
+        return 2
     created = install.get("created")
     vgid = str(install.get("vgid", "")).upper()
     if vgid and not UUID_RE.match(vgid):
@@ -214,12 +314,7 @@ def _remove(run, ask, out, install, stub_only, legacy_vgid, other, predict, raw_
         if store_dev:
             cont = container_of_store(run, store_dev)
             if cont:
-                booted = booted_group(run)
-                groups = {g for _, g in cont[1] if g}
-                if booted in groups:
-                    raise Stop("the container %s holds the running system's volume group; refusing" % cont[0])
-                if (vgid and groups - {vgid}) or (not vgid and len(groups) > 1):
-                    raise Stop("the container %s holds volumes of another group %s; refusing" % (cont[0], sorted(groups)))
+                _guard_container(run, cont, vgid)
     else:
         old = container_of_vgid(run, vgid)
         if old is None:
@@ -229,6 +324,7 @@ def _remove(run, ask, out, install, stub_only, legacy_vgid, other, predict, raw_
         if dev_of(before, esp_guid) is None:
             raise Stop("the recorded ESP partition is not on the disk")
         cont = container_of_store(run, old[1]) or (old[0], [])
+        _guard_container(run, cont, vgid)  # the same refusal as for a recorded partitioning: never the running or a shared container
     ref = cont[0] if cont else None
 
     targets = []
