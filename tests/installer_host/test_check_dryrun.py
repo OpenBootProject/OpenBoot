@@ -75,7 +75,7 @@ class Flow(Base):
         self.assertIn("ob:partition", text)
 
     def test_root_console_message_says_to_log_in(self):
-        rc = self.go(["--dry-run"], console="root")
+        rc = self.go([], console="root")  # a real install (a dry run only warns "would refuse")
         text = "\n".join(self.out)
         self.assertEqual(rc, 2)
         self.assertIn("REFUSED (not-admin-console)", text)

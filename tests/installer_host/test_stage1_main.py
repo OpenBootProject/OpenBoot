@@ -181,8 +181,9 @@ class Flow(Base):
 
 
 class Refusals(Base):
-    def refused(self, name, runner=None, extra=(), env=None):
-        rc = self.run_main(["--dry-run"] + list(extra), runner=runner, hooks=self.hooks(), env=env)
+    def refused(self, name, runner=None, extra=(), env=None, dry=True):
+        rc = self.run_main((["--dry-run"] if dry else []) + list(extra), runner=runner, hooks=self.hooks(), env=env,
+                           ask=lambda _: self.fail("prompted"))
         self.assertEqual(rc, 2, self.out)
         self.assertTrue(any("REFUSED (%s)" % name in x for x in self.out), self.out)
         self.assertFalse(os.path.exists(self.bdir))
@@ -214,9 +215,10 @@ class Refusals(Base):
         return f
 
     def test_not_admin_console(self):
-        self.refused("not-admin-console", Runner(table({("id", "-Gn", "user"): b"staff\n"})))
+        # a real install refuses; --dry-run goes on and says "would refuse" (test_adopt_plan)
+        self.refused("not-admin-console", Runner(table({("id", "-Gn", "user"): b"staff\n"})), dry=False)
         self.out.clear()
-        self.refused("not-admin-console", env={"SUDO_USER": "someone"}, runner=Runner(table({("id", "-un"): b"root\n"})))
+        self.refused("not-admin-console", env={"SUDO_USER": "someone"}, runner=Runner(table({("id", "-un"): b"root\n"})), dry=False)
         self.assertIn("not-admin-console", preflight.run(SI, DEVICE, self.facts(invoker="other"), []).refusals)
 
     def test_sudo_by_the_console_user_is_fine(self):

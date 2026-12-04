@@ -5,6 +5,8 @@
 run(si, device, facts, groups, ...) -> Preflight(ok, refusals, warnings). Refusal names:
   model, macos-too-old, sfr-too-old, not-admin-console, on-battery, no-4096-lba, no-space, existing-openboot-<vgid>,
   pending-macos-update, no-raw-read (Terminal needs Full Disk Access; the path is printed).
+  adopt-source-unreadable, adopt-mode0 (`opts["adopt"]` = the VGID of the install to adopt; `facts["adopt"]` = {"slot": dict|None, "error": str}).
+`opts["dry_run"]` turns not-admin-console into the warning "would refuse" so the read-only rehearsal runs over ssh.
 Warnings: filevault-on, tm-local-snapshots, low-free-after-install, other-install-present.
 `opts["read_only"]` (the `check` subcommand: it only reads the installed slots) keeps the refusals that make a read wrong or
 impossible (model, macos-too-old, sfr-too-old, no-4096-lba, no-raw-read) and turns every other one into a warning: nobody needs to sit
@@ -115,6 +117,9 @@ def run(si, device, facts, groups, opts=None, planner_check=None):
     p = Preflight()
 
     def refuse(name, msg):
+        if opts.get("dry_run") and name == "not-admin-console":
+            p.warnings.append("would refuse (%s): %s (--dry-run goes on; a real install refuses here)" % (name, msg))
+            return
         if opts.get("read_only") and name not in READ_ONLY_REFUSALS:
             p.warnings.append("%s: %s (not needed to read; ignored for check)" % (name, msg))
             return
@@ -137,10 +142,21 @@ def run(si, device, facts, groups, opts=None, planner_check=None):
         refuse("on-battery", "connect the power adapter")
     if facts.get("block_size") != 4096:
         refuse("no-4096-lba", "the internal disk does not report 4096-byte blocks (%r)" % facts.get("block_size"))
+    adopt_ok = True
+    if opts.get("adopt"):
+        ad = facts.get("adopt") or {}
+        slot = ad.get("slot")
+        if slot is None:
+            adopt_ok = False
+            refuse("adopt-source-unreadable", "the installed object of group %s cannot be read, so its window cannot be adopted (%s)"
+                   % (opts["adopt"], ad.get("error") or "no detail"))
+        elif slot.get("empty") or not slot.get("mode"):
+            adopt_ok = False
+            refuse("adopt-mode0", "the slot of group %s is mode 0 (no window): nothing to adopt" % opts["adopt"])
     gpt = facts.get("raw_gpt")
     if gpt is None:
         refuse("no-raw-read", "the raw disk read was refused (%s); %s" % (facts.get("raw_gpt_error", "no detail"), FDA_HINT))
-    elif planner_check is not None and not opts.get("vgid") and not opts.get("read_only"):
+    elif planner_check is not None and adopt_ok and not opts.get("vgid") and not opts.get("read_only"):
         try:
             planner_check(gpt)
         except NoSpace as e:
@@ -148,7 +164,7 @@ def run(si, device, facts, groups, opts=None, planner_check=None):
         except Exception as e:
             refuse("no-prediction", "cannot read the existing installs to plan around them: %s" % e)
     for g in ([] if opts.get("vgid") or opts.get("read_only") else groups):
-        if g.coih and not g.legacy:
+        if g.coih and not g.legacy and g.vgid.upper() != str(opts.get("adopt") or "").upper():
             refuse("existing-openboot-%s" % g.vgid, "an OpenBoot install already exists (group %s); `obinstall update --vgid` updates it" % g.vgid)
     if facts.get("pending_update"):
         refuse("pending-macos-update", "a macOS update is pending; finish or cancel it first")

@@ -4,6 +4,8 @@
 
   obinstall [install] [--dry-run] [--no-log] [--stub-only] [--stop-before-handoff] [--no-backup] [--shrink-to <size>]
             [--local <release dir>] [--bundle <dir>] [--keyset <id>] [--device <toml>]
+  obinstall install --adopt <vgid>             adopt the Windows area and log of the OpenBoot install in that group: only the stub
+                                               container is created, no ESP, no Windows partitions; the group stays as the rollback
   obinstall update --vgid <install>            update the boot object of an existing OpenBoot group
   obinstall update --legacy-vgid <uuid>        the legacy group (an update target only, never selected by label)
   obinstall check                              derive verdict of every installed slot against the live table (read-only)
@@ -69,6 +71,7 @@ def _parser():
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--vgid")
     ap.add_argument("--legacy-vgid")
+    ap.add_argument("--adopt", default=None, metavar="VGID", help="install: adopt the area and log of the OpenBoot install in this volume group (stub only)")
     ap.add_argument("--state", default=None, help="state file (default: %s, or $OB_STATE)" % state_mod.DEFAULT_PATH)
     ap.add_argument("--device", default=DEFAULT_DEVICE, help="device descriptor (devices/<soc>/<board>.toml; default: the release's)")
     ap.add_argument("--installed-keyset", default=None, help="update: the key-set id sealed in the installed seal.json")
@@ -132,6 +135,9 @@ def main(argv, run=subprocess.run, ask=input, out=print, hooks=None, env=None, p
     if a.vgid and a.legacy_vgid:
         out("REFUSED: give --vgid or --legacy-vgid, not both")
         return 2
+    if a.adopt and (cmd != "install" or a.vgid or a.legacy_vgid or a.shrink_to or a.stub_only):
+        out("REFUSED: --adopt belongs to `install` alone (not with --vgid, --legacy-vgid, --shrink-to or --stub-only: it creates the stub only)")
+        return 2
     state_path = a.state or state_mod.default_path()
     try:
         device = sysinfo.load_device(a.device)
@@ -150,6 +156,8 @@ def main(argv, run=subprocess.run, ask=input, out=print, hooks=None, env=None, p
             raise Refused("group %s is the legacy group: give it as --legacy-vgid" % a.vgid)
         # the installer takes its own verified backup (or `--no-backup` is typed for): the planner's acknowledgement is that
         choice = {"backup_ack": True, "vgid": target, "no_log": a.no_log, "stub_only": a.stub_only}
+        if a.adopt and osenum.find_openboot(grps, a.adopt) is None:
+            raise Refused("no volume group with VGID %s to adopt" % a.adopt)
         board = os.path.splitext(os.path.basename(a.device))[0]
         hctx = None
         if hooks is None:
@@ -167,6 +175,14 @@ def main(argv, run=subprocess.run, ask=input, out=print, hooks=None, env=None, p
             out("shrink: %s" % resize_mod.describe(choice["resize"], None))
         elif a.shrink_to:
             raise Refused("--shrink-to makes room for a Windows area: it is not used with --stub-only or `%s`" % cmd)
+        adopt_fact = None
+        if a.adopt:  # the adopted window comes from the measured slot of that group's installed object (by its coih), never a guess
+            adopt_fact = _adopt_source(envp, a.adopt)
+            slot = adopt_fact["slot"]
+            choice["adopt"] = {"vgid": a.adopt}
+            if slot is not None and not slot.get("empty") and slot.get("mode"):
+                choice["adopt"].update(area=(slot["area_first"], slot["area_last"]), mode=slot["mode"],
+                                       log=(slot["log_first"], slot["log_last"]) if slot["mode"] == 2 else None)
         opts = planner.partition_opts(choice)
 
         def space_check(gpt):
@@ -180,7 +196,9 @@ def main(argv, run=subprocess.run, ask=input, out=print, hooks=None, env=None, p
                 raise preflight.NoSpace(msg)
         facts = preflight.collect_facts(run, a.disk, read_gpt=lambda: accept.read_gpt(run, a.disk), env=env if env is not None else os.environ)
         facts["console_is_admin"] = preflight.admin_of(run, si.console_user)
-        pf = preflight.run(si, device, facts, grps, {"vgid": target, "read_only": cmd == "check"},
+        if adopt_fact is not None:
+            facts["adopt"] = adopt_fact
+        pf = preflight.run(si, device, facts, grps, {"vgid": target, "read_only": cmd == "check", "dry_run": a.dry_run, "adopt": a.adopt},
                            space_check if cmd not in ("update", "check") else None)
         # `check` only reads the installed slots: no plan (it would refuse an existing install, or a missing backup ack)
         pl = planner.plan(si, disk_raw, apfs_raw, grps, choice, device, state_mod.load(state_path)) \
@@ -268,6 +286,20 @@ def main(argv, run=subprocess.run, ask=input, out=print, hooks=None, env=None, p
         return 0
     import handoff
     return (handoff_fn or handoff.run_handoff)(rec, run, ask, password or handoff.tty_password, out, state_path)
+
+
+def _adopt_source(envp, vgid):
+    """The slot of the install in group `vgid`, read from its installed object: {"slot": dict | None, "error": str}."""
+    if envp is None:
+        return {"slot": None, "error": "no slot reader"}
+    try:
+        slots = envp.slots()
+    except Exception as e:  # EntryError, Refused, OSError: the preflight names it (adopt-source-unreadable)
+        return {"slot": None, "error": str(e)}
+    for name, slot in slots:
+        if str(name).upper() == vgid.upper():
+            return {"slot": slot, "error": ""}
+    return {"slot": None, "error": "no installed slot found for the group"}
 
 
 def _backup(run, out, state_path, grps, a):
