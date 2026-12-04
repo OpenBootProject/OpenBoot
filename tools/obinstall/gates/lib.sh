@@ -25,7 +25,20 @@ gate_out() {
 # gate_snap <tag>: the two read-only snapshots compared before and after a read-only gate
 gate_snap() {
     diskutil list -plist > "$GATE_OUT/$1.diskutil.plist" 2>&1
-    nvram -p > "$GATE_OUT/$1.nvram.txt" 2>&1
+    gate_nvram_snap "$GATE_OUT/$1.nvram.txt"
+}
+
+# gate_nvram_snap <file>: `nvram -p` plus every known ob-* variable read by its full GUID:name. macOS 27.3 never lists a non-Apple-GUID
+# variable in `nvram -p`, so without the by-name reads a change of an ob-* variable would not show. The names and the GUID come from
+# src/nvvars.txt, the file nvkey.py reads too.
+gate_nvram_snap() {
+    _nv=$here/../src/nvvars.txt
+    {
+        nvram -p
+        _g=$(sed -n 's/^guid[[:space:]]\{1,\}//p' "$_nv")
+        [ -n "$_g" ] || echo "NO-GUID-IN-NVVARS"
+        for _n in $(grep '^ob-' "$_nv"); do echo "== $_n"; nvram "$_g:$_n"; done
+    } > "$1" 2>&1
 }
 
 gate_finish() { # gate id

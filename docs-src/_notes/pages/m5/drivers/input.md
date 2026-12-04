@@ -36,6 +36,15 @@ without it (`MTFW_NONE=1`, keyboard only). See
 [Build and host tests](../../start/build.md). Without the firmware the trackpad
 does not work.
 
+A release build (`OB_PROFILE=release`) never carries the trackpad firmware:
+the build forces `MTFW_NONE=1` and refuses `MTFW_PLIST`. The installer reads the
+firmware from your own macOS and seals it into the measured install slot
+(`tp_off`, `tp_size`, `tp_sha256`); the boot prints
+`mtfw: load ok src=slot` when that blob loaded, and `mtfw: blob none (no slot
+blob)` when the slot holds none (the trackpad then stays off, the keyboard
+works). A development image (the default profile) keeps the embedded blob as a
+fallback.
+
 ## Status
 
 @status@

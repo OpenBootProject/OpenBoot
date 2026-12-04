@@ -24,12 +24,24 @@ X
 cat > "$T/bin/nvram" <<'X'
 #!/bin/sh
 echo "nvram $*" >> "$LOG"
-# a drift that appears on the second `nvram -p` of a run (the "after" snapshot)
-if [ -n "${NVRAM_DRIFT:-}" ]; then
-    c=$(cat "$T_STATE/nv" 2>/dev/null || echo 0); echo $((c + 1)) > "$T_STATE/nv"
-    [ "$c" -ge 1 ] && echo "ob-default	changed"
-fi
-echo "boot-volume	x"
+# models macOS 27.3: `-p` lists Apple-GUID variables only, an ob-* variable is readable by its full GUID:name and nowhere else.
+# NVRAM_DRIFT: an Apple variable listed by -p changes on the second -p of a run; OBVAR_DRIFT: ob-default changes on its second read by name.
+cnt() { c=$(cat "$T_STATE/$1" 2>/dev/null || echo 0); echo $((c + 1)) > "$T_STATE/$1"; echo "$c"; }
+case "$1" in
+  -p)
+    c=$(cnt nvp)
+    [ -n "${NVRAM_DRIFT:-}" ] && [ "$c" -ge 1 ] && echo "boot-args	changed"
+    echo "boot-volume	x" ;;
+  FD403708-AA82-4678-8ABD-058176114E5A:ob-*)
+    n=${1#*:}
+    if [ "$n" = ob-default ]; then
+        c=$(cnt nvd)
+        if [ -n "${OBVAR_DRIFT:-}" ] && [ "$c" -ge 1 ]; then printf '%s\tesp:CHANGED\n' "$n"; else printf '%s\tmacos\n' "$n"; fi
+    else
+        echo "nvram: Error getting variable - '$n': (iokit/common) data was not found" >&2; exit 1
+    fi ;;
+  *) echo "nvram: unexpected $*" >&2; exit 1 ;;
+esac
 X
 cat > "$T/bin/bless" <<'X'
 #!/bin/sh
@@ -64,7 +76,7 @@ chmod +x "$T/bin/md5" "$T/bin/diskutil" "$T/bin/nvram" "$T/bin/bless" "$T/bin/ob
 export LOG=$T/log T_STATE=$T/state; mkdir -p "$T_STATE"
 r() { # script args... (env from caller); fresh out dir name in $O
     : > "$LOG"; rm -rf "$T_STATE"; mkdir -p "$T_STATE"
-    env -i PATH="$T/bin" LOG="$LOG" T_STATE="$T_STATE" DISK_STATE="${DISK_STATE:-a}" NVRAM_DRIFT="${NVRAM_DRIFT:-}" LEGACY_VERDICT="${LEGACY_VERDICT:-}" \
+    env -i PATH="$T/bin" LOG="$LOG" T_STATE="$T_STATE" DISK_STATE="${DISK_STATE:-a}" NVRAM_DRIFT="${NVRAM_DRIFT:-}" OBVAR_DRIFT="${OBVAR_DRIFT:-}" LEGACY_VERDICT="${LEGACY_VERDICT:-}" \
         NEW_VERDICT="${NEW_VERDICT:-}" DRY_RC="${DRY_RC:-}" INSTALL_FAIL="${INSTALL_FAIL:-}" ACCEPT_FAIL="${ACCEPT_FAIL:-}" REMOVE_RC="${REMOVE_RC:-}" \
         VERIFY_BAD="${VERIFY_BAD:-}" OBNVRAM_FAIL="${OBNVRAM_FAIL:-}" BOOT_DEV="${BOOT_DEV:-}" OB_GATE_ACK="${ACK:-}" "$T/bin/sh" "$@" > "$T/out" 2>&1
 }
@@ -74,9 +86,12 @@ VG=11111111-2222-3333-4444-555555555555
 n=0; o() { n=$((n + 1)); O=$T/o$n; }
 o; r "$G/g4a.sh" --out "$O" --obinstall "$T/obinstall" --legacy-vgid $VG; chk g4a_pass 0 $?
 has g4a_report "GATE g4a: PASS" "$O/report.txt"
-grep -E '^(diskutil|nvram|obinstall)' "$LOG" | grep -Ev '^(diskutil list -plist|nvram -p|obinstall install --dry-run( --legacy-vgid [0-9A-F-]+| --stub-only))$' > "$T/viol" && bad g4a_only_read_only_commands "$(cat "$T/viol")" || ok g4a_only_read_only_commands
+grep -E '^(diskutil|nvram|obinstall)' "$LOG" | grep -Ev '^(diskutil list -plist|nvram -p|nvram FD403708-AA82-4678-8ABD-058176114E5A:ob-[a-z-]+|obinstall install --dry-run( --legacy-vgid [0-9A-F-]+| --stub-only))$' > "$T/viol" && bad g4a_only_read_only_commands "$(cat "$T/viol")" || ok g4a_only_read_only_commands
 o; NVRAM_DRIFT=1 r "$G/g4a.sh" --out "$O" --obinstall "$T/obinstall" --legacy-vgid $VG; chk g4a_nvram_drift_fails 1 $?
 has g4a_nvram_reported "FAIL nvram-unchanged" "$O/report.txt"
+o; OBVAR_DRIFT=1 r "$G/g4a.sh" --out "$O" --obinstall "$T/obinstall" --legacy-vgid $VG; chk g4a_obvar_drift_fails 1 $?
+has g4a_obvar_reported "FAIL nvram-unchanged" "$O/report.txt"
+has g4a_obvar_read_by_name "ob-default" "$O/before.nvram.txt"
 o; NEW_VERDICT=apple-entries r "$G/g4a.sh" --out "$O" --obinstall "$T/obinstall" --legacy-vgid $VG; chk g4a_new_must_be_window 1 $?
 o; LEGACY_VERDICT=wrong-window r "$G/g4a.sh" --out "$O" --obinstall "$T/obinstall" --legacy-vgid $VG; chk g4a_legacy_verdict_checked 1 $?
 o; DRY_RC=3 r "$G/g4a.sh" --out "$O" --obinstall "$T/obinstall" --legacy-vgid $VG; chk g4a_dryrun_rc_checked 1 $?
@@ -128,6 +143,8 @@ o; ACK=g4c1-evening ACCEPT_FAIL=1 r "${EV[@]}" --out "$O"; chk g4c1_accept_fail_
 has g4c1_accept_rollback "remove --stub-only" "$LOG"
 o; ACK=g4c1-evening NVRAM_DRIFT=1 r "${EV[@]}" --out "$O"; chk g4c1_nvram_write_rolls_back 1 $?
 has g4c1_nvram_rollback "remove --stub-only" "$LOG"
+o; ACK=g4c1-evening OBVAR_DRIFT=1 r "${EV[@]}" --out "$O"; chk g4c1_obvar_write_rolls_back 1 $?
+has g4c1_obvar_rollback "remove --stub-only" "$LOG"
 
 # ---- G4d
 echo '{}' > "$T/seal.json"
