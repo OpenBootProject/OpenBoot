@@ -49,6 +49,8 @@ def coih_words(text):
 
 
 def parse_bputil(text: str) -> dict:
+    # `paired` is informational only: on a real Mac17,8 the text line "OS Pairing Status : Not Paired" is printed for every group,
+    # the running one included (tests/installer_mac/FACTS.md, C1), so no decision may rest on it. Step 2 decides from `bputil -j`.
     return {
         "paired": bool(re.search(r"\bPaired\b", text)) and "Not Paired" not in text,
         "coih": any("coih" in ln for ln in text.splitlines()),

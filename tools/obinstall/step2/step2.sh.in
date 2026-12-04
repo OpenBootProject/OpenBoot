@@ -4,7 +4,7 @@
 # 1TR step 2 for a stub install (Task 4.11). Runs in the stub's recoveryOS: sh step2.sh
 # POSIX sh and 1TR tools only (md5 -q is the only checksum tool recoveryOS has; openssl is used for sha256 when it is there).
 # Order: volume by volume group id -> mount -u -w (refuse if it fails; nothing is written before it) -> digests
-#   -> Paired + one true recoveryOS (bputil -j -d -v, the text form as a fallback) -> [bputil <baked policy>] -> print digests -> kmutil
+#   -> properly paired + one true recoveryOS (bputil -j -d -v, the text form as a fallback) -> [bputil <baked policy>] -> print digests -> kmutil
 #   -> [plain installs only: on kmutil's refusal naming the policy/kexts: typed "retry-with-kexts", bputil -n -k, kmutil once more]
 #   -> coih equals the installed suffix -> installed payload md5 -> .IAPhysicalMedia renamed to IAPhysicalMedia-disabled.plist, SystemVersion-disabled.plist back to SystemVersion.plist
 #   -> OpenBoot/step2-result.txt on the stub System volume -> Enter -> reboot.
@@ -51,8 +51,8 @@ ask_typed() { # word prompt: returns 0 only when the typed line equals word exac
     [ "$ans" = "$1" ]
 }
 res() { [ -n "${RESF:-}" ] && [ -z "$DRY" ] && echo "$1=$2" >> "$RESF"; return 0; }
-# jval <key> <json text>: the string value of "<key>" in the (flattened) JSON, empty when absent
-jval() { printf '%s' "$2" | tr '\n' ' ' | sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p"; }
+# jbool <key> <json text>: true or false for a boolean "<key>" in the (flattened) JSON, empty when absent
+jbool() { printf '%s' "$2" | tr '\n' ' ' | sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\(true\|false\).*/\1/p"; }
 die() { # code message
     echo "$2"; res status "$2"; exit "$1"
 }
@@ -213,13 +213,20 @@ fi
 say "step 3/8: recoveryOS and pairing"
 pol=$(bputil -d -v "$VGID" </dev/null 2>&1)          # text form: Permissive check, coih, and the fallback for the checks below
 polj=$(bputil -j -d -v "$VGID" </dev/null 2>/dev/null) || polj=
-pj=$(jval "OS Pairing Status" "$polj")
-if [ -n "$pj" ]; then
-    say "pairing (bputil -j): $pj"
-    [ "$pj" = Paired ] || die 2 "REFUSED: this volume group is not Paired ($pj). Nothing was changed."
+# Measured on a Mac17,8 (tests/installer_mac/FACTS.md, C1): `bputil -j` has no "OS Pairing Status" key; it has the booleans
+# properly_paired and os_paired_to_current. The text line "OS Pairing Status : Not Paired" is printed for every group, the running one
+# included, so it is NOT evidence. Decision: the target group's properly_paired must be true. os_paired_to_current is only recorded
+# (it was false for both groups in macOS; its value inside the stub's own 1TR is not measured). Without the JSON key, the weaker text
+# line "Pairing Integrity : Valid" is the only fallback; with neither, step 2 refuses and changes nothing.
+pp=$(jbool properly_paired "$polj")
+pc=$(jbool os_paired_to_current "$polj")
+if [ -n "$pp" ]; then
+    say "pairing (bputil -j): properly_paired=$pp os_paired_to_current=${pc:-unknown}"
+    res os_paired_to_current "${pc:-unknown}"
+    [ "$pp" = true ] || die 2 "REFUSED: this volume group is not properly paired (properly_paired=$pp). Nothing was changed."
 else
-    say "bputil -j gave no pairing status: using the text form"
-    echo "$pol" | grep Paired | grep -vq 'Not Paired' || die 2 "REFUSED: this volume group is not Paired. Nothing was changed."
+    say "bputil -j gave no properly_paired key: using the text form (Pairing Integrity)"
+    echo "$pol" | grep -Eq '^Pairing Integrity[[:space:]]*:[[:space:]]*Valid' || die 2 "REFUSED: the pairing state of this volume group cannot be read or is not valid. Nothing was changed."
 fi
 { printf '%s\n' "$polj"; printf '%s\n' "$pol"; } | grep -q 'one true recoveryOS' || die 2 "REFUSED: not the one true recoveryOS of this volume group. Nothing was changed."
 
