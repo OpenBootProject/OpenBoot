@@ -6,11 +6,15 @@ run(si, device, facts, groups, ...) -> Preflight(ok, refusals, warnings). Refusa
   model, macos-too-old, sfr-too-old, not-admin-console, on-battery, no-4096-lba, no-space, existing-openboot-<vgid>,
   pending-macos-update, no-raw-read (Terminal needs Full Disk Access; the path is printed).
 Warnings: filevault-on, tm-local-snapshots, low-free-after-install, other-install-present.
+`opts["read_only"]` (the `check` subcommand: it only reads the installed slots) keeps the refusals that make a read wrong or
+impossible (model, macos-too-old, sfr-too-old, no-4096-lba, no-raw-read) and turns every other one into a warning: nobody needs to sit
+at the console, a pending update or an existing install does not matter, and the free space is not asked for.
 `facts` is a dict the caller collects with injected commands (see collect_facts):
   invoker, console_is_admin, block_size, raw_gpt (a gptread.Gpt, or None when the raw read was refused),
   tm_snapshots (bool), pending_update (True / False / None = could not be determined).
 """
 import re
+import subprocess
 from dataclasses import dataclass, field
 from typing import List
 
@@ -18,6 +22,13 @@ import sysinfo
 
 FDA_HINT = ("System Settings > Privacy & Security > Full Disk Access: enable Terminal, then run the installer again")
 MIN_MACOS = "26.0"  # equals `min_macos` in tools/obinstall/python.lock (a test keeps them equal); the descriptor may not carry one
+
+
+READ_ONLY_REFUSALS = ("model", "macos-too-old", "sfr-too-old", "no-4096-lba", "no-raw-read")
+LOGIN_HINT = ("log in to the Mac at its own screen (the login window or an ssh session alone is not enough: the console user is "
+              "'%s') with an administrator account and run the installer from that account's Terminal")
+NO_FIT_HINT = ("; the free gaps of this disk cannot hold the Windows area. `--stub-only` plans the stub container and the ESP "
+               "only; making room for the Windows area needs the macOS container resized, which this build does not do (G4c2)")
 
 
 class NoSpace(Exception):
@@ -33,6 +44,32 @@ class Preflight:
     @property
     def ok(self):
         return not self.refusals
+
+
+SWUPDATE = ["softwareupdate", "-l", "--no-scan"]
+SWUPDATE_TIMEOUT = 30
+
+
+def parse_pending_update(text):
+    """`softwareupdate -l --no-scan` (cached catalog, no network, changes nothing; macOS 27.3): True when a macOS update is listed
+    (`* Label: macOS ...`), False when it says nothing is available or lists only other software (Command Line Tools), None when
+    the text is neither (unknown, never a pass)."""
+    labels = [l.split(":", 1)[1].strip() for l in text.splitlines() if l.startswith("* Label:")]
+    if any(x.lower().startswith("macos") for x in labels):
+        return True
+    if labels or "No new software available" in text:
+        return False
+    return None
+
+
+def probe_pending_update(run):
+    try:
+        r = run(SWUPDATE, capture_output=True, stdin=subprocess.DEVNULL, timeout=SWUPDATE_TIMEOUT)
+    except (subprocess.TimeoutExpired, OSError):
+        return None
+    if r.returncode != 0 or not isinstance(r.stdout, (bytes, bytearray)):
+        return None
+    return parse_pending_update(r.stdout.decode("utf-8", "replace"))
 
 
 def vkey(v):
@@ -57,7 +94,7 @@ def collect_facts(run, disk="disk0", read_gpt=None, env=None):
         f["block_size"] = None
     snaps = out(["tmutil", "listlocalsnapshots", "/"])
     f["tm_snapshots"] = bool(snaps and any(l.startswith(b"com.apple.TimeMachine") for l in snaps.splitlines()))
-    f["pending_update"] = None  # no verified local probe yet: reported as unknown, see the warning in run()
+    f["pending_update"] = probe_pending_update(run)  # None = unknown (warning in run()), never a pass
     f["raw_gpt"] = None
     if read_gpt is not None:
         try:
@@ -78,6 +115,9 @@ def run(si, device, facts, groups, opts=None, planner_check=None):
     p = Preflight()
 
     def refuse(name, msg):
+        if opts.get("read_only") and name not in READ_ONLY_REFUSALS:
+            p.warnings.append("%s: %s (not needed to read; ignored for check)" % (name, msg))
+            return
         p.refusals.append(name)
         p.messages[name] = msg
     try:
@@ -90,8 +130,9 @@ def run(si, device, facts, groups, opts=None, planner_check=None):
         refuse("macos-too-old", "macOS %s is older than the required %s" % (si.macos, min_macos))
     if inst.get("min_sfr") and vkey(si.sfr or si.macos) < vkey(inst["min_sfr"]):
         refuse("sfr-too-old", "system firmware release %s is older than the required %s" % (si.sfr or si.macos, inst["min_sfr"]))
-    if not facts.get("console_is_admin") or not si.console_user or facts.get("invoker") != si.console_user:
-        refuse("not-admin-console", "run this from an administrator account logged in at the Mac's own screen (console user: %s)" % si.console_user)
+    # console user "root" (nobody logged in: login window, or ssh after a cold boot with FileVault) is never an admin session
+    if not facts.get("console_is_admin") or si.console_user in ("", "root", "nobody") or facts.get("invoker") != si.console_user:
+        refuse("not-admin-console", "run this from an administrator account: " + LOGIN_HINT % (si.console_user or "nobody"))
     if not si.on_ac:
         refuse("on-battery", "connect the power adapter")
     if facts.get("block_size") != 4096:
@@ -99,14 +140,14 @@ def run(si, device, facts, groups, opts=None, planner_check=None):
     gpt = facts.get("raw_gpt")
     if gpt is None:
         refuse("no-raw-read", "the raw disk read was refused (%s); %s" % (facts.get("raw_gpt_error", "no detail"), FDA_HINT))
-    elif planner_check is not None and not opts.get("vgid"):
+    elif planner_check is not None and not opts.get("vgid") and not opts.get("read_only"):
         try:
             planner_check(gpt)
         except NoSpace as e:
             refuse("no-space", str(e))
         except Exception as e:
             refuse("no-prediction", "cannot read the existing installs to plan around them: %s" % e)
-    for g in ([] if opts.get("vgid") else groups):
+    for g in ([] if opts.get("vgid") or opts.get("read_only") else groups):
         if g.coih and not g.legacy:
             refuse("existing-openboot-%s" % g.vgid, "an OpenBoot install already exists (group %s); `obinstall update --vgid` updates it" % g.vgid)
     if facts.get("pending_update"):

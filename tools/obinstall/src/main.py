@@ -81,7 +81,8 @@ def _collect(run, disk):
     conts = diskutil.parse_containers(apfs_raw)
     texts = {}
     for g in osenum.groups(conts, {}):
-        texts[g.vgid] = _out(run, ["bputil", "-d", "-v", g.vgid]).decode("utf-8", "replace")
+        r = osenum.bputil_d(run, g.vgid)
+        texts[g.vgid] = (r.stdout if r.returncode == 0 else b"").decode("utf-8", "replace")
     return si, disk_raw, apfs_raw, osenum.groups(conts, texts)
 
 
@@ -136,11 +137,17 @@ def main(argv, run=subprocess.run, ask=input, out=print, hooks=None, env=None, p
             try:
                 partition.plan(gpt, slots, opts)
             except partition.PlanRefused as e:
-                raise preflight.NoSpace(str(e))
+                msg = str(e)
+                if msg.startswith("no-fit") and not opts.get("stub_only"):
+                    msg += preflight.NO_FIT_HINT
+                raise preflight.NoSpace(msg)
         facts = preflight.collect_facts(run, a.disk, read_gpt=lambda: accept.read_gpt(run, a.disk), env=env if env is not None else os.environ)
         facts["console_is_admin"] = preflight.admin_of(run, si.console_user)
-        pf = preflight.run(si, device, facts, grps, {"vgid": target}, space_check if cmd != "update" else None)
-        pl = planner.plan(si, disk_raw, apfs_raw, grps, choice, device, state_mod.load(state_path)) if not pf.refusals else None
+        pf = preflight.run(si, device, facts, grps, {"vgid": target, "read_only": cmd == "check"},
+                           space_check if cmd not in ("update", "check") else None)
+        # `check` only reads the installed slots: no plan (it would refuse an existing install, or a missing backup ack)
+        pl = planner.plan(si, disk_raw, apfs_raw, grps, choice, device, state_mod.load(state_path)) \
+            if not pf.refusals and cmd != "check" else None
     except Refused as e:
         out("REFUSED: %s" % e)
         return 2
@@ -153,13 +160,13 @@ def main(argv, run=subprocess.run, ask=input, out=print, hooks=None, env=None, p
         for r in pf.refusals:
             out("REFUSED (%s): %s" % (r, pf.messages.get(r, "")))
         return 2
+    if cmd == "check":
+        return _check(out, envp)
     for w in pl.warnings:
         out("warning: %s" % w)
     ui.show_plan(out, pl.actions)
     if pl.manual_step2:
         out("step 2 is manual in 1TR for this group")
-    if cmd == "check":
-        return _check(out, envp)
     if a.dry_run:
         return 0
     if cmd == "update":

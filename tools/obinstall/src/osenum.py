@@ -2,6 +2,8 @@
 # SPDX-FileCopyrightText: 2026 Sasha Kot
 """Volume groups and their boot policy. The OpenBoot group is found by VGID only, never by label or size."""
 import re
+import subprocess
+from types import SimpleNamespace
 from dataclasses import dataclass
 from typing import Dict, List, Optional
 
@@ -18,6 +20,23 @@ class Group:
     paired: bool
     permissive: bool
     legacy: bool
+
+
+BPUTIL_TIMEOUT = 30  # seconds: a failure bound, not a wait (the call is local and read-only)
+
+
+def bputil_d(run, vgid, timeout=BPUTIL_TIMEOUT):
+    """`bputil -d -v <vgid>` (read-only policy dump) as a CompletedProcess-like (returncode, stdout).
+
+    macOS 27.3: without `-v` bputil asks "Pick a macOS installation" on a Mac with several groups and ends only on EOF; with `-v`
+    it does not prompt. The call is still made with stdin closed and a bound, so a prompt can never hang the installer.
+    A timeout is a failure (returncode 124, no output)."""
+    if not vgid or vgid.startswith("-"):
+        raise ValueError("not a volume group id: %r" % (vgid,))
+    try:
+        return run(["bputil", "-d", "-v", vgid], capture_output=True, stdin=subprocess.DEVNULL, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return SimpleNamespace(returncode=124, stdout=b"")
 
 
 def parse_bputil(text: str) -> dict:

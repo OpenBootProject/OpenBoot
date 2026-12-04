@@ -14,7 +14,7 @@ depends on these facts is in `tools/obinstall/src/partition.py` (`expected_range
 | 5 | `%<TYPE-GUID>%` with `%noformat%` as the name works with an upper-case GUID in `addPartition`. The resulting **GPT name is empty** for every type (also `APFS OpenBoot`: the name is the APFS volume name, not the GPT name). Find a partition by GUID, never by name. | GPT dumps. |
 | 6 | `addPartition ... APFS <name> <n>B` creates **one** GPT entry (type 7C3457EF), a synthesized container and one volume named `<name>`; no other entry changes. | A5. |
 | 7 | MediaKit keeps the entry array sorted by LBA: after an add, entries after the new one move to a higher index. Slice numbers (`diskNsM`) are **not** LBA order and not creation order (a partition added later can get a lower number). Always resolve a device from the GUID right before the command. | Dumps and `diskutil list` after 6 adds. |
-| 8 | `diskutil info -plist <GPT unique GUID>` (upper case) gives `DeviceIdentifier` (the slice), `DiskUUID` (= the GUID), `ParentWholeDisk`, `TotalSize` (= entry bytes) and `Content`. For an APFS container's GUID it is the physical store slice. | A6 for every entry. Not measured: the answer for an APFS *volume* UUID (devmap refuses anything whose `ParentWholeDisk` is not the target disk, and requires the key). |
+| 8 | `diskutil info -plist <GPT unique GUID>` (upper case) gives `DeviceIdentifier` (the slice), `DiskUUID` (= the GUID), `ParentWholeDisk`, `TotalSize` (= entry bytes) and `Content`. For an APFS container's GUID it is the physical store slice. | A6 for every entry; confirmed on the internal disk of the real Mac17,8 (macOS 27.3) in text and plist mode, see the real-Mac section. An APFS *volume* is a different case (fact R3 below): `devmap.resolve` stays strict for slices, `devmap.resolve_volume` handles volumes. |
 | 9 | `diskutil apfs resizeContainer <store slice> <n>B` shrinks to exactly n bytes (`last = first + n/bs - 1`), keeps `first`, adds no entry. | A8: 1500000256 -> 1073741824 bytes. |
 | 10 | `newfs_msdos -F 32 -v EFI /dev/r<slice>` on a planned ESP slice succeeds, `fsck_msdos -n` is clean, the GPT is unchanged. | A9, 100 MiB at 512-byte blocks. 4096-byte blocks and the 260 MiB minimum are not measured. |
 | 11 | `diskutil eraseVolume free free <slice>` removes exactly that GPT entry, the others are unchanged. | A10. |
@@ -26,3 +26,29 @@ Not verified: everything on a 4096-byte-block disk (start rule, 1 MiB rounding o
 with an internal Apple disk (Recovery/ISC neighbours), `bless` formats, concurrent Disk Utility. The first run on the
 real disk must therefore pass through `check_placement` before and the planned-LBAs check after every command, which
 stop at the first deviation (the partition is then recorded and `remove --stub-only` removes it).
+
+## Real Mac17,8, macOS 27.3: read-only probes (2026-12-04)
+
+Measured on the internal disk of a real M5 Pro MacBook Pro (Mac17,8), booted once into macOS from OpenBoot, with read-only
+commands only (image tests of this directory were also re-run on 27.3: every fact above reproduces on 512-byte images).
+Host code that depends on these facts: `devmap.resolve_volume`, `bootvol.py`, `sysinfo.parse_running_group`,
+`osenum.bputil_d`, `preflight.probe_pending_update`, `tools/obfwextract/obfwextract.py` (`locate`, preboot mode),
+`tools/obinstall/install.sh`. All identifiers in tests are synthetic.
+
+| # | Fact | Where the code relies on it |
+|---|---|---|
+| R1 | The internal disk has 4096-byte LBAs (`diskutil info -plist disk0`: `DeviceBlockSize` 4096, every slice too); `gpt -r show` and the installer's raw GPT read (`dd` from `/dev/rdisk0`, 4096-byte blocks, as root) agree. A 512 MiB FAT32 ESP on that disk is mounted and shown as `MS-DOS FAT32`, content `EFI`. | `preflight` no-4096-lba, `accept.read_gpt` |
+| R2 | The free gaps of a Mac that already holds a Windows area are small (a few GB in total, in two or three pieces between the Windows entries and the Recovery container): a stub container and an ESP fit (`--stub-only`), a stub and a 64 GB Windows area do not. Making room needs the macOS container resized (the deferred G4c2 case). | `partition.plan` no-fit, `preflight.NO_FIT_HINT` |
+| R3 | `diskutil info -plist <GPT GUID>` returns the slice. A lookup by an APFS volume's `VolumeUUID` also works, but the volume's `ParentWholeDisk` is the synthesized container disk (`disk3`), never `disk0`; the physical disk is reached through `APFSPhysicalStores` (`disk0s2`). | `devmap.resolve_volume` |
+| R4 | `diskutil info -plist` has **no `APFSVolumeUUID` key**: the volume identity is `VolumeUUID` (= `DiskUUID`). System and Data volumes carry `APFSVolumeGroupID`, Preboot, Recovery and VM do not. The Data volume's `VolumeUUID` equals its group id. The running System volume is the snapshot slice (`disk3s1s1`), whose UUID differs from the volume's. `diskutil apfs listUsers` works per volume only. | `devmap.resolve_volume`, `diskutil.parse_containers` |
+| R5 | NVRAM `boot-volume` is `EF57347C-0000-AA11-AA11-00306543ECAC:<PART>:<VG>`; `<PART>` is the container's GPT unique GUID with the first three fields byte swapped (`0A1B2C3D-4E5F-6071-...` is stored `3D2C1B0A-5F4E-7160-...`), `<VG>` is the group id as is. `nvram boot-volume` by name fails ("data was not found"); only `nvram -p` lists it. `upgrade-boot-volume` carries the same value. | `bootvol.py` |
+| R6 | `bless --getBoot` prints the NVRAM default volume (OpenBoot's group on an OpenBoot Mac), **not** the running one; `bless --info` without an argument fails. The running volume group is `/chosen apfs-preboot-uuid` (equal to `boot-uuid`). | `sysinfo.parse_running_group`, `remove.booted_group`, `handoff._boot_ok` (checks the default on purpose) |
+| R7 | `bputil -d` without `-v` prompts "Pick a macOS installation" on a Mac with several groups and ends on EOF; `-v <VGID>` does not prompt. `csrutil authenticated-root status` prompts the same way. `bputil` works under `sudo -n`. An OpenBoot group reports Permissive, 3rd-party kexts enabled, `Kernel CTRR Status: Enabled` and a `coih`; a stock group Full security and no `coih`. | `osenum.bputil_d` |
+| R8 | An installed object is an IMG4 around an IM4P: 75 bytes of DER header, the 50331648-byte payload uncompressed, then a manifest trailer of 3002 to 3004 bytes (the file size varies per install: 50334725..50334727). The slot magic `OBSLOT01` sits at payload offset 41664512 (0x27BC000). | `verify.installed_payload_md5`, `h3-flip.sh` (size-independent) |
+| R9 | Preboot group directory: `restore/Firmware/<Board>_Multitouch.im4p`; `ftab.bin` and the Centauri ticket sit together in `boot/<nsih>/usr/standalone/firmware/Centauri/`; `restore/centauri/` holds tickets only. `ftab.bin` is not under `restore/`. `boot/active` names the active `nsih`. | `obfwextract.locate` (preboot) |
+| R10 | `softwareupdate -l --no-scan` answers offline from the cached catalog in about a second, as a normal user, and changes nothing. The plain `softwareupdate -l` contacts Apple and is never used. | `preflight.probe_pending_update` |
+| R11 | The system Python of macOS 27.3 is 3.9.6 and has no `tomllib`: the installer runs on its bundled runtime only. `stat -f%Su /dev/console` is `root` while nobody is logged in at the screen (for example an ssh session after a cold boot with FileVault). | `install.sh`, `sysinfo.load_device`, `preflight` not-admin-console |
+
+Not measurable read-only (needs a write test the owner approves): the `addPartition` start and size rule at 4096-byte LBAs,
+`resizeContainer` exactness and its neighbours on the real disk, `newfs_msdos -F 32` on a 260 MiB ESP at 4096-byte sectors,
+`deleteContainer` of a throw-away stub, `accept-apple`'s NVRAM write, and the hand-off `bputil` and `kmutil` steps.

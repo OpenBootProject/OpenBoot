@@ -19,6 +19,7 @@ import uuid
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import diskutil  # noqa: E402
 import state as state_mod  # noqa: E402
+import sysinfo  # noqa: E402
 
 ISC_PREBOOT = "/System/Volumes/iSCPreboot"
 UUID_RE = re.compile(r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$")
@@ -77,8 +78,12 @@ def container_of_store(run, store_dev):
 
 
 def booted_group(run):
-    """APFSVolumeGroupID of the running system (`diskutil info -plist /`)."""
-    return str(_plist(run, ["diskutil", "info", "-plist", "/"]).get("APFSVolumeGroupID", "")).upper()
+    """Volume group of the running system: `/chosen apfs-preboot-uuid` (the measured source on macOS 27.3; `bless --getBoot` is the
+    NVRAM default, not the running group). Unknown stops the removal: a container is never deleted on a guess."""
+    g = sysinfo.running_group(run)
+    if not g:
+        raise Stop("cannot read the running volume group (/chosen apfs-preboot-uuid); nothing was deleted")
+    return g
 
 
 def _guid_text(hex32):
@@ -194,7 +199,7 @@ def _remove(run, ask, out, install, stub_only, legacy_vgid, other, predict, raw_
             if cont:
                 booted = booted_group(run)
                 groups = {g for _, g in cont[1] if g}
-                if booted and booted in groups:
+                if booted in groups:
                     raise Stop("the container %s holds the running system's volume group; refusing" % cont[0])
                 if (vgid and groups - {vgid}) or (not vgid and len(groups) > 1):
                     raise Stop("the container %s holds volumes of another group %s; refusing" % (cont[0], sorted(groups)))
@@ -359,7 +364,12 @@ def real_predict(run, disk="disk0", own_vgid=None):
                     raise accept.Refused("cannot read: %s" % " ".join(argv))
                 return r.stdout
             conts = du.parse_containers(out(["diskutil", "apfs", "list", "-plist"]))
-            texts = {g.vgid: out(["bputil", "-d", "-v", g.vgid]).decode("utf-8", "replace") for g in osenum.groups(conts, {})}
+            texts = {}
+            for g in osenum.groups(conts, {}):
+                r = osenum.bputil_d(run, g.vgid)
+                if r.returncode != 0 or not r.stdout:
+                    raise accept.Refused("cannot read: bputil -d -v %s" % g.vgid)
+                texts[g.vgid] = r.stdout.decode("utf-8", "replace")
             groups = [g for g in osenum.groups(conts, texts) if g.coih and g.vgid.upper() != str(own_vgid or "").upper()]
             slots = entry.existing_slots(groups)
             if not slots:

@@ -63,7 +63,7 @@ def parse_containers(raw: bytes) -> List[Container]:
     d = plistlib.loads(raw)
     out = []
     for c in d.get("Containers", []):
-        vols = tuple(Volume(v["DeviceIdentifier"], v.get("APFSVolumeUUID", ""), v.get("Name", ""),
+        vols = tuple(Volume(v["DeviceIdentifier"], v.get("APFSVolumeUUID") or v.get("VolumeUUID", ""), v.get("Name", ""),
                             tuple(v.get("Roles", [])), v.get("APFSVolumeGroupID", ""))
                      for v in c.get("Volumes", []))
         snaps = any(v.get("Snapshots") for v in c.get("Volumes", []))

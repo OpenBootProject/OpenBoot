@@ -112,9 +112,13 @@ other than a release candidate ships before G4c2 passes.
 
 ## Not verified
 
-- The command shapes of `bless`, `bless --getBoot`, `nvram boot-volume`,
-  `diskutil apfs deleteContainer` and the `kmutil` refusal text are host-faked
-  only; each gate is the first real use.
+- The command shapes of `bless --setBoot`, `diskutil apfs deleteContainer` and
+  the `kmutil` refusal text are host-faked only; each gate is the first real
+  use. Read-only on a real Mac (macOS 27.3) measured: `bless --getBoot`
+  reports the NVRAM default, not the running volume (that is
+  `/chosen apfs-preboot-uuid`); `nvram boot-volume` by name finds nothing, only
+  `nvram -p` shows it; `bputil -d` needs `-v`; `diskutil info -plist` has no
+  `APFSVolumeUUID`. The facts are in `tests/installer_mac/FACTS.md`.
 - Whether the stub's recovery opens `Finish Installation` by itself is a G4c1
   question; the script runs by hand either way.
 - The subcommand names used by the scripts (`install --stub-only --no-log
