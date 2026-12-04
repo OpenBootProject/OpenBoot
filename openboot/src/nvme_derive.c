@@ -172,12 +172,8 @@ static int derive(const struct obslot_view *s, const struct gpt_view *v, const s
                 REFUSE("type");
         }
     }
-    /* R6 */
-    for (u32 i = 0; i < GPT_MAX_ENTRIES; i++) {
-        const struct gpt_entry *e = &v->e[i];
-        if (gpt_entry_used(e) && e != log_e && !touches(e, af, al) && !memcmp(e->type, GPT_WIN_TYPE[0], 16))
-            REFUSE("esp-outside");
-    }
+    /* R6: only the ESP inside the area is the window's ESP. An ESP outside is an Apple-set entry like any other: R3 compared it verbatim with the sealed set, so one that was
+     * there at seal time passes, and a new one is an `apple-entries` difference (the accept path). INTERNAL boots esp_out and no other ESP. */
     for (u32 i = 0; i < GPT_MAX_ENTRIES; i++) {
         const struct gpt_entry *e = &v->e[i];
         if (gpt_entry_used(e) && e != log_e && touches(e, af, al) && !memcmp(e->type, GPT_WIN_TYPE[0], 16)) {

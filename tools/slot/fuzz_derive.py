@@ -33,7 +33,7 @@ def layout(rng):
     n = 6
     for i in range(rng.randint(2, 5)):
         sz = rng.randint(1000, 5_000_000)
-        t = rng.choice([G.T_APFS, G.T_APFS_ISC, G.T_RECOVERY])
+        t = rng.choice([G.T_APFS, G.T_APFS_ISC, G.T_RECOVERY, G.T_ESP])  # an ESP outside the area, sealed with the Apple set, never changes the verdict (R6 is gone)
         ents.append(G.entry(t, G.uid(100 + i), n, n + sz - 1, 0, "apple%d" % i))
         n += sz
     af = n + rng.randint(0, 100)
@@ -332,6 +332,8 @@ def main(argv=None):
         why = check_window(base, slot, view, geo, vg)
         if why:
             print("case %d: %s" % (n, why)); bad += 1
+        if base.esp_guid not in (None, G.uid(1)):
+            print("case %d: the window's ESP is not the one inside the area" % n); bad += 1
         for key, val in (("empty", True), ("mode", 0)):
             s2 = dict(slot); s2[key] = val
             if isinstance(derive.derive(s2, view, geo, vg), derive.Window):
