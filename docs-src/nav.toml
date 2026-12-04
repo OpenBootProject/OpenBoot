@@ -67,6 +67,7 @@ pages = [
   "drivers/gpu.md",
   "drivers/display.md",
   "drivers/secure-boot.md",
+  "drivers/acpi-ids.md",
 ]
 
 [[section]]
@@ -87,6 +88,7 @@ pages = [
   "testing/installer-gates.md",
   "testing/installer-owner-sessions.md",
   "devices/add-a-device.md",
+  "developers/repo-layout.md",
   "developers/add-a-generation.md",
   "developers/help-wanted.md",
   "developers/nvme-write-gate-migration.md",

@@ -1,0 +1,61 @@
++++
+title = "ACPI id registry"
+summary = "Every OpenBoot ACPI hardware id: function, emitting firmware file and condition, binding driver, hardware contract and status."
+status = "draft"
+facts_source = "own-code"
+last_verified = "not verified"
++++
+
+The firmware describes the hardware that Windows has no inbox driver for as
+ACPI devices with ids of OpenBoot's own. They are not Apple ids. The ACPI
+DXE driver (`uefi/OpenBootPkg/Drivers/OpenBootAcpiDxe`) emits them from
+records of the firmware hand-off; the drivers under `win/` bind them by
+hardware id. This page is built from the tree: the ids are the output of
+
+```text
+git grep -hoE 'OB[A-Z]{1,3}[0-9]{4}' -- uefi/OpenBootPkg 'win/**/*.inf' | sort -u
+```
+
+## Rules
+
+- One id per function and interface revision. An interface change that an
+  installed driver cannot follow gets a new id (for example `OBG0002`
+  next to `OBG0001`); the old id keeps its meaning.
+- A hardware-bound id is emitted only for a registered hardware generation.
+- Known gap, not changed here: `SsdtAgx.c` emits `OBG0001` whenever the GPU
+  record exists, with no check of the GPU generation. A generation
+  discriminator there is a follow-up in the GPU stream.
+- Existing ids are frozen: installed systems and the driver signing policy
+  depend on them.
+
+## ACPI ids
+
+All tables below are built only in firmware builds with the virtual
+interrupt controller flag (`OPENBOOT_ACPI_MADT`), because the interrupts of
+the nodes exist only there. "No record, no node" means the table is not
+installed when the hand-off lacks the record.
+
+| Id | Function | Interface revision | Emitted by, and when | Bound by | Hardware contract | Status |
+|---|---|---|---|---|---|---|
+| `OBNV0001` | The register window that EL2 shows in place of the real ANS NVMe controller (device `NVM0`) | 1 | `uefi/OpenBootPkg/Drivers/OpenBootAcpiDxe/Ssdt.c` (`VansSsdtBuild`), when the hand-off holds the vANS record; the table also holds a resource-less `NVM1` placeholder with `OBNV0002` | `win/obans/obans.inf` | None in the ADT: window, interrupt and coherency come from the firmware layout, and EL2 serves the window | Emitter and driver in the tree; see [Storage](storage.md) |
+| `OBNV0002` | The guest-owned real ANS controller (device `NVM1`) | 1 | `Ssdt.c` (`NativeAnsSsdtBuild`), when the NVMe record has the `OPENBOOT_NVME_F_NATIVE` flag and there is no vANS record; the placeholder form (no resources) comes with `OBNV0001` | `win/obans`, native build: `tools/win/build-obans.sh --native` rewrites the id in the INF it packages; the checked-in `win/obans/obans.inf` names only `OBNV0001` | The ADT nodes `arm-io/ans` and `arm-io/sart-ans`, read by `produce_nvme` in `openboot/src/edk2_handoff.c`: NVMe BAR, ASC and SART windows | Emitter and native build path in the tree; see [Storage](storage.md) |
+| `OBHD0001` | The built-in keyboard and trackpad coprocessor (device `MTP0`) | 1 | `Ssdt.c` (`UsbptSsdtBuild`), when the hand-off holds both passthrough records of kind 1 (mailbox window and DockChannel window); one window alone is refused | `win/obhid/obhid.inf` | The two windows come from the firmware layout (`produce_mtp` in `openboot/src/edk2_handoff.c`) | Emitter and driver in the tree; see [Input](input.md) |
+| `OBG0001` | The render GPU node (`GPU0`) with its `_DSM` region table | 1 | `uefi/OpenBootPkg/Drivers/OpenBootAcpiDxe/SsdtAgx.c`, whenever the GPU record exists; no generation check (see the known gap) | `win/agxkmd/agxkmd.inf`, the `agxkmd-umd*.inf` files and `win/agxkmd/sys/agxsys.inf` (alternatives, one package installed) | The ADT node `arm-io/sgx` and its `gfx-*` region properties, read by `produce_agx` in `openboot/src/edk2_handoff.c` | Emitter and drivers in the tree; see [GPU](gpu.md) |
+| `OBD0001` | The display-only node (`DSP0`), no resources | 1 | `SsdtAgx.c`, in the same table as `OBG0001` | `win/agxkmd/dod/agxdod.inf` | None: the node has no `_CRS`; the record it rides on comes from `arm-io/sgx` | Emitter and driver in the tree; see [Display](display.md) |
+| `OBUC0001`, `OBUC0002` | One node per USB-C port | 1 | Nothing in this tree emits them: the firmware here has no table that publishes them | `win/obusbc/obusbc.inf` | Not defined by firmware code in the tree | Driver present, node not emitted; see [USB-C](usb-c.md) |
+| `OBTX0001` | Former id of the emulated xHCI node | none | Not emitted. It appears only in a comment of `Ssdt.c`: the first build used it with a compatible id and Windows installed no driver, so the node now uses the standard xHCI id | none | none | Retired; do not reuse |
+
+Nodes that carry a standard id (the passed-through xHCI controllers, the
+processor devices) are not in this registry because they are not OpenBoot
+ids.
+
+## PCI-bound drivers
+
+Two drivers bind a PCI function, not an ACPI node, so they have no id here.
+The vendor and device id pairs are in the INF files, `win/obwlan/obwlan.inf`
+for the Wi-Fi function and `win/obbt/obbt.inf` for the Bluetooth function,
+and both belong to the wireless module of the first supported machine. The
+firmware side is the module bring-up in `openboot/src/wlan_boot.h`; the
+Bluetooth function is made visible to Windows by `WlanPt.c` in the ACPI DXE
+driver. For another radio chip, add a driver directory as described in
+`win/README.md`.

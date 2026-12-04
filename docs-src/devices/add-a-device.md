@@ -27,6 +27,12 @@ a real machine.
    `[layout]` and `[cpu]` must be identical to it.
 4. Add quirk names only if the board was shown to need the workaround. See
    [Named quirks](quirks.md).
+5. Put the sanitised tree and its golden analysis in the board's fixture
+   directory, `devices/<soc>/<board>/` (`adt.bin`, `analysis.txt`);
+   `tests/dbg_host/check_device_fixtures.sh` checks them against the
+   descriptor. Code the board needs goes where
+   [Repository layout](../developers/repo-layout.md) says: SoC register maps
+   in `openboot/src/soc/<soc>/`, Windows drivers by the rule in `win/README.md`.
 
 ## Check it with devgen
 

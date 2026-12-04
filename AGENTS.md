@@ -28,15 +28,16 @@ If this file and `RULES.md` disagree, `RULES.md` wins; report the conflict.
 | `openboot/` | Boot object: EL2 supervisor, UI, monitor, NVMe mediation. C, assembly, Rust. |
 | `efi/` | UEFI application, filesystem and USB readers, their host tests (`efi/tests`). |
 | `uefi/` | EDK II based firmware (`OpenBootPkg`); `uefi/edk2` is a submodule. |
-| `win/` | Windows drivers: input, storage, USB-C, GPU, Wi-Fi, Bluetooth. |
-| `devices/` | Device descriptors, one TOML per SoC and board, and the quirks table. |
+| `win/` | Windows driver packages, one directory each; test programs in `win/apps/`; see `win/README.md`. |
+| `devices/` | Device descriptors, one TOML per SoC and board, the quirks table, and the per-board fixture directory `devices/<soc>/<board>/`. |
 | `tests/` | Host tests, one directory per subsystem (`*_host`). |
 | `tools/` | Build, imaging, hardware-run, debug-link and documentation tools. |
 | `docs-src/` | Documentation sources; `tools/docs` builds them into HTML. |
 | `docs/` | Engineering notes and provenance (`docs/upstream.md`). |
 
 Read the nearest `README`, `Makefile` and the matching page under `docs-src/`
-before you edit a directory.
+before you edit a directory. Where per-device code goes is in
+`docs-src/developers/repo-layout.md`.
 
 ## Setup
 
@@ -79,6 +80,7 @@ Run the suites of the directories you changed. None of these needs hardware.
 python3 -I tools/devgen/devgen.py --devices devices --check      # device descriptors
 python3 -I -m unittest discover -s tools/devgen/tests -q
 python3 -I -m unittest discover -s tools/adtsan/tests -q         # device-tree sanitiser
+python3 -I tools/hygiene/layoutcheck.py                          # repository layout and SoC-name ratchet
 make -C tests/dbg_host -j"$(nproc)" test                         # boot object logic, safety checks
 python3 -m pytest -q tests/ui_host                               # boot menu and UI
 python3 -m pytest -q tests/hwrun_host                            # hardware-run launcher

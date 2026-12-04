@@ -35,7 +35,12 @@ which says "no descriptor yet".
    python3 -I tools/docs/gen_ref.py
    ```
 
-6. Fill the scaffolded pages. Every statement needs a source: a descriptor,
+6. Put code in its home: SoC register maps and sequences in
+   `openboot/src/soc/<soc>/`, the board fixture in `devices/<soc>/<board>/`,
+   and Windows drivers by the rule in `win/README.md` (a different chip or GPU
+   generation gets its own driver directory). The full table is
+   [Repository layout](repo-layout.md).
+7. Fill the scaffolded pages. Every statement needs a source: a descriptor,
    the code or a hardware result. What is not known stays "not verified or
    unknown".
 
