@@ -38,5 +38,9 @@ done
 # the profile of the install object build: the same variable in the same form
 grep -q 'release) mflag="OB_PROFILE=release"' "$root/tools/install/build-install-object.sh" || fail "build-install-object.sh release flags changed: update the release script"
 grep -q 'flags="NVME_MED=1 NVME_KC_BOOT_START=1 OB_PROFILE=release"' "$s" || fail "the release script does not pass OB_PROFILE=release"
+# the release install object carries no hold: OB_HOLD=1 with OB_PROFILE=release is a Makefile error, so the install script derives OB_HOLD from the mode
+grep -q 'release) mflag="OB_PROFILE=release"; hold=0' "$root/tools/install/build-install-object.sh" || fail "build-install-object.sh release does not set hold=0"
+grep -q 'OB_HOLD=\$hold ' "$root/tools/install/build-install-object.sh" || fail "build-install-object.sh does not pass OB_HOLD from the mode"
+grep -q 'OB_HOLD=1 OB_SETTINGS_WRITE' "$root/tools/install/build-install-object.sh" && fail "build-install-object.sh passes OB_HOLD=1 to every mode"
 ls -d "$t/out"/.gate-src.* >/dev/null 2>&1 && fail "the scratch tree was not removed"
 echo "test_build_release_image: PASS"

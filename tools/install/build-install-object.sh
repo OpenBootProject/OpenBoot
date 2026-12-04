@@ -15,8 +15,8 @@ mode=$1; out=$2; shift 2
 [ -z "${WRITE_GATE:-}" ] || { echo "build-install-object: WRITE_GATE is retired (M2): a write-capable object is the release profile; see docs-src/developers/nvme-write-gate-migration.md" >&2; exit 64; }
 export OB_FD=${OB_FD:-./scratch/obans/hv-TWIN-NOWRITE-standalone-fd4ad9e-20261112/OPENBOOT.fd}
 case $mode in
-    release) mflag="OB_PROFILE=release" ;;
-    nowrite) mflag="OB_PROFILE=gate NVME_NO_WRITE=1" ;;
+    release) mflag="OB_PROFILE=release"; hold=0 ;;  # the published object has no USB hold: the Makefile refuses OB_HOLD=1 with OB_PROFILE=release
+    nowrite) mflag="OB_PROFILE=gate NVME_NO_WRITE=1"; hold=1 ;;
     write) echo "build-install-object: mode write is retired (M2): use release; see docs-src/developers/nvme-write-gate-migration.md" >&2; exit 64 ;;
     *) echo "build-install-object: mode is release or nowrite" >&2; exit 64 ;;
 esac
@@ -24,7 +24,7 @@ tag=${TAG:-$(git -C "$root" rev-parse --short=7 HEAD)}  # TAG: the commit the ob
 [ -z "$(git -C "$root" status --porcelain --untracked-files=no)" ] || { echo "build-install-object: tracked files are modified, commit first" >&2; exit 1; }
 [ ! -e "$out" ] || [ -z "$(ls -A "$out")" ] || { echo "build-install-object: $out is not empty" >&2; exit 1; }
 mkdir -p "$out"
-flags="USE_CLANG=1 ARCH=aarch64-linux-gnu EL2_GUEST_CPUS=0 USBPT=1 DCP_ZC=1 NVME_MED=1 DCP_ZC_MODE120=1 OPENBOOT_VERSION_TAG=$tag OB_STANDALONE=1 OB_HOLD=1 OB_SETTINGS_WRITE=1 $mflag MON_DOCKCHANNEL=1 NATIVE_KIS=1 DBG_GADGET=0${*:+ $*}"
+flags="USE_CLANG=1 ARCH=aarch64-linux-gnu EL2_GUEST_CPUS=0 USBPT=1 DCP_ZC=1 NVME_MED=1 DCP_ZC_MODE120=1 OPENBOOT_VERSION_TAG=$tag OB_STANDALONE=1 OB_HOLD=$hold OB_SETTINGS_WRITE=1 $mflag MON_DOCKCHANNEL=1 NATIVE_KIS=1 DBG_GADGET=0${*:+ $*}"
 echo "$flags" > "$out/flags.txt"
 cd "$root/openboot"
 # shellcheck disable=SC2086
