@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2026 Sasha Kot
+# Pinned Python runtime for the installer tarball. One "key value" pair per line; build.sh and
+# pack.py are the only readers. Changing the pin means changing this file and nothing else.
+version 3.12.8
+url https://www.python.org/ftp/python/3.12.8/python-3.12.8-macos11.pkg
+sha256 c411b5372d563532f5e6b589af7eb16e95613d61bd5af7bfe78563467130bbff
+member Python_Framework.pkg/Payload
+# Install prefix of the framework inside the payload and the absolute path its binaries link to.
+prefix Versions/3.12
+abs_prefix /Library/Frameworks/Python.framework/Versions/3.12
+# Oldest macOS the installer runs on (install.sh refuses older). Read by build.sh into install.sh.
+min_macos 26.0
+# Payload paths (relative to prefix) that are kept; everything else is dropped.
+keep Python
+keep bin/python3.12
+keep Resources/Info.plist
+keep Resources/Python.app
+keep lib/libssl.3.dylib
+keep lib/libcrypto.3.dylib
+keep lib/python3.12
+# Dropped from inside the kept paths (path prefixes, relative to prefix).
+drop lib/python3.12/test
+drop lib/python3.12/idlelib
+drop lib/python3.12/tkinter
+drop lib/python3.12/turtledemo
+drop lib/python3.12/ensurepip
+drop lib/python3.12/config-3.12-darwin
+drop lib/python3.12/site-packages
+drop lib/python3.12/lib-dynload/_tkinter
+# Files above 1 MiB that are allowed in the tarball (relative to prefix). Anything else that large fails the build test.
+bigok Python
+bigok lib/libssl.3.dylib
+bigok lib/libcrypto.3.dylib
+bigok lib/python3.12/lib-dynload/unicodedata.cpython-312-darwin.so
+bigok lib/python3.12/lib-dynload/_sqlite3.cpython-312-darwin.so

@@ -20,7 +20,21 @@ def _out(run, argv):
     return r.stdout if r.returncode == 0 else b""
 
 
+def version_check(out=print):
+    """Smoke check for the bundled runtime: prints the release version, touches nothing."""
+    vf = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "VERSION")
+    try:
+        with open(vf, encoding="utf-8") as f:
+            ver = f.read().strip()
+    except OSError:
+        ver = "unknown"
+    out("obinstall %s python %s" % (ver, sys.version.split()[0]))
+    return 0
+
+
 def main(argv, run=subprocess.run, ask=input, out=print, hooks=None):
+    if "--version-check" in argv:
+        return version_check(out)
     ap = argparse.ArgumentParser(prog="obinstall")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--vgid")

@@ -1,0 +1,12 @@
+# Members of obinstall-<version>.tar.gz. "file" is one member, "tree" is every member below it.
+# Directory entries are not listed. Checked by tests/installer_host/test_build_tarball.sh.
+file install.sh
+file VERSION
+file logo.icns
+file devices/t6050/j716s.toml
+tree step2/
+tree src/
+tree obfwextract/
+tree slot/
+tree LICENSES/
+tree python/
