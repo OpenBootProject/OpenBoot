@@ -539,7 +539,7 @@ TEST(fwd_shadow_no_view_refuses_cleanly)
 
 /* ---- dual and the latch ---- */
 
-TEST(fwd_dual_agree_opens_and_the_latch_takes_it)
+TEST(dual_agree_opens)
 {
     struct obslot_shadow sh;
     struct med_window a = W(c.s.area_first, c.s.area_last), b = W(c.s.log_first, c.s.log_last), w, w2;
@@ -558,7 +558,7 @@ TEST(fwd_dual_agree_opens_and_the_latch_takes_it)
     CHECK(has(line, "nvme: dual old=ok new=ok window="));
 }
 
-TEST(fwd_dual_differ_refuses_and_latches_empty)
+TEST(dual_differ_refuses)
 {
     struct obslot_shadow sh;
     struct med_window a = W(c.s.area_first + 1, c.s.area_last), w, w2;
@@ -575,22 +575,42 @@ TEST(fwd_dual_differ_refuses_and_latches_empty)
     CHECK_STR(line, "nvme: dual old=ok new=ok window=refused\n");
 }
 
-TEST(fwd_dual_either_refusal_refuses)
+TEST(dual_old_refused_refuses)
 {
     struct obslot_shadow sh;
     struct med_window a = W(c.s.area_first, c.s.area_last), w, w2;
-    char why[64];
+    char why[64], line[200];
 
     fresh();
     init(false, own, NULL, NULL, c.vgid);
     eval(&sh, -1, "no-gpt", NULL, NULL, false);
     CHECK(!obslot_dual_decide(&sh, &w, &w2, why, sizeof why));
     CHECK_STR(why, "refused old=no-gpt|new=ok");
+    CHECK(!w.enabled && !w2.enabled);
+    obslot_boot_latch(&w, &w2);
+    CHECK(nvme_wlatch_is_set() && !nvme_wlatch_allows(false, NVME_WLATCH_OP_WRITE, a.first, 1));
+    obslot_dual_format(line, sizeof line, &sh, false);
+    CHECK_STR(line, "nvme: dual old=no-gpt new=ok window=refused\n");
+}
+
+TEST(dual_new_refused_refuses)
+{
+    struct obslot_shadow sh;
+    struct med_window a = W(c.s.area_first, c.s.area_last), w, w2;
+    char why[64], line[200];
+
+    fresh();
+    init(false, own, NULL, NULL, c.vgid);
     st64(E(&c, 3) + 40, NSZE - 6 - 0x2000);
     reread(&c, true);
     eval(&sh, 0, "", &a, NULL, false);
     CHECK(!obslot_dual_decide(&sh, &w, &w2, why, sizeof why));
     CHECK_STR(why, "refused old=ok|new=apple-entries");
+    CHECK(!w.enabled && !w2.enabled);
+    obslot_boot_latch(&w, &w2);
+    CHECK(nvme_wlatch_is_set() && !nvme_wlatch_allows(false, NVME_WLATCH_OP_WRITE, a.first, 1));
+    obslot_dual_format(line, sizeof line, &sh, false);
+    CHECK_STR(line, "nvme: dual old=ok new=apple-entries window=refused\n");
 }
 
 TEST(fwd_dual_empty_slot_never_opens)
