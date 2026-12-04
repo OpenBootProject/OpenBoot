@@ -4,7 +4,7 @@
 //
 //   d2dtext_shorder.exe [--adapter ours|warp] [--sync none|flush|query] [--restarts N] [--frames 200] [--composite sample|copy]
 //
-// (named d2dtext_shorder.exe so the installed allowlist "d2dtext*" admits it; the source dir is win/shorder).
+// (named d2dtext_shorder.exe so the installed allowlist "d2dtext*" admits it; the source dir is win/apps/shorder).
 // The scheduler (no --role) runs N+1 instances of: P1 (--role p1) and P2 (--role p2) as child processes of this exe.
 // P1: shared NT-handle GPU-only resources of the explorer shape: RGBA8 2272x288 target, A8 704x704 atlas, BGRA8 1024x1024 atlas.  Per frame: D2D clear (one BeginDraw), then ONE BeginDraw with 6 DrawText labels
 //     (the frame number in the text), EndDraw; then a 50x50 icon upload into the BGRA and the A8 atlas (UpdateSubresource, the slot and colour are a function of the frame); then the sync mode:
