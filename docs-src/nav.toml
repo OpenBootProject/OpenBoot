@@ -73,6 +73,7 @@ pages = [
 title = "For Users"
 pages = [
   "users/index.md",
+  "users/windows-setup.md",
   "start/prerequisites.md",
 ]
 
