@@ -6,6 +6,7 @@ file logo.icns
 file devices/t6050/j716s.toml
 tree step2/
 file install/mkkit.py
+file install/obpack.py
 tree install/kc/
 tree src/
 tree obfwextract/

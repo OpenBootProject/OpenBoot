@@ -216,6 +216,7 @@ def collect(repo, version, pkg, lock):
     for a, full in tree_files(repo, "tools/install/kc", "install/kc"):
         add_disk(a, full)
     add_disk("install/mkkit.py", os.path.join(repo, "tools", "install", "mkkit.py"))
+    add_disk("install/obpack.py", os.path.join(repo, "tools", "obpack.py"))
     for arc, mode, kind, payload in python_members(pkg, lock):
         items[arc] = (mode, kind, payload)
     return items

@@ -12,6 +12,7 @@
     ob:winprep        the digest-named N1 file and the install record on the ESP (found by GUID), NVRAM defaults for the only install
                       (adopt: the existing ESP is mounted read-only and only checked for the pinned N1 file; nothing is written)
     ob:write-step2    the sealed object and step2.sh (baked digests) on the stub System volume
+    --rollback-object  (adopt) an older slot-capable object from the manifest list, zeroed and rebound (slot v1) as the step-2 rollback
     ob:update-object  `update`: a new object sealed from the installed slot, staged with the installed one kept as the rollback
 
 Every hook is resumable: what it finished is recorded in the state file (state.STAGES) and the next run re-derives the volumes from
@@ -73,6 +74,7 @@ class Prepared:
     icon: bytes = b""
     adopt_slot: object = None   # adopt mode: the parsed slot of the source install, and its raw region bytes
     adopt_raw: bytes = b""
+    rollback: object = None     # adopt mode with --rollback-object: (the object with its slot region zeroed, its manifest entry)
 
 
 @dataclass
@@ -100,6 +102,7 @@ class Ctx:
     adopt: Optional[str] = None          # VGID of the install whose area and log are adopted (install --adopt)
     preboot_for: Optional[Callable] = None  # group -> context manager giving that group's Preboot path (entry.preboot_of)
     copies_dir: str = COPIES_DEFAULT     # root-only copies of the source slot and the sealed slot(s)
+    rollback_object: Optional[str] = None  # adopt: an older slot-capable object to rebind to the stub as its rollback
 
     def __post_init__(self):
         if self.work_dir is None:
@@ -139,6 +142,73 @@ def check_release_object(obj):
     off = accept.OBJECT_SLOT_OFF
     if any(obj[off:off + obslot.REGION_SIZE]):
         raise HookError("the release object's slot region is not all zero (not a release object)")
+
+
+def _obpack():
+    """tools/obpack.py in the repo, install/obpack.py in the release tarball, loaded by path."""
+    import importlib.util
+    for r in ("../../obpack.py", "../install/obpack.py"):
+        p = os.path.normpath(os.path.join(HERE, r))
+        if os.path.isfile(p):
+            spec = importlib.util.spec_from_file_location("obpack_pkg", p)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod
+    raise HookError("obpack is not part of this installer copy")
+
+
+def _check_package(obj, empty_slot, what):
+    ob = _obpack()
+    at = step2gen.PKG_OFF
+    try:
+        ob.check_package(obj[at:at + ob.PKG_SIZE], None, step2gen.KC_SIZE, empty_slot)
+    except ob.Refused as e:
+        raise HookError("%s: obpack verify refused: %s" % (what, e))
+
+
+def check_rollback_object(raw, manifest):
+    """The rollback object of an adopt install: an older object that supports the install slot (OBSLOT01). Returns (the object with its
+    slot region zeroed, its manifest entry). Constants-enforced objects (no slot) refuse once the stub exists, so they are refused here.
+    The manifest lists the allowed rollback objects by md5 of the zeroed form, with the slot versions each one parses."""
+    import obslot
+    ob = _obpack()
+    if len(raw) != step2gen.KC_SIZE:
+        raise HookError("the rollback object has %d bytes, expected %d (a pre-slot object has no install slot support: "
+                        "constants-enforced objects refuse once the stub exists)" % (len(raw), step2gen.KC_SIZE))
+    at = step2gen.PKG_OFF
+    try:
+        ob.check_package(raw[at:at + ob.PKG_SIZE], None, step2gen.KC_SIZE)
+    except ob.Refused as e:
+        raise HookError("the rollback object does not support the install slot (OBSLOT01): %s; constants-enforced objects refuse "
+                        "once the stub exists" % e)
+    off = accept.OBJECT_SLOT_OFF
+    zeroed = raw[:off] + bytes(obslot.REGION_SIZE) + raw[off + obslot.REGION_SIZE:]
+    md5 = hashlib.md5(zeroed).hexdigest()
+    entries = manifest.get("rollback_objects")
+    if not isinstance(entries, list):
+        raise HookError("the manifest lists no rollback_objects: a rollback object is only taken from the signed list")
+    for e in entries:
+        if isinstance(e, dict) and e.get("md5") == md5:
+            sv = e.get("slot_versions")
+            if not isinstance(sv, list) or not sv or any(v not in (1, 2) for v in sv):
+                raise HookError("the manifest entry for rollback object %s has no valid slot_versions" % md5)
+            return zeroed, e
+    raise HookError("rollback object md5 %s (slot region zeroed) is not in the manifest's rollback_objects" % md5)
+
+
+def seal_rollback(prep, gpt, new_vgid, install_id, keyset, line, out=print):
+    """Seal the rollback object to the stub's group with the main object's new install id; returns (sealed bytes, record)."""
+    zeroed, entry = prep.rollback
+    allowed = entry["slot_versions"]
+    try:
+        fields = seal.build_adopt(prep.adopt_slot, gpt, new_vgid, install_id=install_id, tp=None, n1=None, max_version=max(allowed), out=out)
+        if fields["version"] not in allowed:
+            raise seal.SealError("the rollback slot would be version %d, the manifest allows %s" % (fields["version"], allowed))
+        sealed, rec = seal.finish(zeroed, fields, gpt, keyset, line)
+    except seal.SealError as e:
+        raise HookError("rollback seal refused: %s" % e)
+    _check_package(sealed, False, "the sealed rollback object")
+    return sealed, rec
 
 
 def _find_dir(*rels):
@@ -251,12 +321,17 @@ def prepare(ctx):
         if src.get("tp") and src["tp"] != tp:  # the main object takes its trackpad blob from the slot: it must be this build's
             raise HookError("the trackpad blob of the pinned bundle differs from the one in the adopt source's slot; "
                             "the slot's blob would be carried into the new install, so nothing is written")
+    rollback = None
+    if ctx.rollback_object:
+        if not ctx.adopt:
+            raise HookError("--rollback-object belongs to `install --adopt`")
+        rollback = check_rollback_object(_read(ctx.rollback_object, "the rollback object"), manifest)
     icon = b""
     for cand in (os.path.join(HERE, "..", "logo.icns"), os.path.join(HERE, "..", "..", "obinstall", "logo.icns")):
         if os.path.isfile(cand):
             icon = _read(cand, "logo.icns")
             break
-    ctx.prepared = Prepared(obj, tp, n1, bundle, rec["build"], rec["version"], admin, keyset, manifest, icon, src, src_raw)
+    ctx.prepared = Prepared(obj, tp, n1, bundle, rec["build"], rec["version"], admin, keyset, manifest, icon, src, src_raw, rollback)
     ctx.out("prepared: object %s, bundle build %s, key set %s, trackpad blob %d bytes, N1 %d bytes" %
             (hashlib.sha256(obj).hexdigest()[:12], rec["build"], keyset, len(tp), len(n1)))
     return ctx.prepared
@@ -409,6 +484,10 @@ def adopt_accept(ctx, ask):
     return accept.run_adopt_accept(ctx.run, ask, ctx.out, slot, ctx.read_gpt())
 
 
+def rollback_sealed_path(ctx):
+    return os.path.join(ctx.work_dir, "rollback-sealed.macho")
+
+
 def _save_adopt_copies(ctx, prep, sealed, rec):
     """Root-only copies (0600) for a later re-adopt or rollback: the source slot as it was, and the slot just sealed."""
     _write_private(os.path.join(ctx.copies_dir, ADOPT_SOURCE_COPY), prep.adopt_raw)
@@ -429,7 +508,10 @@ def fill_slot(ctx):
         if st.get("slot_filled") and os.path.isfile(sp) and os.path.isfile(jp):
             with open(jp) as f:
                 rec = json.load(f)
-            if hashlib.md5(_read(sp, "the sealed object")).hexdigest() == rec.get("md5"):
+            rb_ok = not (ctx.adopt and ctx.prepared and ctx.prepared.rollback) or (
+                "rollback" in rec and os.path.isfile(rollback_sealed_path(ctx))
+                and hashlib.md5(_read(rollback_sealed_path(ctx), "the sealed rollback object")).hexdigest() == rec["rollback"]["md5"])
+            if rb_ok and hashlib.md5(_read(sp, "the sealed object")).hexdigest() == rec.get("md5"):
                 ctx.out("resuming: the slot is already sealed (md5 %s)" % rec["md5"])
                 return rec
         prep = ctx.prepared
@@ -452,6 +534,15 @@ def fill_slot(ctx):
                 fields["area_first"], fields["area_last"], fields["log_first"], fields["log_last"],
                 prep.adopt_slot["install_id"].hex()[:8], str(ctx.adopt).upper()))
             _save_adopt_copies(ctx, prep, sealed, rec)
+            if prep.rollback:  # same new install id and VGID, the rollback's own slot version
+                rb, rrec = seal_rollback(prep, gpt, uuid.UUID(vgid).bytes_le, bytes.fromhex(rec["install_id"]), prep.keyset, line,
+                                         out=lambda t: ctx.out("rollback: " + t))
+                _write_private(rollback_sealed_path(ctx), rb)
+                off = seal.OBJECT_SLOT_OFF
+                import obslot
+                _write_private(os.path.join(ctx.copies_dir, "sealed-slot-%s-rollback.bin" % rrec["install_id8"]), rb[off:off + obslot.REGION_SIZE])
+                rec["rollback"] = dict(md5=rrec["md5"], slot_version=rrec["slot_version"], install_id8=rrec["install_id8"])
+                ctx.out("rollback: rebound object sealed (slot v%d, install %s, md5 %s)" % (rrec["slot_version"], rrec["install_id8"], rrec["md5"]))
         elif esp is None or plan.area is None:
             raise HookError("the partitioning recorded no ESP or area")
         elif ctx.sealer is not None:
@@ -571,11 +662,14 @@ def write_step2_hook(ctx):
         prep = ctx.prepared
         ver = prep.version
         try:
-            res = step2gen.stage_objects(vol.path, sp, vgid, ver + stub_mod.SUFFIX, ver, None, False, ctx.out, adopt=bool(ctx.adopt))
+            with open(jp) as f:
+                rec = json.load(f)
+            rbp = rollback_sealed_path(ctx) if rec.get("rollback") else None
+            res = step2gen.stage_objects(vol.path, sp, vgid, ver + stub_mod.SUFFIX, ver, rbp, False, ctx.out, adopt=bool(ctx.adopt))
         except step2gen.Step2Error as e:
             raise HookError("step 2 could not be written: %s" % e)
-        with open(jp) as f:
-            rec = json.load(f)
+        if rbp and res["rollback"] != rec["rollback"]["md5"]:
+            raise HookError("the staged rollback object (md5 %s) is not the sealed one (%s)" % (res["rollback"], rec["rollback"]["md5"]))
         if res["object"] != rec["md5"]:
             raise HookError("the staged object (md5 %s) is not the sealed one (%s)" % (res["object"], rec["md5"]))
         state_mod.mark(ctx.state_path, "step2_written", object_md5=rec["md5"])
