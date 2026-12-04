@@ -9,7 +9,9 @@ usage: obfwextract.py (--bundle DIR | --preboot DIR | --dir DIR) --board j716s -
 --bundle DIR   the directory the installer fetched the pinned bundle members into (tools/obinstall restore_bundle).
                The source digests must be in firmware_allow[BUILD]: --allow and --macos-build are required and
                --accept-unlisted is ignored, so nothing from a bundle is extracted unless it is pinned.
---preboot DIR  fallback from the running macOS; same rule: only on an allow-list hit.
+--preboot DIR  fallback from the running macOS: DIR is the volume group's Preboot directory (/System/Volumes/Preboot/<VGID>):
+               restore/Firmware/<Board>_Multitouch.im4p and boot/<nsih>/usr/standalone/firmware/Centauri/{ftab.bin,ticket}.
+               Same rule: only on an allow-list hit.
 --dir DIR      lab/test layout; the allow list is optional.
 
 Writes tp-mtfw.bin, n1-ftab.bin and fw.manifest into --out. Nothing is read from or written to any
@@ -42,6 +44,23 @@ def _first(paths):
     return None
 
 
+def _boot_centauri_dirs(root: str):
+    """boot/<nsih>/usr/standalone/firmware/Centauri of a Preboot group directory: the active nsih first (boot/active holds its
+    name), then the others in name order."""
+    boot = os.path.join(root, "boot")
+    try:
+        names = sorted(n for n in os.listdir(boot) if os.path.isdir(os.path.join(boot, n)))
+    except OSError:
+        return []
+    try:
+        with open(os.path.join(boot, "active"), "rb") as f:
+            active = f.read(256).decode("ascii", "ignore").strip().upper()
+    except OSError:
+        active = ""
+    names.sort(key=lambda n: n.upper() != active)
+    return [os.path.join(boot, n, "usr", "standalone", "firmware", "Centauri") for n in names]
+
+
 def locate(root: str, mode: str, board: str):
     b = board.capitalize()
     if mode == "dir":
@@ -51,10 +70,11 @@ def locate(root: str, mode: str, board: str):
         tp = [os.path.join(root, d, "%s_Multitouch.im4p" % b) for d in ("Firmware", "restore/Firmware")]
         fw = [os.path.join(root, d, "Centauri") for d in ("Firmware", "restore/Firmware")]
     else:
-        base = os.path.join(root, "restore", "Firmware")
-        tp = [os.path.join(base, "%s_Multitouch.im4p" % b)]
-        fw = [os.path.join(base, "Centauri"), os.path.join(root, "restore", "Centauri"),
-              os.path.join(root, "boot-firmware", "firmware", "Centauri")]
+        # Preboot volume-group directory (macOS 27.3, measured): the Multitouch IM4P is restore/Firmware/<Board>_Multitouch.im4p;
+        # ftab.bin and its ticket sit together in boot/<nsih>/usr/standalone/firmware/Centauri/. restore/centauri/ holds tickets
+        # only (no ftab.bin), so it is not searched; the digests are still checked against the allow-list by the caller.
+        tp = [os.path.join(root, "restore", "Firmware", "%s_Multitouch.im4p" % b)]
+        fw = _boot_centauri_dirs(root)
     tpf = _first(tp)
     ftab = ticket = None
     for d in fw:

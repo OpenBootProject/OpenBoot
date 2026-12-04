@@ -60,8 +60,10 @@ class FakeSystem:
                       "VolumeName": e.get("name", "")} for i, e in enumerate(self.entries)]
             return ok(plistlib.dumps({"AllDisksAndPartitions": [
                 {"DeviceIdentifier": "disk0", "Size": 10 ** 12, "Partitions": parts}]}))
-        if argv[:4] == ["diskutil", "info", "-plist", "/"]:
-            return ok(plistlib.dumps({"APFSVolumeGroupID": self.booted_group}))
+        if argv[:5] == ["ioreg", "-p", "IODeviceTree", "-l", "-n"]:
+            if not self.booted_group:
+                return ok(b'"chip-id" = <50600000>\n')
+            return ok(('"apfs-preboot-uuid" = <"%s">\n"boot-uuid" = <"%s">\n' % (self.booted_group, self.booted_group)).encode())
         if argv[:3] == ["diskutil", "info", "-plist"]:
             i = self.index_of_dev(argv[3])
             if i is None:
@@ -396,6 +398,13 @@ class TestRemoveCreated(unittest.TestCase):
     def test_container_of_the_running_system_is_refused(self):
         s = FakeSystem(entries(), boot="disk3s1")
         s.booted_group = VG_NEW
+        rc, _ = self.go(s, Ask("remove"), created_install(s), stub_only=True, other=None, predict=lambda: "window")
+        self.assertEqual(rc, 3)
+        self.assertEqual(writes(s), [])
+
+    def test_unknown_running_group_is_refused(self):
+        s = FakeSystem(entries(), boot="disk3s1")
+        s.booted_group = ""  # /chosen has no apfs-preboot-uuid: fail closed
         rc, _ = self.go(s, Ask("remove"), created_install(s), stub_only=True, other=None, predict=lambda: "window")
         self.assertEqual(rc, 3)
         self.assertEqual(writes(s), [])

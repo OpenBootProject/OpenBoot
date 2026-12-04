@@ -20,6 +20,7 @@ import plistlib
 import time
 
 import entry
+import osenum
 
 
 class BackupError(Exception):
@@ -65,7 +66,10 @@ def take(dirpath, run, groups, disk="disk0", preboot=entry.PREBOOT, glob=None, o
     }
     objs = []
     for g in groups:
-        files["bputil-%s.txt" % g.vgid] = _must(run, ["bputil", "-d", "-v", g.vgid], "bputil -d -v %s" % g.vgid)
+        r = osenum.bputil_d(run, g.vgid)
+        if r.returncode != 0:
+            raise BackupError("bputil -d -v %s failed" % g.vgid)
+        files["bputil-%s.txt" % g.vgid] = r.stdout
         if g.coih:
             try:
                 path = entry.installed_object(g.vgid, preboot, *( [glob] if glob else []))

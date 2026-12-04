@@ -3,6 +3,7 @@
 """Machine facts for the installer. Pure parsers plus collect(run) with an injected runner."""
 import re
 import subprocess
+import sys
 from dataclasses import dataclass
 from typing import Callable, Optional
 
@@ -48,13 +49,23 @@ def collect(run: Callable = subprocess.run) -> SysInfo:
     chip = _le_cell(m.group(1)) if m else 0
     m = re.search(r'"board-id"\s*=\s*<([0-9a-fA-F]+)>', chosen)
     board = _le_cell(m.group(1)) if m else 0
-    m = re.search(r'"apfs-preboot-uuid"\s*=\s*<?"?([0-9A-Fa-f-]{36})', chosen)
-    uuid = m.group(1).upper() if m else ""
+    uuid = parse_running_group(chosen)
     sfr = _text(run, ["sw_vers", "-productVersionExtra"]).strip()
     user = _text(run, ["stat", "-f", "%Su", "/dev/console"]).strip()
     batt = _text(run, ["pmset", "-g", "batt"])
     fde = _text(run, ["fdesetup", "status"])
     return SysInfo(model, chip, board, macos, sfr, user, "AC Power" in batt, "FileVault is On" in fde, uuid)
+
+
+def parse_running_group(chosen_text: str) -> str:
+    """The volume group the Mac is running from: `/chosen apfs-preboot-uuid` (equals boot-uuid), "" when absent.
+    `bless --getBoot` is not this: it reports the NVRAM default."""
+    m = re.search(r'"apfs-preboot-uuid"\s*=\s*<?"?([0-9A-Fa-f-]{36})', chosen_text)
+    return m.group(1).upper() if m else ""
+
+
+def running_group(run: Callable = subprocess.run) -> str:
+    return parse_running_group(_text(run, ["ioreg", "-p", "IODeviceTree", "-l", "-n", "chosen"]))
 
 
 def _le_cell(hexstr: str) -> int:
@@ -64,6 +75,9 @@ def _le_cell(hexstr: str) -> int:
 
 
 def load_device(path: str) -> dict:
+    if tomllib is None:  # Python < 3.11 (the system Python of macOS 27.3 is 3.9.6): the installer runs on its bundled runtime only
+        raise Refused("this Python (%d.%d) has no tomllib; run the installer through install.sh of a release tarball, "
+                      "which uses its bundled Python" % sys.version_info[:2])
     with open(path, "rb") as f:
         return tomllib.load(f)
 

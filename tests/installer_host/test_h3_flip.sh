@@ -18,8 +18,8 @@ grep -q "$o" "$T/out"; chk prints-md5 0 $?
 sh "$S" flip "$T/obj" "$T/bak" >/dev/null 2>&1; chk refuse-backup-exists 1 $?
 sh "$S" restore "$T/obj" "$T/bak" >/dev/null 2>&1; chk restore 0 $?
 chk restore-md5 "$o" "$(md5sum "$T/obj" | cut -d' ' -f1)"
-# wrapped object: 75-byte Image4-like prefix, payload, 3002-byte trailer
-mkraw "$T/raw"; { head -c 71 /dev/zero; printf "\317\372\355\376"; tail -c +5 "$T/raw"; head -c 3002 /dev/zero; } > "$T/wrap"
+# wrapped object: 75-byte Image4-like prefix, payload, 3004-byte manifest trailer (3002 to 3004 seen on macOS 27.3; the tool must not depend on it)
+mkraw "$T/raw"; { head -c 71 /dev/zero; printf "\317\372\355\376"; tail -c +5 "$T/raw"; head -c 3004 /dev/zero; } > "$T/wrap"
 sh "$S" flip "$T/wrap" "$T/wb" > "$T/wo" 2>&1; chk wrapped-flip 0 $?
 cmp -l "$T/wrap" "$T/wb" > "$T/wc"
 chk wrapped-offset "$((71 + 41918464 + 1)) 377 0" "$(tr -s ' ' < "$T/wc" | sed 's/^ //')"

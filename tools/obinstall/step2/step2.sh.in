@@ -154,7 +154,7 @@ if [ -n "$RB_MD5" ]; then
 fi
 
 say "step 3/8: recoveryOS and pairing"
-pol=$(bputil -d -v "$VGID" 2>&1)
+pol=$(bputil -d -v "$VGID" </dev/null 2>&1)
 echo "$pol" | grep Paired | grep -vq 'Not Paired' || die 2 "REFUSED: this volume group is not Paired. Nothing was changed."
 echo "$pol" | grep -q 'one true recoveryOS' || die 2 "REFUSED: not the one true recoveryOS of this volume group. Nothing was changed."
 
@@ -218,7 +218,7 @@ fi
 
 say "step 7/8: post-check"
 if [ -z "$DRY" ]; then
-    coih=$(bputil -d -v "$VGID" 2>&1 | grep coih)
+    coih=$(bputil -d -v "$VGID" </dev/null 2>&1 | grep coih)
     res coih "$coih"
     if ! ob_find_installed; then
         res status coih-mismatch

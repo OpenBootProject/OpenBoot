@@ -39,6 +39,12 @@ ob_main() {
     ob_here=$(cd "$(dirname "$0")" && pwd) || ob_die "cannot locate the installer directory"
 
     ob_min='@OB_MIN_MACOS@'
+    # A source-tree copy still holds the placeholder (the check below matches its @...@ shape, not its name, because the tarball
+    # build replaces that name everywhere in this file). There is no bundled runtime in a source tree and the system Python is
+    # never used instead: its version differs (3.9 on macOS 27.3, no tomllib), so stop with a clear message.
+    case $ob_min in
+        @*@) ob_die "this is a source-tree copy, not a release tarball (the minimum macOS version was never filled in, and there is no bundled Python). Build the tarball with tools/obinstall/build.sh and run its install.sh" ;;
+    esac
     ob_cur=$(sw_vers -productVersion) || ob_die "sw_vers failed"
     ob_ver_ge "$ob_cur" "$ob_min" || ob_die "macOS $ob_cur is too old (need $ob_min or newer)"
 

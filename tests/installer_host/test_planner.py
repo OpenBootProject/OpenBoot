@@ -162,7 +162,9 @@ class T(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertTrue(any("ob:partition" in x for x in lines))
         for argv in r.log:
-            self.assertIn(argv[0], ("sysctl", "sw_vers", "ioreg", "stat", "pmset", "fdesetup", "diskutil", "bputil", "id", "tmutil", "dd"))
+            self.assertIn(argv[0], ("sysctl", "sw_vers", "ioreg", "stat", "pmset", "fdesetup", "diskutil", "bputil", "id", "tmutil", "dd", "softwareupdate"))
+            if argv[0] == "softwareupdate":
+                self.assertEqual(list(argv), ["softwareupdate", "-l", "--no-scan"])  # offline, read-only; the plain -l contacts Apple
             if argv[0] == "diskutil":
                 self.assertIn(argv[1], ("list", "apfs", "info"))
                 self.assertTrue("list" in argv or "info" in argv)

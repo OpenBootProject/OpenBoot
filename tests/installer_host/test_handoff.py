@@ -16,6 +16,8 @@ import handoff  # noqa: E402
 import state as state_mod  # noqa: E402
 
 VG = "11111111-2222-3333-4444-555555555555"
+NV_STUB = "EF57347C-0000-AA11-AA11-00306543ECAC:DDCCBBAA-FFEE-0100-0102-030405060708:" + VG
+NV_OTHER = NV_STUB[:-36] + "99999999-2222-3333-4444-555555555555"
 STUB = {"vgid": VG, "system_dev": "disk9s1", "admin": "alice"}
 
 
@@ -52,8 +54,10 @@ class Fake:
                 o = plistlib.dumps({"APFSVolumeGroupID": grp})
         elif argv == ["bless", "--getBoot"]:
             o = self.boot.encode()
+        elif argv == ["nvram", "-p"]:  # `nvram boot-volume` by name is not served on macOS 27.3 (data was not found)
+            o = ("other-var\tx\nboot-volume\t" + self.nvram_boot + "\nupgrade-boot-volume\t" + self.nvram_boot + "\n").encode()
         elif argv == ["nvram", "boot-volume"]:
-            o = ("boot-volume\t" + self.nvram_boot).encode()
+            rc = 1
         return SimpleNamespace(returncode=rc, stdout=o, stderr=b"")
 
 
@@ -118,8 +122,14 @@ class T(unittest.TestCase):
         self.assertTrue(any("Not shutting down" in l for l in self.out))
 
     def test_boot_volume_named_by_nvram_is_enough(self):
-        r = Fake(boot="", nvram_boot="xxxx:" + VG.lower())
+        r = Fake(boot="", nvram_boot=NV_STUB)
         self.assertEqual(self.go(r, Prompts("bless", "")), 0)
+        self.assertNotIn(["nvram", "boot-volume"], r.calls)
+
+    def test_nvram_other_group_or_garbage_is_not_enough(self):
+        for nv in (NV_OTHER, "xxxx:" + VG.lower(), ""):
+            r = Fake(boot="", nvram_boot=nv)
+            self.assertEqual(self.go(r, Prompts("bless", "")), 4, nv)
 
     def test_shutdown_only_after_enter(self):
         r = Fake()

@@ -204,9 +204,60 @@ class Pinned(Cli):
         self.assertEqual(r.returncode, 2)
         self.assertFalse(os.path.exists(os.path.join(self.out, "tp-mtfw.bin")))
 
-    def test_fw_fallback_only_on_allow_hit(self):
+    NSIH = "AB" * 48  # a synthetic 96-hex-digit manifest-hash directory name
+
+    def make_preboot(self, nsih=None, decoy=True):
+        """The Preboot group directory as measured on macOS 27.3: IM4P in restore/Firmware, ftab.bin + ticket under boot/<nsih>/..."""
+        nsih = nsih or self.NSIH
+        rf = os.path.join(self.b, "restore", "Firmware")
+        os.makedirs(rf, exist_ok=True)
+        os.rename(os.path.join(self.b, "Firmware", "J716s_Multitouch.im4p"), os.path.join(rf, "J716s_Multitouch.im4p"))
+        cd = os.path.join(self.b, "boot", nsih, "usr", "standalone", "firmware", "Centauri")
+        os.makedirs(cd)
+        os.rename(os.path.join(self.b, "Firmware", "Centauri", "ftab.bin"), os.path.join(cd, "ftab.bin"))
+        if decoy:  # restore/centauri has tickets only, never ftab.bin
+            os.makedirs(os.path.join(self.b, "restore", "centauri"))
+            with open(os.path.join(self.b, "restore", "centauri", "centauri.j716sap.im4m"), "wb") as f:
+                f.write(self.tick)
+        os.rename(os.path.join(self.b, "Firmware", "Centauri", "centauri.j716sap.im4m"), os.path.join(cd, "centauri.j716sap.im4m"))
+        return cd
+
+    def test_preboot_locate_real_layout(self):
+        import obfwextract
+        cd = self.make_preboot()
+        tp, ftab, tick = obfwextract.locate(self.b, "preboot", "j716s")
+        self.assertEqual(tp, os.path.join(self.b, "restore", "Firmware", "J716s_Multitouch.im4p"))
+        self.assertEqual((ftab, tick), (os.path.join(cd, "ftab.bin"), os.path.join(cd, "centauri.j716sap.im4m")))
+
+    def test_preboot_active_nsih_wins_and_missing_boot_is_none(self):
+        import obfwextract
+        self.make_preboot()
+        other = os.path.join(self.b, "boot", "00" * 48, "usr", "standalone", "firmware", "Centauri")
+        os.makedirs(other)
+        for n in ("ftab.bin", "centauri.j716sap.im4m"):
+            with open(os.path.join(other, n), "wb") as f:
+                f.write(b"other")
+        _, ftab, _ = obfwextract.locate(self.b, "preboot", "j716s")
+        self.assertIn("00" * 48, ftab)  # name order without a boot/active file
+        with open(os.path.join(self.b, "boot", "active"), "w") as f:
+            f.write(self.NSIH.lower() + "\n")
+        _, ftab, _ = obfwextract.locate(self.b, "preboot", "j716s")
+        self.assertIn(self.NSIH, ftab)
+        import shutil
+        shutil.rmtree(os.path.join(self.b, "boot"))
+        _, ftab, tick = obfwextract.locate(self.b, "preboot", "j716s")
+        self.assertEqual((ftab, tick), (None, None))
+
+    def test_preboot_old_assumed_layout_is_not_found(self):
+        import obfwextract
         os.makedirs(os.path.join(self.b, "restore"))
-        os.rename(os.path.join(self.b, "Firmware"), os.path.join(self.b, "restore", "Firmware"))
+        os.rename(os.path.join(self.b, "Firmware"), os.path.join(self.b, "restore", "Firmware"))  # ftab under restore/Firmware/Centauri
+        tp, ftab, tick = obfwextract.locate(self.b, "preboot", "j716s")
+        self.assertIsNotNone(tp)
+        self.assertEqual((ftab, tick), (None, None))
+
+    def test_fw_fallback_only_on_allow_hit(self):
+        self.make_preboot()
         r = self.run_src("--preboot")
         self.assertEqual(r.returncode, 2)
         miss = self.allow_file([], [])

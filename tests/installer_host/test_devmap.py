@@ -66,6 +66,36 @@ class T(unittest.TestCase):
         self.assertEqual(devmap.resolve(F.G.uid(1), mk(ParentWholeDisk="disk9"), whole="disk9"), "disk0s2")
 
 
+class ResolveVolume(unittest.TestCase):
+    """Shape of `diskutil info -plist <volume UUID>` measured on macOS 27.3 (Mac17,8), identifiers synthetic."""
+    VG = "11111111-2222-4333-8444-555555555555"
+
+    def info(self, **kw):
+        d = {"DeviceIdentifier": "disk3s5", "DiskUUID": self.VG, "VolumeUUID": self.VG, "APFSVolumeGroupID": self.VG,
+             "ParentWholeDisk": "disk3", "APFSContainerReference": "disk3", "DeviceBlockSize": 4096,
+             "APFSPhysicalStores": [{"APFSPhysicalStore": "disk0s2"}]}
+        d.update(kw)
+        return lambda argv, capture_output=False: __import__("types").SimpleNamespace(returncode=0, stdout=__import__("plistlib").dumps(d))
+
+    def test_volume_on_synthesized_container_resolves_via_physical_store(self):
+        self.assertEqual(devmap.resolve_volume(self.VG, self.info()), "disk3s5")
+
+    def test_no_apfs_volume_uuid_key_needed(self):
+        self.assertEqual(devmap.resolve_volume(self.VG.lower(), self.info(DiskUUID="0" * 8 + "-0000-0000-0000-000000000000")), "disk3s5")
+
+    def test_strict_partition_resolve_still_refuses_a_volume(self):
+        with self.assertRaises(devmap.DevmapError):  # resolve() is for GPT slices of disk0 only
+            devmap.resolve(self.VG, self.info())
+
+    def test_refusals(self):
+        for kw in ({"APFSPhysicalStores": []}, {"APFSPhysicalStores": [{"APFSPhysicalStore": "disk5s2"}]},
+                   {"APFSPhysicalStores": [{"APFSPhysicalStore": "disk0s2"}, {"APFSPhysicalStore": "disk9s1"}]},
+                   {"DeviceIdentifier": "disk3"}, {"VolumeUUID": "A" * 8 + "-0000-0000-0000-000000000000", "DiskUUID": "B" * 8 + "-0000-0000-0000-000000000000"}):
+            with self.assertRaises(devmap.DevmapError, msg=str(kw)):
+                devmap.resolve_volume(self.VG, self.info(**kw))
+        self.assertEqual(devmap.resolve_volume(self.VG, self.info(APFSPhysicalStores=[{"APFSPhysicalStore": "disk5s2"}]), whole="disk5"), "disk3s5")
+
+
 class ReadGpt(unittest.TestCase):
     """accept.read_gpt: block size from diskutil, 4096 only (512 only for a disk image with the test switch)."""
 

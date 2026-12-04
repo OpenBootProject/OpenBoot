@@ -60,7 +60,8 @@ def run_verify(seal, run=subprocess.run, read_log=None, read_installed=installed
     checks = []
     vgid = seal["vgid"]
 
-    cp = run(["bputil", "-d", "-v", vgid], capture_output=True)
+    import osenum
+    cp = osenum.bputil_d(run, vgid)
     ctext = cp.stdout.decode("utf-8", "replace") if cp.returncode == 0 else ""
     coih = [l for l in ctext.splitlines() if "coih" in l]
     checks.append(Check("coih", "pass" if coih else "fail", coih[0].strip() if coih else "no coih line in the policy"))

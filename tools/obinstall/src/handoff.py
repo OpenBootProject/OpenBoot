@@ -6,7 +6,7 @@ The admin password is typed on /dev/tty by the user (D5): never read from a file
 printed, passed to `bless --stdinpass` on stdin only. Nothing is shut down before a typed Enter and a verified boot volume.
 Legacy installs print the carrier procedure and run nothing.
 
-The bless / getBoot / nvram command shapes and the boot-volume value format are NOT proven on hardware (host fakes only).
+The `bless --getBoot` and `nvram -p` boot-volume shapes were measured read-only on macOS 27.3; `bless --setBoot` is not proven on hardware.
 [SECURITY-CRITICAL: password handling, shutdown only after a verified boot volume. Opus review.]
 """
 import argparse
@@ -17,6 +17,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bootvol  # noqa: E402
 import state as state_mod  # noqa: E402
 
 DEV_RE = re.compile(r"^disk\d+s\d+$")
@@ -116,17 +117,18 @@ def _group_of(run, dev):
 
 def _boot_ok(run, stub):
     """True when the device `bless --getBoot` names belongs to the stub's volume group (diskutil info: APFSVolumeGroupID), judged by
-    group id and not by comparing device names. When getBoot names nothing usable, `nvram boot-volume` carrying the group id is
-    the fallback; a getBoot device of another group is never rescued by it."""
+    group id and not by comparing device names. `bless --getBoot` reports the NVRAM default (this is what the hand-off wants to
+    check: it is not the running group, which is /chosen apfs-preboot-uuid). When getBoot names nothing usable, the group id of the
+    NVRAM `boot-volume` is the fallback, read from `nvram -p` (`nvram boot-volume` by name does not find it on macOS 27.3);
+    a getBoot device of another group is never rescued by it."""
     vgid = stub["vgid"].upper()
     gb = run(["bless", "--getBoot"], capture_output=True)
     got = [w.replace("/dev/", "") for w in gb.stdout.decode("utf-8", "replace").split()] if gb.returncode == 0 else []
     got = [w for w in got if DEV_RE.match(w)]
     if got:
         return all(_group_of(run, w) == vgid for w in got)
-    nv = run(["nvram", "boot-volume"], capture_output=True)
-    text = nv.stdout.decode("utf-8", "replace") if nv.returncode == 0 else ""
-    return vgid in text.upper()
+    bv = bootvol.read_boot_volume(run)
+    return bv is not None and bv.vgid == vgid
 
 
 def run_handoff(stub, run=subprocess.run, ask=input, password=tty_password, out=print, state_path=None, net_note=False):
@@ -170,7 +172,7 @@ def run_handoff(stub, run=subprocess.run, ask=input, password=tty_password, out=
         out("STOPPED: bless did not succeed; the boot volume is unchanged.")
         return 3
     if not _boot_ok(run, stub):
-        out("STOPPED: the boot volume is not the stub after bless. Not shutting down. Check `bless --getBoot` and `nvram boot-volume`.")
+        out("STOPPED: the boot volume is not the stub after bless. Not shutting down. Check `bless --getBoot` and `nvram -p`.")
         return 4
     out("boot volume is the stub.")
     out(POWER_TEXT)
