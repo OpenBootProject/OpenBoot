@@ -23,11 +23,11 @@ trap 'rm -rf "$tmp"' EXIT
 fail() { echo "check_devanalyze: FAIL: $*"; exit 1; }
 rc() { set +e; "$@" >"$tmp/out" 2>"$tmp/err"; local r=$?; set -e; echo "$r"; }
 
-[ "$(rc $cli $fx/t6050_adt_analysis.bin)" = 0 ] || fail "M5 Pro fixture should exit 0"
+[ "$(rc $cli "$root/devices/t6050/j716s/adt.bin")" = 0 ] || fail "M5 Pro fixture should exit 0"
 grep -q '^needed blocks: OK$' "$tmp/out" || fail "M5 Pro fixture: no 'needed blocks: OK'"
 [ "$(rc $cli $fx/adt_no_aic.bin)" = 1 ] || fail "adt_no_aic.bin should exit 1"
 grep -q '^needed blocks: MISSING aic$' "$tmp/out" || fail "adt_no_aic.bin: aic not named missing"
-head -c 100000 $fx/t6050_adt_analysis.bin > "$tmp/trunc.bin"
+head -c 100000 "$root/devices/t6050/j716s/adt.bin" > "$tmp/trunc.bin"
 [ "$(rc $cli "$tmp/trunc.bin")" = 2 ] || fail "truncated file should exit 2"
 [ "$(rc $cli "$tmp/does-not-exist.bin")" = 2 ] || fail "missing file should exit 2"
 [ "$(rc $cli)" = 2 ] || fail "no argument should exit 2"

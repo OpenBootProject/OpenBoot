@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
-/* produce_aic and edk2_handoff_aic_base on the sanitized M5 Pro fixture (tests/dbg_host/fixtures/t6050_adt_min.bin): the derived vector and cluster
+/* produce_aic and edk2_handoff_aic_base on the sanitized M5 Pro fixture (devices/t6050/j716s/adt-min.bin): the derived vector and cluster
  * count equal the old 18 / 3 constants, and the producer's AIC lookup equals dl_aic_base (the uefi_launch.c fallback answers what the primary does).
  * Includes edk2_handoff.c to reach the static producer. */
 #include <assert.h>

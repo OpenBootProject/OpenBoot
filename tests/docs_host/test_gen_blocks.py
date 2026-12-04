@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT / "tools" / "adtsan"))
 import adtlib  # noqa: E402
 import gen_blocks  # noqa: E402
 
-FIXTURE = ROOT / "tests" / "dbg_host" / "fixtures" / "t6050_adt_analysis.bin"
+FIXTURE = ROOT / "devices" / "t6050" / "j716s" / "adt.bin"
 DEVCOMP = ROOT / "openboot" / "src" / "devcomp.c"
 
 

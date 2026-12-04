@@ -45,7 +45,7 @@ python3 -I tools/adtsan/adtsan.py audit    mac.bin     # read all of it
 
 ```
 make -C tests/dbg_host build/devanalyze
-tests/dbg_host/build/devanalyze tests/dbg_host/fixtures/t6050_adt_analysis.bin
+tests/dbg_host/build/devanalyze devices/t6050/j716s/adt.bin
 ```
 
 Real output for the M5 Pro fixture (the head and tail; the middle is one `R` line per unbound node, 128 rows at most,

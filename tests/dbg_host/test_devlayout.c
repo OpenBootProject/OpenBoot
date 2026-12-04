@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
 /* devlayout.c: values derived from the ADT / boot_args against the M5 Pro constants they will replace. The ADT is the trimmed M5 Pro
- * fixture fixtures/t6050_adt_min.bin (mk_t6050_adt.py; source: the unedited runtime ADT of raw EL2 OpenBoot on T6050). The fixture is
- * read from OPENBOOT_DEVLAYOUT_ADT or fixtures/t6050_adt_min.bin next to this test's working directory. */
+ * fixture ../../devices/t6050/j716s/adt-min.bin (mk_t6050_adt.py; source: the unedited runtime ADT of raw EL2 OpenBoot on T6050). The fixture is
+ * read from OPENBOOT_DEVLAYOUT_ADT or ../../devices/t6050/j716s/adt-min.bin next to this test's working directory. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -44,7 +44,7 @@ static u8 *load(const char *def)
 
 static u8 *fx(void)
 {
-    return load("fixtures/t6050_adt_min.bin");
+    return load("../../devices/t6050/j716s/adt-min.bin");
 }
 
 /* A tiny ADT builder for the negative tests. */

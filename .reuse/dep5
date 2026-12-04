@@ -149,7 +149,7 @@ Copyright: Microsoft Corporation
 License: BSD-2-Clause-Patent
 
 # Sanitised device-tree captures (structure only; see NOTICE) and files whose names end in .in (templates of own scripts).
-Files: tests/dbg_host/fixtures/t6050_adt_*.bin tests/dbg_host/fixtures/adt_*.bin tests/dbg_host/fixtures/t6050_adt_analysis.manifest.txt
+Files: devices/t6050/j716s/adt*.bin devices/t6050/j716s/adt.manifest.txt devices/t6050/j716s/adt.benign.txt tests/dbg_host/fixtures/adt_*.bin
 Copyright: 2026 Sasha Kot
 License: GPL-2.0-or-later
 Comment: A sanitised capture of the structure of the maintainer's device tree: node names, compatible strings, address,

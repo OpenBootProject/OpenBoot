@@ -34,7 +34,7 @@ soc_dirs = ["t6050", "t6051"]
 [[soc]]
 id = "t6050"
 marketing = "M5 Pro"
-adt_fixture = "tests/dbg_host/fixtures/t6050_adt_analysis.bin"
+adt_fixture = "devices/t6050/j716s/adt.bin"
 
 [[soc]]
 id = "t6051"

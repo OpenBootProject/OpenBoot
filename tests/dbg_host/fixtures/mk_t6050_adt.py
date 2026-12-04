@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
 """Trim a full M5 Pro runtime ADT to the nodes devlayout reads (no per-unit identifiers) and write the fixture.
-usage: mk_t6050_adt.py <full openboot-adt.bin> <out t6050_adt_min.bin>
+usage: mk_t6050_adt.py <full openboot-adt.bin> <out adt-min.bin>
 Source of the committed fixture: the unedited runtime ADT of raw EL2 OpenBoot on Mac17,8 / J716s / T6050,
 SHA-256 d8c6055388bfc63278984c235979ed343933b038c6e03bbe156ba40ad51d0fff.
 Kept: /chosen {name chip-id board-id dram-base dram-size} + /chosen/carveout-memory-map (all, addresses only),
