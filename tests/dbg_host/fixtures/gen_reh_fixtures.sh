@@ -18,7 +18,7 @@ cat > "$tmp/gen.c" <<'EOC'
 #include "nvme_med_wlog.h"
 #include "gpt_fixture.h"
 
-#define NSZE 0xE8F5C29ull
+#define NSZE 0xA8F5C29ull
 #define PREFIX "nvme-reh:"
 
 static struct gpt_raw s1, cur;
@@ -110,8 +110,8 @@ static void start(const char *dir, const char *name)
     seq = flushes = lines = used = full = 0;
     fputs("nowrite-proof: PASS elf=0123456789ab image=ba9876543210\n"
           "nvme: build NO_WRITE=1\n"
-          "nvme-med: window first=0xa000100 last=0xe7798ff ok (not enabled: NO_WRITE build)\n"
-          "nvme-reh: armed cap=262144 pages (1024 MiB) window=0..0xe8f5c28 ring=4096 KiB\n",
+          "nvme-med: window first=0x6000100 last=0xa7798ff ok (not enabled: NO_WRITE build)\n"
+          "nvme-reh: armed cap=262144 pages (1024 MiB) window=0..0xa8f5c28 ring=4096 KiB\n",
           f);
 }
 
@@ -174,7 +174,7 @@ int main(int argc, char **argv)
 
     start(dir, "reh_apple.log"); /* the attributes of an Apple slot, and a block of its partition */
     memset(blk, 0, sizeof(blk));
-    write_cmd(0xA0000FF, 1, blk);
+    write_cmd(0x60000FF, 1, blk);
     set_attr(1, attr_rc);
     write_blk(6);
     write_blk(10);

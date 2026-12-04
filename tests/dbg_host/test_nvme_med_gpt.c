@@ -7,9 +7,9 @@
 #include "gpt_fixture.h"
 #include "nvme_med_gpt.h"
 
-#define NSZE 0xE8F5C29ull
+#define NSZE 0xA8F5C29ull
 #define BLK 4096
-#define B 0xE8F5C24ull /* backup array; the backup header is B + 4 */
+#define B 0xA8F5C24ull /* backup array; the backup header is B + 4 */
 
 static const struct gpt_win W = {GFX_WIN_FIRST, GFX_WIN_LAST};
 
@@ -98,7 +98,7 @@ TEST(med_gpt_mixed_span_refused)
     setup();
     CHECK_EQ(wr(&tgt, 5, 2, 1), MGW_REFUSED); /* the last primary-array block and the first Apple one */
     CHECK_STR(why, "mixed");
-    CHECK_EQ(wr(&tgt, 0xE8F5C23, 2, 1), MGW_REFUSED); /* the last usable LBA and the first backup-array one */
+    CHECK_EQ(wr(&tgt, 0xA8F5C23, 2, 1), MGW_REFUSED); /* the last usable LBA and the first backup-array one */
     CHECK_STR(why, "mixed");
     CHECK(!med_gpt_read(&g, 5, out));
     CHECK_EQ(med_gpt_stats(&g)->staged, 0);
@@ -208,7 +208,7 @@ TEST(med_gpt_read_your_writes)
     CHECK_EQ(wr(&tgt, 2, 1, 1), MGW_STAGED);
     CHECK(med_gpt_read(&g, 2, out));
     CHECK_MEM(out, tgt.blk[2], BLK);
-    CHECK(!med_gpt_read(&g, 0xA000100, out));
+    CHECK(!med_gpt_read(&g, 0x6000100, out));
     med_gpt_flush(&g);
     CHECK(!med_gpt_read(&g, 2, out));
 }

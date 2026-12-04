@@ -6,7 +6,7 @@
 #include "gpt_fixture.h"
 #include "nvme_med_wlog.h"
 
-#define NSZE 0xE8F5C29ull
+#define NSZE 0xA8F5C29ull
 
 static struct gpt_raw raw;
 static struct gpt_view view;
@@ -36,31 +36,31 @@ TEST(wlog_class_boundaries)
     at(2, WLC_PGPT_E, 0xFF);
     at(5, WLC_PGPT_E, 0xFF);
     at(6, WLC_APPLE, 0);
-    at(0xA0000FF, WLC_APPLE, 1);
-    at(0xA000100, WLC_WIN, 4);
-    at(0xE7798FF, WLC_WIN, 7);
-    at(0xE779900, WLC_OBLLLOG, 0xFF);
-    at(0xE788C00, WLC_FREE, 0xFF);
-    at(0xE8F5C23, WLC_APPLE, 3);
-    at(0xE8F5C24, WLC_BGPT_E, 0xFF);
-    at(0xE8F5C27, WLC_BGPT_E, 0xFF);
-    at(0xE8F5C28, WLC_BGPT_H, 0xFF);
+    at(0x60000FF, WLC_APPLE, 1);
+    at(0x6000100, WLC_WIN, 4);
+    at(0xA7798FF, WLC_WIN, 7);
+    at(0xA779900, WLC_OBLLLOG, 0xFF);
+    at(0xA788C00, WLC_FREE, 0xFF);
+    at(0xA8F5C23, WLC_APPLE, 3);
+    at(0xA8F5C24, WLC_BGPT_E, 0xFF);
+    at(0xA8F5C27, WLC_BGPT_E, 0xFF);
+    at(0xA8F5C28, WLC_BGPT_H, 0xFF);
     memset(&view.e[5], 0, sizeof(view.e[5]));
-    at(0xA020100, WLC_WIN_GAP, 0xFF);
+    at(0x6020100, WLC_WIN_GAP, 0xFF);
 }
 
 TEST(wlog_split_spans)
 {
     struct wlog_piece p[4];
     setup();
-    CHECK_EQ(wlog_split(&map, 0xA0200FF, 2, p, 4), 2);
-    CHECK_EQ(p[0].lba, 0xA0200FF);
+    CHECK_EQ(wlog_split(&map, 0x60200FF, 2, p, 4), 2);
+    CHECK_EQ(p[0].lba, 0x60200FF);
     CHECK_EQ(p[0].n, 1);
     CHECK_EQ(p[0].cls, WLC_WIN);
     CHECK_EQ(p[0].slot, 4);
-    CHECK_EQ(p[1].lba, 0xA020100);
+    CHECK_EQ(p[1].lba, 0x6020100);
     CHECK_EQ(p[1].slot, 5);
-    CHECK_EQ(wlog_split(&map, 0xE7798FF, 2, p, 4), 2);
+    CHECK_EQ(wlog_split(&map, 0xA7798FF, 2, p, 4), 2);
     CHECK_EQ(p[0].slot, 7);
     CHECK_EQ(p[1].cls, WLC_OBLLLOG);
 }
@@ -77,11 +77,11 @@ TEST(wlog_split_joins_a_run_and_reports_overflow)
 TEST(wlog_line_format)
 {
     char out[96];
-    struct wlog_piece h = {1, 1, WLC_PGPT_H, 0xFF}, w = {0xA000100, 8, WLC_WIN, 4};
+    struct wlog_piece h = {1, 1, WLC_PGPT_H, 0xFF}, w = {0x6000100, 8, WLC_WIN, 4};
     CHECK(wlog_line(out, sizeof(out), "nvme-reh:", &h, 7) > 0);
     CHECK_STR(out, "nvme-reh: w lba=0x1 n=1 class=PGPT-H seq=7");
     CHECK(wlog_line(out, sizeof(out), "nvme-wr:", &w, 8) > 0);
-    CHECK_STR(out, "nvme-wr: w lba=0xa000100 n=8 class=WIN:4 seq=8");
+    CHECK_STR(out, "nvme-wr: w lba=0x6000100 n=8 class=WIN:4 seq=8");
     CHECK_EQ(wlog_line(out, 20, "nvme-wr:", &w, 8), -1);
 }
 
@@ -122,8 +122,8 @@ TEST(wlog_diff_attr_name_first_last)
     blk[6 * 128 + 33] = 0x12;
     blk[6 * 128 + 40] = 0xFE;
     CHECK_EQ(diff(2, blk), 3);
-    CHECK_STR(got[0], "nvme-reh: gpt slot 6 field first 0xa021100->0xa021200");
-    CHECK_STR(got[1], "nvme-reh: gpt slot 6 field last 0xe7398ff->0xe7398fe");
+    CHECK_STR(got[0], "nvme-reh: gpt slot 6 field first 0x6021100->0x6021200");
+    CHECK_STR(got[1], "nvme-reh: gpt slot 6 field last 0xa7398ff->0xa7398fe");
     CHECK_STR(got[2], "nvme-reh: gpt slot 6 field name Basic data partition->Windows?");
 }
 
@@ -158,7 +158,7 @@ TEST(wlog_diff_backup_header_and_pmbr)
 TEST(wlog_agg_due_2s)
 {
     struct wlog_agg a = {0};
-    struct wlog_piece w = {0xA000100, 8, WLC_WIN, 4};
+    struct wlog_piece w = {0x6000100, 8, WLC_WIN, 4};
     char out[256];
     CHECK(!wlog_agg_due(&a, 1999999));
     CHECK(wlog_agg_due(&a, 2000000));
@@ -171,7 +171,7 @@ TEST(wlog_agg_due_2s)
 TEST(wlog_agg_idle_until_a_write_is_counted)
 {
     struct wlog_agg a = {0};
-    struct wlog_piece w = {0xA000100, 8, WLC_WIN, 4};
+    struct wlog_piece w = {0x6000100, 8, WLC_WIN, 4};
     CHECK(wlog_agg_idle(&a));
     wlog_agg_add(&a, &w);
     CHECK(!wlog_agg_idle(&a));
@@ -194,7 +194,7 @@ TEST(wlog_line_allowed_64_per_window)
 TEST(wlog_agg_roll_ends_the_window)
 {
     struct wlog_agg a = {0};
-    struct wlog_piece w = {0xA000100, 8, WLC_WIN, 4};
+    struct wlog_piece w = {0x6000100, 8, WLC_WIN, 4};
     wlog_agg_add(&a, &w);
     CHECK(wlog_agg_due(&a, 2000000));
     wlog_agg_roll(&a, 2000000);
@@ -214,13 +214,13 @@ TEST(wlog_split_edges)
     CHECK_EQ(p[0].cls, WLC_PGPT_E);
     CHECK_EQ(p[1].cls, WLC_APPLE);
     view.e[4].first = GFX_WIN_FIRST - 1; /* straddles the window edge: not wholly inside */
-    at(0xA000100, WLC_APPLE, 4);
+    at(0x6000100, WLC_APPLE, 4);
     map.obl_uniq = NULL;
-    at(0xE779900, WLC_APPLE, 2);
+    at(0xA779900, WLC_APPLE, 2);
     setup();
     memset(&view.e[7], 0, sizeof(view.e[7]));
     memset(&view.e[2], 0, sizeof(view.e[2]));
-    CHECK_EQ(wlog_split(&map, 0xE7798FF, 2, p, 4), 2); /* leaves the window for a free LBA */
+    CHECK_EQ(wlog_split(&map, 0xA7798FF, 2, p, 4), 2); /* leaves the window for a free LBA */
     CHECK_EQ(p[0].cls, WLC_WIN_GAP);
     CHECK_EQ(p[1].cls, WLC_FREE);
 }

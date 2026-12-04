@@ -121,11 +121,11 @@ TEST(med_window_accepts_setup_fifth_winre)
 {
     struct med_window_cfg c;
     gfx_m5(&R, &V, true);
-    V.e[6].last = 0xE729900; /* Setup shrinks Windows and adds a WinRE of its own behind it */
+    V.e[6].last = 0xA729900; /* Setup shrinks Windows and adds a WinRE of its own behind it */
     V.e[8] = V.e[7];
     memset(V.e[8].uniq, 0xC8, 16);
-    V.e[8].first = 0xE729901;
-    V.e[8].last = 0xE739900 - 1;
+    V.e[8].first = 0xA729901;
+    V.e[8].last = 0xA739900 - 1;
     cfg_for(&c);
     accepted(&c);
 }
@@ -159,8 +159,8 @@ TEST(med_window_refuses_digest_mismatch)
     refused(&c, "apple-digest");
     V.e[1].name[0] = 0;
     memcpy(&V.e[9], &V.e[1], sizeof(V.e[9])); /* an extra used slot outside the window */
-    V.e[9].first = 0xE7A0000;
-    V.e[9].last = 0xE7A00FF;
+    V.e[9].first = 0xA7A0000;
+    V.e[9].last = 0xA7A00FF;
     memset(V.e[9].uniq, 0xD9, 16);
     refused(&c, "apple-digest");
 }
@@ -171,8 +171,8 @@ TEST(med_window_refuses_esp_outside)
     gfx_m5(&R, &V, true);
     memcpy(&V.e[9], &V.e[4], sizeof(V.e[9]));
     memset(V.e[9].uniq, 0xD9, 16);
-    V.e[9].first = 0xE7A0000;
-    V.e[9].last = 0xE7A00FF;
+    V.e[9].first = 0xA7A0000;
+    V.e[9].last = 0xA7A00FF;
     cfg_for(&c);
     refused(&c, "esp-outside 9");
 }
@@ -181,7 +181,7 @@ TEST(med_window_refuses_straddle)
 {
     struct med_window_cfg c;
     gfx_m5(&R, &V, true);
-    V.e[7].last = 0xE779900; /* one LBA into OBLLLOG's first LBA, past the window */
+    V.e[7].last = 0xA779900; /* one LBA into OBLLLOG's first LBA, past the window */
     cfg_for(&c);
     refused(&c, "straddle 7");
 }
@@ -191,10 +191,10 @@ TEST(med_window_refuses_type_and_dup_guid)
     struct med_window_cfg c;
     gfx_m5(&R, &V, true);
     /* inside the window, a Linux entry */
-    gfx_entry((u8 *)&V.e[8], GFX_LINUX, "00000000-0000-0000-0000-0000000000c8", 0xE739900, 0xE739900);
+    gfx_entry((u8 *)&V.e[8], GFX_LINUX, "00000000-0000-0000-0000-0000000000c8", 0xA739900, 0xA739900);
     cfg_for(&c);
     refused(&c, "type 8");
-    gfx_entry((u8 *)&V.e[8], GFX_BASIC, "00000000-0000-0000-0000-0000000000b6", 0xE739900, 0xE739900); /* Windows' GUID again */
+    gfx_entry((u8 *)&V.e[8], GFX_BASIC, "00000000-0000-0000-0000-0000000000b6", 0xA739900, 0xA739900); /* Windows' GUID again */
     cfg_for(&c);
     refused(&c, "dup-guid 6");
 }
@@ -221,7 +221,7 @@ TEST(med_window_refuses_esp_dup)
     gfx_m5(&R, &V, true);
     memcpy(&V.e[8], &V.e[5], sizeof(V.e[8]));
     memcpy(V.e[8].uniq, V.e[4].uniq, 16);
-    V.e[8].first = V.e[8].last = 0xE739900;
+    V.e[8].first = V.e[8].last = 0xA739900;
     cfg_for(&c);
     refused(&c, "esp-dup");
 }

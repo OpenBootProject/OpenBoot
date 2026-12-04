@@ -390,9 +390,9 @@ TEST(gpt_raw_read_m5_shape)
     CHECK_EQ(gpt_raw_index(&got, 0), 0);
     CHECK_EQ(gpt_raw_index(&got, 5), 5);
     CHECK_EQ(gpt_raw_index(&got, 6), -1);
-    CHECK_EQ(gpt_raw_index(&got, 0xE8F5C24), 6);
-    CHECK_EQ(gpt_raw_index(&got, 0xE8F5C28), 10);
-    CHECK_EQ(gpt_raw_index(&got, 0xE8F5C23), -1);
+    CHECK_EQ(gpt_raw_index(&got, 0xA8F5C24), 6);
+    CHECK_EQ(gpt_raw_index(&got, 0xA8F5C28), 10);
+    CHECK_EQ(gpt_raw_index(&got, 0xA8F5C23), -1);
 }
 
 TEST(gpt_raw_read_reader_failure)
@@ -400,7 +400,7 @@ TEST(gpt_raw_read_reader_failure)
     static struct gpt_raw src, got;
     static struct gpt_view v;
     gfx_m5(&src, &v, true);
-    src.bak_hdr_lba = 0xE8F5C27; /* the reader no longer finds the backup header at the LBA the view names */
+    src.bak_hdr_lba = 0xA8F5C27; /* the reader no longer finds the backup header at the LBA the view names */
     CHECK_EQ(gpt_raw_read(gfx_rd, &src, &v, &got), -1);
 }
 

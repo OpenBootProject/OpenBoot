@@ -25,7 +25,7 @@ TEST(apple_diff_lines_resized_recovery_is_one_changed_last)
     struct apple_diff_line l[4];
 
     base(&c);
-    st64(E(&c, RECOVERY) + 40, 0xE8F5C23 - 0x1000); /* macOS shrank Recovery */
+    st64(E(&c, RECOVERY) + 40, 0xA8F5C23 - 0x1000); /* macOS shrank Recovery */
     reread(&c, true);
     CHECK_EQ(diff(&c, l, 4), 1);
     CHECK_EQ(l[0].kind, APPLE_CHANGED);
@@ -43,7 +43,7 @@ TEST(apple_diff_added_entry)
     struct apple_diff_line l[4];
 
     base(&c);
-    put(&c, 8, "7C3457EF-0000-11AA-AA11-00306543ECAC", "44444444-0000-0000-0000-000000000001", 0xE790000, 0xE79FFFF);
+    put(&c, 8, "7C3457EF-0000-11AA-AA11-00306543ECAC", "44444444-0000-0000-0000-000000000001", 0xA790000, 0xA79FFFF);
     reread(&c, true);
     CHECK_EQ(diff(&c, l, 4), 1);
     CHECK_EQ(l[0].kind, APPLE_ADDED);
@@ -114,7 +114,7 @@ TEST(apple_diff_ignores_the_log_entry_and_windows_entries)
 
     base(&c);
     st64(E(&c, 2) + 40, LOG_LAST - 5); /* our log entry may change freely: it is not Apple's */
-    put(&c, 5, GFX_MSR, "55555555-0000-0000-0000-000000000001", 0xA020100, 0xA02A0FF); /* nor is anything inside the area */
+    put(&c, 5, GFX_MSR, "55555555-0000-0000-0000-000000000001", 0x6020100, 0x602A0FF); /* nor is anything inside the area */
     reread(&c, true);
     CHECK_EQ(diff(&c, l, 4), 0);
 }
@@ -173,7 +173,7 @@ TEST(apple_accept_path_with_derive)
     u8 id[16] = {7};
 
     base(&c);
-    st64(E(&c, RECOVERY) + 40, 0xE8F5C23 - 0x1000);
+    st64(E(&c, RECOVERY) + 40, 0xA8F5C23 - 0x1000);
     reread(&c, true);
     CHECK_EQ(run(&c), -1);
     CHECK_STR(c.why, "apple-entries");
@@ -183,7 +183,7 @@ TEST(apple_accept_path_with_derive)
     CHECK(apple_accept_ok(sha, id, v, sizeof(v)));
     CHECK(!apple_accept_ok(c.s.apple_sha256, id, v, sizeof(v))); /* not the installed set */
 
-    st64(E(&c, RECOVERY) + 40, 0xE8F5C23 - 0x2000); /* macOS changes it again: the old acceptance does not cover it */
+    st64(E(&c, RECOVERY) + 40, 0xA8F5C23 - 0x2000); /* macOS changes it again: the old acceptance does not cover it */
     reread(&c, true);
     CHECK_EQ(derive_window_live_apple(&c.s, &c.v, &c.g, c.vgid, &c.w, &c.w2, c.esp, &c.why, sha2), 0);
     CHECK(!apple_accept_ok(sha2, id, v, sizeof(v)));

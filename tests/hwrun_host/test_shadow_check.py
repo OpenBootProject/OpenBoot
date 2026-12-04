@@ -15,18 +15,18 @@ import expect as X          # noqa: E402
 import gptmodel as G        # noqa: E402
 import obslot as O          # noqa: E402
 
-NSZE = 0xE8F5C29
+NSZE = 0xA8F5C29
 LOG = G.uid(9)
 ENTS = [  # index, type, unique, first, last
     (0, G.T_APFS_ISC, G.uid(1), 6, 0x22605),
-    (1, G.T_APFS, G.uid(2), 0x22606, 0x9FFFFFF),
-    (2, G.T_BASIC, LOG, 0xE779900, 0xE788BFF),
-    (3, G.T_ESP, G.uid(3), 0xA000100, 0xA0FFFFF),
-    (4, G.T_MSR, G.uid(4), 0xA100000, 0xA1FFFFF),
-    (5, G.T_BASIC, G.uid(5), 0xA200000, 0xE7798FF),
-    (6, G.T_RECOVERY, G.uid(6), 0xE7B5C2F, 0xE8F5C23),
+    (1, G.T_APFS, G.uid(2), 0x22606, 0x5FFFFFF),
+    (2, G.T_BASIC, LOG, 0xA779900, 0xA788BFF),
+    (3, G.T_ESP, G.uid(3), 0x6000100, 0x60FFFFF),
+    (4, G.T_MSR, G.uid(4), 0x6100000, 0x61FFFFF),
+    (5, G.T_BASIC, G.uid(5), 0x6200000, 0xA7798FF),
+    (6, G.T_RECOVERY, G.uid(6), 0xA7B5C2F, 0xA8F5C23),
 ]
-AREA = (0xA000100, 0xE7798FF)
+AREA = (0x6000100, 0xA7798FF)
 NGUID, EUI = bytes(range(1, 17)), bytes(range(0x21, 0x29))
 VGID = bytes(range(0x61, 0x71))
 DISK = b"\x77" * 16
@@ -45,7 +45,7 @@ def slot_bytes(mode=2, **over):
     f = dict(install_id=bytes(16), vgid=VGID, disk_guid=DISK, nguid=NGUID, eui64=EUI, nsze=NSZE, lba_bytes=4096, mode=mode, area_first=AREA[0], area_last=AREA[1],
              apple_entries=apple, sealed_by="test")
     if mode == 2:
-        f.update(log_guid=LOG, log_first=0xE779900, log_last=0xE788BFF)
+        f.update(log_guid=LOG, log_first=0xA779900, log_last=0xA788BFF)
     f.update(over)
     return O.pack(f)
 
@@ -69,7 +69,7 @@ def console(vgid="ok", cut=False, nsze=NSZE, mutate=None):
     return "\n".join(lines) + "\n"
 
 
-WIN = "%d-%d+%d-%d" % (AREA[0], AREA[1], 0xE779900, 0xE788BFF)
+WIN = "%d-%d+%d-%d" % (AREA[0], AREA[1], 0xA779900, 0xA788BFF)
 
 
 def line(window=WIN, verdict="ok", src="sideload-shadow", path="ans-native"):

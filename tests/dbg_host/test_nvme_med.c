@@ -95,8 +95,8 @@ static void rig_cfg(struct rig *r, u64 ram_size, u64 resv_base, u64 resv_size)
     c.n_resv = 1;
     c.lba_bytes = 4096;
     c.nsze = NSZE;
-    c.gpt_bak_first = 0xE8F5C24;
-    c.gpt_bak_last = 0xE8F5C28;
+    c.gpt_bak_first = 0xA8F5C24;
+    c.gpt_bak_last = 0xA8F5C28;
     c.idns = idns;
     c.shadow = shadow;
     c.shadow_pa = RESV_BASE;
@@ -223,8 +223,8 @@ TEST(med_info_v2_bak_range)
     static struct rig r;
     rig_up(&r);
     CHECK_EQ(VANS_INFO_VERSION, 3);
-    CHECK_EQ(nvme_med_mmio_read(&r.m, VANS_INFO + 80, 8), 0xE8F5C24);
-    CHECK_EQ(nvme_med_mmio_read(&r.m, VANS_INFO + 88, 8), 0xE8F5C28);
+    CHECK_EQ(nvme_med_mmio_read(&r.m, VANS_INFO + 80, 8), 0xA8F5C24);
+    CHECK_EQ(nvme_med_mmio_read(&r.m, VANS_INFO + 88, 8), 0xA8F5C28);
 }
 
 #ifndef NVME_NO_WRITE
@@ -1242,7 +1242,7 @@ TEST(med_flush_is_forwarded_only_with_writes_on)
 /* ---- GPT policy: refuse (default) and validate (Task N3b) ---- */
 
 #ifndef NVME_NO_WRITE
-#define GB 0xE8F5C24ull /* the fixture's backup array; the backup header is GB + 4 */
+#define GB 0xA8F5C24ull /* the fixture's backup array; the backup header is GB + 4 */
 static struct gpt_raw gref, gtgt;
 static struct gpt_view gview;
 static struct med_gpt gst;
@@ -1291,7 +1291,7 @@ TEST(med_gptpol_refuse_every_gpt_lba)
     CHECK_EQ(r.f.n_submit, 0);
     CHECK_EQ(nvme_med_stats(&r.m)->refused, 11);
     CHECK_STR(logbuf[0], "nvme-wr: w lba=0x0 n=1 class=PMBR seq=1");
-    CHECK_STR(logbuf[10], "nvme-wr: w lba=0xe8f5c28 n=1 class=BGPT-H seq=11");
+    CHECK_STR(logbuf[10], "nvme-wr: w lba=0xa8f5c28 n=1 class=BGPT-H seq=11");
 }
 #endif
 

@@ -32,7 +32,7 @@ def ent(i, f=1000, l=2000):
 
 def fields(**over):
     f = dict(install_id=bytes(range(0x10, 0x20)), vgid=VG, disk_guid=bytes(range(0x30, 0x40)), nguid=bytes(range(0x50, 0x60)),
-             eui64=bytes(range(0x70, 0x78)), nsze=244140625, lba_bytes=4096, mode=1, area_first=1000, area_last=2000,
+             eui64=bytes(range(0x70, 0x78)), nsze=177031761, lba_bytes=4096, mode=1, area_first=1000, area_last=2000,
              apple_entries=[ent(0), ent(1), ent(2)], sealed_by="test 1")
     f.update(over)
     return f
@@ -66,7 +66,7 @@ class Slot(unittest.TestCase):
         self.assertEqual(b[:8], b"OBSLOT01")
         self.assertEqual(struct.unpack_from("<III", b, 8), (1, O.FIXED_SIZE + 32, 0))
         self.assertEqual(b[20:36], bytes(range(0x10, 0x20)))
-        self.assertEqual(struct.unpack_from("<Q", b, 96)[0], 244140625)
+        self.assertEqual(struct.unpack_from("<Q", b, 96)[0], 177031761)
         self.assertEqual(b[132:132 + 128], ent(0))
         self.assertEqual(b[2180:2212], hashlib.sha256(ent(0) + ent(1) + ent(2)).digest())
         self.assertEqual(b[2288:2288 + 6], b"test 1")
