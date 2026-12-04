@@ -99,4 +99,5 @@ pages = [
   "project/faq.md",
   "legal/third-party.md",
   "release/key-roles.md",
+  "release/key-ceremony.md",
 ]
