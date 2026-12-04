@@ -10,7 +10,8 @@ group is never a target: the verbs that could hit them are refused by planner.gu
 Every precondition refuses before any write:
   1. the running group is neither the legacy group nor an OpenBoot group;
   2. the state holds an adopt install of this legacy group with the hand-off done, and `obinstall verify` of the stub PASSES
-     (a log that cannot be read is replaced by the typed word `boot-proven`; a wrong log is never);
+     (the boot proof is `--boot-proof <s8 gate out dir>` judged by gatelines.py g4c1, or the strict disk log; a log that cannot be
+     read is replaced by the typed word `boot-proven`; a wrong log is never);
   3. NVRAM boot-volume names the stub's group, and the device `bless --getBoot` names belongs to that group;
   4. the stub's own slot derives `window` on the live raw table (head and tail md5 are recorded);
   5. exactly one System and one Data volume carry the legacy group id, none of them the running system's;
@@ -135,13 +136,14 @@ def stub_verdict(run, vgid, disk="disk0"):
         raise Refuse("the stub's slot cannot be read: %s" % e)
 
 
-def run_verify(run, seal_path, out):
-    """(exit code, [Check]) of `obinstall verify` for the stub's seal.json with the real readers."""
+def run_verify(run, seal_path, out, boot_proof=None):
+    """(exit code, [Check]) of `obinstall verify` for the stub's seal.json with the real readers. With boot_proof (the s8 gate's
+    output directory) the boot is judged from it and the disk log is not read."""
     import verify
     with open(seal_path) as f:
         seal = json.load(f)
     read_log, apple_state = verify.default_readers(run, seal["vgid"])
-    return verify.run_verify(seal, run, read_log, None, apple_state, out)
+    return verify.run_verify(seal, run, read_log, None, apple_state, out, boot_proof=boot_proof)
 
 
 def leftovers(run, vgid):
@@ -174,7 +176,7 @@ def ctrl_c_shield():
 class Deps:
     """Everything that reads or writes outside the injected runner; tests replace them."""
     is_root: Callable = lambda: os.geteuid() == 0
-    verify: Optional[Callable] = None        # (run, seal_path, out) -> (rc, checks)
+    verify: Optional[Callable] = None        # (run, seal_path, out, boot_proof) -> (rc, checks)
     stub_verdict: Optional[Callable] = None  # (run, vgid, disk) -> verdict text
     gpt_md5: Optional[Callable] = None       # (run, disk) -> (head md5, tail md5)
     leftovers: Optional[Callable] = None     # (run, vgid) -> [(path, size)]
@@ -210,11 +212,11 @@ def _groups(run):
     return conts, vgmap, osenum.groups(conts, texts, vgmap)
 
 
-def _check_verify(run, deps, seal_path, ask, out):
+def _check_verify(run, deps, seal_path, ask, out, boot_proof=None):
     """Precondition 2b: `verify` of the stub passes. A log that cannot be read (and nothing else failing) may be replaced by the
     typed word `boot-proven`; a log that reads but disagrees never."""
     try:
-        rc, checks = deps.verify(run, seal_path, lambda t: out("verify: " + t))
+        rc, checks = deps.verify(run, seal_path, lambda t: out("verify: " + t), boot_proof)
     except (OSError, ValueError, KeyError) as e:
         raise Refuse("verify of the stub cannot run: %s" % e)
     if rc == 0:
@@ -329,7 +331,8 @@ def _retire(state_path, st, legacy, stub_vgid):
     state_mod.save(state_path, st)
 
 
-def run_remove_legacy(run, ask, out, legacy, state_path, dry_run=False, unlock=False, seal_path=None, disk="disk0", deps=None):
+def run_remove_legacy(run, ask, out, legacy, state_path, dry_run=False, unlock=False, seal_path=None, disk="disk0", deps=None,
+                      boot_proof=None):
     """Returns 0 ok (or dry run), 1 not confirmed, 2 refused, 3 stopped (the group stays), 4 command failed, 5 verification failed."""
     deps = (deps or Deps()).fill()
     legacy = str(legacy or "").upper()
@@ -342,7 +345,7 @@ def run_remove_legacy(run, ask, out, legacy, state_path, dry_run=False, unlock=F
         return run(argv, **kw)
 
     try:
-        return _go(run, grun, ask, out, legacy, state_path, dry_run, unlock, seal_path, disk, deps)
+        return _go(run, grun, ask, out, legacy, state_path, dry_run, unlock, seal_path, disk, deps, boot_proof)
     except Refuse as e:
         out("REFUSED: %s; nothing was deleted" % e)
         return 2
@@ -354,7 +357,7 @@ def run_remove_legacy(run, ask, out, legacy, state_path, dry_run=False, unlock=F
         return 2
 
 
-def _go(run, grun, ask, out, legacy, state_path, dry_run, unlock, seal_path, disk, deps):
+def _go(run, grun, ask, out, legacy, state_path, dry_run, unlock, seal_path, disk, deps, boot_proof=None):
     if not deps.is_root():
         raise Refuse("remove-legacy runs as root (sudo)")
     st = state_mod.load(state_path)
@@ -392,7 +395,7 @@ def _go(run, grun, ask, out, legacy, state_path, dry_run, unlock, seal_path, dis
         raise Refuse("the stub's seal.json is unreadable (%s)" % e)
     if str(sealed.get("vgid", "")).upper() != stub:
         raise Refuse("seal.json belongs to volume group %s, not the stub %s" % (sealed.get("vgid"), stub))
-    _check_verify(run, deps, sp, ask, out)
+    _check_verify(run, deps, sp, ask, out, boot_proof)
     out("remove-legacy: adopt install %s (install %s, adopted from %s), step 2 done, verify PASS"
         % (stub, str(sealed.get("install_id8")), legacy))
 
@@ -493,9 +496,13 @@ def main(argv, run=subprocess.run, ask=input, out=print, deps=None):
     ap.add_argument("--unlock", action="store_true", help="on a locked-volume refusal, unlock the volumes (the terminal asks for the password) and retry")
     ap.add_argument("--state", default=None, help="state file (default: %s, or $OB_STATE)" % state_mod.DEFAULT_PATH)
     ap.add_argument("--seal", default=None, help="seal.json of the stub (default: work/seal.json next to the state file)")
+    ap.add_argument("--boot-proof", default=None, metavar="DIR",
+                    help="output directory of `live-adopt.sh s8` (its PASS report names the stub's id8); the boot is judged from it, "
+                         "not from the disk log (a release object writes none)")
     ap.add_argument("--disk", default="disk0")
     a = ap.parse_args(argv)
-    return run_remove_legacy(run, ask, out, a.legacy_vgid, a.state or state_mod.default_path(), a.dry_run, a.unlock, a.seal, a.disk, deps)
+    return run_remove_legacy(run, ask, out, a.legacy_vgid, a.state or state_mod.default_path(), a.dry_run, a.unlock, a.seal, a.disk, deps,
+                             boot_proof=a.boot_proof)
 
 
 if __name__ == "__main__":

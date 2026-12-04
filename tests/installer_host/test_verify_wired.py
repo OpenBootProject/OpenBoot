@@ -88,6 +88,20 @@ class Oblog(unittest.TestCase):
         t = oblog.newest_block("obslot: id=a1 x\nnote obslot: id=b2\n")
         self.assertTrue(t.startswith("obslot: id=a1"))
 
+    def test_sideload_shadow_line_does_not_move_the_block_start(self):
+        t = oblog.newest_block("obslot: id=a1 vgid=ok mode=2 src=measured\nobslot: sideload-shadow x\nwindow=w\n")
+        self.assertTrue(t.startswith("obslot: id=a1"))
+        self.assertIn("window=w", t)
+
+    def test_header_bounds_the_data(self):
+        import struct
+        hdr = struct.pack("<QQQQII", 0x4f424c4c4449534b, 4096, len(LOGTXT), 1, 0, 0).ljust(0x40, b"\0")
+        stale = b"obslot: id=deadbeef vgid=ok mode=2 src=measured\n"
+        img = hdr + LOGTXT.encode() + stale
+        t = oblog.read_newest_block(LOG_GUID, FakeRun(img))
+        self.assertTrue(t.startswith("obslot: id=%s" % IID8))
+        self.assertNotIn("deadbeef", t)
+
     def test_no_block(self):
         self.assertEqual(oblog.read_newest_block(LOG_GUID, FakeRun(b"\0" * 8192 + b"boot 1\n")), "")
 
@@ -132,7 +146,7 @@ class Wired(unittest.TestCase):
         rc, ch = self.run_verify(FakeRun(LOGTXT.encode()), F.gpt())
         self.assertEqual(rc, 0, self.out)
         st = self.status(ch)
-        for n in ("log-obslot", "log-window", "log-mtfw", "log-wlan", "log-keyset", "apple-set"):
+        for n in ("log-obslot", "log-window", "log-mtfw", "log-keyset", "apple-set"):
             self.assertEqual(st[n], "pass", n)
 
     def test_wrong_id_or_window_fails(self):

@@ -163,7 +163,7 @@ class Deps(RL.Deps):
         self.verdicts = ["window"]
         self.verify_result = (0, [])
         super().__init__(is_root=kw.pop("is_root", lambda: True))
-        self.verify = lambda run, p, out: self.verify_result
+        self.verify = lambda run, p, out, bp=None: self.verify_result
         self.stub_verdict = lambda run, vg, disk: self.verdicts[0] if len(self.verdicts) == 1 else self.verdicts.pop(0)
         self.gpt_md5 = lambda run, disk: self.md5s[0] if len(self.md5s) == 1 else self.md5s.pop(0)
         self.leftovers = lambda run, vg: [("/System/Volumes/Preboot/%s" % vg, "1234")]
@@ -275,6 +275,22 @@ class Preconditions(Base):
         self.refused("seal.json")
         self.write_seal(VG_LEG)
         self.refused("belongs to volume group")
+
+    def test_2_boot_proof_is_passed_to_verify_and_never_proven_by_word(self):
+        seen = []
+        self.deps.verify = lambda run, p, out, bp=None: (seen.append(bp), self.deps.verify_result)[1]
+        self.deps.verify_result = (1, [SimpleNamespace(name="boot-proof", status="fail", detail="no PASS")])
+        self.assertEqual(self.go("boot-proven", "delete-legacy", boot_proof="/gate/s8"), 2)
+        self.assertEqual(seen, ["/gate/s8"])
+        self.assertEqual(self.ask.asked, [])
+        self.assertEqual(self.sysm.writes(), [])
+
+    def test_2_boot_proof_pass_deletes_without_the_word(self):
+        seen = []
+        self.deps.verify = lambda run, p, out, bp=None: (seen.append(bp), (0, []))[1]
+        self.assertEqual(self.go("delete-legacy", boot_proof="/gate/s8"), 0, self.text())
+        self.assertEqual(seen, ["/gate/s8"])
+        self.assertEqual(len(self.ask.asked), 1)
 
     def test_2_verify_fails(self):
         self.deps.verify_result = (1, [SimpleNamespace(name="log-window", status="fail", detail="window=...")])
