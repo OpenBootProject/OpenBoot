@@ -98,6 +98,7 @@ pages = [
 title = "Project"
 pages = [
   "project/about.md",
+  "project/support.md",
   "facts/policy.md",
   "facts/fact-template.md",
   "start/glossary.md",
