@@ -143,7 +143,7 @@ def test_attach_starts_the_console_reader_and_reports_the_session(daemon, tmp_pa
 
 def test_every_op_hw_run_sends_exists_in_the_agent(daemon, tmp_path):
     a = agent(daemon, tmp_path)
-    for op in ("attach", "state", "mon", "ping", "tadfu_window", "tadfu_push", "cycle", "shell", "launch", "link_stats", "kick", "fbshot", "key", "type"):
+    for op in ("attach", "state", "mon", "ping", "tadfu_window", "tadfu_push", "cycle", "shell", "launch", "link_stats", "kick", "fbshot", "key", "type", "port_hold"):
         assert callable(getattr(a, "op_" + op, None)), op
 
 
@@ -224,11 +224,39 @@ def test_every_op_that_could_send_a_vdm_or_open_a_kis_node_is_refused(daemon, tm
     a = agent(daemon, tmp_path)
     allowed = {n[3:] for n in dir(a) if n.startswith("op_") and getattr(a, n) != a.refuse}
     assert allowed <= oa.ALLOWED
-    for name in ("reset", "native_kis", "port_hold", "vdm_emergency", "vdm_recover", "vdm_reboot", "native_preflight", "chain"):
+    for name in ("reset", "native_kis", "vdm_emergency", "vdm_recover", "vdm_reboot", "native_preflight", "chain"):
         if hasattr(a, "op_" + name):
             r = getattr(a, "op_" + name)({})
             assert r["ok"] is False and "OBLink" in r["why"]
     assert not daemon.reqs        # none of them touched the daemon either
+
+
+# --- wait-hold over OBLink: read-only PINGs, no VDM
+def test_port_hold_is_quiet_when_the_device_keeps_answering(daemon, tmp_path):
+    daemon.replies["ping"] = {"ok": True, "rtt_ms": 0.3}
+    r = agent(daemon, tmp_path).op_port_hold({"ceiling": 10, "quiet": 0, "need_bounce": False})
+    assert r["ok"] and r["bounced"] is False and r["count"] == 1 and r["events"][0][1] == "link-up" and r["events"][-1][1] == "link-quiet"
+    assert {q["op"] for q in daemon.reqs} == {"ping"}      # nothing but PINGs went to the daemon
+
+
+def test_port_hold_with_bounce_waits_for_the_link_to_go_away_and_come_back(daemon, tmp_path):
+    seq = iter([True, True, False, False, True, True, True])
+    daemon.replies["ping"] = lambda req: {"ok": True} if next(seq, True) else {"ok": False, "why": "no PONG"}
+    r = agent(daemon, tmp_path).op_port_hold({"ceiling": 20, "quiet": 0, "need_bounce": True})
+    names = [e[1] for e in r["events"]]
+    assert r["ok"] and r["bounced"] and r["count"] == 2 and names == ["link-up", "link-down", "link-up", "link-bounce", "link-quiet"]
+
+
+def test_port_hold_with_bounce_does_not_count_an_old_attachment(daemon, tmp_path):
+    daemon.replies["ping"] = {"ok": True}
+    r = agent(daemon, tmp_path).op_port_hold({"ceiling": 1, "quiet": 0, "need_bounce": True})
+    assert not r["ok"] and "did not answer" in r["why"] and all(e[1] != "link-quiet" for e in r["events"])
+
+
+def test_port_hold_fails_at_the_ceiling_when_the_device_never_answers(daemon, tmp_path):
+    daemon.replies["ping"] = {"ok": False, "why": "no PONG"}
+    r = agent(daemon, tmp_path).op_port_hold({"ceiling": 1, "quiet": 0, "need_bounce": False})
+    assert not r["ok"] and "no PONG" in r["why"]
 
 
 # --- hw-run side

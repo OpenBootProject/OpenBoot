@@ -3413,10 +3413,10 @@ def cmd_wait_ssh(argv, clock=time.monotonic, nap=time.sleep, probe=EV.tcp_probe,
 
 
 def cmd_wait_hold(argv, link_cls=None, kit=None, out=print):
-    """hw-run wait-hold: block until the target machine is back in the hold after a reboot, by the debug host's port (read-only: ioreg of Port-USB-C@1 on the debug host; no VDM, no reboot, no lock): attached and quiet (ConnectionCount
-    unchanged) for HOLD_QUIET s, counted from when this command began watching, which is the margin the gate before a macvdmtool command wants. With --bounce the reboot is taken as sent just now: its re-attach is
-    awaited for 10 s (a reset that leaves the port attached is then taken as it is) and the quiet is counted from it, never from an older attachment. Nothing is remembered for the next hw-run, whose gate
-    watches the port itself: start it right after this command only if something else comes first. Prints every port event with its seconds."""
+    """hw-run wait-hold: block until the target machine is back in the hold after a reboot, by the OBLink (read-only: PINGs through oblinkd on the debug host; no VDM, no reboot, no lock): the device answers and stays quiet (no loss of the link)
+    for HOLD_QUIET s, counted from when this command began watching, which is the margin the gate before a macvdmtool command wants. With --bounce the reboot is taken as sent just now: the link must go away and come back (until the ceiling)
+    and the quiet is counted from the new attach, never from an older one. Nothing is remembered for the next hw-run, whose gate
+    watches the link itself: start it right after this command only if something else comes first. Prints every link event with its seconds."""
     ap = argparse.ArgumentParser(prog="hw-run wait-hold", description=cmd_wait_hold.__doc__.replace("HOLD_QUIET", str(HOLD_QUIET)))
     ap.add_argument("--bounce", action="store_true", help="require the port to re-attach (count grows, or a No sample) before the quiet counts: for a reboot sent just now")
     ap.add_argument("--quiet", type=int, default=HOLD_QUIET, metavar="S", help="seconds of attached, unchanged port (default %d, the gate's)" % HOLD_QUIET)
@@ -3437,7 +3437,7 @@ def cmd_wait_hold(argv, link_cls=None, kit=None, out=print):
     if not r.get("ok"):
         out("hw-run wait-hold: " + r.get("why", "no reason"))
         return EXIT["HW"]
-    out("hw-run wait-hold: the target machine is back in the hold after %.1f s%s: Port-USB-C@1 attached, ConnectionCount %s quiet for %d s%s" % (
+    out("hw-run wait-hold: the target machine is back in the hold after %.1f s%s: OBLink answering, attach count %s quiet for %d s%s" % (
         r.get("waited_s", 0), "" if not r.get("bounced") else " (it re-attached %s s in, count %s -> %s)" % (r.get("bounce_s"), r.get("baseline"), r.get("count")), r.get("count"), a.quiet,
         "; " + r["note"] if r.get("note") else ""))
     return 0
