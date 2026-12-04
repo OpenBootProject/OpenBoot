@@ -213,6 +213,9 @@ def collect(repo, version, pkg, lock):
                      ("tools/obfwextract", "obfwextract"), ("tools/slot", "slot"), ("LICENSES", "LICENSES")):
         for a, full in tree_files(repo, rel, arc):
             add_disk(a, full)
+    for a, full in tree_files(repo, "tools/install/kc", "install/kc"):
+        add_disk(a, full)
+    add_disk("install/mkkit.py", os.path.join(repo, "tools", "install", "mkkit.py"))
     for arc, mode, kind, payload in python_members(pkg, lock):
         items[arc] = (mode, kind, payload)
     return items

@@ -1,0 +1,145 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2026 Sasha Kot
+"""obinstall verify (Task 4.12): after the first boot of an install, read-only checks against the seal record.
+
+seal.json (written when the slot is sealed; this shape is defined here and must match the sealing code):
+  install_id8        8 hex characters of the install id
+  vgid               volume group id of the install
+  object_md5         md5 of the installed boot object (the 50331648-byte payload)
+  mode               log mode of the install (1 = no OBLLLOG)
+  window_line        the exact window line `tools/slot/expect.py` predicts
+  keyset_line        the exact `sb: keyset pk=... kek=... db=...` line of the enrolled key set
+  nvram              {ob-variable: expected value}; absent or empty with nvram_skipped = true when another install owns them
+  nvram_skipped      true when this install wrote no ob-* variable
+
+Every check is independent; one failing check never hides another. Mode-1 installs have no log: those checks are `n/a`.
+Nothing is written. The OBLLLOG text, the installed object and the Apple-set state come from injected readers.
+"""
+import argparse
+import glob
+import json
+import os
+import subprocess
+import sys
+from dataclasses import dataclass
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+PAYLOAD = 50331648
+WRAP = 75
+PREBOOT = "/System/Volumes/Preboot"
+
+
+@dataclass(frozen=True)
+class Check:
+    name: str
+    status: str  # pass | fail | na
+    detail: str = ""
+
+
+def installed_payload_md5(vgid, coih_words):
+    """md5 of the payload of the single kernelcache.custom.<coih> file of this volume group, or None. [Preboot path unproven.]"""
+    import hashlib
+    pat = os.path.join(PREBOOT, vgid.upper(), "boot", "*", "System", "Library", "Caches", "com.apple.kernelcaches", "kernelcache.custom.*")
+    hits = []
+    for f in glob.glob(pat):
+        s = f.rsplit("kernelcache.custom.", 1)[1].upper()
+        if any(w.upper().startswith(s) or s.startswith(w.upper()) for w in coih_words if len(w) >= 8):
+            hits.append(f)
+    if len(hits) != 1:
+        return None
+    with open(hits[0], "rb") as fh:
+        b = fh.read()
+    if len(b) < WRAP + PAYLOAD:
+        return None
+    return hashlib.md5(b[WRAP:WRAP + PAYLOAD]).hexdigest()
+
+
+def run_verify(seal, run=subprocess.run, read_log=None, read_installed=installed_payload_md5, apple_state=None, out=print):
+    """Returns (exit code, [Check]). read_log() -> OBLLLOG text of the last boot (root, raw read); apple_state() -> (equal: bool, accept_present: bool)."""
+    checks = []
+    vgid = seal["vgid"]
+
+    cp = run(["bputil", "-d", "-v", vgid], capture_output=True)
+    ctext = cp.stdout.decode("utf-8", "replace") if cp.returncode == 0 else ""
+    coih = [l for l in ctext.splitlines() if "coih" in l]
+    checks.append(Check("coih", "pass" if coih else "fail", coih[0].strip() if coih else "no coih line in the policy"))
+
+    words = ["".join(c for c in w if c.isalnum()) for l in coih for w in l.replace(":", " ").split()]
+    md5 = read_installed(vgid, words) if coih else None
+    if md5 is None:
+        checks.append(Check("installed-object", "fail", "installed object not identified"))
+    elif md5 != seal["object_md5"]:
+        checks.append(Check("installed-object", "fail", "installed payload md5 %s, sealed %s" % (md5, seal["object_md5"])))
+    else:
+        checks.append(Check("installed-object", "pass", md5))
+
+    if seal.get("nvram_skipped") or not seal.get("nvram"):
+        checks.append(Check("nvram-defaults", "na", "skipped, other install"))
+    else:
+        bad = []
+        for k, v in sorted(seal["nvram"].items()):
+            r = run(["nvram", k], capture_output=True)
+            got = r.stdout.decode("utf-8", "replace").strip().split("\t", 1)[-1] if r.returncode == 0 else None
+            if got != v:
+                bad.append("%s=%r (want %r)" % (k, got, v))
+        checks.append(Check("nvram-defaults", "fail" if bad else "pass", "; ".join(bad)))
+
+    log_names = ("log-obslot", "log-window", "log-mtfw", "log-wlan", "log-keyset")
+    if int(seal["mode"]) == 1:
+        for n in log_names:
+            checks.append(Check(n, "na", "no log"))
+    else:
+        text = read_log() if read_log else ""
+        i = text.rfind("obslot:")
+        tail = text[i:] if i >= 0 else ""
+        lines = [l.strip() for l in tail.splitlines()]
+        want = (
+            ("log-obslot", "obslot: id=%s vgid=ok mode=%s src=measured" % (seal["install_id8"], seal["mode"])),
+            ("log-window", seal["window_line"]),
+            ("log-mtfw", "mtfw: load ok src=slot"),
+            ("log-wlan", "wlan: fw ok src=esp pin=slot"),
+            ("log-keyset", seal["keyset_line"]),
+        )
+        for n, w in want:
+            if i < 0:
+                checks.append(Check(n, "fail", "no obslot line in the log"))
+            else:
+                checks.append(Check(n, "pass" if any(w in l for l in lines) else "fail", w))
+
+    if apple_state is None:
+        checks.append(Check("apple-set", "fail", "no reader"))
+    else:
+        equal, accepted = apple_state()
+        if equal:
+            checks.append(Check("apple-set", "pass", "equals the slot's set"))
+        elif accepted:
+            checks.append(Check("apple-set", "pass", "differs, accept value present"))
+        else:
+            checks.append(Check("apple-set", "fail", "differs from the slot's set and no accept value"))
+
+    for c in checks:
+        out("%-4s %-16s %s" % (c.status.upper(), c.name, c.detail))
+    failed = [c.name for c in checks if c.status == "fail"]
+    out("verify: %s" % ("FAIL (%s)" % ", ".join(failed) if failed else "PASS"))
+    return (1 if failed else 0), checks
+
+
+def main(argv, run=subprocess.run, out=print, read_log=None, apple_state=None, read_installed=installed_payload_md5):
+    ap = argparse.ArgumentParser(prog="obinstall verify")
+    ap.add_argument("--seal", required=True, help="seal.json of the install")
+    a = ap.parse_args(argv)
+    try:
+        with open(a.seal) as f:
+            seal = json.load(f)
+        for k in ("install_id8", "vgid", "object_md5", "mode", "window_line", "keyset_line"):
+            if k not in seal:
+                raise ValueError("seal.json lacks %s" % k)
+    except (OSError, ValueError) as e:
+        out("REFUSED: %s" % e)
+        return 2
+    return run_verify(seal, run, read_log, read_installed, apple_state, out)[0]
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

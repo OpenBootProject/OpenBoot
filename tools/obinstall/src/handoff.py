@@ -1,0 +1,169 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2026 Sasha Kot
+"""Hand-off to the 1TR step 2 (Task 4.12): `bless` the stub, check the boot volume, tell the user how to start 1TR, shut down.
+
+The admin password is typed on /dev/tty by the user (D5): never read from a file or the environment, never stored, never
+printed, passed to `bless --stdinpass` on stdin only. Nothing is shut down before a typed Enter and a verified boot volume.
+Legacy installs print the carrier procedure and run nothing.
+
+The bless / getBoot / nvram command shapes and the boot-volume value format are NOT proven on hardware (host fakes only).
+[SECURITY-CRITICAL: password handling, shutdown only after a verified boot volume. Opus review.]
+"""
+import argparse
+import os
+import re
+import subprocess
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import state as state_mod  # noqa: E402
+
+DEV_RE = re.compile(r"^disk\d+s\d+$")
+UUID_RE = re.compile(r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$")
+USER_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._ -]{0,62}$")
+RESUME_FROM = "ready_for_handoff"
+DONE = "handoff_done"
+
+LEGACY_TEXT = """The legacy volume group is updated from the carrier kit, not from here:
+  1. Start 1TR from the macOS group (hold the power button, choose Options).
+  2. Open Terminal and run: sh <carrier>/obinstall/install.sh
+  3. Reboot when it says POST-CHECK OK. Rollback: sh <carrier>/obinstall/rollback.sh
+Nothing was changed by this command."""
+
+POWER_TEXT = """The Mac will shut down. Then:
+  1. Press and hold the power button until "Loading startup options" appears.
+  2. Choose "OpenBoot" (the stub), then Options and enter the admin password if asked.
+  3. In recovery, "Finish Installation" should open by itself; if it does not, open Terminal and run
+     sh "/Volumes/<stub volume>/Finish Installation.app/Contents/Resources/step2.sh"."""
+
+NET_TEXT = "Note: this step may need a network connection in recovery (Wi-Fi in the recoveryOS menu bar) to personalise the stub."
+
+
+class Refused(Exception):
+    pass
+
+
+def tty_password(prompt):
+    """The only password source: the controlling terminal, echo off. Raises Refused without one."""
+    import termios
+    try:
+        fd = os.open("/dev/tty", os.O_RDWR | os.O_NOCTTY)
+    except OSError as e:
+        raise Refused("no terminal to type the password on (%s)" % e)
+    try:
+        old = termios.tcgetattr(fd)
+        new = list(old)
+        new[3] = new[3] & ~termios.ECHO
+        os.write(fd, prompt.encode())
+        termios.tcsetattr(fd, termios.TCSADRAIN, new)
+        try:
+            buf = b""
+            while True:
+                c = os.read(fd, 1)
+                if not c or c == b"\n":
+                    break
+                buf += c
+        finally:
+            termios.tcsetattr(fd, termios.TCSADRAIN, old)
+            os.write(fd, b"\n")
+        return buf.decode()
+    finally:
+        os.close(fd)
+
+
+def _check_stub(stub):
+    if not UUID_RE.match(stub.get("vgid", "")):
+        raise Refused("stub volume group id is not a UUID")
+    if not DEV_RE.match(stub.get("system_dev", "")):
+        raise Refused("stub System volume device is not diskNsM")
+    if not USER_RE.match(stub.get("admin", "")):
+        raise Refused("bad admin user name")
+
+
+def _boot_ok(run, stub):
+    """True when `bless --getBoot` names the stub System device or boot-volume carries the stub's volume group id."""
+    gb = run(["bless", "--getBoot"], capture_output=True)
+    got = set(gb.stdout.decode("utf-8", "replace").split()) if gb.returncode == 0 else set()
+    if got & {"/dev/" + stub["system_dev"], stub["system_dev"]}:
+        return True
+    nv = run(["nvram", "boot-volume"], capture_output=True)
+    text = nv.stdout.decode("utf-8", "replace") if nv.returncode == 0 else ""
+    return stub["vgid"].upper() in text.upper()
+
+
+def run_handoff(stub, run=subprocess.run, ask=input, password=tty_password, out=print, state_path=None, net_note=False):
+    """Returns 0 handed off (shutdown issued), 1 not confirmed, 2 refused, 3 bless failed, 4 boot volume wrong, 5 shutdown failed."""
+    if stub.get("legacy"):
+        out(LEGACY_TEXT)
+        return 0
+    try:
+        _check_stub(stub)
+    except Refused as e:
+        out("REFUSED: %s" % e)
+        return 2
+    out("Hand-off to the stub %s (System volume %s, admin %s)." % (stub["vgid"].upper(), stub["system_dev"], stub["admin"]))
+    try:
+        typed = ask('Type "bless" to make the stub the boot volume: ').strip()
+    except EOFError:
+        typed = ""
+    if typed != "bless":
+        out("not confirmed, nothing changed")
+        return 1
+    blessed = False
+    for attempt in range(1, 4):
+        try:
+            pw = password("Password for %s: " % stub["admin"])
+        except Refused as e:
+            out("REFUSED: %s" % e)
+            return 2
+        r = run(["bless", "--setBoot", "--device", "/dev/" + stub["system_dev"], "--user", stub["admin"], "--stdinpass"],
+                input=(pw + "\n").encode(), capture_output=True)
+        pw = None
+        if r.returncode == 0:
+            blessed = True
+            break
+        out("bless failed (attempt %d of 3); wrong password?" % attempt)
+    if not blessed:
+        out("STOPPED: bless did not succeed; the boot volume is unchanged.")
+        return 3
+    if not _boot_ok(run, stub):
+        out("STOPPED: the boot volume is not the stub after bless. Not shutting down. Check `bless --getBoot` and `nvram boot-volume`.")
+        return 4
+    out("boot volume is the stub.")
+    out(POWER_TEXT)
+    if net_note:
+        out(NET_TEXT)
+    if state_path:
+        state_mod.update(state_path, **{DONE: True})
+    try:
+        ask("Press Enter to shut down now: ")
+    except EOFError:
+        out("no Enter: not shutting down")
+        return 1
+    r = run(["shutdown", "-h", "now"])
+    return 0 if r.returncode == 0 else 5
+
+
+def main(argv, run=subprocess.run, ask=input, password=tty_password, out=print):
+    ap = argparse.ArgumentParser(prog="obinstall handoff")
+    ap.add_argument("--state", default=None)
+    ap.add_argument("--again", action="store_true", help="hand off again although the state says it was done")
+    ap.add_argument("--network-note", action="store_true")
+    a = ap.parse_args(argv)
+    path = a.state or state_mod.default_path()
+    try:
+        st = state_mod.load(path)
+    except state_mod.StateError as e:
+        out("REFUSED: %s" % e)
+        return 2
+    if not st.get(RESUME_FROM) or not isinstance(st.get("stub"), dict):
+        out("REFUSED: the state is not at ready-for-handoff (nothing to hand off)")
+        return 2
+    if st.get(DONE) and not a.again:
+        out("REFUSED: the hand-off was already done; pass --again to repeat it")
+        return 2
+    return run_handoff(st["stub"], run, ask, password, out, path, a.network_note)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
