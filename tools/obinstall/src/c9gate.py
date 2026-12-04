@@ -10,7 +10,7 @@ script saved, and prints one result line. Exit 0 = the check holds, 1 = it does 
                                      partition.check_placement puts the new partition exactly at the expected range;
                                      writes BASE (one `GUID rawhex` line per entry)
   after  INFO HEAD TAIL BASE ...     every baseline entry is byte-identical by GUID and exactly one new entry exists, an
-                                     APFS partition at the expected range; prints its GUID
+                                     Basic Data partition at the expected range; prints its GUID
   restored INFO HEAD TAIL BASE       the table holds exactly the baseline entries, byte-identical by GUID
   slice  GUID [--size BYTES]         the slice that holds this partition GUID right now (devmap.resolve)
 Common options for before/after: --anchor-guid G --gap-first N --gap-last N --expect FIRST-LAST --bytes N
@@ -92,7 +92,7 @@ def cmd_before(a):
                   % (a.gap_first, "?" if nxt is None else nxt - 1, a.gap_first, a.gap_last))
     exp = rng(a.expect)
     try:
-        partition.check_placement([(e.first, e.last) for e in g.entries], [], anchor.last, partition.tguid(partition.APFS_T).hex(),
+        partition.check_placement([(e.first, e.last) for e in g.entries], [], anchor.last, partition.tguid(partition.BASIC_T).hex(),
                                   a.bytes, exp, g.lba, gptread.usable_range(g)[1])
     except partition.PlacementError as e:
         raise Bad(str(e))
@@ -110,8 +110,8 @@ def cmd_after(a):
     if len(new) != 1:
         raise Bad("%d new entries, expected exactly 1" % len(new))
     e = next(x for x in g.entries if devmap.guid_text(x.unique) == new[0])
-    if e.type_guid != partition.tguid(partition.APFS_T):
-        raise Bad("the new entry is not an APFS partition")
+    if e.type_guid != partition.tguid(partition.BASIC_T):
+        raise Bad("the new entry is not a Basic Data partition")
     if (e.first, e.last) != rng(a.expect):
         raise Bad("the new entry is at %d-%d, expected %s" % (e.first, e.last, a.expect))
     print(new[0])

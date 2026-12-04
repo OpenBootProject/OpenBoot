@@ -3,7 +3,7 @@
 """Fake `diskutil` and `nvram` of the C9 gate test (tests/installer_host/test_c9_gate.sh). State lives in $C9_DIR across calls:
 dump.bin (GPT head+tail as gptread.encode writes it), meta.json (renumbering epoch and GUID counter), nvram.txt (name<TAB>value).
 No real tool is reached. Fault switches (environment): C9_MISPLACE=n shifts a new partition by n LBAs; C9_NOERASE=1 makes
-eraseVolume do nothing; C9_ERASE_TAMPER=1 makes eraseVolume also rename the container entry."""
+eraseVolume do nothing; C9_ERASE_FAIL=1 makes it fail with rc 1; C9_ERASE_TAMPER=1 makes eraseVolume also rename the container entry."""
 import json
 import os
 import plistlib
@@ -53,6 +53,9 @@ def diskutil(a):
     if a[:3] == ["eraseVolume", "free", "free"]:
         e = fd._by_dev(a[3])
         if e is None:
+            return 1
+        if os.environ.get("C9_ERASE_FAIL"):
+            print("Error: -69888: the volume is in use", file=sys.stderr)
             return 1
         if os.environ.get("C9_NOERASE"):
             return 0
