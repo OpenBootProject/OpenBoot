@@ -25,11 +25,6 @@ OPTS = {"stub_bytes": 2_500_000_000, "stub_only": True, "no_log": True}
 VG_NEW = b"\x42" * 16
 
 
-def drop_r6():
-    # Task 4.1 (R6 removal in derive) is not on main yet: see test_predict.py
-    return mock.patch.object(derive, "T_ESP", b"\xee" * 16)
-
-
 class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -38,9 +33,6 @@ class Base(unittest.TestCase):
         self.g = F.gpt()
         self.disk = F.FakeDisk(self.g)
         self.out = []
-        p = drop_r6()
-        p.start()
-        self.addCleanup(p.stop)
 
     def env(self, disk=None):
         d = disk or self.disk

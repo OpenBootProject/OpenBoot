@@ -3,7 +3,7 @@
 """Per-install sealing of the measured slot (Task 4.6): fill the slot region of a release object for one install.
 
     seal.py fresh  --object <release obj> --gpt <raw dump> --vgid <uuid> --area <f>:<l> [--log <guid>] [--tp <blob>] [--n1 <ftab>]
-                   --esp-guid <guid> --nguid <hex> --eui64 <hex> --keyset <id> -o <sealed>
+                   --esp-guid <guid> (--nguid <hex> --eui64 <hex> | --no-nguid) --keyset <id> -o <sealed>
     seal.py update --installed <kernelcache.custom or raw slot/object> --object <new obj> --gpt <live raw dump>
                    [--tp <blob>] [--n1 <ftab>] [--accept-apple-change] --keyset <id> -o <sealed>
     seal.py check  --slot <installed object or raw slot> --gpt <raw dump>        derive verdict for `obinstall check`
@@ -109,11 +109,19 @@ def _n1_fields(n1, esp_guid):
     return dict(n1_size=len(n1), n1_sha256=hashlib.sha256(n1).digest(), esp_guid=esp_guid)
 
 
-def build_fresh(gpt, vgid, area, log_guid, tp, n1, esp_guid, nguid, eui64, install_id=None, sealed_by=SEALED_BY):
+def build_fresh(gpt, vgid, area, log_guid, tp, n1, esp_guid, nguid, eui64, install_id=None, sealed_by=SEALED_BY, no_nguid=False):
+    """The Apple ANS reports NGUID and EUI-64 as all zero (plan facts, row NN=3): that case is `no_nguid=True`, recorded in
+    sealed_by like mkslot does; a zero identity without it, or a nonzero one with it, refuses."""
     if vgid == ZERO16:
         raise SealError("the volume group id must not be all zero")
-    if len(nguid) != 16 or len(eui64) != 8 or not (any(nguid) or any(eui64)):
-        raise SealError("the namespace identity (NGUID and EUI-64) is required and must not be zero")
+    if len(nguid) != 16 or len(eui64) != 8:
+        raise SealError("nguid is 16 bytes, eui64 is 8 bytes")
+    if no_nguid:
+        if any(nguid) or any(eui64):
+            raise SealError("--no-nguid excludes a nonzero NGUID or EUI-64")
+        sealed_by = (sealed_by + " no-nguid")[:31]
+    elif not (any(nguid) or any(eui64)):
+        raise SealError("the namespace identity is all zero: say --no-nguid to bind to neither (recorded in the slot)")
     if gpt.lba != 4096:
         raise SealError("4096-byte blocks only")
     log_guid = log_guid or ZERO16
@@ -228,8 +236,9 @@ def main(argv, out=print):
             p.add_argument("--area", required=True)
             p.add_argument("--log")
             p.add_argument("--esp-guid", required=True)
-            p.add_argument("--nguid", required=True)
-            p.add_argument("--eui64", required=True)
+            p.add_argument("--nguid", default="00" * 16)
+            p.add_argument("--eui64", default="00" * 8)
+            p.add_argument("--no-nguid", action="store_true", help="the namespace reports neither (Apple ANS): bind to neither, recorded in sealed_by")
         else:
             p.add_argument("--installed", required=True)
             p.add_argument("--accept-apple-change", action="store_true")
@@ -250,7 +259,7 @@ def main(argv, out=print):
         if a.cmd == "fresh":
             af, _, al = a.area.partition(":")
             f = build_fresh(gpt, _guid(a.vgid), (int(af), int(al)), _guid(a.log) if a.log else None, tp, n1, _guid(a.esp_guid),
-                            bytes.fromhex(a.nguid), bytes.fromhex(a.eui64))
+                            bytes.fromhex(a.nguid), bytes.fromhex(a.eui64), no_nguid=a.no_nguid)
         else:
             f = build_update(accept.read_slot(a.installed), gpt, tp, n1, a.accept_apple_change, out=out)
         sealed, rec = finish(obj, f, gpt, a.keyset)

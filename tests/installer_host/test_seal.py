@@ -85,10 +85,16 @@ class Fresh(unittest.TestCase):
         with self.assertRaises(seal.SealError):
             seal.finish(bytes(obj), fresh_fields(post, pp, esp), post, KEYSET)
 
-    def test_refuses_zero_identity(self):
+    def test_refuses_zero_identity_without_no_nguid(self):
         g, pp, post, esp = setup()
         with self.assertRaises(seal.SealError):
             fresh_fields(post, pp, esp, nguid=bytes(16), eui64=bytes(8))
+        with self.assertRaises(seal.SealError):
+            fresh_fields(post, pp, esp, no_nguid=True)  # nonzero identity with --no-nguid
+        f = fresh_fields(post, pp, esp, nguid=bytes(16), eui64=bytes(8), no_nguid=True)
+        self.assertTrue(f["sealed_by"].endswith(" no-nguid"))
+        sealed, _ = seal.finish(release_obj(), f, post, KEYSET)  # the real ANS case still derives to a window
+        self.assertIsNotNone(sealed)
         with self.assertRaises(seal.SealError):
             fresh_fields(post, pp, esp, vgid=bytes(16))
 
