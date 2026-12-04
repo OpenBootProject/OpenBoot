@@ -44,7 +44,8 @@ static struct ob_settings sett(bool has_default, const char *esp_text, bool auto
     return s;
 }
 
-#define WIN(p) ent(OBE_WIN_ESP, (p), E_TEXT, "Windows (internal)")
+/* the internal Windows entry carries no ESP: it is found in the slot's window at boot */
+#define WIN(p) ent(OBE_WIN_ESP, (p), NULL, "Windows (internal)")
 #define USB(p, g) ent(OBE_USB, (p), (g), "USB: stick")
 #define MAC(p) ent(OBE_MACOS, (p), NULL, "macOS")
 #define FW() ent(OBE_FIRMWARE, true, NULL, "Firmware menu")
@@ -56,11 +57,23 @@ static const char *why;
 
 TEST(default_by_guid_not_index)
 {
-    struct ob_entry a[3] = {USB(true, NULL), WIN(true), MAC(true)}, b[2] = {WIN(true), MAC(true)};
+    struct ob_entry a[3] = {MAC(true), USB(true, E_TEXT), WIN(true)}, b[2] = {WIN(true), MAC(true)};
     struct ob_settings s = sett(true, E_TEXT, true);
 
     CHECK_EQ(ob_menu_default(a, 3, &s), 1);
-    CHECK_EQ(ob_menu_default(b, 2, &s), 0);
+    CHECK_EQ(ob_menu_default(b, 2, &s), -1); /* the stored esp: names a medium by its GUID; the internal Windows has none to match */
+}
+
+TEST(default_internal_names_the_windows_entry)
+{
+    struct ob_entry a[3] = {USB(true, U_TEXT), WIN(true), MAC(true)}, off[2] = {WIN(false), MAC(true)};
+    struct ob_settings s = sett(true, NULL, true);
+
+    s.default_internal = true;
+    CHECK_EQ(ob_menu_default(a, 3, &s), 1);
+    CHECK_EQ(ob_menu_default(off, 2, &s), -1); /* the entry is not there (a build with no window): nothing starts */
+    s.default_internal = false;
+    CHECK_EQ(ob_menu_default(a, 3, &s), -1); /* a zero esp: names nothing */
 }
 
 TEST(no_stored_default_names_no_entry)
@@ -106,9 +119,9 @@ TEST(default_macos)
     CHECK_EQ(ob_menu_default(b, 2, &s), -1);
 }
 
-TEST(default_esp_with_a_non_windows_loader)
+TEST(default_esp_does_not_name_the_internal_windows_entry)
 {
-    struct ob_entry a[2] = {WIN(true), ent(OBE_WIN_ESP, true, X_TEXT, "Linux (internal)")};
+    struct ob_entry a[2] = {WIN(true), USB(true, X_TEXT)};
     struct ob_settings s = sett(true, X_TEXT, true);
 
     CHECK_EQ(ob_menu_default(a, 2, &s), 1);
@@ -119,7 +132,7 @@ TEST(which_entries_can_be_the_default)
     struct ob_entry win = WIN(true), win_off = WIN(false), usb = USB(true, U_TEXT), usb_noguid = USB(true, NULL), usb_off = USB(false, U_TEXT),
                     mac = MAC(true), mac_off = MAC(false), fw = FW(), opt = OPT();
 
-    CHECK(ob_menu_can_default(&win));
+    CHECK(ob_menu_can_default(&win)); /* named by its kind, no ESP needed */
     CHECK(!ob_menu_can_default(&win_off));
     CHECK(ob_menu_can_default(&usb));
     CHECK(!ob_menu_can_default(&usb_noguid)); /* a medium whose partition GUID is not known cannot be named */
@@ -130,14 +143,14 @@ TEST(which_entries_can_be_the_default)
     CHECK(!ob_menu_can_default(&opt));
 }
 
-TEST(make_default_names_the_esp_by_guid)
+TEST(make_default_names_the_internal_windows)
 {
     struct ob_entry w = WIN(true);
     struct ob_settings s = sett(false, NULL, false);
 
     CHECK_EQ(ob_menu_action_vars(OBA_MAKE_DEFAULT, &w, &s, v, vb, 4, &why), 1);
     CHECK_STR(v[0].name, "ob-default");
-    CHECK_STR(v[0].value, "esp:184DEB02-559C-4FF4-9451-DC8E645CAD76");
+    CHECK_STR(v[0].value, "internal");
     CHECK_MEM(v[0].guid, OB, 16);
 }
 
@@ -245,10 +258,10 @@ TEST(targets)
     u32 t = 99;
     u8 esp[16], e[16];
 
-    guid(e, E_TEXT);
+    memset(e, 0, 16);
     CHECK_EQ(ob_menu_start(&w, &t, esp), OBS_FIRMWARE);
     CHECK_EQ(t, OPENBOOT_BOOT_TARGET_INTERNAL);
-    CHECK_MEM(esp, e, 16);
+    CHECK_MEM(esp, e, 16); /* the internal Windows names no ESP: the window's is found at boot */
     guid(e, U_TEXT);
     CHECK_EQ(ob_menu_start(&u, &t, esp), OBS_FIRMWARE);
     CHECK_EQ(t, OPENBOOT_BOOT_TARGET_REMOVABLE);
@@ -315,6 +328,17 @@ TEST(banner_macos_default_missing)
     CHECK_STR(b, "Default macOS is not available");
 }
 
+TEST(banner_internal_default_missing)
+{
+    struct ob_entry a[2] = {WIN(false), MAC(true)};
+    struct ob_settings s = sett(true, NULL, true);
+    char b[80];
+
+    s.default_internal = true;
+    CHECK(ob_menu_banner(a, 2, &s, b, sizeof b) > 0);
+    CHECK_STR(b, "Default Windows (internal) is not available");
+}
+
 TEST(banner_bad_value)
 {
     struct ob_entry a[1] = {WIN(true)};
@@ -330,9 +354,13 @@ TEST(banner_bad_value)
 TEST(banner_empty_when_the_default_is_found_or_none_is_stored)
 {
     struct ob_entry a[2] = {WIN(true), MAC(true)};
-    struct ob_settings found = sett(true, E_TEXT, true), none = sett(false, NULL, false);
+    struct ob_settings found = sett(true, NULL, true), none = sett(false, NULL, false);
     char b[80] = "x";
 
+    found.default_macos = true;
+    CHECK_EQ(ob_menu_banner(a, 2, &found, b, sizeof b), 0);
+    found.default_macos = false;
+    found.default_internal = true;
     CHECK_EQ(ob_menu_banner(a, 2, &found, b, sizeof b), 0);
     CHECK_STR(b, "");
     CHECK_EQ(ob_menu_banner(a, 2, &none, b, sizeof b), 0);

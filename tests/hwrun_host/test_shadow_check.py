@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
-"""The shadow line of the install slot (firmware: obslot_boot.c, `shadow: window old=.. new=.. verdict=.. src=.. path=..`), judged by hw-run and the host model
+"""The shadow line of the install slot (firmware: obslot_boot.c, `slot: window=.. verdict=.. src=.. path=..`), judged by hw-run and the host model
 tools/slot/expect.py. Recorded-style console text is built here in the exact formats the firmware prints (nvme_s1.h, nvme_gpt.c, obslot_boot.c): agree, differ, missing."""
 import os, pathlib, sys
 
@@ -72,82 +72,70 @@ def console(vgid="ok", cut=False, nsze=NSZE, mutate=None):
 WIN = "%d-%d+%d-%d" % (AREA[0], AREA[1], 0xE779900, 0xE788BFF)
 
 
-def line(old=WIN, new=WIN, verdict="agree", src="sideload-shadow", path="ans-native"):
-    return "shadow: window old=%s new=%s verdict=%s src=%s path=%s" % (old, new, verdict, src, path)
+def line(window=WIN, verdict="ok", src="sideload-shadow", path="ans-native"):
+    return "slot: window=%s verdict=%s src=%s path=%s" % (window, verdict, src, path)
 
 
 # ---- the host model of new= ----
 def test_model_gives_the_window_and_the_log_window():
-    assert X.expected_new(slot_bytes(), console()) == WIN
+    assert X.expected_window(slot_bytes(), console()) == WIN
 
 
 def test_model_empty_slot_is_refused_slot_empty():
-    assert X.expected_new(bytes(O.REGION_SIZE), console()) == "refused:slot-empty"
+    assert X.expected_window(bytes(O.REGION_SIZE), console()) == "refused:slot-empty"
 
 
 def test_model_readonly_slot():
-    assert X.expected_new(slot_bytes(mode=0), console()) == "refused:slot-readonly"
+    assert X.expected_window(slot_bytes(mode=0), console()) == "refused:slot-readonly"
 
 
 def test_model_vgid_follows_the_firmwares_own_vgid_state():
-    assert X.expected_new(slot_bytes(), console(vgid="DIFFERS")) == "refused:slot-vgid"
-    assert X.expected_new(slot_bytes(), console(vgid="unknown")) == "refused:slot-vgid"
+    assert X.expected_window(slot_bytes(), console(vgid="DIFFERS")) == "refused:slot-vgid"
+    assert X.expected_window(slot_bytes(), console(vgid="unknown")) == "refused:slot-vgid"
 
 
 def test_model_sees_a_resized_apple_entry():
     c = console(mutate=lambda i, f, l: (f, l - 0x2000) if i == 6 else (f, l))
-    assert X.expected_new(slot_bytes(), c) == "refused:apple-entries"
+    assert X.expected_window(slot_bytes(), c) == "refused:apple-entries"
 
 
 def test_model_cannot_judge_a_cut_gpt_or_a_missing_idns_line():
-    assert X.expected_new(slot_bytes(), console(cut=True)).startswith("unknown:")
-    assert X.expected_new(slot_bytes(), "gpt: nothing\n").startswith("unknown:")
+    assert X.expected_window(slot_bytes(), console(cut=True)).startswith("unknown:")
+    assert X.expected_window(slot_bytes(), "gpt: nothing\n").startswith("unknown:")
 
 
 def test_model_sees_a_geometry_mismatch():
-    assert X.expected_new(slot_bytes(nsze=NSZE + 8), console()) == "refused:slot-geometry"
+    assert X.expected_window(slot_bytes(nsze=NSZE + 8), console()) == "refused:slot-geometry"
 
 
 # ---- the line judge ----
-def test_judge_agree_and_slot_empty_pass():
+def test_judge_ok_and_slot_empty_pass():
     assert X.judge_shadow_line(line())[0]
-    assert X.judge_shadow_line(line(new="refused:slot-empty", verdict="slot-empty", src="none"))[0]
-    assert X.judge_shadow_line(line(old="refused:no-gpt", new="refused:slot-empty", verdict="slot-empty", src="none"))[0]
-    assert X.judge_shadow_line(line(old="refused:a", new="refused:b", verdict="both-refused"))[0]
+    assert X.judge_shadow_line(line(window="refused:slot-empty", verdict="slot-empty", src="none"))[0]
+    assert X.judge_shadow_line(line(window="refused:slot-readonly", verdict="slot-readonly"))[0]
 
 
-@pytest.mark.parametrize("new,verdict", [("1-2", "disagree"), ("refused:apple-entries", "new-refused")])
-def test_judge_failing_verdicts_fail(new, verdict):
-    ok, why = X.judge_shadow_line(line(new=new, verdict=verdict))
-    assert not ok and verdict in why
+def test_judge_refused_fails():
+    ok, why = X.judge_shadow_line(line(window="refused:apple-entries", verdict="refused"))
+    assert not ok and "refused" in why
 
 
-def test_judge_old_refused_new_window_fails():
-    ok, why = X.judge_shadow_line(line(old="refused:x", verdict="old-refused"))
-    assert not ok and "old-refused" in why
+def test_judge_verdict_must_follow_from_the_window():
+    ok, why = X.judge_shadow_line(line(window="refused:x", verdict="ok"))
+    assert not ok and "rule says refused" in why
+    ok, why = X.judge_shadow_line(line(window="1-2", verdict="refused"))
+    assert not ok and "rule says ok" in why
 
 
-def test_judge_verdict_must_follow_from_old_and_new():
-    ok, why = X.judge_shadow_line(line(new="1-2", verdict="agree"))
-    assert not ok and "rule says disagree" in why
-    ok, why = X.judge_shadow_line(line(old="refused:x", new="refused:y", verdict="agree"))
-    assert not ok
-
-
-def test_judge_mediator_path_does_not_judge_the_second_window():
-    one = "%d-%d" % AREA
-    assert X.judge_shadow_line(line(old=one, new=WIN, path="nvme-med"))[0]
-    assert not X.judge_shadow_line(line(old=one, new=WIN, path="ans-native", verdict="agree"))[0]
-
-
-@pytest.mark.parametrize("bad", ["shadow: window old=1-2 new=1-2", "shadow: window old=x new=1-2 verdict=agree src=none path=p", "shadow: window old=1-2 new=1-2 verdict=maybe src=none path=p"])
+@pytest.mark.parametrize("bad", ["slot: window=1-2", "slot: window=x verdict=ok src=none path=p", "slot: window=1-2 verdict=maybe src=none path=p",
+                                 "shadow: window old=1-2 new=1-2 verdict=agree src=none path=p"])
 def test_judge_malformed_lines_fail(bad):
     assert not X.judge_shadow_line(bad)[0]
 
 
-def test_judge_new_must_equal_the_models():
+def test_judge_window_must_equal_the_models():
     assert X.judge_shadow_line(line(), WIN)[0]
-    ok, why = X.judge_shadow_line(line(new="%d-%d" % AREA, old="%d-%d" % AREA), WIN)
+    ok, why = X.judge_shadow_line(line(window="%d-%d" % AREA), WIN)
     assert not ok and "expects" in why
     assert X.judge_shadow_line(line(), "unknown:gpt-lines-cut")[0]       # the model could not judge: no claim
 
@@ -167,20 +155,20 @@ def test_events_agree_with_the_model():
     ev.shadow_slot = slot_bytes()
     feed(ev, console(), line())
     assert ev.shadow_n == 1 and "shadow" in ev.seen and "shadow-bad" not in ev.seen
-    assert ev.shadow_verdicts == ["agree"]
+    assert ev.shadow_verdicts == ["ok"]
     assert X.end_problem(True, ev.shadow_n, None) is None
 
 
 def test_events_differ_from_the_model_is_bad():
     ev = hw.Events()
     ev.shadow_slot = slot_bytes()
-    feed(ev, console(), line(old="%d-%d" % (AREA[0] + 1, AREA[1]), new="%d-%d" % (AREA[0] + 1, AREA[1]), verdict="agree", path="nvme-med"))
+    feed(ev, console(), line(window="%d-%d" % (AREA[0] + 1, AREA[1]), path="nvme-med"))
     assert "shadow-bad" in ev.seen and "expects" in ev.seen["shadow-bad"][1]
 
 
-def test_events_disagree_is_bad_without_a_slot_file_too():
+def test_events_refused_is_bad_without_a_slot_file_too():
     ev = hw.Events()
-    feed(ev, "", line(new="1-2", old="3-4", verdict="disagree"))
+    feed(ev, "", line(window="refused:apple-entries", verdict="refused"))
     assert "shadow-bad" in ev.seen
 
 
@@ -194,16 +182,16 @@ def test_events_missing_line_is_a_problem_only_when_a_slot_was_given():
 
 def test_events_ring_lines_judge_but_are_not_counted():
     ev = hw.Events()
-    ev.ring_line(1.0, line(new="1-2", old="3-4", verdict="disagree"))
+    ev.ring_line(1.0, line(window="refused:apple-entries", verdict="refused"))
     assert ev.shadow_n == 0 and "shadow-bad" in ev.seen
 
 
 def test_check_abort_raises_on_a_bad_shadow_line(tmp_path):
     r = hw.Run(T.args("boot"), link=None, rundir=str(tmp_path))
-    r.ev.add(1.0, "shadow-bad", "console", "shadow verdict disagree: old=1-2 new=3-4")
+    r.ev.add(1.0, "shadow-bad", "console", "slot verdict refused: window=refused:x")
     with pytest.raises(hw.Stop) as e:
         r.check_abort()
-    assert e.value.kind == "EXPECT" and "shadow compare failed" in e.value.reason
+    assert e.value.kind == "EXPECT" and "compare failed" in e.value.reason
 
 
 # ---- the option ----
@@ -231,11 +219,11 @@ def test_shadow_slot_check_refuses_an_unusable_slot_file(tmp_path):
     assert "not a valid slot" in hw.shadow_slot_check("boot", True, None, [], write_slot(tmp_path, bytes(bad)))
 
 
-def test_the_cli_prints_the_expected_new(tmp_path, capsys):
+def test_the_cli_prints_the_expected_window(tmp_path, capsys):
     c = tmp_path / "console.log"
     c.write_text(console())
     assert X.main(["--slot", write_slot(tmp_path, slot_bytes()), "--console", str(c)]) == 0
-    assert capsys.readouterr().out.strip() == "new=" + WIN
+    assert capsys.readouterr().out.strip() == "window=" + WIN
 
 
 # ---- --require-shadow (H1: no slot file, the lines themselves are required) ----
@@ -249,20 +237,20 @@ def test_require_shadow_fails_with_obslot_but_no_shadow_line():
     ev = hw.Events()
     feed(ev, "obslot: none (sideloaded, no parent slot) src=none\n")
     assert ev.obslot_n == 1 and ev.shadow_n == 0
-    assert "shadow: window" in X.end_problem(False, ev.shadow_n, None, True, ev.obslot_n)
+    assert "slot: window=" in X.end_problem(False, ev.shadow_n, None, True, ev.obslot_n)
 
 
 def test_require_shadow_passes_with_both_lines_and_no_slot_file():
     ev = hw.Events()
-    feed(ev, "obslot: none (sideloaded, no parent slot) src=none\n", line(new="refused:slot-empty", verdict="slot-empty", src="none"))
+    feed(ev, "obslot: none (sideloaded, no parent slot) src=none\n", line(window="refused:slot-empty", verdict="slot-empty", src="none"))
     assert ev.obslot_n == 1 and ev.shadow_n == 1
     assert X.end_problem(False, ev.shadow_n, None, True, ev.obslot_n) is None
 
 
 def test_require_shadow_still_fails_on_a_bad_line():
     ev = hw.Events()
-    feed(ev, "obslot: x src=none\n", line(new="1-2", old="3-4", verdict="disagree"))
-    assert "shadow compare failed" in X.end_problem(False, ev.shadow_n, ev.seen["shadow-bad"][1], True, ev.obslot_n)
+    feed(ev, "obslot: x src=none\n", line(window="refused:apple-entries", verdict="refused"))
+    assert "compare failed" in X.end_problem(False, ev.shadow_n, ev.seen["shadow-bad"][1], True, ev.obslot_n)
 
 
 def test_without_the_flag_a_silent_console_is_not_a_problem():

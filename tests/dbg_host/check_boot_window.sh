@@ -1,8 +1,9 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
-# uefi_launch.c must see the vANS window and the ESP GUID configuration the way the firmware does: with NVME_MED, BOOT_HAVE_WINDOW is true (the boot
-# target INTERNAL is not silently downgraded to AUTO), without NVME_MED it is false, and an unattended boot refuses without it (-3).
+# uefi_launch.c must see the window capability the way the firmware does: with NVME_MED, BOOT_CAN_WINDOW is true (the boot target INTERNAL is not
+# silently downgraded to AUTO before the window is decided), without NVME_MED or ANS_NATIVE it is false, and an unattended boot refuses without it (-3).
+# Whether a boot HAS a window is decided at run time from the slot; nothing about the disk is compiled in.
 # Host tests of boot_layout_target pass the flag in and cannot see this. Usage: check_boot_window.sh [uefi_launch.c path]
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -20,12 +21,12 @@ else
     src=$tmp/openboot/src/uefi_launch.c
     root_src=$tmp/openboot/src
 fi
-macro() { # $@ extra cc flags: the BOOT_HAVE_WINDOW value
-    "$cc" -E -dM "$@" -I"${root_src:-$root/openboot/src}" -I"$root/include" "$src" 2>/dev/null | sed -n 's/^#define BOOT_HAVE_WINDOW //p'
+macro() { # $@ extra cc flags: the BOOT_CAN_WINDOW value
+    "$cc" -E -dM "$@" -I"${root_src:-$root/openboot/src}" -I"$root/include" "$src" 2>/dev/null | sed -n 's/^#define BOOT_CAN_WINDOW //p'
 }
 got=$(macro -DNVME_MED)
-[ "$got" = true ] || { echo "check_boot_window: FAIL with NVME_MED the unit sees BOOT_HAVE_WINDOW='$got', not true (nvme_window_cfg.h not included?)"; exit 1; }
+[ "$got" = true ] || { echo "check_boot_window: FAIL with NVME_MED the unit sees BOOT_CAN_WINDOW='$got', not true"; exit 1; }
 got=$(macro)
-[ "$got" = false ] || { echo "check_boot_window: FAIL without NVME_MED the unit sees BOOT_HAVE_WINDOW='$got', not false"; exit 1; }
-grep -q 'if (!BOOT_HAVE_WINDOW)' "$src" || { echo "check_boot_window: FAIL uefi_autoboot does not refuse without the window"; exit 1; }
+[ "$got" = false ] || { echo "check_boot_window: FAIL without NVME_MED the unit sees BOOT_CAN_WINDOW='$got', not false"; exit 1; }
+grep -q 'if (!BOOT_CAN_WINDOW)' "$src" || { echo "check_boot_window: FAIL uefi_autoboot does not refuse without the window"; exit 1; }
 echo "check_boot_window: PASS"

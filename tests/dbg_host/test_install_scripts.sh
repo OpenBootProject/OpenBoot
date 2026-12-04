@@ -12,14 +12,14 @@ PROXY_SIZE=5046272
 
 # stubs: bputil prints $BPUTIL_FILE; kmutil leaves a marker; shasum is sha256sum in shasum's format
 mkdir -p "$tmp/bin" "$tmp/vol"
-printf '#!/bin/sh\ncat "$BPUTIL_FILE"\n' > "$tmp/bin/bputil"
+printf '#!/bin/sh\necho "bputil $*" >> "$BPUTIL_LOG"\ncat "$BPUTIL_FILE"\n' > "$tmp/bin/bputil"
 printf '#!/bin/sh\necho called > "%s/kmutil.called"\n' "$tmp" > "$tmp/bin/kmutil"
 printf '#!/bin/sh\nshift 2\nsha256sum "$@"\n' > "$tmp/bin/shasum"
 chmod +x "$tmp/bin/"*
 printf 'OS Pairing Status : Paired\nBoot Environment : one true recoveryOS (1TR)\ncoih: 9850DE89\n' > "$tmp/bp_good"
 printf 'OS Pairing Status : Paired\nBoot Environment : recoveryOS\n' > "$tmp/bp_notr"
 printf 'OS Pairing Status : Not Paired\nBoot Environment : one true recoveryOS (1TR)\n' > "$tmp/bp_unpaired"
-export OB_DRYRUN=1 OB_VOLUME="$tmp/vol" PATH="$tmp/bin:$PATH" OB_VGID=2F000001-0000-4000-8000-AF000000001C
+export BPUTIL_LOG=$tmp/bputil.log OB_DRYRUN=1 OB_VOLUME="$tmp/vol" PATH="$tmp/bin:$PATH" OB_VGID=2F000001-0000-4000-8000-AF000000001C
 
 head -c 1024 /dev/urandom > "$tmp/obj.bin"
 sum=$(sha256sum "$tmp/obj.bin" | cut -d' ' -f1)
@@ -33,7 +33,7 @@ BPUTIL_FILE=$tmp/bp_unpaired sh "$kit/install-object.sh" "$tmp/obj.bin" "$sum" <
 [ $st -eq 2 ] && grep -qx 'REFUSED: not 1TR or not paired' "$tmp/out" || fail "not paired: status $st"
 # volume missing
 BPUTIL_FILE=$tmp/bp_good OB_VOLUME="$tmp/none" sh "$kit/install-object.sh" "$tmp/obj.bin" "$sum" < /dev/null > "$tmp/out" 2>&1; st=$?
-[ $st -eq 2 ] && grep -qx 'REFUSED: m1n1boot is not mounted' "$tmp/out" || fail "no volume: status $st"
+[ $st -eq 2 ] && grep -q '^REFUSED: the volume of group .* is not mounted' "$tmp/out" || fail "no volume: status $st"
 # wrong sha
 zeros=0000000000000000000000000000000000000000000000000000000000000000
 BPUTIL_FILE=$tmp/bp_good sh "$kit/install-object.sh" "$tmp/obj.bin" $zeros < /dev/null > "$tmp/out" 2>&1; st=$?
@@ -57,6 +57,31 @@ BPUTIL_FILE=$tmp/bp_good sh "$kit/install-object.sh" "$tmp/obj.bin" "$(echo "$su
 printf 'OS Pairing Status : Paired\nBoot Environment : one true recoveryOS (1TR)\n' > "$tmp/bp_nocoih"
 BPUTIL_FILE=$tmp/bp_nocoih sh "$kit/install-object.sh" "$tmp/obj.bin" "$sum" < "$tmp/enter" > "$tmp/out" 2>&1; st=$?
 [ $st -eq 0 ] && grep -q 'no coih line' "$tmp/out" || fail "no coih line: status $st: $(cat "$tmp/out")"
+# the volume group comes from the object's install slot; OB_VGID may only repeat it; a volume is found by its group
+SLOT_OFF=41664512
+mkslotobj() { # file vgid-bytes-hex: an object whose layout-3 slot holds OBSLOT01 and that vgid (mixed-endian, as the GPT keeps it)
+    head -c $((SLOT_OFF + 4096)) /dev/zero > "$1"
+    printf 'OBSLOT01' | dd of="$1" bs=1 seek=$SLOT_OFF conv=notrunc 2>/dev/null
+    printf "$(echo "$2" | sed 's/../\\x&/g')" | dd of="$1" bs=1 seek=$((SLOT_OFF + 36)) conv=notrunc 2>/dev/null
+}
+mkslotobj "$tmp/slot.bin" 785a5a5a5a5a5a4a9a5a5a5a5a5a5a5a   # the group 5A5A5A78-5A5A-4A5A-9A5A-5A5A5A5A5A5A
+ssum=$(sha256sum "$tmp/slot.bin" | cut -d' ' -f1)
+: > "$BPUTIL_LOG"
+( unset OB_VGID; BPUTIL_FILE=$tmp/bp_good sh "$kit/install-object.sh" "$tmp/slot.bin" "$ssum" < "$tmp/enter" > "$tmp/out" 2>&1 ) || fail "slot object: $(cat "$tmp/out")"
+grep -q 'bputil -d -v 5A5A5A78-5A5A-4A5A-9A5A-5A5A5A5A5A5A' "$BPUTIL_LOG" || fail "the vgid was not read from the slot: $(cat "$BPUTIL_LOG")"
+( OB_VGID=11111111-2222-3333-4444-555555555555 BPUTIL_FILE=$tmp/bp_good sh "$kit/install-object.sh" "$tmp/slot.bin" "$ssum" < "$tmp/enter" > "$tmp/out" 2>&1 ); st=$?
+[ $st -eq 64 ] && grep -q "REFUSED: OB_VGID is not the volume group" "$tmp/out" || fail "OB_VGID against the slot: status $st"
+( unset OB_VGID; BPUTIL_FILE=$tmp/bp_good sh "$kit/install-object.sh" "$tmp/obj.bin" "$sum" < "$tmp/enter" > "$tmp/out" 2>&1 ); st=$?
+[ $st -eq 64 ] && grep -q "no filled install slot" "$tmp/out" || fail "no slot, no OB_VGID: status $st"
+# the volume of the group: stub diskutil lists the group id of each mounted system volume (a /Volumes directory is the test's own)
+mkdir -p "$tmp/Volumes/A/System/Library" "$tmp/Volumes/B/System/Library"
+printf '#!/bin/sh\nvol=$3\ncase "$vol" in */A) echo "<dict><key>APFSVolumeGroupID</key><string>5A5A5A78-5A5A-4A5A-9A5A-5A5A5A5A5A5A</string></dict>" ;; *) echo "<dict><key>APFSVolumeGroupID</key><string>OTHER</string></dict>" ;; esac\n' > "$tmp/bin/diskutil"; chmod +x "$tmp/bin/diskutil"
+sed "s|/Volumes/\*|$tmp/Volumes/*|" "$kit/install-object.sh" > "$tmp/io-vol.sh"
+( unset OB_VGID OB_VOLUME; BPUTIL_FILE=$tmp/bp_good sh "$tmp/io-vol.sh" "$tmp/slot.bin" "$ssum" < "$tmp/enter" > "$tmp/out" 2>&1 ) || fail "volume by group: $(cat "$tmp/out")"
+grep -q "kmutil configure-boot .* -v $tmp/Volumes/A\$" "$tmp/out" || fail "the volume of the group was not chosen: $(cat "$tmp/out")"
+rm -rf "$tmp/Volumes/A"
+( unset OB_VGID OB_VOLUME; BPUTIL_FILE=$tmp/bp_good sh "$tmp/io-vol.sh" "$tmp/slot.bin" "$ssum" < "$tmp/enter" > "$tmp/out" 2>&1 ); st=$?
+[ $st -eq 2 ] && grep -q "is not mounted" "$tmp/out" || fail "no volume of the group mounted: status $st"
 # all good: the line is printed, Enter is awaited, kmutil is not run, the coih line follows
 echo > "$tmp/enter"
 BPUTIL_FILE=$tmp/bp_good sh "$kit/install-object.sh" "$tmp/obj.bin" "$sum" < "$tmp/enter" > "$tmp/out" 2>&1; st=$?

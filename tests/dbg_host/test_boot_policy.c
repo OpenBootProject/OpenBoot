@@ -115,6 +115,13 @@ TEST(default_macos_autoboots_the_macos_entry) {
     CHECK_EQ(o.entry, OBE_MACOS);
 }
 
+TEST(default_internal_autoboots_the_internal_windows) {
+    run(B(.set = S(.default_internal = 1, .default_esp = {0}), .default_kind = OBE_WIN_ESP, .macos_write_ok = 0));
+    CHECK_EQ(o.action, BOOT_AUTOBOOT);
+    CHECK_EQ(o.entry, OBE_WIN_ESP);
+    CHECK_EQ(o.target, OPENBOOT_BOOT_TARGET_INTERNAL);
+}
+
 /* I3: the macOS default is an unattended bank write (the count and alt-boot-volume): an image with settings writes compiled out goes to the menu */
 TEST(default_macos_in_a_no_write_image_is_menu) {
     run(B(.set = S(.default_macos = 1, .default_esp = {0}), .default_kind = OBE_MACOS, .macos_write_ok = 0));

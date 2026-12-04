@@ -160,50 +160,12 @@ ob-timeout=
 ob-lastfail='
 [ $rc -eq 0 ] && [ "$out" = "$want" ] || fail "show lower-case/tabless/backslash rc=$rc: $out"
 
-# set default internal: partition lists
-mk_info() { # id content uuid internal(true|false)
-  printf '<?xml version="1.0"?>\n<plist version="1.0">\n<dict>\n\t<key>Content</key>\n\t<string>%s</string>\n\t<key>DeviceIdentifier</key>\n\t<string>%s</string>\n\t<key>DiskUUID</key>\n\t<string>%s</string>\n\t<key>Internal</key>\n\t<%s/>\n</dict>\n</plist>\n' "$2" "$1" "$3" "$4" > "$STUB_DISK/$1.plist"
-}
-mk_list() { # ids...
-  { printf '<?xml version="1.0"?>\n<plist version="1.0">\n<dict>\n\t<key>AllDisks</key>\n\t<array>\n\t\t<string>disk0</string>\n'
-    for i in "$@"; do printf '\t\t<string>%s</string>\n' "$i"; done
-    printf '\t</array>\n</dict>\n</plist>\n'; } > "$STUB_DISK/list.plist"
-}
-OTHER=BAB9289A-A74D-4F42-BD34-5A878BC9F59F
-mk_list disk0s1 disk0s2 disk0s3
-mk_info disk0s1 Apple_APFS_ISC 1308DB47-05B0-4C81-AC52-0000000000AA true
-mk_info disk0s2 EFI "$ESP" true
-mk_info disk0s3 Microsoft_Basic_Data EC97BBA7-1960-41A8-99DF-06694926396F true
-# the partition list is read, not guessed: the nvram -p stub still has the reset fixture, irrelevant here
-run sh "$OBN" set default internal
-[ $rc -eq 0 ] && [ "$(count "nvram $GUID:ob-default=esp:$ESP")" -eq 1 ] || fail "internal one candidate rc=$rc: $out"
-
-# two EFI candidates with the window's GUID: refused, nvram never called with a write
-mk_list disk0s1 disk0s2 disk0s3 disk0s4
-mk_info disk0s4 EFI "$ESP" true
-run sh "$OBN" set default internal
-[ $rc -eq 1 ] && ! grep -q '^nvram [^-]' "$STUB_LOG" && ! grep -q '^nvram -d' "$STUB_LOG" || fail "internal two candidates rc=$rc: $(cat "$STUB_LOG")"
-# none: the window's GUID is on a non-EFI partition, or on an external disk, or absent
-mk_list disk0s1 disk0s2
-mk_info disk0s2 Microsoft_Basic_Data "$ESP" true
-run sh "$OBN" set default internal
-[ $rc -eq 1 ] && ! grep -q '^nvram [^-]' "$STUB_LOG" || fail "internal not EFI rc=$rc"
-mk_info disk0s2 EFI "$ESP" false
-run sh "$OBN" set default internal
-[ $rc -eq 1 ] && ! grep -q '^nvram [^-]' "$STUB_LOG" || fail "internal external disk rc=$rc"
-mk_info disk0s2 EFI "$OTHER" true
-run sh "$OBN" set default internal
-[ $rc -eq 1 ] && ! grep -q '^nvram [^-]' "$STUB_LOG" || fail "internal other GUID rc=$rc"
-
-# review I1: a real list plist names a partition in AllDisks and again under AllDisksAndPartitions/Partitions: still one partition
-{ printf '<?xml version="1.0"?>\n<plist version="1.0">\n<dict>\n\t<key>AllDisks</key>\n\t<array>\n\t\t<string>disk0</string>\n\t\t<string>disk0s1</string>\n\t\t<string>disk0s2</string>\n\t\t<string>disk0s3</string>\n\t</array>\n'
-  printf '\t<key>AllDisksAndPartitions</key>\n\t<array>\n\t\t<dict>\n\t\t\t<key>DeviceIdentifier</key>\n\t\t\t<string>disk0</string>\n\t\t\t<key>Partitions</key>\n\t\t\t<array>\n'
-  for i in disk0s1 disk0s2 disk0s3; do printf '\t\t\t\t<dict>\n\t\t\t\t\t<key>DeviceIdentifier</key>\n\t\t\t\t\t<string>%s</string>\n\t\t\t\t</dict>\n' "$i"; done
-  printf '\t\t\t</array>\n\t\t</dict>\n\t</array>\n</dict>\n</plist>\n'; } > "$STUB_DISK/list.plist"
-mk_info disk0s2 EFI "$ESP" true
+# set default internal: the firmware finds the ESP inside the slot's window at boot; the helper names no disk, reads no partition list and writes only ob-default=internal
 printf '%s\t%s\n' "$GUID:ob-autoboot" "1" > "$STUB_NVRAM_P"
 run sh "$OBN" set default internal
-[ $rc -eq 0 ] && [ "$(count "nvram $GUID:ob-default=esp:$ESP")" -eq 1 ] || fail "internal with repeated ids rc=$rc: $out"
+[ $rc -eq 0 ] && [ "$(count "nvram $GUID:ob-default=internal")" -eq 1 ] || fail "set default internal rc=$rc: $out"
+! grep -q 'diskutil' "$STUB_LOG" || fail "set default internal read the partition list: $(cat "$STUB_LOG")"
+grep -q 'OB_WIN_ESP_GUID\|diskutil' "$OBN" && fail "obnvram still carries a window ESP constant or reads the partition list"
 
 # apple-accept: show and clear touch only ob-apple-accept of our GUID
 ACC=4F4241434331$(printf '%0*d' 96 0)
@@ -231,7 +193,7 @@ run sh "$OBN" set apple-accept "$ACC"
 # nothing in this whole run named an Apple variable or a name without ob-: every nvram write/delete argument is GUID:ob-*
 # (the log of the last run alone is not enough, so replay every kind once more into one log)
 : > "$T/all"
-for a in "set autoboot on" "set autoboot off" "set timeout 7" "set default macos" "set default $ESP" "clear-fail" "clear apple-accept" "show apple-accept" "reset" "show"; do
+for a in "set autoboot on" "set autoboot off" "set timeout 7" "set default macos" "set default internal" "set default $ESP" "clear-fail" "clear apple-accept" "show apple-accept" "reset" "show"; do
   # shellcheck disable=SC2086
   run sh "$OBN" $a; cat "$STUB_LOG" >> "$T/all"
 done
@@ -239,10 +201,8 @@ if grep -E '^(sudo )?nvram ' "$T/all" | grep -v -E '^(sudo )?nvram -p$' | grep -
 grep -q -E 'boot-volume|boot-args|alt-boot-volume' "$T/all" && fail "a call named an Apple variable"
 grep -q -i -E 'nvram -c|nvram -r|nvram -f' "$T/all" && fail "a bulk nvram option was used"
 
-# the helper's constants are the firmware's: the GUID of ob_settings.h and the window ESP of nvme_window_cfg.h
+# the helper's constant is the firmware's: the GUID of ob_settings.h
 grep -q "OB_NV_GUID_TEXT \"$GUID\"" "$SRC/ob_settings.h" && grep -q "^OB_NV_GUID=$GUID\$" "$OBN" || fail "OB_NV_GUID differs from ob_settings.h"
-cfg=$(grep -B1 'define NVME_WINDOW_ESP_GUID' "$SRC/nvme_window_cfg.h" | head -1 | sed -n 's|^/\* \([0-9a-f-]*\) \*/$|\1|p' | tr a-f A-F)
-[ "$cfg" = "$ESP" ] && grep -q "^OB_WIN_ESP_GUID=$ESP\$" "$OBN" || fail "OB_WIN_ESP_GUID differs from nvme_window_cfg.h ($cfg)"
 
 # POSIX sh: no bashisms (checkbashisms when installed) and it parses under dash
 [ -x "$OBN" ] || fail "obnvram not executable"

@@ -240,6 +240,19 @@ TEST(default_macos)
     CHECK(s.default_macos);
 }
 
+TEST(default_internal)
+{
+    parse1(OB, "ob-default", "internal");
+    CHECK_EQ(s.state[OBV_DEFAULT], OBVS_OK);
+    CHECK(s.has_default && s.default_internal && !s.default_macos);
+    CHECK(!s.default_esp[0] && !s.default_loader_len);
+    parse1(OB, "ob-default", "internalx"); /* not a value of ours */
+    CHECK_EQ(s.state[OBV_DEFAULT], OBVS_BAD);
+    CHECK(!s.default_internal);
+    parse1(OB, "ob-default", "macos");
+    CHECK(s.default_macos && !s.default_internal);
+}
+
 TEST(raw_is_the_value_as_found)
 {
     parse1(OB, "ob-autoboot", "yes");
@@ -359,6 +372,10 @@ TEST(canonical_values)
     w.default_macos = true;
     CHECK_EQ(ob_settings_value(&w, OBV_DEFAULT, o, sizeof o), 5);
     CHECK_STR(o, "macos");
+    w.default_macos = false;
+    w.default_internal = true;
+    CHECK_EQ(ob_settings_value(&w, OBV_DEFAULT, o, sizeof o), 8);
+    CHECK_STR(o, "internal");
 }
 
 TEST(canonical_value_never_writes_what_the_parser_refuses)

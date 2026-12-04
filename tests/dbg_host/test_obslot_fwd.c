@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
-/* obslot_boot.c: where the boot's slot comes from (measured, parent, none), the forward record, the shadow line and the dual decision.
+/* obslot_boot.c: where the boot's slot comes from (measured, parent, none), the forward record, the window line and the window decision (derive_window of the slot, nothing else).
  * The slot bytes are packed here from the derive fixture's slot, independently of obslot.c's parser (offsets from obslot.h's table). */
 #include "derive_fx.h"
 #include "lifeline_gpt.h"
@@ -155,7 +155,7 @@ TEST(fwd_measured_slot_vgid_from_chosen)
 {
     u8 other[16];
     char t[256];
-    struct obslot_shadow sh;
+    struct obslot_window sh;
     enum obslot_src src;
     const struct obslot_view *v;
 
@@ -170,15 +170,15 @@ TEST(fwd_measured_slot_vgid_from_chosen)
     describe(t, sizeof t);
     CHECK(has(t, "src=measured") && has(t, "vgid=DIFFERS"));
     v = obslot_boot_shadow_view(&src);
-    obslot_shadow_eval(&sh, 0, "", &(struct med_window){.first = c.s.area_first, .last = c.s.area_last, .enabled = true}, NULL, false, v, src, &c.v, &c.g, other);
-    CHECK_STR(sh.newr.why, "slot-vgid");
-    CHECK_STR(sh.verdict, "new-refused");
+    obslot_window_eval(&sh, v, src, &c.v, &c.g, other);
+    CHECK_STR(sh.res.why, "slot-vgid");
+    CHECK_STR(sh.verdict, "refused");
 }
 
 TEST(fwd_unknown_chosen_vgid_is_reported_and_derive_refuses)
 {
     char t[256];
-    struct obslot_shadow sh;
+    struct obslot_window sh;
     enum obslot_src src;
     const struct obslot_view *v;
 
@@ -187,8 +187,8 @@ TEST(fwd_unknown_chosen_vgid_is_reported_and_derive_refuses)
     describe(t, sizeof t);
     CHECK(has(t, "vgid=unknown"));
     v = obslot_boot_shadow_view(&src);
-    obslot_shadow_eval(&sh, 0, "", &(struct med_window){.first = c.s.area_first, .last = c.s.area_last, .enabled = true}, NULL, false, v, src, &c.v, &c.g, NULL);
-    CHECK(sh.newr.rc != 0);
+    obslot_window_eval(&sh, v, src, &c.v, &c.g, NULL);
+    CHECK(sh.res.rc != 0);
 }
 
 TEST(fwd_init_twice_ignored)
@@ -279,9 +279,9 @@ TEST(fwd_child_slot_ignored_even_when_the_parent_has_another)
 }
 #endif
 
-TEST(fwd_shadow_slot_not_latched_and_not_forwarded)
+TEST(fwd_sideload_shadow_slot_not_latched_and_not_forwarded)
 {
-    struct obslot_shadow sh;
+    struct obslot_window sh;
     struct med_window w, w2;
     char why[64];
     enum obslot_src src;
@@ -292,12 +292,12 @@ TEST(fwd_shadow_slot_not_latched_and_not_forwarded)
     CHECK_EQ(obslot_boot_forward(fwdbuf, sizeof fwdbuf, rec), 0); /* not forwarded */
     CHECK(obslot_fwd_decode(rec, &(struct obslot_fwd){0}) == false);
     v = obslot_boot_shadow_view(&src);
-    obslot_shadow_eval(&sh, 0, "", &(struct med_window){.first = c.s.area_first, .last = c.s.area_last, .enabled = true}, &(struct med_window){.first = c.s.log_first, .last = c.s.log_last, .enabled = true}, true, v, src, &c.v, &c.g, c.vgid);
-    CHECK_STR(sh.verdict, "agree"); /* the shadow print uses it */
+    obslot_window_eval(&sh, v, src, &c.v, &c.g, c.vgid);
+    CHECK_STR(sh.verdict, "ok"); /* the printed line uses it */
     CHECK_EQ(sh.src, OBSLOT_SRC_SIDELOAD_SHADOW);
-    CHECK(!obslot_dual_decide(&sh, &w, &w2, why, sizeof why)); /* ...and nothing opens from it */
+    CHECK(!obslot_window_decide(&sh, &w, &w2, why, sizeof why)); /* ...and nothing opens from it */
     CHECK(!w.enabled && !w2.enabled);
-    CHECK(has(why, "new=not-authoritative"));
+    CHECK_STR(why, "refused not-authoritative");
     CHECK(!nvme_wlatch_is_set());
 }
 
@@ -421,7 +421,7 @@ TEST(fwd_vgid_text_matches_the_installer_byte_order)
     CHECK_MEM(g, want, 16);
 }
 
-/* ---- the shadow line ---- */
+/* ---- the window line ---- */
 
 static struct med_window W(u64 f, u64 l)
 {
@@ -429,78 +429,51 @@ static struct med_window W(u64 f, u64 l)
     return w;
 }
 
-static void eval(struct obslot_shadow *sh, int old_rc, const char *old_why, const struct med_window *ow, const struct med_window *ow2, bool has2)
+static void eval(struct obslot_window *sh)
 {
     enum obslot_src src;
     const struct obslot_view *v = obslot_boot_shadow_view(&src);
 
-    obslot_shadow_eval(sh, old_rc, old_why, ow, ow2, has2, v, src, &c.v, &c.g, c.vgid);
+    obslot_window_eval(sh, v, src, &c.v, &c.g, c.vgid);
 }
 
-TEST(fwd_shadow_agrees_on_the_owner_layout)
+TEST(fwd_window_on_the_owner_layout)
 {
-    struct obslot_shadow sh;
+    struct obslot_window sh;
     struct med_window a = W(c.s.area_first, c.s.area_last), b = W(c.s.log_first, c.s.log_last);
     char line[200], want[200];
 
     fresh();
     init(false, own, NULL, NULL, c.vgid);
-    eval(&sh, 0, "", &a, &b, true);
-    CHECK_STR(sh.verdict, "agree");
-    obslot_shadow_format(line, sizeof line, &sh, "ans-native");
-    snprintf(want, sizeof want, "shadow: window old=%lu-%lu+%lu-%lu new=%lu-%lu+%lu-%lu verdict=agree src=measured path=ans-native\n", a.first, a.last, b.first, b.last,
-             a.first, a.last, b.first, b.last);
+    eval(&sh);
+    CHECK_STR(sh.verdict, "ok");
+    CHECK(sh.res.has2 && sh.res.first2 == b.first && sh.res.last2 == b.last);
+    CHECK_EQ(derive_window(&c.s, &c.v, &c.g, c.vgid, &c.w, &c.w2, c.esp, &c.why), 0);
+    CHECK(c.esp[15] != 0);
+    CHECK_MEM(sh.res.esp, c.esp, 16); /* the ESP derive_window found inside the area */
+    obslot_window_format(line, sizeof line, &sh, "ans-native");
+    snprintf(want, sizeof want, "slot: window=%lu-%lu+%lu-%lu verdict=ok src=measured path=ans-native\n", a.first, a.last, b.first, b.last);
     CHECK_STR(line, want);
 }
 
-TEST(fwd_shadow_mediator_has_no_second_window_so_it_is_not_judged)
+TEST(fwd_window_slot_empty_is_a_verdict_of_its_own)
 {
-    struct obslot_shadow sh;
-    struct med_window a = W(c.s.area_first, c.s.area_last);
-
-    fresh();
-    init(false, own, NULL, NULL, c.vgid);
-    eval(&sh, 0, "", &a, NULL, false);
-    CHECK_STR(sh.verdict, "agree"); /* the slot names an OBLLLOG window the old mediator path never had */
-    CHECK(sh.newr.has2 && !sh.oldr.has2);
-}
-
-TEST(fwd_shadow_disagrees_when_the_windows_differ)
-{
-    struct obslot_shadow sh;
-    struct med_window a = W(c.s.area_first + 1, c.s.area_last), b = W(c.s.log_first, c.s.log_last), b2 = W(c.s.log_first, c.s.log_last - 1);
-
-    fresh();
-    init(false, own, NULL, NULL, c.vgid);
-    eval(&sh, 0, "", &a, &b, true);
-    CHECK_STR(sh.verdict, "disagree");
-    a.first = c.s.area_first;
-    eval(&sh, 0, "", &a, &b2, true); /* the second window differs */
-    CHECK_STR(sh.verdict, "disagree");
-    eval(&sh, 0, "", &a, NULL, true); /* the old path has a second window concept and none here */
-    CHECK_STR(sh.verdict, "disagree");
-}
-
-TEST(fwd_shadow_slot_empty_is_a_verdict_of_its_own)
-{
-    struct obslot_shadow sh;
-    struct med_window a = W(1, 2);
+    struct obslot_window sh;
     char line[200];
 
     fresh();
     memset(own, 0, sizeof own);
     init(false, own, NULL, NULL, c.vgid);
-    eval(&sh, 0, "", &a, NULL, false);
+    eval(&sh);
     CHECK_STR(sh.verdict, "slot-empty");
     CHECK_EQ(sh.src, OBSLOT_SRC_NONE);
-    obslot_shadow_format(line, sizeof line, &sh, "nvme-med");
-    CHECK_STR(line, "shadow: window old=1-2 new=refused:slot-empty verdict=slot-empty src=none path=nvme-med\n");
+    obslot_window_format(line, sizeof line, &sh, "nvme-med");
+    CHECK_STR(line, "slot: window=refused:slot-empty verdict=slot-empty src=none path=nvme-med\n");
 }
 
-TEST(fwd_shadow_readonly_slot)
+TEST(fwd_window_readonly_slot)
 {
-    struct obslot_shadow sh;
-    struct med_window a = W(c.s.area_first, c.s.area_last);
+    struct obslot_window sh;
 
     fresh();
     c.s.mode = OBSLOT_MODE_READONLY;
@@ -508,103 +481,62 @@ TEST(fwd_shadow_readonly_slot)
     c.s.log_first = c.s.log_last = 0;
     pack(&c.s, own);
     init(false, own, NULL, NULL, c.vgid);
-    eval(&sh, 0, "", &a, NULL, false);
+    eval(&sh);
     CHECK_STR(sh.verdict, "slot-readonly");
 }
 
-TEST(fwd_shadow_refusals_of_either_side)
+TEST(fwd_window_refused_when_the_live_gpt_changed)
 {
-    struct obslot_shadow sh;
-    struct med_window a = W(c.s.area_first, c.s.area_last);
+    struct obslot_window sh;
     char line[200];
 
     fresh();
     init(false, own, NULL, NULL, c.vgid);
-    eval(&sh, -1, "no-gpt", NULL, NULL, false);
-    CHECK_STR(sh.verdict, "old-refused");
-    obslot_shadow_format(line, sizeof line, &sh, "nvme-med");
-    CHECK(has(line, "old=refused:no-gpt new=") && has(line, "verdict=old-refused"));
-    /* the live GPT changed under the slot: the new side refuses, the old accepts */
+    /* the live GPT changed under the slot */
     st64(E(&c, 3) + 40, NSZE - 6 - 0x2000); /* macOS shrinks the Recovery entry */
     reread(&c, true);
-    eval(&sh, 0, "", &a, NULL, false);
-    CHECK_STR(sh.verdict, "new-refused");
-    CHECK_STR(sh.newr.why, "apple-entries");
-    eval(&sh, -1, "apple-digest", NULL, NULL, false);
-    CHECK_STR(sh.verdict, "both-refused");
+    eval(&sh);
+    CHECK_STR(sh.verdict, "refused");
+    CHECK_STR(sh.res.why, "apple-entries");
+    obslot_window_format(line, sizeof line, &sh, "nvme-med");
+    CHECK(has(line, "window=refused:apple-entries verdict=refused"));
 }
 
-TEST(fwd_shadow_no_view_refuses_cleanly)
+TEST(fwd_window_no_view_refuses_cleanly)
 {
-    struct obslot_shadow sh;
-    struct med_window a = W(1, 2);
+    struct obslot_window sh;
 
     fresh();
     init(false, own, NULL, NULL, c.vgid);
-    obslot_shadow_eval(&sh, 0, "", &a, NULL, false, obslot_boot_get(), OBSLOT_SRC_MEASURED, NULL, &c.g, c.vgid);
-    CHECK(sh.newr.rc != 0);
-    CHECK_STR(sh.newr.why, "gpt-geometry");
+    obslot_window_eval(&sh, obslot_boot_get(), OBSLOT_SRC_MEASURED, NULL, &c.g, c.vgid);
+    CHECK(sh.res.rc != 0);
+    CHECK_STR(sh.res.why, "gpt-geometry");
 }
 
-/* ---- dual and the latch ---- */
+/* ---- the decision and the latch ---- */
 
-TEST(dual_agree_opens)
+TEST(window_slot_opens_and_latches)
 {
-    struct obslot_shadow sh;
+    struct obslot_window sh;
     struct med_window a = W(c.s.area_first, c.s.area_last), b = W(c.s.log_first, c.s.log_last), w, w2;
     char why[64], line[200];
 
     fresh();
     init(false, own, NULL, NULL, c.vgid);
-    eval(&sh, 0, "", &a, &b, true);
-    CHECK(obslot_dual_decide(&sh, &w, &w2, why, sizeof why));
+    eval(&sh);
+    CHECK(obslot_window_decide(&sh, &w, &w2, why, sizeof why));
     CHECK(w.enabled && w.first == a.first && w.last == a.last && w2.enabled && w2.first == b.first);
     obslot_boot_latch(&w, &w2);
     CHECK(nvme_wlatch_is_set());
     CHECK(nvme_wlatch_allows(false, NVME_WLATCH_OP_WRITE, 1, a.first, 8));
     CHECK(!nvme_wlatch_allows(false, NVME_WLATCH_OP_WRITE, 1, a.last + 1, 1) || (a.last + 1 >= b.first));
-    obslot_dual_format(line, sizeof line, &sh, true);
-    CHECK(has(line, "nvme: dual old=ok new=ok window="));
+    obslot_window_banner(line, sizeof line, &sh, true);
+    CHECK(has(line, "nvme: slot window=") && !has(line, "refused"));
 }
 
-TEST(dual_differ_refuses)
+TEST(window_refused_gives_nothing_and_latches_empty)
 {
-    struct obslot_shadow sh;
-    struct med_window a = W(c.s.area_first + 1, c.s.area_last), w, w2;
-    char why[64], line[200];
-
-    fresh();
-    init(false, own, NULL, NULL, c.vgid);
-    eval(&sh, 0, "", &a, NULL, false);
-    CHECK(!obslot_dual_decide(&sh, &w, &w2, why, sizeof why));
-    CHECK(has(why, "DIFFER old=") && !w.enabled);
-    obslot_boot_latch(&w, &w2);
-    CHECK(!nvme_wlatch_allows(false, NVME_WLATCH_OP_WRITE, 1, c.s.area_first + 5, 1));
-    obslot_dual_format(line, sizeof line, &sh, false);
-    CHECK_STR(line, "nvme: dual old=ok new=ok window=refused\n");
-}
-
-TEST(dual_old_refused_refuses)
-{
-    struct obslot_shadow sh;
-    struct med_window a = W(c.s.area_first, c.s.area_last), w, w2;
-    char why[64], line[200];
-
-    fresh();
-    init(false, own, NULL, NULL, c.vgid);
-    eval(&sh, -1, "no-gpt", NULL, NULL, false);
-    CHECK(!obslot_dual_decide(&sh, &w, &w2, why, sizeof why));
-    CHECK_STR(why, "refused old=no-gpt|new=ok");
-    CHECK(!w.enabled && !w2.enabled);
-    obslot_boot_latch(&w, &w2);
-    CHECK(nvme_wlatch_is_set() && !nvme_wlatch_allows(false, NVME_WLATCH_OP_WRITE, 1, a.first, 1));
-    obslot_dual_format(line, sizeof line, &sh, false);
-    CHECK_STR(line, "nvme: dual old=no-gpt new=ok window=refused\n");
-}
-
-TEST(dual_new_refused_refuses)
-{
-    struct obslot_shadow sh;
+    struct obslot_window sh;
     struct med_window a = W(c.s.area_first, c.s.area_last), w, w2;
     char why[64], line[200];
 
@@ -612,49 +544,49 @@ TEST(dual_new_refused_refuses)
     init(false, own, NULL, NULL, c.vgid);
     st64(E(&c, 3) + 40, NSZE - 6 - 0x2000);
     reread(&c, true);
-    eval(&sh, 0, "", &a, NULL, false);
-    CHECK(!obslot_dual_decide(&sh, &w, &w2, why, sizeof why));
-    CHECK_STR(why, "refused old=ok|new=apple-entries");
+    eval(&sh);
+    CHECK(!obslot_window_decide(&sh, &w, &w2, why, sizeof why));
+    CHECK_STR(why, "refused apple-entries");
     CHECK(!w.enabled && !w2.enabled);
     obslot_boot_latch(&w, &w2);
     CHECK(nvme_wlatch_is_set() && !nvme_wlatch_allows(false, NVME_WLATCH_OP_WRITE, 1, a.first, 1));
-    obslot_dual_format(line, sizeof line, &sh, false);
-    CHECK_STR(line, "nvme: dual old=ok new=apple-entries window=refused\n");
+    obslot_window_banner(line, sizeof line, &sh, false);
+    CHECK_STR(line, "nvme: slot window=refused apple-entries\n");
 }
 
-TEST(fwd_dual_empty_slot_never_opens)
+TEST(window_empty_slot_never_opens)
 {
-    struct obslot_shadow sh;
-    struct med_window a = W(1, 2), w, w2;
+    struct obslot_window sh;
+    struct med_window w, w2;
     char why[64];
 
     fresh();
     memset(own, 0, sizeof own);
     init(false, own, NULL, NULL, c.vgid);
-    eval(&sh, 0, "", &a, NULL, false);
-    CHECK(!obslot_dual_decide(&sh, &w, &w2, why, sizeof why));
-    CHECK_STR(why, "refused old=ok|new=slot-empty");
+    eval(&sh);
+    CHECK(!obslot_window_decide(&sh, &w, &w2, why, sizeof why));
+    CHECK_STR(why, "refused slot-empty");
 }
 
 /* the controller's NN (3 on the Apple ANS) is not an input of the decision: only the bound namespace's identity is */
 TEST(fwd_controller_nn_is_not_a_condition)
 {
-    struct obslot_shadow sh;
-    struct med_window a = W(c.s.area_first, c.s.area_last), b = W(c.s.log_first, c.s.log_last), w, w2;
+    struct obslot_window sh;
+    struct med_window w, w2;
     char why[64];
 
     fresh();
     init(false, own, NULL, NULL, c.vgid);
     c.g.nn = 3;
-    eval(&sh, 0, "", &a, &b, true);
-    CHECK_STR(sh.newr.why, "");
-    CHECK(obslot_dual_decide(&sh, &w, &w2, why, sizeof why));
+    eval(&sh);
+    CHECK_STR(sh.res.why, "");
+    CHECK(obslot_window_decide(&sh, &w, &w2, why, sizeof why));
     fresh();
     init(false, own, NULL, NULL, c.vgid);
     c.g.nsid = 2; /* the namespace the identity was read from is not the bound one */
-    eval(&sh, 0, "", &a, &b, true);
-    CHECK_STR(sh.newr.why, "ns-id");
-    CHECK(!obslot_dual_decide(&sh, &w, &w2, why, sizeof why));
+    eval(&sh);
+    CHECK_STR(sh.res.why, "ns-id");
+    CHECK(!obslot_window_decide(&sh, &w, &w2, why, sizeof why));
 }
 
 /* ---- the accepted Apple-entry digest (ob-apple-accept) in the boot-time decision ---- */
@@ -674,7 +606,7 @@ static void apple_changed(u8 val[APPLE_ACCEPT_LEN])
 
 TEST(accept_stored_digest_opens_the_slot_window_on_the_next_boot)
 {
-    struct obslot_shadow sh;
+    struct obslot_window sh;
     struct med_window a = W(c.s.area_first, c.s.area_last), b = W(c.s.log_first, c.s.log_last), w, w2;
     u8 val[APPLE_ACCEPT_LEN];
     char why[64];
@@ -682,62 +614,50 @@ TEST(accept_stored_digest_opens_the_slot_window_on_the_next_boot)
     fresh();
     init(false, own, NULL, NULL, c.vgid);
     apple_changed(val);
-    eval(&sh, 0, "", &a, &b, true);
-    CHECK_STR(sh.newr.why, "apple-entries"); /* without the stored digest: refused, as before */
-    CHECK(!obslot_shadow_accept(&sh, obslot_boot_get(), &c.v, &c.g, c.vgid, NULL, 0));
-    CHECK(sh.newr.rc != 0 && !sh.accepted);
-    CHECK(obslot_shadow_accept(&sh, obslot_boot_get(), &c.v, &c.g, c.vgid, val, sizeof val));
-    CHECK(sh.accepted && sh.newr.rc == 0);
-    CHECK(sh.newr.first == a.first && sh.newr.last == a.last && sh.newr.has2 && sh.newr.first2 == b.first);
-    CHECK_STR(sh.verdict, "agree");
-    CHECK(obslot_dual_decide(&sh, &w, &w2, why, sizeof why)); /* the old check agrees on the window: it opens */
+    eval(&sh);
+    CHECK_STR(sh.res.why, "apple-entries"); /* without the stored digest: refused, as before */
+    CHECK(!obslot_window_accept(&sh, obslot_boot_get(), &c.v, &c.g, c.vgid, NULL, 0));
+    CHECK(sh.res.rc != 0 && !sh.accepted);
+    CHECK(obslot_window_accept(&sh, obslot_boot_get(), &c.v, &c.g, c.vgid, val, sizeof val));
+    CHECK(sh.accepted && sh.res.rc == 0);
+    CHECK(sh.res.first == a.first && sh.res.last == a.last && sh.res.has2 && sh.res.first2 == b.first);
+    CHECK_STR(sh.verdict, "ok");
+    CHECK(obslot_window_decide(&sh, &w, &w2, why, sizeof why)); /* the accepted live window opens */
     obslot_boot_latch(&w, &w2);
     CHECK(nvme_wlatch_allows(false, NVME_WLATCH_OP_WRITE, 1, a.first, 8));
 }
 
 TEST(accept_wrong_digest_or_install_id_or_set_refuses)
 {
-    struct obslot_shadow sh;
-    struct med_window a = W(c.s.area_first, c.s.area_last), b = W(c.s.log_first, c.s.log_last), w, w2;
+    struct obslot_window sh;
+    struct med_window w, w2;
     u8 val[APPLE_ACCEPT_LEN], bad[APPLE_ACCEPT_LEN];
     char why[64];
 
     fresh();
     init(false, own, NULL, NULL, c.vgid);
     apple_changed(val);
-    eval(&sh, 0, "", &a, &b, true);
+    eval(&sh);
     memcpy(bad, val, sizeof bad);
     bad[APPLE_ACCEPT_LEN - 1] ^= 1; /* a digest of another set */
-    CHECK(!obslot_shadow_accept(&sh, obslot_boot_get(), &c.v, &c.g, c.vgid, bad, sizeof bad));
+    CHECK(!obslot_window_accept(&sh, obslot_boot_get(), &c.v, &c.g, c.vgid, bad, sizeof bad));
     memcpy(bad, val, sizeof bad);
     bad[6] ^= 1; /* another install id */
-    CHECK(!obslot_shadow_accept(&sh, obslot_boot_get(), &c.v, &c.g, c.vgid, bad, sizeof bad));
-    CHECK(!obslot_shadow_accept(&sh, obslot_boot_get(), &c.v, &c.g, c.vgid, val, sizeof val - 1)); /* truncated */
-    CHECK(sh.newr.rc != 0 && !sh.accepted);
-    CHECK(!obslot_dual_decide(&sh, &w, &w2, why, sizeof why));
+    CHECK(!obslot_window_accept(&sh, obslot_boot_get(), &c.v, &c.g, c.vgid, bad, sizeof bad));
+    CHECK(!obslot_window_accept(&sh, obslot_boot_get(), &c.v, &c.g, c.vgid, val, sizeof val - 1)); /* truncated */
+    CHECK(sh.res.rc != 0 && !sh.accepted);
+    CHECK(!obslot_window_decide(&sh, &w, &w2, why, sizeof why));
     /* the digest of this set no longer matches once macOS changes the set again */
     st64(E(&c, 0) + 40, 0x500000);
     reread(&c, true);
-    eval(&sh, 0, "", &a, &b, true);
-    CHECK(!obslot_shadow_accept(&sh, obslot_boot_get(), &c.v, &c.g, c.vgid, val, sizeof val));
+    eval(&sh);
+    CHECK(!obslot_window_accept(&sh, obslot_boot_get(), &c.v, &c.g, c.vgid, val, sizeof val));
 }
 
-TEST(accept_never_overrides_geometry_or_the_old_check)
+TEST(accept_never_overrides_geometry_or_another_rule)
 {
-    struct obslot_shadow sh;
-    struct med_window a = W(c.s.area_first, c.s.area_last), b = W(c.s.log_first, c.s.log_last), w, w2;
+    struct obslot_window sh;
     u8 val[APPLE_ACCEPT_LEN];
-    char why[64];
-
-    /* the old check refuses: the accepted digest does not excuse it */
-    fresh();
-    init(false, own, NULL, NULL, c.vgid);
-    apple_changed(val);
-    eval(&sh, -1, "apple-entries", NULL, NULL, true);
-    CHECK(obslot_shadow_accept(&sh, obslot_boot_get(), &c.v, &c.g, c.vgid, val, sizeof val));
-    CHECK_STR(sh.verdict, "old-refused");
-    CHECK(!obslot_dual_decide(&sh, &w, &w2, why, sizeof why));
-    CHECK(has(why, "refused old=apple-entries"));
 
     /* a foreign entry inside the area: another rule fails on the live set, nothing is accepted */
     fresh();
@@ -745,31 +665,31 @@ TEST(accept_never_overrides_geometry_or_the_old_check)
     apple_changed(val);
     put(&c, 5, GFX_LINUX, "88888888-0000-0000-0000-000000000001", 0xA020100, 0xA02A0FF);
     reread(&c, true);
-    eval(&sh, 0, "", &a, &b, true);
-    CHECK(!obslot_shadow_accept(&sh, obslot_boot_get(), &c.v, &c.g, c.vgid, val, sizeof val));
+    eval(&sh);
+    CHECK(!obslot_window_accept(&sh, obslot_boot_get(), &c.v, &c.g, c.vgid, val, sizeof val));
     /* another disk size */
     fresh();
     init(false, own, NULL, NULL, c.vgid);
     apple_changed(val);
     c.g.nsze += 1;
-    eval(&sh, 0, "", &a, &b, true);
-    CHECK(!obslot_shadow_accept(&sh, obslot_boot_get(), &c.v, &c.g, c.vgid, val, sizeof val));
+    eval(&sh);
+    CHECK(!obslot_window_accept(&sh, obslot_boot_get(), &c.v, &c.g, c.vgid, val, sizeof val));
     /* an empty slot has nothing to accept */
     fresh();
     memset(own, 0, sizeof own);
     init(false, own, NULL, NULL, c.vgid);
-    eval(&sh, 0, "", &a, &b, true);
-    CHECK(!obslot_shadow_accept(&sh, obslot_boot_get(), &c.v, &c.g, c.vgid, val, sizeof val));
+    eval(&sh);
+    CHECK(!obslot_window_accept(&sh, obslot_boot_get(), &c.v, &c.g, c.vgid, val, sizeof val));
 }
 
 #if OB_GATE_IGNORE_PARENT_SLOT
 /* ---- the gate build: a forwarded parent slot is discarded, the slot is empty, the latch cannot open ---- */
-TEST(gate_forwarded_parent_slot_is_ignored_and_dual_refuses_slot_empty)
+TEST(gate_forwarded_parent_slot_is_ignored_and_the_window_refuses_slot_empty)
 {
     u8 child_own[OBSLOT_REGION_SIZE] = {0};
     u8 saved_rec[OBSLOT_FWD_REC_SIZE];
-    struct obslot_shadow sh;
-    struct med_window a = W(c.s.area_first, c.s.area_last), b = W(c.s.log_first, c.s.log_last), w, w2;
+    struct obslot_window sh;
+    struct med_window a = W(c.s.area_first, c.s.area_last), w, w2;
     char why[96];
 
     CHECK(parent_forwards() == OBSLOT_REGION_SIZE); /* a real forward is present */
@@ -778,9 +698,9 @@ TEST(gate_forwarded_parent_slot_is_ignored_and_dual_refuses_slot_empty)
     init(true, child_own, fwdbuf, saved_rec, c.vgid);
     CHECK_EQ(obslot_boot_src(), OBSLOT_SRC_NONE);
     CHECK(obslot_boot_get() == NULL);
-    eval(&sh, 0, "", &a, &b, true);
-    CHECK(!obslot_dual_decide(&sh, &w, &w2, why, sizeof why));
-    CHECK(has(why, "refused old=ok|new=slot-empty"));
+    eval(&sh);
+    CHECK(!obslot_window_decide(&sh, &w, &w2, why, sizeof why));
+    CHECK_STR(why, "refused slot-empty");
     CHECK(!w.enabled);
     obslot_boot_latch(&w, &w2);
     CHECK(!nvme_wlatch_allows(false, NVME_WLATCH_OP_WRITE, 1, a.first, 8)); /* nothing writable */

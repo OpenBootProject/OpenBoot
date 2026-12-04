@@ -58,16 +58,17 @@ mut_c "init once"                                      '    if (g.done)
         return;'
 mut_c "vgid compared with /chosen"                     'memcmp(v->vgid, g.vgid, 16) ? "DIFFERS" : "ok"' '"ok"'
 mut_c "a shadow slot is not forwarded"                 'if (!obslot_boot_get() || cap < OBSLOT_REGION_SIZE)' 'if (cap < OBSLOT_REGION_SIZE)'
-mut_c "dual: only an authoritative slot"               'if (s->src != OBSLOT_SRC_MEASURED && s->src != OBSLOT_SRC_PARENT) {' 'if (0) {'
-mut_c "dual: neither side refused"                     'if (s->oldr.rc || s->newr.rc) {' 'if (s->newr.rc) {'
-mut_c "dual: the windows must agree"                   'if (strcmp(s->verdict, "agree")) {' 'if (0) {'
+mut_c "window: only an authoritative slot"             'if (s->src != OBSLOT_SRC_MEASURED && s->src != OBSLOT_SRC_PARENT) {' 'if (0) {'
+mut_c "window: a derive refusal opens nothing"         '    if (s->res.rc) {
+        snprintf(why, whymax, "refused %s", s->res.why);' '    if (0) {
+        snprintf(why, whymax, "refused %s", s->res.why);'
 mut_c "accept: the digest must match"                  '!apple_accept_ok(sha, slot->install_id, nv, nv_len)' '0'
 mut_c "parent src is not trusted from the record"      'g.src = OBSLOT_SRC_PARENT; /* the record' 'g.src = (enum obslot_src)f.src; /* the record'
 
 mut_py "failing verdicts fail"            tools/slot/expect.py 'if d["verdict"] in FAIL_VERDICTS:' 'if False:'
-mut_py "verdict follows old and new"      tools/slot/expect.py 'if want != d["verdict"]:' 'if False:'
-mut_py "new equals the host model"        tools/slot/expect.py 'd["new"] != expect_new' 'False'
-mut_py "no shadow line with a slot fails" tools/slot/expect.py '(slot_given or require) and not n_lines' 'False'
+mut_py "verdict follows the window"       tools/slot/expect.py 'if want != d["verdict"]:' 'if False:'
+mut_py "window equals the host model"     tools/slot/expect.py 'd["window"] != expect' 'False'
+mut_py "no window line with a slot fails" tools/slot/expect.py '(slot_given or require) and not n_lines' 'False'
 mut_py "bad shadow line aborts the run"   tools/hw-run/hw-run '        if "shadow-bad" in s:
             raise Stop("EXPECT"' '        if False:
             raise Stop("EXPECT"'

@@ -20,8 +20,8 @@ Needs Pillow for the screenshots. The fixtures are in git; this script only reco
 import gzip, re, shutil, struct, sys
 
 # The unique GUIDs of the maintainer's disks (GPT partition GUIDs of the internal disk and of the Setup stick) identify the machine and are
-# replaced by fixed fake ones in every fixture. The internal ESP's GUID 184DEB02-... stays: it is in the tool (INTERNAL_ESP) and in
-# openboot/src/nvme_window_cfg.h, and the abort tests need it. The fake GUIDs are digits only, so the upper-case EDK2 form and the lower-case `gpt:` form of OpenBoot both match.
+# replaced by fixed fake ones in every fixture. The internal ESP's GUID 184DEB02-... stays: it is the synthetic ESP of the fixture GPT
+# (tests/fixtures/mk_owner_slot.py), and the abort tests need it. The fake GUIDs are digits only, so the upper-case EDK2 form and the lower-case `gpt:` form of OpenBoot both match.
 DISK_GUIDS = ["1308db47-05b0-4c81-ac52-d60476afb930", "bab9289a-a74d-4f42-bd34-5a878bc9f59f", "3efc2b4d-0b95-476d-a409-00bccde417eb",
               "ec97bba7-1960-41a8-99df-06694926396f", "fe25e3b0-7200-4f5f-a261-2c5d163dbcdd", "66157636-63d3-40c0-b613-7d47908757f2",
               "fc83e952-8fd7-4dde-8479-e0303b08ab99", "1F3E25EA-5918-4745-A912-D8DFE9A182F0", "418A3D2D-48C6-4A19-97B8-3319A6685AD4"]
