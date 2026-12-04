@@ -1,8 +1,8 @@
-# diskutil facts for installer partitioning (measured on a disk image)
+# diskutil facts for installer partitioning (disk images, then a real 4096-byte disk)
 
-Measured with `tests/installer_mac/probe_diskutil_facts.py` and `partition_image_driver.py` on a Mac running macOS 26.5
+The table below was measured with `tests/installer_mac/probe_diskutil_facts.py` and `partition_image_driver.py` on a Mac running macOS 26.5
 (Apple silicon), on **hdiutil sparse images attached as virtual disks** (`BusProtocol=Disk Image`, `Virtual`,
-`Internal=False`, **512-byte blocks**). Nothing here was measured on an internal 4096-byte-block disk. Host code that
+`Internal=False`, **512-byte blocks**). The section "4096-byte real disk" below repeats the key facts on an internal 4096-byte-block disk. Host code that
 depends on these facts is in `tools/obinstall/src/partition.py` (`expected_range`, `check_placement`).
 
 | # | Fact | Evidence |
@@ -16,14 +16,14 @@ depends on these facts is in `tools/obinstall/src/partition.py` (`expected_range
 | 7 | MediaKit keeps the entry array sorted by LBA: after an add, entries after the new one move to a higher index. Slice numbers (`diskNsM`) are **not** LBA order and not creation order (a partition added later can get a lower number). Always resolve a device from the GUID right before the command. | Dumps and `diskutil list` after 6 adds. |
 | 8 | `diskutil info -plist <GPT unique GUID>` (upper case) gives `DeviceIdentifier` (the slice), `DiskUUID` (= the GUID), `ParentWholeDisk`, `TotalSize` (= entry bytes) and `Content`. For an APFS container's GUID it is the physical store slice. | A6 for every entry; confirmed on the internal disk of the real Mac17,8 (macOS 27.3) in text and plist mode, see the real-Mac section. An APFS *volume* is a different case (fact R3 below): `devmap.resolve` stays strict for slices, `devmap.resolve_volume` handles volumes. |
 | 9 | `diskutil apfs resizeContainer <store slice> <n>B` shrinks to exactly n bytes (`last = first + n/bs - 1`), keeps `first`, adds no entry. | A8: 1500000256 -> 1073741824 bytes. |
-| 10 | `newfs_msdos -F 32 -v EFI /dev/r<slice>` on a planned ESP slice succeeds, `fsck_msdos -n` is clean, the GPT is unchanged. | A9, 100 MiB at 512-byte blocks. 4096-byte blocks and the 260 MiB minimum are not measured. |
+| 10 | `newfs_msdos -F 32 -v EFI /dev/r<slice>` on a planned ESP slice succeeds, `fsck_msdos -n` is clean, the GPT is unchanged. | A9, 100 MiB at 512-byte blocks. Also measured at 4096-byte blocks with 260 MiB, see the 4096-byte section below. |
 | 11 | `diskutil eraseVolume free free <slice>` removes exactly that GPT entry, the others are unchanged. | A10. |
 | 12 | `diskutil apfs deleteContainer <container ref>` **removes the store's GPT entry** from the map (it does not leave a `Free` partition with the same GUID). `remove` handles both ("already gone"). | A11: the entry disappeared, "Removing disk8s6 from partition map". |
 | 13 | `partitionDisk ... APFS Base 1500M` makes containers whose last LBA is not MiB aligned (e.g. 3339327), so free extents start unaligned, like on a real Mac. | Layout dumps. |
 | 14 | `hdiutil create`/`attach` have no block-size option (`-sectors <count>` only): **a 4096-byte-LBA image cannot be made** here. | `hdiutil create -help`, `attach -help` grep for sector/block. |
 
-Not verified: everything on a 4096-byte-block disk (start rule, 1 MiB rounding of Basic Data, FAT32 size limit), behaviour
-with an internal Apple disk (Recovery/ISC neighbours), `bless` formats, concurrent Disk Utility. The first run on the
+Not verified: `bless` formats, concurrent Disk Utility, `resizeContainer` on a 4096-byte disk (fact 9), whether an `ob-*` NVRAM
+value survives a reboot (see the NVRAM entry below). The first run on the
 real disk must therefore pass through `check_placement` before and the planned-LBAs check after every command, which
 stop at the first deviation (the partition is then recorded and `remove --stub-only` removes it).
 
@@ -49,6 +49,26 @@ Host code that depends on these facts: `devmap.resolve_volume`, `bootvol.py`, `s
 | R10 | `softwareupdate -l --no-scan` answers offline from the cached catalog in about a second, as a normal user, and changes nothing. The plain `softwareupdate -l` contacts Apple and is never used. | `preflight.probe_pending_update` |
 | R11 | The system Python of macOS 27.3 is 3.9.6 and has no `tomllib`: the installer runs on its bundled runtime only. `stat -f%Su /dev/console` is `root` while nobody is logged in at the screen (for example an ssh session after a cold boot with FileVault). | `install.sh`, `sysinfo.load_device`, `preflight` not-admin-console |
 
-Not measurable read-only (needs a write test the owner approves): the `addPartition` start and size rule at 4096-byte LBAs,
-`resizeContainer` exactness and its neighbours on the real disk, `newfs_msdos -F 32` on a 260 MiB ESP at 4096-byte sectors,
-`deleteContainer` of a throw-away stub, `accept-apple`'s NVRAM write, and the hand-off `bputil` and `kmutil` steps.
+Not measurable read-only: `resizeContainer` exactness and its neighbours on the real disk and the hand-off `bputil` and `kmutil`
+steps. The `addPartition` rule at 4096-byte LBAs, `newfs_msdos -F 32` on a 260 MiB ESP, `deleteContainer` of a throw-away stub and
+the NVRAM write were measured later by write tests, see the next section.
+
+## 4096-byte real disk (internal disk of a Mac17,8, macOS 27.3)
+
+Measured with plain `diskutil` and the placement predicted by `partition.expected_range`, inside one free gap behind an Apple
+Windows-recovery-type entry, all test partitions removed again; the raw GPT (both copies, header CRCs, disk GUID) was byte-identical
+to the state before the run. Nothing else on the disk was touched. Device block size 4096.
+
+| # | Fact | Evidence |
+|---|---|---|
+| W1 | Facts 1, 2 and 4 hold at 4096-byte LBAs. ESP, MSR and APFS types start exactly at `anchor.last + 1` and have exactly `n / 4096` LBAs, also for sizes that are not a MiB multiple (`n = 10 MiB + 8192` gave 2562 LBAs, `16 MiB + 4096` gave 4097). | Five adds, every start and length equal to `expected_range`. |
+| W2 | Basic Data from an anchor that is **not** MiB aligned: start rounded **up** to 1 MiB (256 LBAs), end rounded **down** (`20 MiB + 12288` after an unaligned anchor gave 4864 LBAs = 19 MiB). | Predicted exactly. |
+| W3 | Every new entry has an **empty GPT name**, as on images (fact 5). | GPT dump. |
+| W4 | Fact 7 holds: adding an entry moves every later entry up one array index (a log entry and the Recovery container went 6 to 9 and 7 to 10 with three adds) and an erase moves them back; the entry bytes are unchanged. Compare entries by **unique GUID**, never by index. A checker that compared by index stopped with a false "entry changed". | First pass aborted by exactly that checker bug; the table was byte-identical afterwards. |
+| W5 | Fact 10: 260 MiB ESP-type partition at 4096-byte sectors: exactly 66,560 LBAs; `newfs_msdos -F 32 -v EFI` rc 0; `fsck_msdos -n` clean, 66,397 clusters (>= 65,525, the FAT32 minimum); GPT unchanged by the format. | Run output. 260 MiB is the planner's minimum ESP (`ESP_MIN_BYTES`). |
+| W6 | Fact 11: `diskutil eraseVolume free free <slice>` removed exactly the entry it named; erasing all added entries in reverse order restored the raw table bit for bit. | md5 of both table copies before and after. |
+| W7 | Fact 12: a 1 GiB `addPartition <slice> APFS <name> <n>B` makes one entry (type 7C3457EF, empty GPT name) at the predicted LBAs, a synthesized container and one mounted volume. `diskutil apfs deleteContainer <container disk>` rc 0 ("Removing ... from partition map") **removes the entry; no Free entry is left behind**. The container reference came from `diskutil apfs list -plist` (`PhysicalStores` equal to the slice). | Table byte-identical to the baseline afterwards. |
+| W8 | **NVRAM, refuted assumption:** on macOS 27.3 `nvram -p` and `nvram -xp` do **not** list a variable of a non-Apple GUID, also right after a successful write. It is read by name, `nvram <GUID>:<name>` (rc 1 and "data was not found" when absent), written with `nvram <GUID>:<name>=<value>` and deleted with `nvram -d <GUID>:<name>`. The installer, `verify`, `remove` and `obnvram` use full `GUID:name` keys. | A 108-hex-character `ob-apple-accept` value written, read back by name, deleted, twice; the `nvram -p` text was identical before and after. |
+
+Not measured: that an `ob-*` value **survives a reboot** (the test variable was deleted before the reboot); `resizeContainer`
+on this disk; the hand-off (`bless`, `bputil`, `kmutil`) on a stub group.

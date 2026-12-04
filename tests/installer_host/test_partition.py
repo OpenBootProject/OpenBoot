@@ -248,6 +248,21 @@ class Apply(unittest.TestCase):
         self.assertEqual(d.writes, 3)  # stub, esp, format
         self.assertEqual(d.epoch, 3)  # numbering changed after every write; plan never kept a name
 
+    def test_later_entries_shift_index_and_are_still_the_same_entries(self):
+        # MediaKit measured: an add in the middle moves every later entry up one array slot (bytes untouched)
+        g = F.gpt()
+        d = F.FakeDisk(g)
+        _, pp = plan(g)
+        final = self.run_plan(d, pp)
+        old = {e.unique: e.index for e in g.entries}
+        new = {e.unique: e.index for e in final.entries}
+        moved = [u for u in old if old[u] != new[u]]
+        self.assertTrue(moved)  # the log and Recovery entries after gap A
+        self.assertTrue(all(new[u] > old[u] for u in moved))
+        c = P.compare_apple(g, final)
+        self.assertTrue(c.ok, c.problems)
+        self.assertFalse(c.order_changed)  # the relative order of the old entries is unchanged
+
     def test_entry_reordering_reported(self):
         g = F.gpt()
         d = F.FakeDisk(g, reorder=True)
@@ -395,6 +410,36 @@ class Placement(unittest.TestCase):
         self.assertEqual(P.expected_range(G.T_APFS.hex(), 1000, 4096 * 512, lba), (1000, 1511))
         self.assertEqual(P.expected_range(G.T_BASIC.hex(), 1000, (1280 - 1000 + 256) * 4096, lba), (1024, 1535))
         self.assertIsNone(P.expected_range(G.T_BASIC.hex(), 1000, 100 * 4096, lba))
+
+    def test_measured_4096_byte_placements_on_the_real_disk(self):
+        # Mac17,8 internal disk (4096-byte LBAs, macOS 27.3): the anchor ends at LBA 242083327 (not MiB aligned)
+        lba = 4096
+        mib = 1 << 20
+        cur = 242083328
+        self.assertEqual(P.expected_range(G.T_ESP.hex(), cur, 10 * mib + 8192, lba), (242083328, 242085889))
+        cur = 242085890  # right after that ESP: still unaligned
+        self.assertEqual(P.expected_range(G.T_BASIC.hex(), cur, 20 * mib + 12288, lba), (242086144, 242091007))
+        cur = 242091008
+        self.assertEqual(P.expected_range(G.T_MSR.hex(), cur, 16 * mib + 4096, lba), (242091008, 242095104))
+        self.assertEqual(P.expected_range(G.T_ESP.hex(), 242083328, 260 * mib, lba), (242083328, 242149887))
+        self.assertEqual(P.expected_range(G.T_APFS.hex(), 242083328, 1 << 30, lba), (242083328, 242345471))
+
+    def test_esp_below_260_mib_is_refused(self):
+        # 260 MiB at 4096 bytes: 66397 FAT32 clusters measured (>= 65525); smaller is refused at plan time
+        self.assertEqual(P.ESP_MIN_BYTES, 260 * MIB)
+        with self.assertRaises(P.PlanRefused):
+            plan(F.gpt(), stub_only=True, esp_bytes=259 * MIB)
+
+    def test_fake_disk_follows_the_measured_4096_rules_for_non_mib_sizes(self):
+        g = F.gpt()
+        d = F.FakeDisk(g)
+        anchor = max(g.entries, key=lambda e: e.last if e.last < F.GAP_A[0] else -1)
+        dev = d._dev(anchor)
+        r = d(["diskutil", "addPartition", dev, "%C12A7328-F81F-11D2-BA4B-00A0C93EC93B%",
+               "%noformat%", "%dB" % (10 * MIB + 8192)])
+        self.assertEqual(r.returncode, 0)
+        new = [e for e in d.g.entries if e.unique not in {x.unique for x in g.entries}][0]
+        self.assertEqual((new.first, new.last), (F.GAP_A[0], F.GAP_A[0] + 2562 - 1))
 
     def test_every_planned_partition_follows_the_rule_from_its_anchor(self):
         g = F.gpt()

@@ -24,6 +24,7 @@ import sys
 from dataclasses import dataclass
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import nvkey  # noqa: E402
 
 PAYLOAD = 50331648
 WRAP = 75
@@ -80,7 +81,7 @@ def run_verify(seal, run=subprocess.run, read_log=None, read_installed=installed
     else:
         bad = []
         for k, v in sorted(seal["nvram"].items()):
-            r = run(["nvram", k], capture_output=True)
+            r = run(["nvram", nvkey.key(k)], capture_output=True)
             got = r.stdout.decode("utf-8", "replace").strip().split("\t", 1)[-1] if r.returncode == 0 else None
             if got != v:
                 bad.append("%s=%r (want %r)" % (k, got, v))

@@ -24,8 +24,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "..", "slot"))
 import gptread  # noqa: E402
+from nvkey import NV_GUID  # noqa: E402
 
-NV_GUID = "FD403708-AA82-4678-8ABD-058176114E5A"
 NV_NAME = "ob-apple-accept"
 TAG = b"OBACC1"
 VALUE_CHARS = 108
@@ -156,16 +156,21 @@ def read_gpt(run, disk="disk0"):
 
 
 def nv_get(run):
-    """Stored value text, None when absent. Raises Refused when nvram itself fails."""
-    r = run(["nvram", "-p"], capture_output=True)
+    """Stored value text, None when absent. Raises Refused when nvram itself fails.
+
+    Read by name: on macOS 27.3 `nvram -p` / `-xp` never list a variable of a non-Apple GUID (measured on the Mac17,8), so scanning
+    the listing finds nothing even right after a successful write. Absent is rc 1 with "data was not found"."""
+    key = "%s:%s" % (NV_GUID, NV_NAME)
+    r = run(["nvram", key], capture_output=True)
     if r.returncode != 0:
-        raise Refused("nvram -p failed")
-    for line in r.stdout.decode("utf-8", "replace").splitlines():
-        key, _, val = line.partition("\t")
-        g, _, n = key.partition(":")
-        if g.upper() == NV_GUID and n == NV_NAME:
-            return val.strip()
-    return None
+        text = (r.stdout or b"") + (r.stderr or b"")
+        if r.returncode == 1 and b"not found" in text:
+            return None
+        raise Refused("nvram %s failed" % NV_NAME)
+    k, _, val = r.stdout.decode("utf-8", "replace").rstrip("\r\n").partition("\t")
+    if k.upper() != key.upper():
+        raise Refused("nvram printed an unexpected variable name")
+    return val.strip()
 
 
 def run_accept(run, ask, out, slot, gpt):

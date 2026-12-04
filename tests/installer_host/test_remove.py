@@ -38,7 +38,7 @@ class FakeSystem:
         self.groups = {VG_MAC: "disk3", VG_LEG: "disk4", VG_NEW: "disk9"}  # vgid -> container ref
         self.decoy_name = {}
         self.booted_group = VG_MAC
-        self.measured_delete = False
+        self.measured_delete = False  # False = a diskutil that leaves a Free store (also handled); True = measured on images and on the 4096-byte Mac17,8
         self.extra_group = None  # a volume of another group inside the new container
 
     def dev(self, i):
@@ -221,10 +221,11 @@ class TestRemove(unittest.TestCase):
 
     def test_restores_only_own_nvram(self):
         s = FakeSystem(entries(), boot="disk9s1")
-        s.nvram = {"ob-default": "legacy-thing", "ob-autoboot": "0", "ob-apple-accept": "keep", "other": "x"}
+        g = "FD403708-AA82-4678-8ABD-058176114E5A:"
+        s.nvram = {g + "ob-default": "legacy-thing", g + "ob-autoboot": "0", g + "ob-apple-accept": "keep", "other": "x"}
         rc, _ = go(s, Ask("remove", ""))
         self.assertEqual(rc, 0)
-        self.assertEqual(s.nvram, {"ob-autoboot": "1", "ob-apple-accept": "keep", "other": "x"})
+        self.assertEqual(s.nvram, {g + "ob-autoboot": "1", g + "ob-apple-accept": "keep", "other": "x"})
 
     def test_stub_only_rollback_returns_legacy_to_window(self):
         s = FakeSystem(entries(), boot="disk3s1")
@@ -330,7 +331,7 @@ class TestRemoveCreated(unittest.TestCase):
     def go(self, s, ask, inst, **kw):
         out = []
         kw.setdefault("other", OTHER)
-        s.measured_delete = True  # measured on a disk image: deleteContainer removes the store's entry
+        s.measured_delete = True  # measured (image and 4096-byte internal disk): deleteContainer removes the store's entry
         kw.setdefault("raw_reader", lambda: raw_table(s))
         rc = remove.run_remove(s, ask, out.append, inst, **kw)
         return rc, out

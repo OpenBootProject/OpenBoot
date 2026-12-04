@@ -48,6 +48,9 @@ optionally compares the raw GPT with a fixture and reads the log partition, then
 snapshots again. Pass means: both dry runs exit 0; every `prediction:` line is
 `window` for the new install and `window` or `apple-entries` for an existing
 one; the two snapshots are byte-identical. The output directory must be new.
+On macOS 27.3 the `nvram -p` snapshot does not contain the `ob-*` variables of
+the project GUID (they are only readable by name), so it cannot show a change
+of them; this gap in the gate scripts is open.
 
 ## G4b: first pure-slot release install, legacy group
 

@@ -19,7 +19,7 @@
 # then `show`. A value outside Am1.2's table is refused before nvram runs (status 2); a refusal that depends on the disks is status 1.
 #
 # Without this script (macOS's own tools):
-#   nvram -p | grep FD403708
+#   nvram FD403708-AA82-4678-8ABD-058176114E5A:ob-autoboot      (macOS 27.3 does not list a non-Apple GUID in `nvram -p`: read by name)
 #   sudo nvram FD403708-AA82-4678-8ABD-058176114E5A:ob-autoboot=1
 #
 # Q4: OB_NV_GUID is the one place the vendor GUID is named here (openboot/src/ob_settings.h has the firmware's copy). If macOS refuses a
@@ -54,15 +54,38 @@ nv_run() {
     esac
 }
 
-# the present ob-* variables of our GUID, one "name<TAB>value" per line; status 1 when nvram -p itself fails (never an empty "all clear")
+# the present ob-* variables of our GUID, one "name<TAB>value" per line; status 1 when nvram itself fails (never an empty "all clear").
+# macOS 27.3 does not list a variable of a non-Apple GUID in `nvram -p` (measured on the Mac17,8), so the listing is only a bonus (it finds
+# unknown ob-* names where a macOS does list them); every name this script knows is also read by name, `nvram GUID:name`:
+# rc 0 prints "GUID:name<TAB>value", rc 1 with "data was not found" is absent, any other failure is an error.
 nv_present() {
     out=$(nvram -p) || { echo "obnvram: 'nvram -p' failed" >&2; return 1; }
-    printf '%s\n' "$out" | while IFS=$TAB read -r key val; do
+    found=$(printf '%s\n' "$out" | while IFS=$TAB read -r key val; do
         guid=$(printf '%s' "${key%%:*}" | tr a-f A-F)
         case "$guid:${key#*:}" in
         "$OB_NV_GUID":ob-*) printf '%s\t%s\n' "${key#*:}" "$val" ;;
         esac
+    done)
+    for n in $OB_KNOWN ob-apple-accept; do
+        listed=$(printf '%s\n' "$found" | while IFS=$TAB read -r k v; do [ "$k" = "$n" ] && echo 1; done)
+        [ -n "$listed" ] && continue
+        r=$(nvram "$OB_NV_GUID:$n" 2>&1)
+        rc=$?
+        if [ $rc -eq 0 ]; then
+            v=${r#*"$TAB"}
+            [ "$v" = "$r" ] && v=
+            found=$(printf '%s\n%s\t%s' "$found" "$n" "$v")
+        else
+            case "$r" in
+            *"not found"*) ;;
+            *) echo "obnvram: 'nvram $OB_NV_GUID:$n' failed: $r" >&2; return 1 ;;
+            esac
+        fi
     done
+    printf '%s\n' "$found" | while IFS=$TAB read -r k v; do
+        [ -n "$k" ] && printf '%s\t%s\n' "$k" "$v"
+    done
+    return 0
 }
 
 show() {
