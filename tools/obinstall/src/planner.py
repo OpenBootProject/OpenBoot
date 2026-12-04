@@ -11,6 +11,27 @@ from sysinfo import Refused, SysInfo, check_device
 NEW_LABEL = "OpenBoot"
 FORBIDDEN_VERBS = ("resizeContainer", "eraseDisk", "eraseVolume", "deleteContainer", "splitPartition",
                    "mergePartitions", "resizeVolume", "apfs deleteVolume")
+# The one explicit exception: `obinstall remove-legacy` deletes a volume group; its fallback deletes the group's two volumes one by
+# one. It never uses deleteContainer or eraseVolume (remove_legacy.py runs every command through guard_argv with only this allowance).
+REMOVE_LEGACY_ALLOW = ("apfs deleteVolume",)
+
+
+def guard_argv(argv, allow=()):
+    """Refuse an argv that carries a forbidden verb (a whole token, or the consecutive tokens of a two-word verb) unless the verb is
+    in `allow`. `deleteVolumeGroup` is its own verb, not the forbidden `deleteVolume`."""
+    toks = [str(a) for a in argv]
+    for verb in FORBIDDEN_VERBS:
+        if verb in allow:
+            continue
+        w = verb.split()
+        if any(toks[i:i + len(w)] == w for i in range(len(toks) - len(w) + 1)):
+            raise Refused("forbidden disk verb %r in: %s" % (verb, " ".join(toks)))
+
+
+def _guard_plan(p):
+    for ac in p.actions:
+        guard_argv(ac.cmd)
+    return p
 
 
 @dataclass(frozen=True)
@@ -76,7 +97,7 @@ def plan(si: SysInfo, disk_plist: bytes, apfs_plist: bytes, grps: List[osenum.Gr
         g = osenum.find_openboot(grps, vgid)
         if g is None:
             raise Refused("no volume group with VGID %s" % vgid)
-        return _update_plan(p, g)
+        return _guard_plan(_update_plan(p, g))
 
     ad_vg = ""
     if adopt:
@@ -111,7 +132,7 @@ def plan(si: SysInfo, disk_plist: bytes, apfs_plist: bytes, grps: List[osenum.Gr
                "step 2 in 1TR: permissive policy for the new group"),
         Action(("kmutil", "configure-boot", "-c", "{object}", "-v", "{volume}"), 2, True, "step 2 in 1TR"),
     ]
-    return p
+    return _guard_plan(p)
 
 
 def _update_plan(p: Plan, g: osenum.Group) -> Plan:

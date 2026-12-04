@@ -13,6 +13,8 @@
   obinstall update --legacy-vgid <uuid>        the legacy group (an update target only, never selected by label)
   obinstall check                              derive verdict of every installed slot against the live table (read-only)
   obinstall accept-apple | remove              their own parsers (accept.py, remove.py)
+  obinstall remove-legacy --legacy-vgid <uuid> [--dry-run] [--unlock]
+                                               delete the legacy volume group after the adopting stub has booted (remove_legacy.py)
   obinstall handoff | verify                   their own parsers (handoff.py, verify.py)
   rollback, fw-refresh, capture                not in this build (exit 3)
 
@@ -49,7 +51,7 @@ from sysinfo import Refused  # noqa: E402
 
 DEFAULT_DEVICE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "devices", "t6050", "j716s.toml")
 NOT_IN_BUILD = ("rollback", "fw-refresh", "capture")
-SUBCOMMANDS = ("install", "update", "check", "fetch", "accept-apple", "remove", "handoff", "verify") + NOT_IN_BUILD
+SUBCOMMANDS = ("install", "update", "check", "fetch", "accept-apple", "remove", "remove-legacy", "handoff", "verify") + NOT_IN_BUILD
 
 
 def _out(run, argv):
@@ -122,6 +124,9 @@ def main(argv, run=subprocess.run, ask=input, out=print, hooks=None, env=None, p
     if cmd == "remove":
         import remove
         return remove.main(argv, run, ask, out)
+    if cmd == "remove-legacy":
+        import remove_legacy
+        return remove_legacy.main(argv, run, ask, out)
     if cmd == "handoff":
         import handoff
         return handoff.main(argv, run, ask, password or handoff.tty_password, out)
