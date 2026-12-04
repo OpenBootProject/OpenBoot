@@ -39,7 +39,7 @@ def si(sfr="26.3", model="TestMac1,1"):
 
 def build_manifest(chip=CHIP, board=BOARD):
     return {"BuildIdentities": [{
-        "ApChipID": hex(chip), "ApBoardID": hex(board), "Info": {"Variant": "Customer Upgrade Install (IPSW)"},
+        "ApChipID": hex(chip), "ApBoardID": hex(board), "Info": {"Variant": "Customer Upgrade Install (IPSW)", "DeviceClass": "j999ap"},
         "Manifest": {"OS": {"Info": {"Path": "rootfs.dmg"}}, "Cryptex1,OS": {"Info": {"Path": "cx.dmg"}},
                      "BaseSystem": {"Info": {"Path": "BaseSystem/arm64eBaseSystem.dmg"}},
                      "iBoot": {"Info": {"Path": "Firmware/all_flash/iBoot.im4p"}}}}]}
@@ -274,6 +274,36 @@ class Stub(unittest.TestCase):
         return stub.build("disk9", self.bundle, a, self.ops, out=self.out.append,
                           icon=b"icns", finish_app={"Contents/Info.plist": b"x", "Contents/step2.sh": b"#!/bin/sh\n"},
                           board_ids=[BOARD], chip_id=CHIP, board_id=BOARD, **kw)
+
+    def test_platform_support_from_the_manifest_is_not_empty(self):
+        self.build()
+        ps = plistlib.load(open(os.path.join(self.vols, "S", "System/Library/CoreServices/PlatformSupport.plist"), "rb"))
+        self.assertEqual(ps["SupportedBoardIds"], [BOARD])  # explicit ids win
+        self.setUp()
+        stub.build("disk9", self.bundle, stub.AdminInfo("alice", admin_plist()), self.ops, out=self.out.append, chip_id=CHIP, board_id=BOARD)
+        ps = plistlib.load(open(os.path.join(self.vols, "S", "System/Library/CoreServices/PlatformSupport.plist"), "rb"))
+        self.assertEqual(ps["SupportedBoardIds"], ["j999ap"])  # derived from the BuildManifest DeviceClass
+
+    def test_real_platform_support_is_written_verbatim(self):
+        raw = plistlib.dumps({"SupportedBoardIds": ["a", "b"], "SupportedModelProperties": ["m"]})
+        self.build(platform_support=raw)
+        self.assertEqual(open(os.path.join(self.vols, "S", "System/Library/CoreServices/PlatformSupport.plist"), "rb").read(), raw)
+
+    def test_empty_platform_support_refused_before_any_volume(self):
+        for raw in (plistlib.dumps({"SupportedBoardIds": []}), b"not a plist", plistlib.dumps([1])):
+            with self.assertRaises(stub.StubError):
+                self.build(platform_support=raw)
+            self.assertEqual(self.ops.calls, [])
+
+    def test_no_board_ids_anywhere_refused_before_any_volume(self):
+        mf = build_manifest()
+        for i in mf["BuildIdentities"]:
+            del i["Info"]["DeviceClass"]
+        with open(os.path.join(self.bundle, "BuildManifest.plist"), "wb") as f:
+            f.write(plistlib.dumps(mf))
+        with self.assertRaises(stub.StubError):
+            stub.build("disk9", self.bundle, stub.AdminInfo("alice", admin_plist()), self.ops, out=self.out.append, chip_id=CHIP, board_id=BOARD)
+        self.assertEqual(self.ops.calls, [])
 
     def test_stub_tree_layout(self):
         s = self.build()

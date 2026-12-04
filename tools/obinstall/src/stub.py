@@ -163,9 +163,40 @@ def reduced_manifest(manifest, chip_id, board_id):
     return out
 
 
+def board_ids_from_manifest(manifest, chip_id=None, board_id=None):
+    """SupportedBoardIds derived from the BuildManifest: the DeviceClass of every identity (of this chip/board when given),
+    in manifest order, once each. [unverified against the real file's exact spelling: prefer the running PlatformSupport.plist]"""
+    out = []
+    for i in manifest.get("BuildIdentities", []):
+        try:
+            if chip_id is not None and board_id is not None and \
+                    (int(str(i.get("ApChipID", "")), 0), int(str(i.get("ApBoardID", "")), 0)) != (chip_id, board_id):
+                continue
+        except ValueError:
+            continue
+        dc = i.get("Info", {}).get("DeviceClass")
+        if isinstance(dc, str) and dc and dc not in out:
+            out.append(dc)
+    return out
+
+
+def check_platform_support(raw):
+    """The running Mac's PlatformSupport.plist bytes, accepted only when it has a non-empty SupportedBoardIds list."""
+    try:
+        d = plistlib.loads(raw)
+    except (ValueError, plistlib.InvalidFileException) as e:
+        raise StubError("PlatformSupport.plist is not a plist: %s" % e)
+    ids = d.get("SupportedBoardIds") if isinstance(d, dict) else None
+    if not isinstance(ids, list) or not ids:
+        raise StubError("PlatformSupport.plist has an empty SupportedBoardIds")
+    return raw
+
+
 def build(container, bundle, admin, ops, out=print, legacy=False, name="OpenBoot", icon=b"", finish_app=None, board_ids=(),
-          base_system=None, chip_id=None, board_id=None):
-    """Create D/S/B/R in `container` and fill them like the Asahi stub. -> Stub."""
+          base_system=None, chip_id=None, board_id=None, platform_support=None):
+    """Create D/S/B/R in `container` and fill them like the Asahi stub. -> Stub.
+    PlatformSupport.plist: `platform_support` (the running Mac's real file, bytes) verbatim, else `board_ids`, else the
+    DeviceClass list of the bundle's BuildManifest; an empty SupportedBoardIds is refused before anything is created."""
     if legacy:
         raise StubError("the stub builder never runs for the legacy group (--legacy-vgid)")
     if not name or "/" in name or "\0" in name:
@@ -192,7 +223,15 @@ def build(container, bundle, admin, ops, out=print, legacy=False, name="OpenBoot
     for rel in ("RestoreVersion.plist",):
         if not os.path.isfile(os.path.join(bundle, rel)):
             raise StubError("bundle member missing: %s" % rel)
-    manifest = reduced_manifest(_load_plist(bundle, "BuildManifest.plist", "BuildManifest"), chip_id, board_id)
+    full_manifest = _load_plist(bundle, "BuildManifest.plist", "BuildManifest")
+    manifest = reduced_manifest(full_manifest, chip_id, board_id)
+    if platform_support is not None:
+        ps_bytes = check_platform_support(platform_support)
+    else:
+        ids = list(board_ids) or board_ids_from_manifest(full_manifest, chip_id, board_id)
+        if not ids:
+            raise StubError("no SupportedBoardIds for PlatformSupport.plist (the BuildManifest names no DeviceClass for this board)")
+        ps_bytes = _plist({"SupportedBoardIds": ids, "SupportedModelProperties": []})
 
     data_volume = getattr(ops, "data_volume", None)
     data = data_volume(container, name + " - Data") if data_volume else ops.add_volume(container, name + " - Data", "D")
@@ -210,8 +249,7 @@ def build(container, bundle, admin, ops, out=print, legacy=False, name="OpenBoot
     shown = dict(sysver)
     shown["ProductUserVisibleVersion"] = sysver["ProductUserVisibleVersion"] + SUFFIX
     _put(system.path, CORE_SERVICES + "/SystemVersion.plist", _plist(shown))
-    _put(system.path, CORE_SERVICES + "/PlatformSupport.plist",
-         _plist({"SupportedBoardIds": list(board_ids), "SupportedModelProperties": []}))
+    _put(system.path, CORE_SERVICES + "/PlatformSupport.plist", ps_bytes)
     _put(system.path, BOOTCACHES, bc_bytes)
     if icon:
         _put(system.path, ".VolumeIcon.icns", icon)
