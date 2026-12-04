@@ -2,6 +2,11 @@
 # SPDX-FileCopyrightText: 2026 Sasha Kot
 """Hand-off to the 1TR step 2 (Task 4.12): `bless` the stub, check the boot volume, tell the user how to start 1TR, shut down.
 
+Choreography on the stub's System volume (the Asahi order): SystemVersion.plist present for `bless` (prepare_for_bless), the bless,
+the boot-volume check, the typed Enter, then SystemVersion.plist -> SystemVersion-disabled.plist with the .IAPhysicalMedia marker
+enabled (prepare_for_step2), and only then the shutdown. recoveryOS then offers the volume as install media and opens the marker's
+AppName. Any refusal before the Enter leaves SystemVersion.plist in place.
+
 The admin password is typed on /dev/tty by the user (D5): never read from a file or the environment, never stored, never
 printed, passed to `bless --stdinpass` on stdin only. Nothing is shut down before a typed Enter and a verified boot volume.
 Legacy installs print the carrier procedure and run nothing.
@@ -21,6 +26,7 @@ import bootvol  # noqa: E402
 import diskutil  # noqa: E402
 import vgroups  # noqa: E402
 import state as state_mod  # noqa: E402
+import stub as stub_mod  # noqa: E402
 
 DEV_RE = re.compile(r"^disk\d+s\d+$")
 UUID_RE = re.compile(r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$")
@@ -112,6 +118,18 @@ def resolve_system_dev(run, vgid):
     return found[0]
 
 
+def system_mount(run, dev):
+    """Where the System volume `dev` is mounted (mounted first when it is not), else Refused."""
+    for attempt in (0, 1):
+        d = _plist(run, ["diskutil", "info", "-plist", dev])
+        mp = str((d or {}).get("MountPoint") or "")
+        if mp:
+            return mp
+        if attempt == 0:
+            run(["diskutil", "mount", dev], capture_output=True)
+    raise Refused("the stub System volume %s is not mounted and could not be mounted" % dev)
+
+
 def _group_of(run, dev):
     d = _plist(run, ["diskutil", "info", "-plist", dev])
     return str(d.get("APFSVolumeGroupID") or "").upper() if d else ""
@@ -134,7 +152,8 @@ def _boot_ok(run, stub):
 
 
 def run_handoff(stub, run=subprocess.run, ask=input, password=tty_password, out=print, state_path=None, net_note=False):
-    """Returns 0 handed off (shutdown issued), 1 not confirmed, 2 refused, 3 bless failed, 4 boot volume wrong, 5 shutdown failed."""
+    """Returns 0 handed off (shutdown issued), 1 not confirmed, 2 refused, 3 bless failed, 4 boot volume wrong, 5 shutdown failed,
+    6 the volume could not be prepared for step 2 (nothing shut down)."""
     if stub.get("legacy"):
         out(LEGACY_TEXT)
         return 0
@@ -151,6 +170,11 @@ def run_handoff(stub, run=subprocess.run, ask=input, password=tty_password, out=
     if typed != "bless":
         out("not confirmed, nothing changed")
         return 1
+    try:
+        stub_mod.prepare_for_bless(system_mount(run, resolve_system_dev(run, stub["vgid"])))   # bless must see an installed macOS
+    except (Refused, stub_mod.StubError, OSError) as e:
+        out("REFUSED: %s; nothing was blessed" % e)
+        return 2
     blessed = False
     for attempt in range(1, 4):
         try:
@@ -185,6 +209,19 @@ def run_handoff(stub, run=subprocess.run, ask=input, password=tty_password, out=
     except EOFError:
         out("no Enter: not shutting down")
         return 1
+    try:
+        sysdir = system_mount(run, resolve_system_dev(run, stub["vgid"]))
+        try:
+            stub_mod.prepare_for_step2(sysdir)
+        except (stub_mod.StubError, OSError) as e:
+            try:
+                stub_mod.prepare_for_bless(sysdir)   # put SystemVersion.plist back
+            except (stub_mod.StubError, OSError):
+                pass
+            raise Refused(str(e))
+    except Refused as e:
+        out("STOPPED: the stub could not be prepared for step 2 (%s). Not shutting down." % e)
+        return 6
     if state_path:
         state_mod.update(state_path, **{DONE: True})
     r = run(["shutdown", "-h", "now"])

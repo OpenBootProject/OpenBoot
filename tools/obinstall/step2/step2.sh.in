@@ -6,7 +6,7 @@
 # Order: volume by volume group id -> mount -u -w (refuse if it fails; nothing is written before it) -> digests
 #   -> Paired + one true recoveryOS (bputil -j -d -v, the text form as a fallback) -> [bputil <baked policy>] -> print digests -> kmutil
 #   -> [plain installs only: on kmutil's refusal naming the policy/kexts: typed "retry-with-kexts", bputil -n -k, kmutil once more]
-#   -> coih equals the installed suffix -> installed payload md5 -> restore SystemVersion.plist, remove .IAPhysicalMedia
+#   -> coih equals the installed suffix -> installed payload md5 -> .IAPhysicalMedia renamed to IAPhysicalMedia-disabled.plist, SystemVersion-disabled.plist back to SystemVersion.plist
 #   -> OpenBoot/step2-result.txt on the stub System volume -> Enter -> reboot.
 # On the final kmutil failure the rollback object is offered (typed "rollback"), when this install has one.
 # OB_DRYRUN=1 prints what would run and writes nothing. Exit: 0 ok, 2 refused (not 1TR, not paired, not generated),
@@ -262,12 +262,16 @@ if [ -z "$DRY" ]; then
     say "POST-CHECK OK: $OB_CUR carries the object (payload md5 $OBJ_MD5), $coih"
 
     say "step 8/8: finish"
-    sv=$OB_VOL/System/Library/CoreServices/SystemVersion.plist
-    if [ -f "$sv" ]; then
-        sed "s|<string>$STUB_VER</string>|<string>$REST_VER</string>|" "$sv" > "$sv.new" && mv "$sv.new" "$sv" || die 7 "FAILED: SystemVersion.plist restore"
-        grep -q "<string>$REST_VER</string>" "$sv" || die 7 "FAILED: SystemVersion.plist does not carry $REST_VER"
+    # Asahi order: marker off, then the real SystemVersion.plist back (the hand-off had moved it to SystemVersion-disabled.plist)
+    cs=$OB_VOL/System/Library/CoreServices
+    if [ -e "$OB_VOL/.IAPhysicalMedia" ]; then
+        mv -f "$OB_VOL/.IAPhysicalMedia" "$OB_VOL/IAPhysicalMedia-disabled.plist" || die 7 "FAILED: .IAPhysicalMedia could not be disabled"
     fi
-    rm -f "$OB_VOL/.IAPhysicalMedia"
+    if [ -e "$cs/SystemVersion-disabled.plist" ]; then
+        mv -f "$cs/SystemVersion-disabled.plist" "$cs/SystemVersion.plist" || die 7 "FAILED: SystemVersion.plist restore"
+    fi
+    [ -f "$cs/SystemVersion.plist" ] || die 7 "FAILED: SystemVersion.plist is not on the volume"
+    grep -qF "$STUB_VER" "$cs/SystemVersion.plist" || say "note: SystemVersion.plist does not show \"$STUB_VER\" (REST_VER $REST_VER)"
     res status ok
 else
     echo "OB_DRYRUN=1: dry run complete, nothing changed"

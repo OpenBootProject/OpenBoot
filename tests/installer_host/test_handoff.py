@@ -28,6 +28,11 @@ class Fake:
         self.groups = groups or {}  # extra device -> group id for `diskutil info`
         self.bless_rc = list(bless_rc)
         self.boot, self.nvram_boot = boot, nvram_boot
+        self._t = tempfile.TemporaryDirectory()   # the stub System volume as a plain directory (SystemVersion and marker for the renames)
+        self.mp = self._t.name
+        os.makedirs(os.path.join(self.mp, "System/Library/CoreServices"))
+        open(os.path.join(self.mp, "System/Library/CoreServices/SystemVersion.plist"), "w").close()
+        open(os.path.join(self.mp, ".IAPhysicalMedia"), "w").close()
 
     def __call__(self, argv, capture_output=False, input=None, **kw):
         self.calls.append(list(argv))
@@ -51,7 +56,7 @@ class Fake:
             if grp is None:
                 rc = 1
             else:
-                o = plistlib.dumps({"APFSVolumeGroupID": grp})
+                o = plistlib.dumps({"APFSVolumeGroupID": grp, "MountPoint": self.mp if dev == self.live_dev else ""})
         elif argv == ["bless", "--getBoot"]:
             o = self.boot.encode()
         elif argv == ["nvram", "-p"]:  # `nvram boot-volume` by name is not served on macOS 27.3 (data was not found)

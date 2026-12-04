@@ -89,7 +89,8 @@ STUBV='26.3 (stub)'; RESTV='26.3'
 env_new() { # [rollback]
     rm -rf "$T/e"; mkdir -p "$T/e/vols/zz-real/System/Library/CoreServices" "$T/e/vols/OpenBoot/System/Library/CoreServices" "$T/e/st" "$T/e/kc"
     echo $VG > "$T/e/vols/zz-real/.group"; echo $OTHERVG > "$T/e/vols/OpenBoot/.group"
-    printf '<plist><dict><key>ProductVersion</key>\n<string>%s</string></dict></plist>\n' "$STUBV" > "$T/e/vols/zz-real/System/Library/CoreServices/SystemVersion.plist"
+    # as the hand-off leaves the stub: SystemVersion.plist moved away, the marker enabled
+    printf '<plist><dict><key>ProductVersion</key>\n<string>%s</string>\n<key>ProductUserVisibleVersion</key>\n<string>%s</string></dict></plist>\n' "$RESTV" "$STUBV" > "$T/e/vols/zz-real/System/Library/CoreServices/SystemVersion-disabled.plist"
     : > "$T/e/vols/zz-real/.IAPhysicalMedia"
     SYS=$T/e/vols/zz-real
     python3 -I - "$SRC" "$SYS" "$T/new" "${1:+$T/old}" "$VG" "$STUBV" "$RESTV" <<'P' || { echo "FAIL generate"; exit 1; }
@@ -121,8 +122,8 @@ has post_check "POST-CHECK OK" "$T/out"
 has remount_called "^mount -u -w $SYS clean" "$LOGF"
 [ "$(grep -n '^mount' "$LOGF" | head -1 | cut -d: -f1)" -lt "$(grep -n '^bputil -n' "$LOGF" | head -1 | cut -d: -f1)" ] && ok remount_before_policy_change || bad remount_before_policy_change
 has pairing_from_json "pairing (bputil -j): Paired" "$T/out"
-[ ! -e "$SYS/.IAPhysicalMedia" ] && ok iaphysicalmedia_removed || bad iaphysicalmedia_removed
-grep -q "<string>$RESTV</string>" "$SYS/System/Library/CoreServices/SystemVersion.plist" && ok systemversion_restored || bad systemversion_restored
+[ ! -e "$SYS/.IAPhysicalMedia" ] && [ -e "$SYS/IAPhysicalMedia-disabled.plist" ] && ok iaphysicalmedia_renamed || bad iaphysicalmedia_renamed
+[ ! -e "$SYS/System/Library/CoreServices/SystemVersion-disabled.plist" ] && grep -q "<string>$STUBV</string>" "$SYS/System/Library/CoreServices/SystemVersion.plist" && ok systemversion_restored || bad systemversion_restored
 # result_file_written
 for k in "vgid=$VG" "branch=plain" "kmutil_rc=0" "bputil_n=done" "status=ok" "object_md5=$(md5sum "$T/new" | cut -d' ' -f1)" "coih=.*0123456789ABCDEF"; do has "result:$k" "$k" "$(RES)"; done
 

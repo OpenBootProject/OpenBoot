@@ -1,9 +1,13 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
-"""Stub builder (Task 4.5): the four APFS volumes iBoot needs in the stub container, filled from the pinned bundle.
+# SPDX-FileCopyrightText: The Asahi Linux Contributors
+"""Stub builder: the four APFS volumes iBoot needs in the stub container, filled from the pinned bundle.
 
-The layout follows the Asahi installer's stub (D, S grouped with D, B, R); the code is independent. Everything that touches
-macOS goes through an injected `ops` object, so the tree logic runs on a plain directory in the host tests:
+Portions derived from the Asahi installer's src/stub.py (MIT, see NOTICE and LICENSES/MIT.txt): the volume layout (D, S grouped
+with D, B, R), the restore bundle under Preboot/<VGID>/<bless2.RestoreBundlePath> with a one-identity BuildManifest, the symlink
+from the System volume to it, the real SystemVersion.plist with " (stub)" added to ProductUserVisibleVersion only, the
+.IAPhysicalMedia marker with AppName, and the rename choreography (prepare_for_bless / prepare_for_step2).
+Everything that touches macOS goes through an injected `ops` object, so the tree logic runs on a plain directory in the host tests:
 
     ops.add_volume(container, name, role, group_with=None) -> Vol(dev, group, path)   path = where it is mounted
     ops.set_bootable(path)                                    the VolBootable flag of the System volume
@@ -19,12 +23,16 @@ import re
 import shutil
 from dataclasses import dataclass
 
+import restore_bundle
 import urlcache
 
 SUFFIX = " (stub)"
 GUID_RE = re.compile(r"^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$")
 USER_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._ -]{0,62}$")
-DEFAULT_BOOTCACHES = {"Version": 1}
+APP = "Finish Installation.app"
+CORE_SERVICES = "System/Library/CoreServices"
+BOOTCACHES = "usr/standalone/bootcaches.plist"
+SKIP_RESTORE = ("stub-bundle.json", "BuildManifest.plist")   # the manifest is written reduced; the record stays in Preboot/<VGID>
 
 
 class StubError(Exception):
@@ -113,9 +121,51 @@ def find_base_system(bundle):
     return c[0]
 
 
-def build(container, bundle, admin, ops, out=print, legacy=False, name="OpenBoot", version="", build_id="",
-          icon=b"", finish_app=None, board_ids=(), bootcaches=None, base_system=None):
-    """Create D/S/B/R in `container` and fill them. -> Stub."""
+def _load_plist(bundle, rel, what):
+    p = os.path.join(bundle, *rel.split("/"))
+    try:
+        with open(p, "rb") as f:
+            d = plistlib.load(f)
+    except (OSError, ValueError, plistlib.InvalidFileException) as e:
+        raise StubError("bundle member %s (%s) is missing or not a plist: %s" % (rel, what, e))
+    if not isinstance(d, dict):
+        raise StubError("bundle member %s (%s) is not a dictionary" % (rel, what))
+    return d
+
+
+def restore_bundle_path(bootcaches):
+    """bless2.RestoreBundlePath of the bundle's bootcaches.plist: a relative path below Preboot/<VGID> and below the System volume."""
+    b2 = bootcaches.get("bless2")
+    rbp = b2.get("RestoreBundlePath") if isinstance(b2, dict) else None
+    if not isinstance(rbp, str) or not rbp:
+        raise StubError("bootcaches.plist has no bless2.RestoreBundlePath")
+    try:
+        urlcache.safe_member(rbp)
+    except urlcache.ZipError:
+        raise StubError("bless2.RestoreBundlePath is not a safe relative path: %r" % rbp)
+    return rbp
+
+
+def reduced_manifest(manifest, chip_id, board_id):
+    """The BuildManifest with exactly one identity (the one members_for fetched for): the chip/board identity, else the only one."""
+    ids = manifest.get("BuildIdentities", [])
+    if chip_id is not None and board_id is not None:
+        ids = restore_bundle.identities(manifest, chip_id, board_id)
+        if not ids:
+            raise StubError("the BuildManifest has no identity for chip 0x%x board 0x%x" % (chip_id, board_id))
+        ident = restore_bundle.pick_identity(ids)
+    elif len(ids) == 1:
+        ident = ids[0]
+    else:
+        raise StubError("cannot choose a build identity without the chip and board ids")
+    out = dict(manifest)
+    out["BuildIdentities"] = [ident]
+    return out
+
+
+def build(container, bundle, admin, ops, out=print, legacy=False, name="OpenBoot", icon=b"", finish_app=None, board_ids=(),
+          base_system=None, chip_id=None, board_id=None):
+    """Create D/S/B/R in `container` and fill them like the Asahi stub. -> Stub."""
     if legacy:
         raise StubError("the stub builder never runs for the legacy group (--legacy-vgid)")
     if not name or "/" in name or "\0" in name:
@@ -129,6 +179,20 @@ def build(container, bundle, admin, ops, out=print, legacy=False, name="OpenBoot
     base_src = os.path.join(bundle, *base.split("/"))
     if not os.path.isfile(base_src):
         raise StubError("bundle member missing: %s" % base)
+    # everything the layout needs is read and checked before the first volume is created
+    sysver = _load_plist(bundle, "SystemVersion.plist", "real SystemVersion")
+    for k in ("ProductUserVisibleVersion", "ProductVersion", "ProductBuildVersion"):
+        if not isinstance(sysver.get(k), str) or not sysver[k]:
+            raise StubError("the bundle's SystemVersion.plist has no %s" % k)
+    bc_path = os.path.join(bundle, *BOOTCACHES.split("/"))
+    bc = _load_plist(bundle, BOOTCACHES, "bootcaches")
+    with open(bc_path, "rb") as f:
+        bc_bytes = f.read()
+    rbp = restore_bundle_path(bc)
+    for rel in ("RestoreVersion.plist",):
+        if not os.path.isfile(os.path.join(bundle, rel)):
+            raise StubError("bundle member missing: %s" % rel)
+    manifest = reduced_manifest(_load_plist(bundle, "BuildManifest.plist", "BuildManifest"), chip_id, board_id)
 
     data_volume = getattr(ops, "data_volume", None)
     data = data_volume(container, name + " - Data") if data_volume else ops.add_volume(container, name + " - Data", "D")
@@ -142,20 +206,23 @@ def build(container, bundle, admin, ops, out=print, legacy=False, name="OpenBoot
 
     os.makedirs(os.path.join(data.path, "private", "var", "db", "dslocal"), exist_ok=True)
 
-    ver = version + SUFFIX
-    _put(system.path, "System/Library/CoreServices/SystemVersion.plist",
-         _plist({"ProductName": "macOS", "ProductVersion": ver, "ProductBuildVersion": build_id}))
-    _put(system.path, "System/Library/CoreServices/PlatformSupport.plist",
+    # System volume: real SystemVersion (the suffix only in ProductUserVisibleVersion), bootcaches, marker with AppName
+    shown = dict(sysver)
+    shown["ProductUserVisibleVersion"] = sysver["ProductUserVisibleVersion"] + SUFFIX
+    _put(system.path, CORE_SERVICES + "/SystemVersion.plist", _plist(shown))
+    _put(system.path, CORE_SERVICES + "/PlatformSupport.plist",
          _plist({"SupportedBoardIds": list(board_ids), "SupportedModelProperties": []}))
-    _put(system.path, "usr/standalone/bootcaches.plist", _plist(bootcaches or DEFAULT_BOOTCACHES))
+    _put(system.path, BOOTCACHES, bc_bytes)
     if icon:
         _put(system.path, ".VolumeIcon.icns", icon)
-    _put(system.path, ".IAPhysicalMedia", _plist({"IAPhysicalMedia": True}))
+    _put(system.path, ".IAPhysicalMedia", _plist(marker_plist(sysver)))
     for rel, blob in sorted((finish_app or {}).items()):
-        _put(system.path, "Finish Installation.app/" + rel, blob, 0o755 if rel.endswith(".sh") else 0o644)
+        _put(system.path, APP + "/" + rel, blob, 0o755 if rel.endswith(".sh") else 0o644)
     ops.set_bootable(system.path)
 
+    # Preboot: the restore bundle at Preboot/<VGID>/<RestoreBundlePath>, the bundle record next to it
     pdir = os.path.join(preboot.path, vgid)
+    rdir = os.path.join(pdir, *rbp.split("/"))
     for root, dirs, files in os.walk(bundle):
         dirs.sort()
         for fn in sorted(files):
@@ -164,14 +231,75 @@ def build(container, bundle, admin, ops, out=print, legacy=False, name="OpenBoot
             if os.path.islink(src) or rel == base or fn.endswith((".part", ".tmp")):
                 continue
             with open(src, "rb") as f:
-                _put(pdir, rel, f.read())
+                data_bytes = f.read()
+            if rel == "stub-bundle.json":
+                _put(pdir, rel, data_bytes)
+            elif rel == "BuildManifest.plist":
+                _put(rdir, rel, _plist(manifest))
+            else:
+                _put(rdir, rel, data_bytes)
     info = _put(pdir, "var/db/AdminUserRecoveryInfo.plist", admin.plist_bytes, 0o600)
     ops.immutable(info)
+
+    # the System volume reaches the restore bundle through a symlink (macOS < 12 bootability puts the apticket there)
+    link = os.path.join(system.path, *rbp.split("/"))
+    if os.path.lexists(link):
+        raise StubError("%s exists on the new System volume" % link)
+    os.makedirs(os.path.dirname(link), exist_ok=True)
+    os.symlink(rdir, link)
 
     rdst = _put(os.path.join(recovery.path, vgid), "usr/standalone/firmware/arm64eBaseSystem.dmg", b"")
     shutil.copyfile(base_src, rdst)
 
     return Stub(vgid, system.dev, data.dev, pdir)
+
+
+def marker_plist(sysver):
+    """The .IAPhysicalMedia plist: recoveryOS opens `AppName` from this volume when SystemVersion.plist is absent."""
+    return {"AppName": APP, "ProductBuildVersion": sysver["ProductBuildVersion"], "ProductVersion": sysver["ProductVersion"]}
+
+
+# ---- the rename choreography (hand-off, step 2, update). All of it is plain renames on the System volume. ----------------------
+
+def _marker_paths(system):
+    cs = os.path.join(system, *CORE_SERVICES.split("/"))
+    return (os.path.join(cs, "SystemVersion.plist"), os.path.join(cs, "SystemVersion-disabled.plist"),
+            os.path.join(system, ".IAPhysicalMedia"), os.path.join(system, "IAPhysicalMedia-disabled.plist"))
+
+
+def prepare_for_bless(system):
+    """bless needs the System volume to look like an installed macOS: SystemVersion.plist present. Idempotent."""
+    sv, sv_dis, _, _ = _marker_paths(system)
+    if os.path.exists(sv):
+        return
+    if not os.path.exists(sv_dis):
+        raise StubError("neither SystemVersion.plist nor SystemVersion-disabled.plist is on %s" % system)
+    os.replace(sv_dis, sv)
+
+
+def prepare_for_step2(system):
+    """After bless: SystemVersion.plist out of the way and the marker enabled, so the picker offers the volume as install media.
+    The marker is checked first, so a volume without one is left exactly as it was."""
+    sv, sv_dis, iapm, iapm_dis = _marker_paths(system)
+    if not os.path.exists(iapm) and not os.path.exists(iapm_dis):
+        raise StubError("neither .IAPhysicalMedia nor IAPhysicalMedia-disabled.plist is on %s" % system)
+    if os.path.exists(sv):
+        os.replace(sv, sv_dis)
+    elif not os.path.exists(sv_dis):
+        raise StubError("neither SystemVersion.plist nor SystemVersion-disabled.plist is on %s" % system)
+    if not os.path.exists(iapm):
+        os.replace(iapm_dis, iapm)
+
+
+def enable_marker(system):
+    """`update`: the next 1TR visit needs the marker again (step 2 renamed it away). Returns True when it renamed something."""
+    _, _, iapm, iapm_dis = _marker_paths(system)
+    if os.path.exists(iapm):
+        return False
+    if not os.path.exists(iapm_dis):
+        raise StubError("neither .IAPhysicalMedia nor IAPhysicalMedia-disabled.plist is on %s" % system)
+    os.replace(iapm_dis, iapm)
+    return True
 
 
 class MacOps:

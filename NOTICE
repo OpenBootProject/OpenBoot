@@ -18,6 +18,8 @@ Each file keeps its own notice; texts are in LICENSES/ and openboot/3rdparty_lic
   are tagged GPL-2.0-or-later, keep the Asahi copyright line and carry the
   note "Portions derived from m1n1, MIT, see openboot/LICENSE.MIT"; the MIT
   text is in LICENSES/MIT.txt and openboot/LICENSE.MIT.
+- Asahi installer (MIT): Copyright The Asahi Linux Contributors. tools/obinstall/src/stub.py (the stub layout and the rename choreography)
+  and the launcher of tools/obinstall/step2/Finish Installation.app are derived from its src/stub.py and src/step2/step2_launcher.sh.
 - minilzlib: Copyright (c) 2020 Alex Ionescu (MIT).
 - tinf: Copyright (c) 2003-2019 Joergen Ibsen (Zlib); algorithms from zlib,
   Copyright 1995-1998 Jean-loup Gailly and Mark Adler.

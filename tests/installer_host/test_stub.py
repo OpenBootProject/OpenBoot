@@ -47,8 +47,13 @@ def build_manifest(chip=CHIP, board=BOARD):
 
 TP = F.im4p("mtfw", F.mtfw_payload())
 FTAB, TICKET = F.ftab(), F.im4m()
+SYSVER = {"ProductName": "macOS", "ProductUserVisibleVersion": "26.3", "ProductVersion": "26.3", "ProductBuildVersion": "TB1"}
+BOOTCACHES = {"bless2": {"RestoreBundlePath": "restore", "BootObjectsPath": "usr/standalone/firmware"}}
 FILES = {
     "BuildManifest.plist": plistlib.dumps(build_manifest()),
+    "SystemVersion.plist": plistlib.dumps(SYSVER),
+    "RestoreVersion.plist": plistlib.dumps({"RestoreLongVersion": "26.3.0.1"}),
+    "usr/standalone/bootcaches.plist": plistlib.dumps(BOOTCACHES),
     "rootfs.dmg": b"R" * 5000,
     "cx.dmg": b"C" * 100,
     "BaseSystem/arm64eBaseSystem.dmg": b"base system " * 300,
@@ -139,7 +144,8 @@ class Fetch(unittest.TestCase):
 
     def test_members_exclude_os_and_cryptex(self):
         req, opt = self.members()
-        self.assertEqual(req, ["BuildManifest.plist", "BaseSystem/arm64eBaseSystem.dmg", "Firmware/all_flash/iBoot.im4p"])
+        self.assertEqual(req, ["BuildManifest.plist", "SystemVersion.plist", "RestoreVersion.plist", "usr/standalone/bootcaches.plist",
+                               "BaseSystem/arm64eBaseSystem.dmg", "Firmware/all_flash/iBoot.im4p"])
         self.assertIn("Firmware/Tboard_Multitouch.im4p", opt)
 
     def test_member_sha_recorded(self):
@@ -265,9 +271,9 @@ class Stub(unittest.TestCase):
 
     def build(self, **kw):
         a = kw.pop("admin", stub.AdminInfo("alice", admin_plist()))
-        return stub.build("disk9", self.bundle, a, self.ops, out=self.out.append, version="26.3", build_id="TB1",
+        return stub.build("disk9", self.bundle, a, self.ops, out=self.out.append,
                           icon=b"icns", finish_app={"Contents/Info.plist": b"x", "Contents/step2.sh": b"#!/bin/sh\n"},
-                          board_ids=[BOARD], **kw)
+                          board_ids=[BOARD], chip_id=CHIP, board_id=BOARD, **kw)
 
     def test_stub_tree_layout(self):
         s = self.build()
@@ -276,7 +282,8 @@ class Stub(unittest.TestCase):
         self.assertEqual(s.vgid, GROUP)
         S, B, R, D = (os.path.join(self.vols, r) for r in "SBRD")
         v = plistlib.load(open(os.path.join(S, "System/Library/CoreServices/SystemVersion.plist"), "rb"))
-        self.assertEqual(v["ProductVersion"], "26.3 (stub)")
+        self.assertEqual(v["ProductVersion"], "26.3")
+        self.assertEqual(v["ProductUserVisibleVersion"], "26.3 (stub)")
         for rel in ("System/Library/CoreServices/PlatformSupport.plist", "usr/standalone/bootcaches.plist",
                     ".VolumeIcon.icns", ".IAPhysicalMedia", "Finish Installation.app/Contents/Info.plist"):
             self.assertTrue(os.path.isfile(os.path.join(S, rel)), rel)
@@ -284,7 +291,7 @@ class Stub(unittest.TestCase):
         self.assertTrue(os.path.isdir(os.path.join(D, "private/var/db/dslocal")))
         pre = os.path.join(B, GROUP)
         self.assertEqual(s.preboot_dir, pre)
-        for rel in ("BuildManifest.plist", "Firmware/all_flash/iBoot.im4p", "stub-bundle.json"):
+        for rel in ("restore/BuildManifest.plist", "restore/Firmware/all_flash/iBoot.im4p", "stub-bundle.json"):
             self.assertTrue(os.path.isfile(os.path.join(pre, rel)), rel)
         info = os.path.join(pre, "var/db/AdminUserRecoveryInfo.plist")
         self.assertEqual(open(info, "rb").read(), admin_plist())
