@@ -87,6 +87,8 @@ struct nvme_status {
 #define NVME_S1_SART_FMT  "nvme-probe: sart[%u]=0x%x 0x%x\n"
 #define NVME_S1_IDNS_FMT                                                                                              \
     "nvme: idns nsze=0x%lx ncap=0x%lx lbads=%u nlbaf=%u flbas=%u nguid=%016lx%016lx eui64=%016lx noiob=%u\n"
+#define NVME_S1_NSLIST_FMT     "nvme: nslist nn=%u\n"
+#define NVME_S1_NSLIST_BAD_FMT "nvme: nslist unreadable (nn unknown)\n"
 #define NVME_MED_STATS_FMT "nvme-med: rd=%lu bytes=%lu wr=%lu refused=%lu adm=%lu bad_dma=%lu bad_op=%lu bad_tag=%lu resets=%lu late=%lu ignored=%lu real-ans-touch=%lu maxlat=%uus bounce=%u\n"
 #define NVME_MED_WRITES_NONE 0u /* an NVME_NO_WRITE build: no write path exists */
 #define NVME_MED_WRITES_ON   1u /* a write build whose boot window check passed */
@@ -167,6 +169,8 @@ bool nvme_s1_bringup(void);
 
 /* The Identify NS page nvme_s1_bringup read (4 KiB, 4 KiB aligned, kept for the mediator), or NULL before it ran or after S1 died. */
 const u8 *nvme_s1_idns_page(void);
+/* The number of active namespaces S1 read with Identify CNS 2 after Identify NS 1; 0 when the list was not read or was malformed (a caller then treats nn as unverified). */
+u32 nvme_s1_nn(void);
 
 struct med_window_cfg;
 struct med_window;

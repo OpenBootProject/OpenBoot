@@ -245,7 +245,7 @@ endif
 
 # OB_DUAL_ENFORCE=1 (default 0, compiled out): dual enforcement of the old compiled window and the install slot's derive_window (installer .1, the H4
 # object): a window opens only when both agree and the slot is authoritative; otherwise `dual: ...` and no window. Needs the latch enforced, a write build and a real
-# source for the namespace count (src/obslot_boot_hw.c refuses to compile without OBSLOT_NN_VERIFIED). Default 0: the slot is only compared and printed (shadow).
+# source for the namespace count (S1 reads it with Identify CNS 2, nvme_s1_nn; an unread count refuses the window). Default 0: the slot is only compared and printed (shadow).
 OB_DUAL_ENFORCE ?= 0
 ifeq ($(OB_DUAL_ENFORCE),1)
 ifeq ($(NVME_NO_WRITE),1)

@@ -899,3 +899,23 @@ bool nvme_identify_ns(u32 nsid, void *buffer)
 
     return nvme_exec_command(&adminq, &cmd, NULL);
 }
+
+bool nvme_identify_nslist(void *buffer)
+{
+    struct nvme_command cmd;
+    u64 buffer_addr = (u64)buffer;
+
+    if (!nvme_initialized)
+        return false;
+
+    if (buffer_addr & (SZ_4K - 1))
+        return false;
+
+    memset(&cmd, 0, sizeof(cmd));
+    nvme_sqe_set_opcode(&cmd, NVME_ADMIN_CMD_IDENTIFY);
+    cmd.nsid = 0; // the list starts after NSID 0: every active namespace
+    cmd.prp1 = (u64)buffer_addr;
+    cmd.cdw10 = 2; // CNS 2: active namespace ID list
+
+    return nvme_exec_command(&adminq, &cmd, NULL);
+}

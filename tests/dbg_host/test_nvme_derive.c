@@ -536,3 +536,73 @@ TEST(derive_primary_header_must_sit_at_lba_1_with_its_array_at_2)
     reread(&c, false);
     refuses(&c, "gpt-geometry");
 }
+
+/* Identify CNS 2 page to the active namespace count (nvme_nslist_count) */
+static void nsl(u8 pg[4096], const u32 *ids, u32 n)
+{
+    memset(pg, 0, 4096);
+    for (u32 i = 0; i < n; i++)
+        for (int b = 0; b < 4; b++)
+            pg[4 * i + b] = (u8)(ids[i] >> (8 * b));
+}
+
+TEST(nslist_counts_active_ids_until_the_zero_entry)
+{
+    static u8 pg[4096];
+    u32 nn = 99, one[] = {1}, two[] = {1, 2}, gap[] = {1, 7, 4096};
+
+    nsl(pg, NULL, 0);
+    CHECK(nvme_nslist_count(pg, &nn) && nn == 0); /* no namespace */
+    nsl(pg, one, 1);
+    CHECK(nvme_nslist_count(pg, &nn) && nn == 1);
+    nsl(pg, two, 2);
+    CHECK(nvme_nslist_count(pg, &nn) && nn == 2);
+    nsl(pg, gap, 3);
+    CHECK(nvme_nslist_count(pg, &nn) && nn == 3);
+}
+
+TEST(nslist_malformed_is_refused)
+{
+    static u8 pg[4096];
+    u32 nn = 99, desc[] = {2, 1}, dup[] = {1, 1}, after_zero[] = {1, 0, 3};
+
+    nsl(pg, desc, 2);
+    CHECK(!nvme_nslist_count(pg, &nn) && nn == 0);
+    nsl(pg, dup, 2);
+    CHECK(!nvme_nslist_count(pg, &nn));
+    nsl(pg, after_zero, 3);
+    CHECK(!nvme_nslist_count(pg, &nn)); /* an id behind the terminating zero */
+    CHECK(!nvme_nslist_count(NULL, &nn));
+}
+
+TEST(nslist_full_page_without_a_zero_entry_is_well_formed)
+{
+    static u8 pg[4096];
+    u32 nn = 0;
+
+    for (u32 i = 0; i < 1024; i++) {
+        u32 id = i + 1;
+        for (int b = 0; b < 4; b++)
+            pg[4 * i + b] = (u8)(id >> (8 * b));
+    }
+    CHECK(nvme_nslist_count(pg, &nn) && nn == 1024);
+}
+
+TEST(nslist_count_feeds_derive_nn)
+{
+    static struct cx c;
+    static u8 pg[4096];
+    u32 nn, two[] = {1, 2}, one[] = {1};
+
+    base(&c);
+    nsl(pg, one, 1);
+    CHECK(nvme_nslist_count(pg, &nn));
+    c.g.nn = nn;
+    accepts(&c);
+    nsl(pg, two, 2);
+    CHECK(nvme_nslist_count(pg, &nn));
+    c.g.nn = nn;
+    refuses(&c, "nn"); /* two namespaces */
+    c.g.nn = 0; /* an unread count (nvme_s1_nn() == 0) */
+    refuses(&c, "nn");
+}

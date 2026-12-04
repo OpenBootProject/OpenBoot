@@ -44,4 +44,11 @@ int derive_window(const struct obslot_view *s, const struct gpt_view *v, const s
 int derive_window_live_apple(const struct obslot_view *s, const struct gpt_view *v, const struct nvme_geom *g, const u8 vgid[16], struct med_window *win,
                              struct med_window *win2, u8 esp_out[16], const char **why, u8 live_sha[32]);
 
+
+/* The Identify CNS 0x02 page (active namespace ID list: 1024 little endian u32, ascending, a zero entry ends the list) to the number of active namespaces.
+ * Pure. false (and *nn 0) for a malformed list: a non-ascending or repeated id, or a non-zero id after the terminating zero. A list with no zero entry
+ * (all 1024 used) is well formed. */
+#define NVME_NSLIST_ENTRIES 1024u
+bool nvme_nslist_count(const u8 *page, u32 *nn);
+
 #endif
