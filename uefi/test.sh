@@ -21,6 +21,10 @@ fi
 export EDK2
 OUT="${TMPDIR:-/tmp}/openboot-uefi-host-tests"
 mkdir -p "$OUT"
+# the device table cpuspeed.c and edk2_handoff.c read: generated from devices/ as the firmware build does
+mkdir -p "$OUT/devgen"
+python3 -I "$ROOT/tools/devgen/devgen.py" --devices "$ROOT/devices" --out-dir "$OUT/devgen" > /dev/null
+DEVTABLE=("$ROOT/openboot/src/devtable.c" "$OUT/devgen/devtable_data.c")
 CFLAGS=(-std=c11 -fshort-wchar -DMDEPKG_NDEBUG -Wall -Wextra -Werror -Wno-macro-redefined -Wno-unused-parameter
   -I"$ROOT/uefi/OpenBootPkg/Include"
   -I"$EDK2/MdePkg/Include"
@@ -44,7 +48,7 @@ clang "${CFLAGS[@]}" -I"$ROOT/openboot/src" \
   "$ROOT/openboot/src/edk2_handoff.c" \
   "$ROOT/openboot/src/devtopo.c" \
   "$ROOT/openboot/src/edk2_usbpt.c" \
-  "$ROOT/openboot/src/cpuspeed.c" \
+  "$ROOT/openboot/src/cpuspeed.c" "${DEVTABLE[@]}" \
   "$ROOT/openboot/src/edid.c" \
   "$ROOT/openboot/src/psci.c" \
   "$ROOT/openboot/src/agx_ext.c" \
@@ -56,7 +60,7 @@ clang "${CFLAGS[@]}" -I"$ROOT/openboot/src" \
   "$ROOT/openboot/src/edk2_handoff.c" \
   "$ROOT/openboot/src/devtopo.c" \
   "$ROOT/openboot/src/edk2_usbpt.c" \
-  "$ROOT/openboot/src/cpuspeed.c" \
+  "$ROOT/openboot/src/cpuspeed.c" "${DEVTABLE[@]}" \
   "$ROOT/openboot/src/edid.c" \
   "$ROOT/openboot/src/psci.c" \
   "$ROOT/openboot/src/agx_ext.c" \
@@ -307,7 +311,7 @@ clang "${CFLAGS[@]}" -I"$ROOT/openboot/src" \
 "$OUT/test_psci"
 clang -std=c11 -fshort-wchar -DMDEPKG_NDEBUG -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Wno-macro-redefined -I"$ROOT/openboot/src" \
   -I"$ROOT/uefi/OpenBootPkg/Include" -I"$EDK2/MdePkg/Include" -I"$EDK2/MdePkg/Include/X64" \
-  "$ROOT/openboot/src/devtopo.c" "$ROOT/openboot/src/edk2_usbpt.c" "$ROOT/openboot/src/cpuspeed.c" "$ROOT/openboot/src/psci.c" \
+  "$ROOT/openboot/src/devtopo.c" "$ROOT/openboot/src/edk2_usbpt.c" "$ROOT/openboot/src/cpuspeed.c" "${DEVTABLE[@]}" "$ROOT/openboot/src/psci.c" \
   "$ROOT/openboot/src/edid.c" "$ROOT/openboot/src/agx_ext.c" \
   "$ROOT/uefi/OpenBootPkg/Library/OpenBootPMURtcLib/OpenBootPMURtcLib.c" \
   "$ROOT/uefi/OpenBootPkg/Library/OpenBootQspiLib/OpenBootQspiLib.c" \
@@ -317,7 +321,7 @@ clang "${CFLAGS[@]}" -I"$ROOT/openboot/src" \
   "$ROOT/openboot/src/edk2_handoff.c" \
   "$ROOT/openboot/src/devtopo.c" \
   "$ROOT/openboot/src/edk2_usbpt.c" \
-  "$ROOT/openboot/src/cpuspeed.c" \
+  "$ROOT/openboot/src/cpuspeed.c" "${DEVTABLE[@]}" \
   "$ROOT/openboot/src/psci.c" \
   "$ROOT/openboot/src/edid.c" \
   "$ROOT/openboot/src/agx_ext.c" \

@@ -70,6 +70,7 @@ Next free: ext 31, hdr 7, layout 19, hvc 0xC6000007.
 | layout | 16 | EDK2_HANDOFF_LAYOUT_KDVUART | defined | a development stream (1U << 16; KD_VUART images: the OPENBOOT_EXT_SERIAL record carries OPENBOOT_SERIAL_VUART_PL011 = the guest's virtual debug UART, no new record type) |
 | layout | 17 | EDK2_HANDOFF_LAYOUT_KDVUART_SBSA | defined | a development stream (1U << 17; with 16: OPENBOOT_SERIAL_VUART_SBSA, DBG2 subtype 0x000E) |
 | layout | 18 | EDK2_HANDOFF_LAYOUT_SMCTELEM | defined | a development stream (1U << 18; SMC_TELEM images: emit OPENBOOT_EXT_SMCTELEM) |
+| layout | 19 | EDK2_HANDOFF_LAYOUT_BOOT_ESP_PENDING | defined | the boot-policy record is built with a zero ESP for target INTERNAL; edk2_handoff_set_boot_esp fills it once the slot window is decided (or downgrades the target to AUTO) |
 | hvc | 0xC6000000 | EL2_HVC_FID_VERSION | defined | base |
 | hvc | 0xC6000001 | EL2_HVC_FID_FIQ_DONE | defined | base |
 | hvc | 0xC6000002 | EL2_HVC_FID_OBHID_CLAIM | defined | a development stream (compiled there and in shipped obhid.sys) |

@@ -10,7 +10,7 @@
 #include <Library/OpenBootHandoffLib.h>
 #include "../../openboot/src/edk2_handoff.h"
 
-/* edk2_handoff.c reads the CPU and AIC data through these (the producer test has real ones); the boot-policy patch touches none of it. cpuspeed.c asks the generated device table: no chip data is needed */
+/* edk2_handoff.c reads the CPU and AIC data through these (the producer test has real ones); the boot-policy patch touches none of it. */
 int boot_cpu_idx;
 UINT32 read32(UINT64 address)
 {
@@ -26,11 +26,6 @@ UINT64 smp_get_release_addr(int cpu)
 {
     (VOID)cpu;
     return 0;
-}
-const void *devtable_find_chip(UINT32 chip_id)
-{
-    (VOID)chip_id;
-    return NULL;
 }
 
 static UINT8 buf[512] __attribute__((aligned(8)));
