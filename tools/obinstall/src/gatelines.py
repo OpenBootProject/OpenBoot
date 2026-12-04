@@ -48,7 +48,7 @@ def expected(gate, install_id8, mode, window_line, keyset_line=None):
 def check(text, gate, install_id8, mode, window_line, keyset_line=None):
     """[(name, ok, wanted)]. The profile and key-set lines are printed before `obslot:`, so they are searched in the whole
     text; the others only after the last obslot line."""
-    i = text.rfind("obslot: id=")
+    i = text.rfind("obslot:")
     tail = text[i:] if i >= 0 else ""
     res = []
     for name, want in expected(gate, install_id8, mode, window_line, keyset_line):
