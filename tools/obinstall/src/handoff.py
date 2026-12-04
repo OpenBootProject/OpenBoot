@@ -22,6 +22,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import accept  # noqa: E402
 import bootvol  # noqa: E402
 import diskutil  # noqa: E402
 import vgroups  # noqa: E402
@@ -151,7 +152,24 @@ def _boot_ok(run, stub):
     return bv is not None and bv.vgid == vgid
 
 
-def run_handoff(stub, run=subprocess.run, ask=input, password=tty_password, out=print, state_path=None, net_note=False):
+def adopt_accept_check(run, adopt, gpt_reader=None):
+    """The hand-off guard of an adopt install: (True, "") only when the stored accept verifies against the adopt source's slot
+    (the copy stage 1 saved) and the live table. Anything else is (False, reason); nothing is written."""
+    try:
+        slot = accept.read_slot(adopt["source_slot"])
+    except (accept.Refused, OSError) as e:
+        return False, "the adopt source slot copy cannot be read (%s)" % e
+    if slot["install_id"].hex() != str(adopt.get("from_install_id", "")).lower():
+        return False, "the adopt source slot copy is not the one stage 1 recorded"
+    try:
+        gpt = (gpt_reader or accept.read_gpt)(run)
+    except accept.Refused as e:
+        return False, str(e)
+    return accept.verify_stored(run, slot, gpt)
+
+
+def run_handoff(stub, run=subprocess.run, ask=input, password=tty_password, out=print, state_path=None, net_note=False,
+                adopt_guard=None):
     """Returns 0 handed off (shutdown issued), 1 not confirmed, 2 refused, 3 bless failed, 4 boot volume wrong, 5 shutdown failed,
     6 the volume could not be prepared for step 2 (nothing shut down)."""
     if stub.get("legacy"):
@@ -162,6 +180,14 @@ def run_handoff(stub, run=subprocess.run, ask=input, password=tty_password, out=
     except Refused as e:
         out("REFUSED: %s" % e)
         return 2
+    ad = stub.get("adopt")
+    if ad:  # F2: the legacy group is the rollback only with the accept stored; the hand-off refuses without a verified one
+        ok, why = (adopt_guard or adopt_accept_check)(run, ad)
+        if not ok:
+            out("REFUSED (adopt-accept-missing): %s; nothing was blessed. Run `obinstall accept-apple --vgid %s` and try again"
+                % (why, ad.get("from_vgid", "<adopt source>")))
+            return 2
+        out("accept for the adopt source: ok")
     out("Hand-off to the stub %s (admin %s)." % (stub["vgid"].upper(), stub["admin"]))
     try:
         typed = ask('Type "bless" to make the stub the boot volume: ').strip()

@@ -288,6 +288,16 @@ def main(argv, run=subprocess.run, ask=input, out=print, hooks=None, env=None, p
         out("STOPPED: the stub step reported no stub, so there is nothing to hand off")
         return 4
     rec = {"vgid": stub.vgid, "system_dev": stub.system_dev, "admin": si.console_user}
+    if a.adopt:
+        rec["adopt"] = hooks_mod.adopt_record(hctx) if hctx is not None else {
+            "from_vgid": a.adopt.upper(), "from_install_id": "", "source_slot": os.path.join(hooks_mod.COPIES_DEFAULT, hooks_mod.ADOPT_SOURCE_COPY)}
+        if hctx is not None:
+            rc = hooks_mod.adopt_accept(hctx, ask)
+            if rc != 0:
+                out("STOPPED: the adopt accept was not stored (code %d). Do not hand off. Run `obinstall accept-apple --vgid %s` "
+                    "or take the stub back with `obinstall remove --stub-only`" % (rc, a.adopt.upper()))
+                state_mod.update(state_path, stub=rec, ready_for_handoff=True, stopped_before_handoff=True)
+                return 4
     state_mod.update(state_path, stub=rec, ready_for_handoff=True, stopped_before_handoff=bool(a.stop_before_handoff))
     if a.stop_before_handoff:
         out("stage 1 complete; stopped before the hand-off (--stop-before-handoff); continue with `obinstall handoff`")
