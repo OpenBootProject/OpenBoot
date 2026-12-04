@@ -5,7 +5,24 @@
 macOS 27.3 keeps a variable of a non-Apple GUID out of `nvram -p` / `-xp` (measured on the Mac17,8), and a bare name is the Apple
 GUID's. So every ob-* variable is read, written and deleted by its full `GUID:name` key, never found by scanning the listing."""
 
-NV_GUID = "FD403708-AA82-4678-8ABD-058176114E5A"
+import os
+
+
+def _load():
+    guid, names = None, []
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "nvvars.txt")) as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            if line.startswith("guid "):
+                guid = line.split()[1]
+            else:
+                names.append(line)
+    return guid, tuple(names)
+
+
+NV_GUID, KNOWN_NAMES = _load()  # nvvars.txt is also read by tools/obinstall/gates/lib.sh
 
 
 def key(name):

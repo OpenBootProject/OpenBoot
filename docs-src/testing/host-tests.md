@@ -53,7 +53,7 @@ Groups that relate to the topics of these pages:
 | `oblink_usb` | The glue between the USB gadget and the engine. |
 | `boot_policy`, `boot_fail`, `ob_settings`, `ob_settings_write`, `ob_menu` | The [menu and settings](../boot/menu-and-settings.md): the policy decision, the failure counter, parsing of `ob-*` variables and the writer's rules. |
 | `devlayout`, `devtable`, `devident`, `devtopo`, `oblayout` | The device table and layout logic that descriptors feed. |
-| `obslot`, `fwpin`, `mtfw_src` | The measured install slot (versions 1 and 2, the pinned N1 firmware and its ESP), the firmware pin check, and where the trackpad firmware comes from. `check_wlan_toctou.sh` and `check_wlanpt_source.sh` hold the firmware loader's ordering and lookup rules; `check_mtfw.sh` the release build's missing trackpad blob. |
+| `obslot`, `fwpin`, `mtfw_src` | The measured install slot (versions 1 and 2, the pinned firmware and its ESP), the firmware pin check, and where the trackpad firmware comes from. `check_wlan_toctou.sh` and `check_wlanpt_source.sh` hold the firmware loader's ordering and lookup rules; `check_mtfw.sh` the release build's missing trackpad blob. |
 
 The shell checks guard properties that a unit test cannot, for example
 that a file never names a flash opcode other than the read ones, that a

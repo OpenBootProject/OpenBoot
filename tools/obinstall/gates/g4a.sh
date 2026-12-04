@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
 # G4a (READ-ONLY, night-eligible): on the M5's macOS. Dry-run installs, the prediction table, an optional raw GPT comparison and
-# OBLLLOG raw read. `diskutil list -plist` and `nvram -p` must be byte-identical before and after. Writes only inside --out.
+# OBLLLOG raw read. `diskutil list -plist` and `nvram -p` and every known ob-* variable (by name) must be byte-identical before and after. Writes only inside --out.
 # usage: g4a.sh --out DIR --obinstall CMD --legacy-vgid UUID [--bootstrap SCRIPT] [--gpt-file F --expect-gpt F]
 #                [--log-dev DEV --log-lba N --log-count N]
 # CMD is the obinstall entry (the runtime of the release under test). --bootstrap is a bootstrap.sh built against a local
