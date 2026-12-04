@@ -202,6 +202,19 @@ def expect(slot_bytes, view, geo, vg):
                                                r.esp_guid.hex() if r.esp_guid else "none")
 
 
+def adopt_variants(rng, slot):
+    """What `seal adopt` produces from `slot`: the same area/log/Apple set under a new VGID, v1->v2, v2->v1, with a new install id.
+    Yields (label, packed slot, vgid the firmware would derive for)."""
+    new_vg = bytes(rng.randrange(1, 256) for _ in range(16))
+    v1 = dict(slot, version=1, n1_size=0, n1_sha256=bytes(32), esp_guid=bytes(16), vgid=new_vg)
+    v2 = dict(slot, version=2, vgid=new_vg, n1_size=slot.get("n1_size") or rng.randint(1, 1 << 20),
+              n1_sha256=slot.get("n1_sha256") if slot.get("n1_size") else bytes(rng.randrange(1, 256) for _ in range(32)),
+              esp_guid=slot.get("esp_guid") if slot.get("n1_size") else bytes(rng.randrange(1, 256) for _ in range(16)))
+    for name, sl in (("v1", v1), ("v2", v2)):
+        yield "adopt %s new vgid" % name, sl, new_vg
+        yield "adopt %s old vgid" % name, sl, slot["vgid"]
+
+
 def pack_slot(slot):
     try:
         return O.pack(dict(slot, install_id=b"\x01" * 16))
@@ -350,6 +363,20 @@ def main(argv=None):
             if why:
                 print("case %d: lying header: %s" % (n, why)); bad += 1
         s, v, g = mutate(rng, slot, view, geo)
+        arng = random.Random(a.seed * 1000003 + n)  # its own stream: the cases above stay the same as before
+        for label, sl, avg in adopt_variants(arng, slot):
+            r = derive.derive(sl, view, geo, avg)
+            want_ok = avg == sl["vgid"]
+            if want_ok != isinstance(r, derive.Window) or (not want_ok and r != "slot-vgid"):
+                print("case %d: %s: unexpected verdict %r" % (n, label, r)); bad += 1
+            elif want_ok:
+                why = check_window(r, sl, view, geo, avg)
+                if why:
+                    print("case %d: %s: %s" % (n, label, why)); bad += 1
+            if drv:
+                pk = pack_slot(sl)
+                if pk is not None:
+                    drv.add("%d %s" % (n, label), pk, view, geo, avg)
         if drv:
             sb = pack_slot(slot)
             if sb is not None:

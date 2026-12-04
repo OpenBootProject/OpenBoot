@@ -6,7 +6,15 @@
                    --esp-guid <guid> (--nguid <hex> --eui64 <hex> | --no-nguid) --keyset <id> -o <sealed>
     seal.py update --installed <kernelcache.custom or raw slot/object> --object <new obj> --gpt <live raw dump>
                    [--tp <blob>] [--n1 <ftab>] [--accept-apple-change] --keyset <id> -o <sealed>
+    seal.py adopt  --installed <old kernelcache.custom or raw slot/object> --object <new obj> --gpt <live raw dump> --vgid <uuid>
+                   [--install-id HEX] [--max-version 1|2] [--tp <blob>] [--n1 <ftab>] --keyset <id> -o <sealed>
     seal.py check  --slot <installed object or raw slot> --gpt <raw dump>        derive verdict for `obinstall check`
+
+An adopt re-binds an installed slot to another volume group (the stub adopting the install that already owns the area, log and
+ESP): the same carried fields as an update, but a new vgid and a fresh random install id (or the given one, so a main object and
+its rollback object share one id). The Apple set is recomputed from the live table; a difference is printed as `apple_diff`
+lines and needs no typed word (the new group is exactly what changed the table). `--max-version 1` seals a v1 slot for an
+object that parses v1 only: the N1 pin and ESP fields are dropped with a printed note, and a new N1 is refused.
 
 The release object carries an all-zero slot region at OBJECT_SLOT_OFF; sealing refuses anything else. A fresh seal writes
 slot version 2. An update carries these fields from the installed slot unchanged: install_id, vgid, disk_guid, nguid, eui64,
@@ -34,6 +42,7 @@ import gptread  # noqa: E402
 import obslot  # noqa: E402
 
 SEALED_BY = "obinstall seal 2"
+SEALED_BY_ADOPT = "obinstall adopt 1"
 OBJECT_SLOT_OFF = accept.OBJECT_SLOT_OFF
 ZERO16 = bytes(16)
 ESP_TYPE = None  # derive.T_ESP, imported lazily so the module imports without tools/slot on the path
@@ -184,6 +193,51 @@ def build_update(old, gpt, tp, n1, accept_change, sealed_by=SEALED_BY, out=print
     return f
 
 
+def build_adopt(old, gpt, new_vgid, install_id=None, tp=None, n1=None, max_version=2, sealed_by=SEALED_BY_ADOPT, out=print):
+    """Fields of the new slot for a new volume group that adopts the area of the installed slot `old`."""
+    if max_version not in (1, 2):
+        raise SealError("max-version is 1 or 2")
+    if new_vgid == ZERO16:
+        raise SealError("the volume group id must not be all zero")
+    if new_vgid == old["vgid"]:
+        raise SealError("the new volume group id equals the adopted one (that is an update, not an adopt)")
+    if old["mode"] == 0:
+        raise SealError("the adopt source slot is read-only (mode 0): nothing to adopt")
+    if gpt.disk_guid != old["disk_guid"] or gpt.nsze != old["nsze"]:
+        raise SealError("the live table is not the disk this install was sealed for (disk GUID or size differs)")
+    if install_id is not None and (len(install_id) != 16 or install_id == ZERO16):
+        raise SealError("install id: 16 bytes, not all zero")
+    if n1 is not None and max_version < 2:
+        raise SealError("n1: a version 1 slot cannot pin an N1 (max-version 1)")
+    area = (old["area_first"], old["area_last"])
+    carried = {k: old[k] for k in ("disk_guid", "nguid", "eui64", "nsze", "lba_bytes", "mode", "area_first", "area_last",
+                                   "log_guid", "log_first", "log_last")}
+    apple = apple_set(gpt, area, old["log_guid"])
+    if apple != list(old["apple_entries"]):
+        for ln in accept.diff_lines(old, gpt):
+            out("apple_diff: " + ln)
+    if _log_range(gpt, area, old["log_guid"]) != (old["log_first"], old["log_last"]):
+        raise SealError("log: the log partition moved since the install was sealed")
+    f = dict(carried, install_id=install_id or os.urandom(16), vgid=new_vgid, apple_entries=apple, sealed_by=sealed_by)
+    t = tp if tp else old.get("tp")
+    if t:
+        f["tp"] = t
+    if max_version < 2:
+        f["version"] = 1
+        if old.get("n1_size"):
+            out("note: n1 pin and esp_guid dropped (max-version 1: the object parses slot version 1 only)")
+        return f
+    f["version"] = 2
+    esp = area_esp(gpt, area)
+    if n1 is not None:
+        f.update(_n1_fields(n1, esp.unique))
+    elif old.get("n1_size"):
+        if old["esp_guid"] != esp.unique:
+            raise SealError("esp-guid: the pinned N1's ESP is not the area's ESP any more; give a new --n1")
+        f.update(n1_size=old["n1_size"], n1_sha256=old["n1_sha256"], esp_guid=old["esp_guid"])
+    return f
+
+
 def seal_object(obj, slot_bytes):
     """Write the slot into a release object whose slot region is all zero."""
     end = OBJECT_SLOT_OFF + obslot.REGION_SIZE
@@ -238,7 +292,7 @@ def _write_new(path, data):
 def main(argv, out=print):
     ap = argparse.ArgumentParser(prog="seal")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("fresh", "update"):
+    for name in ("fresh", "update", "adopt"):
         p = sub.add_parser(name)
         p.add_argument("--object", required=True)
         p.add_argument("--gpt", required=True)
@@ -257,7 +311,12 @@ def main(argv, out=print):
             p.add_argument("--no-nguid", action="store_true", help="the namespace reports neither (Apple ANS): bind to neither, recorded in sealed_by")
         else:
             p.add_argument("--installed", required=True)
+        if name == "update":
             p.add_argument("--accept-apple-change", action="store_true")
+        if name == "adopt":
+            p.add_argument("--vgid", required=True)
+            p.add_argument("--install-id", help="32 hex digits; default a fresh random id")
+            p.add_argument("--max-version", type=int, default=2, choices=(1, 2))
     c = sub.add_parser("check")
     c.add_argument("--slot", required=True)
     c.add_argument("--gpt", required=True)
@@ -276,6 +335,9 @@ def main(argv, out=print):
             af, _, al = a.area.partition(":")
             f = build_fresh(gpt, _guid(a.vgid), (int(af), int(al)), _guid(a.log) if a.log else None, tp, n1, _guid(a.esp_guid),
                             bytes.fromhex(a.nguid), bytes.fromhex(a.eui64), no_nguid=a.no_nguid)
+        elif a.cmd == "adopt":
+            iid = bytes.fromhex(a.install_id) if a.install_id else None
+            f = build_adopt(accept.read_slot(a.installed), gpt, _guid(a.vgid), iid, tp, n1, a.max_version, out=out)
         else:
             f = build_update(accept.read_slot(a.installed), gpt, tp, n1, a.accept_apple_change, out=out)
         sealed, rec = finish(obj, f, gpt, a.keyset, a.keyset_line)
