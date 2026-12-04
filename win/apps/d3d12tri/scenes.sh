@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Sasha Kot
 # scenes.sh OUTDIR : build d3d12scenes (x64 + arm64) on the build host (AGX_BUILD_HOST), make the WARP reference pictures (x64 on the build host), copy exe + ref to OUTDIR.
 set -euo pipefail
-. "$(cd "$(dirname "$0")" && pwd)/../../tools/agxpkg/buildhost.sh"; agx_begin
+. "$(cd "$(dirname "$0")" && pwd)/../../../tools/agxpkg/buildhost.sh"; agx_begin
 here=$(cd "$(dirname "$0")" && pwd); out=${1:?outdir}; mkdir -p "$out"
 D=${SCENES_VMDIR:-${SCENES_VMDIR2:-"$AGX_BROOT\\d3d12scenes"}}; Df=${D//\\//}      # SCENES_VMDIR (or SCENES_VMDIR2): a private tree
 agx_ssh "if not exist $D mkdir $D & if not exist $D\\ref mkdir $D\\ref" >/dev/null

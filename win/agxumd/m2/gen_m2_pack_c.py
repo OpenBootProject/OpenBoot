@@ -17,7 +17,7 @@ src, dst = sys.argv[1], sys.argv[2]
 tex = sys.argv[3] if len(sys.argv) > 3 and sys.argv[3] != 'none' else None
 dep = sys.argv[4] if len(sys.argv) > 4 else None
 shd = sys.argv[5] if len(sys.argv) > 5 else None
-idx = sys.argv[6] if len(sys.argv) > 6 and sys.argv[6] != 'none' else None   # indexed class template (s3_idx16_own.pack)   # win/d3d12tri/m2_shaders.h: the containers behind agx_m2_restore_container
+idx = sys.argv[6] if len(sys.argv) > 6 and sys.argv[6] != 'none' else None   # indexed class template (s3_idx16_own.pack)   # win/apps/d3d12tri/m2_shaders.h: the containers behind agx_m2_restore_container
 
 
 def load(path):

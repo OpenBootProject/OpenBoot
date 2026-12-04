@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
 """CAPTURE-G-COMPILER.md section 18: control-flow nest amounts (AGX3C_NEST_APPLE).
- 1. the csnest kernels of win/d3d12tri/scenes (csnest_if4 / csnest_loop2 / csnest_mix: the containers of scene_shaders.h; s21_oracle kernels: local dxc -Od) compile with the flag on, and with it off where the depth numbering
+ 1. the csnest kernels of win/apps/d3d12tri/scenes (csnest_if4 / csnest_loop2 / csnest_mix: the containers of scene_shaders.h; s21_oracle kernels: local dxc -Od) compile with the flag on, and with it off where the depth numbering
     accepts the shape (if4), and every program gives the exact expected words in tools/agx3c/interp (counter model of the execution mask; the stack model as well for the flag-off program);
  2. every control-flow instruction of the flag-on programs has the bytes of an instruction of Apple's programs of the same kernels (oracle, tests/s21_oracle/*.dis), flag register aside;
  3. the op593 forms the compiler can emit (#3 .. #8) decode with Apple's decoder as op593 with that amount.
@@ -17,7 +17,7 @@ PY = './scratch/agxmetal-g17x/emu/uv/bin/python'
 W = os.environ.get('CT_DIR', '/tmp/scratch/nest_apple')
 os.makedirs(W, exist_ok=True)
 M = 0xffffffff
-SCN = os.path.join(ROOT, 'win', 'd3d12tri', 'scenes')
+SCN = os.path.join(ROOT, 'win', 'apps', 'd3d12tri', 'scenes')
 NWORDS, PAD, SENT, ADD = 1280, 16, 0xdeadbeef, 0x1000       # the scenes' buffer: 5 x 256 words + 16 sentinels; root constants (add, scale) = (0x1000, 3)
 CF = (602, 603, 597, 595, 598, 599, 593, 478, 482)
 
@@ -92,7 +92,7 @@ def want(kind):
 def compile_(kind, flag):
     src = os.path.join(SCN, 'csnest_%s_cs.hlsl' % kind) if kind in ('if4', 'loop2', 'mix') else os.path.join(H, 's21_oracle', kind + '.hlsl')
     dx, lst = '%s/%s.dxil' % (W, kind), '%s/%s.%d.lst' % (W, kind, flag)
-    hdr = open(os.path.join(ROOT, 'win', 'd3d12tri', 'scene_shaders.h')).read()
+    hdr = open(os.path.join(ROOT, 'win', 'apps', 'd3d12tri', 'scene_shaders.h')).read()
     m = re.search(r'g_csnest_%s_cs\[\d+\] = \{(.*?)\};' % kind, hdr, re.S)
     if m:          # the scenes' own container (build-vm dxc -Od, gen_scene_shaders.sh): the bytes the package runs
         open(dx, 'wb').write(bytes(int(x, 16) for x in re.findall(r'0x([0-9a-f]{2})', m.group(1))))

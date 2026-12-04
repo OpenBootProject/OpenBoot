@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
-# The pixel shader win/d3d12tri/scenes/cb_ps.hlsl (cbuffer b0, col * tint) compiles with the native compiler (agx3cc): nbuf = 3 (CBV b0 = buffer slot 2 = U4/8), one lddev whose base is U4/8.
+# The pixel shader win/apps/d3d12tri/scenes/cb_ps.hlsl (cbuffer b0, col * tint) compiles with the native compiler (agx3cc): nbuf = 3 (CBV b0 = buffer slot 2 = U4/8), one lddev whose base is U4/8.
 # SKIP when agx3cc is not built (AGX3CC=./scratch/agx-pscbv-build/native/agx3cc, make -C tools/agx3c/native OUT=... RA_GEN=... agx3cc).
 set -u
 cc=${AGX3CC:-./scratch/agx-pscbv-build/native/agx3cc}

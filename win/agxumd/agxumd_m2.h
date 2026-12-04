@@ -119,7 +119,7 @@ extern const size_t agx_m2_clrh_tex_pack_size;
 extern const unsigned char *const agx_m2_clrh_idx_pack_data;
 extern const size_t agx_m2_clrh_idx_pack_size;
 
-/* the DXBC containers of the shaders of the M2 samples (win/d3d12tri/m2_shaders.h, embedded by gen_m2_pack_c.py as its fifth argument; count 0 when absent).  The D3D12 runtime of build 28000 hands the UMD only the
+/* the DXBC containers of the shaders of the M2 samples (win/apps/d3d12tri/m2_shaders.h, embedded by gen_m2_pack_c.py as its fifth argument; count 0 when absent).  The D3D12 runtime of build 28000 hands the UMD only the
  * DXIL program part of a container (ProgramVersion, size, "DXIL", bitcode): the input / output signature parts the runtime compile derives its keys from are gone (M2-PREP 28).  agx_m2_restore_container() gives
  * the container whose DXIL part is byte-identical to `prog` (NULL when none): a stand-in until the signatures are read from the DXIL metadata. */
 extern const unsigned char *const agx_m2_known_containers[];

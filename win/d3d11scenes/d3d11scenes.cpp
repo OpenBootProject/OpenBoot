@@ -324,7 +324,7 @@ static int sc_map_dynamic(Dev &v, Img &out)
     return readback(v, t.tex.Get(), out);
 }
 
-// DWM compose (win/d3d12tri dwm_compose_premul): an offscreen RGBA8 render target is cleared and drawn with the vertex-colour triangle (pass A), then sampled in place (SRV, point sampler) by a textured
+// DWM compose (win/apps/d3d12tri dwm_compose_premul): an offscreen RGBA8 render target is cleared and drawn with the vertex-colour triangle (pass A), then sampled in place (SRV, point sampler) by a textured
 // quad blended premultiplied (ONE / INV_SRC_ALPHA) into a BGRA8 target (pass B); the picture is converted to RGBA8
 // Tolerance 5 (147, evidence from the 146 hardware run, 114 px, all with delta exactly 5, hard 0): the point-sampled quad covers 48 of 64 pixels, so the texel coordinate of output row y is
 // (y - 7.5) * 4/3, an EXACT integer for every row y = 0 mod 3 (rows 27..45: 26.0, 28.0, ...).  At such a tie the texel is floor(26.0) = 26 in exact arithmetic (pixel centre y_ndc = 0.140625, v = 0.40625,
