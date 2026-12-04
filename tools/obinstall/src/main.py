@@ -6,6 +6,9 @@
             [--local <release dir>] [--bundle <dir>] [--keyset <id>] [--device <toml>]
   obinstall install --adopt <vgid>             adopt the Windows area and log of the OpenBoot install in that group: only the stub
                                                container is created, no ESP, no Windows partitions; the group stays as the rollback
+  obinstall fetch [--local <release dir>] [--bundle <dir>] [--keyset <id>] [--device <toml>]
+                                               the read-only inputs of an install (release object, pinned bundle, firmware, admin
+                                               users) are fetched and checked; nothing is written to the disk
   obinstall update --vgid <install>            update the boot object of an existing OpenBoot group
   obinstall update --legacy-vgid <uuid>        the legacy group (an update target only, never selected by label)
   obinstall check                              derive verdict of every installed slot against the live table (read-only)
@@ -46,7 +49,7 @@ from sysinfo import Refused  # noqa: E402
 
 DEFAULT_DEVICE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "devices", "t6050", "j716s.toml")
 NOT_IN_BUILD = ("rollback", "fw-refresh", "capture")
-SUBCOMMANDS = ("install", "update", "check", "accept-apple", "remove", "handoff", "verify") + NOT_IN_BUILD
+SUBCOMMANDS = ("install", "update", "check", "fetch", "accept-apple", "remove", "handoff", "verify") + NOT_IN_BUILD
 
 
 def _out(run, argv):
@@ -129,6 +132,8 @@ def main(argv, run=subprocess.run, ask=input, out=print, hooks=None, env=None, p
         out("REFUSED: `%s` is not available in this build, nothing changed" % cmd)
         return 3
     a = _parser().parse_args(argv)
+    if cmd == "fetch":
+        return _fetch(a, run, out, env, ctx_args)
     if cmd == "update" and not (a.vgid or a.legacy_vgid):
         out("REFUSED: update needs --vgid (or --legacy-vgid for the legacy group)")
         return 2
@@ -161,14 +166,17 @@ def main(argv, run=subprocess.run, ask=input, out=print, hooks=None, env=None, p
         board = os.path.splitext(os.path.basename(a.device))[0]
         hctx = None
         if hooks is None:
-            kw = dict(run=run, state_path=state_path, out=out, disk=a.disk, si=si, board=board,
-                      release_dir=a.local or (env if env is not None else os.environ).get("OB_RELEASE_DIR"),
-                      bundle_dir=a.bundle, groups=grps, keyset=a.keyset)
-            kw.update(ctx_args or {})
-            hctx = hooks_mod.Ctx(**kw)
             conts = diskutil.parse_containers(apfs_raw)
             run_ref = entry.running_container(grps, si.chosen_preboot_uuid)
-            hooks = entry.default_hooks(run, grps, a.disk, ctx=hctx, preboot_for=lambda g: entry.preboot_of(g, run, conts, run_ref))
+
+            def preboot_for(g):
+                return entry.preboot_of(g, run, conts, run_ref)
+            kw = dict(run=run, state_path=state_path, out=out, disk=a.disk, si=si, board=board,
+                      release_dir=a.local or (env if env is not None else os.environ).get("OB_RELEASE_DIR"),
+                      bundle_dir=a.bundle, groups=grps, keyset=a.keyset, adopt=a.adopt, preboot_for=preboot_for)
+            kw.update(ctx_args or {})
+            hctx = hooks_mod.Ctx(**kw)
+            hooks = entry.default_hooks(run, grps, a.disk, ctx=hctx, preboot_for=hctx.preboot_for)
         envp = hooks.get("ob:partition")
         if a.shrink_to and cmd == "install" and not a.stub_only:
             choice["resize"] = resize_mod.request(run, diskutil.parse_containers(apfs_raw), si.chosen_preboot_uuid, a.shrink_to, grps)
@@ -286,6 +294,33 @@ def main(argv, run=subprocess.run, ask=input, out=print, hooks=None, env=None, p
         return 0
     import handoff
     return (handoff_fn or handoff.run_handoff)(rec, run, ask, password or handoff.tty_password, out, state_path)
+
+
+def _fetch(a, run, out, env, ctx_args):
+    """`fetch`: hooks.prepare() alone. The release object, the pinned bundle (fetched into the work directory when not given), the
+    firmware extract and the admin users are read and checked; no partition, volume, ESP or NVRAM is touched."""
+    state_path = a.state or state_mod.default_path()
+    try:
+        device = sysinfo.load_device(a.device)
+        si = sysinfo.collect(run)
+        sysinfo.check_device(si, device)
+    except Refused as e:
+        out("REFUSED: %s" % e)
+        return 2
+    kw = dict(run=run, state_path=state_path, out=out, disk=a.disk, si=si, board=os.path.splitext(os.path.basename(a.device))[0],
+              release_dir=a.local or (env if env is not None else os.environ).get("OB_RELEASE_DIR"), bundle_dir=a.bundle, keyset=a.keyset)
+    kw.update(ctx_args or {})
+    ctx = hooks_mod.Ctx(**kw)
+    try:
+        hooks_mod.prepare(ctx)
+    except (hooks_mod.HookError, Refused, OSError) as e:
+        out("REFUSED: %s; nothing was written" % e)
+        return 2
+    finally:
+        import shutil
+        shutil.rmtree(os.path.join(ctx.work_dir, "fw"), ignore_errors=True)  # firmware bytes do not stay behind
+    out("fetch: ok; the bundle is in %s; no disk, volume or NVRAM was touched" % (ctx.bundle_dir or os.path.join(ctx.work_dir, "bundle")))
+    return 0
 
 
 def _adopt_source(envp, vgid):

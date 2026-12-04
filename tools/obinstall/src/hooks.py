@@ -4,10 +4,13 @@
 
     prepare()         read-only: the release object, the pinned bundle, the firmware extract, the admin info and the key-set id are
                       all checked BEFORE the first disk write, so a missing input refuses with nothing changed
-    ob:build-stub     D/S/B/R volumes in the stub container found from the recorded partition GUID, filled from the bundle
-    ob:fill-slot      seal.py with the real VGID of the new System volume group, the area, the log, the ESP, the trackpad blob and the
+    ob:build-stub     D/S/B/R volumes in the stub container found from the recorded partition GUID, filled from the bundle;
+                      adopt mode records the adopted install under state["install"]["adopted"], never as esp/log/windows GUIDs
+    ob:fill-slot      (adopt: seal.build_adopt on the source slot, a new install id; the source slot and the sealed slot are copied
+                      to the root-only copies directory) seal.py with the real VGID of the new System volume group, the area, the log, the ESP, the trackpad blob and the
                       N1 file, checked by the independent derive model against the live table
     ob:winprep        the digest-named N1 file and the install record on the ESP (found by GUID), NVRAM defaults for the only install
+                      (adopt: the existing ESP is mounted read-only and only checked for the pinned N1 file; nothing is written)
     ob:write-step2    the sealed object and step2.sh (baked digests) on the stub System volume
     ob:update-object  `update`: a new object sealed from the installed slot, staged with the installed one kept as the rollback
 
@@ -15,6 +18,7 @@ Every hook is resumable: what it finished is recorded in the state file (state.S
 the recorded VGID, never from a device name. Nothing here asks the user anything; the typed words are main.py's.
 [SECURITY-CRITICAL: order of reads before writes, the sealed object that is staged. Opus review.]
 """
+import contextlib
 import hashlib
 import json
 import os
@@ -29,8 +33,10 @@ from typing import Callable, List, Optional
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import accept  # noqa: E402
+import entry  # noqa: E402
 import devmap  # noqa: E402
 import diskutil  # noqa: E402
+import osenum  # noqa: E402
 import partition  # noqa: E402
 import restore_bundle  # noqa: E402
 import seal  # noqa: E402
@@ -45,6 +51,8 @@ OBJECT_NAME = "openboot.bin"
 PREBOOT = "/System/Volumes/Preboot"
 ADMIN_REL = "var/db/AdminUserRecoveryInfo.plist"
 WORK_NAME = "work"
+COPIES_DEFAULT = "/Library/Application Support/OpenBoot"
+ADOPT_SOURCE_COPY = "adopt-source-slot.bin"
 
 
 class HookError(Exception):
@@ -63,6 +71,8 @@ class Prepared:
     keyset: str
     manifest: dict
     icon: bytes = b""
+    adopt_slot: object = None   # adopt mode: the parsed slot of the source install, and its raw region bytes
+    adopt_raw: bytes = b""
 
 
 @dataclass
@@ -87,6 +97,9 @@ class Ctx:
     prepared: Optional[Prepared] = None
     stub: object = None
     preboot: str = PREBOOT
+    adopt: Optional[str] = None          # VGID of the install whose area and log are adopted (install --adopt)
+    preboot_for: Optional[Callable] = None  # group -> context manager giving that group's Preboot path (entry.preboot_of)
+    copies_dir: str = COPIES_DEFAULT     # root-only copies of the source slot and the sealed slot(s)
 
     def __post_init__(self):
         if self.work_dir is None:
@@ -190,6 +203,25 @@ def read_admin(ctx):
     return stub_mod.AdminInfo(ctx.si.console_user, data, fv)
 
 
+def adopt_source(ctx):
+    """(parsed slot, raw slot region) of the install in group `ctx.adopt`, read from its installed object (by the policy's coih)."""
+    g = osenum.find_openboot(ctx.groups, ctx.adopt)
+    if g is None:
+        raise HookError("no volume group %s to adopt" % ctx.adopt)
+    import obslot
+    try:
+        with (ctx.preboot_for(g) if ctx.preboot_for else contextlib.nullcontext(ctx.preboot)) as pre:
+            raw = accept.read_slot_raw(entry.installed_object(g.vgid, g.coih_words, pre))
+    except (entry.EntryError, accept.Refused, OSError) as e:
+        raise HookError("the adopt source %s cannot be read: %s" % (ctx.adopt, e))
+    slot = obslot.parse(raw)
+    if isinstance(slot, str):
+        raise HookError("the slot of the adopt source %s is unreadable (%s)" % (ctx.adopt, slot))
+    if slot["mode"] == 0:
+        raise HookError("the slot of the adopt source %s is read-only (mode 0): nothing to adopt" % ctx.adopt)
+    return slot, bytes(raw)
+
+
 def prepare(ctx):
     """Check and read every input of the install. Reads only; refuses with HookError before the first write."""
     if not ctx.release_dir:
@@ -213,12 +245,18 @@ def prepare(ctx):
     except stub_mod.StubError as e:
         raise HookError(str(e))
     tp, n1 = extract_firmware(bundle, ctx.board, rec["build"], mpath, os.path.join(ctx.work_dir, "fw"), ctx.out)
+    src, src_raw = (None, b"")
+    if ctx.adopt:
+        src, src_raw = adopt_source(ctx)
+        if src.get("tp") and src["tp"] != tp:  # the main object takes its trackpad blob from the slot: it must be this build's
+            raise HookError("the trackpad blob of the pinned bundle differs from the one in the adopt source's slot; "
+                            "the slot's blob would be carried into the new install, so nothing is written")
     icon = b""
     for cand in (os.path.join(HERE, "..", "logo.icns"), os.path.join(HERE, "..", "..", "obinstall", "logo.icns")):
         if os.path.isfile(cand):
             icon = _read(cand, "logo.icns")
             break
-    ctx.prepared = Prepared(obj, tp, n1, bundle, rec["build"], rec["version"], admin, keyset, manifest, icon)
+    ctx.prepared = Prepared(obj, tp, n1, bundle, rec["build"], rec["version"], admin, keyset, manifest, icon, src, src_raw)
     ctx.out("prepared: object %s, bundle build %s, key set %s, trackpad blob %d bytes, N1 %d bytes" %
             (hashlib.sha256(obj).hexdigest()[:12], rec["build"], keyset, len(tp), len(n1)))
     return ctx.prepared
@@ -277,6 +315,19 @@ def find_stub_volumes(run, vgid, container=None):
     return sysv[0], data[0]
 
 
+def adopted_record(ctx, prep, gpt):
+    """What the stub's install borrows from the adopt source. Kept apart from esp_guid/log_guid/windows_guids: `remove` deletes by
+    those, so nothing recorded here is ever a removal target."""
+    slot = prep.adopt_slot
+    area = (slot["area_first"], slot["area_last"])
+    try:
+        esp = seal.area_esp(gpt, area)
+    except seal.SealError as e:
+        raise HookError("the adopted area has no usable ESP: %s" % e)
+    return {"from_vgid": str(ctx.adopt).upper(), "from_install_id": slot["install_id"].hex(), "area": list(area),
+            "log_guid": guid_text(slot["log_guid"]) if any(slot["log_guid"]) else None, "esp_guid": guid_text(esp.unique)}
+
+
 # ---- ob:build-stub ---------------------------------------------------------------------------------------------------
 
 def build_stub(ctx):
@@ -305,6 +356,8 @@ def build_stub(ctx):
             if g is not None:
                 rec[key] = guid_text(g)
         rec["windows_guids"] = [guid_text(_created_guid(p, n)) for n in ("msr", "basic", "winre") if _created_guid(p, n)]
+        if ctx.adopt:
+            rec["adopted"] = adopted_record(ctx, prep, ctx.read_gpt())
         old = st.get("install", {})
         rec.update({k: v for k, v in old.items() if k not in rec})
         state_mod.update(ctx.state_path, install=rec)
@@ -331,6 +384,15 @@ def sealed_paths(ctx):
     return os.path.join(ctx.work_dir, "sealed.macho"), os.path.join(ctx.work_dir, "seal.json")
 
 
+def _save_adopt_copies(ctx, prep, sealed, rec):
+    """Root-only copies (0600) for a later re-adopt or rollback: the source slot as it was, and the slot just sealed."""
+    _write_private(os.path.join(ctx.copies_dir, ADOPT_SOURCE_COPY), prep.adopt_raw)
+    off = seal.OBJECT_SLOT_OFF
+    import obslot
+    _write_private(os.path.join(ctx.copies_dir, "sealed-slot-%s.bin" % rec["install_id8"]), sealed[off:off + obslot.REGION_SIZE])
+    ctx.out("adopt: source slot and sealed slot saved under %s" % ctx.copies_dir)
+
+
 def fill_slot(ctx):
     def hook(ac):
         st, p = _need_partitioned(ctx.state_path)
@@ -349,16 +411,33 @@ def fill_slot(ctx):
         gpt = ctx.read_gpt()
         plan = partition.PartPlan.from_dict(p["plan"])
         esp, log = _created_guid(p, "esp"), _created_guid(p, "log")
-        if esp is None or plan.area is None:
-            raise HookError("the partitioning recorded no ESP or area")
         line = "sb: keyset %s" % prep.keyset
-        if ctx.sealer is not None:
+        if ctx.adopt:
+            if prep.adopt_slot is None or plan.area is None:
+                raise HookError("internal: the adopt source slot was not read")
+            if tuple(plan.area) != (prep.adopt_slot["area_first"], prep.adopt_slot["area_last"]):
+                raise HookError("the planned area is not the adopt source's; nothing sealed")
+            try:  # D-L2: a new install id; the new group's VGID; the carried window; the N1 pin of the release object's file
+                fields = seal.build_adopt(prep.adopt_slot, gpt, uuid.UUID(vgid).bytes_le, tp=prep.tp, n1=prep.n1, max_version=2,
+                                          out=lambda t: ctx.out("adopt: " + t))
+                sealed, rec = seal.finish(prep.obj, fields, gpt, prep.keyset, line)
+            except seal.SealError as e:
+                raise HookError("adopt seal refused: %s" % e)
+            ctx.out("adopt: window %d-%d + log %d-%d from install %s (%s)" % (
+                fields["area_first"], fields["area_last"], fields["log_first"], fields["log_last"],
+                prep.adopt_slot["install_id"].hex()[:8], str(ctx.adopt).upper()))
+            _save_adopt_copies(ctx, prep, sealed, rec)
+        elif esp is None or plan.area is None:
+            raise HookError("the partitioning recorded no ESP or area")
+        elif ctx.sealer is not None:
             sealed, rec = ctx.sealer(prep, gpt, vgid, plan.area, log, esp)
         else:
             fields = seal.build_fresh(gpt, uuid.UUID(vgid).bytes_le, plan.area, log, prep.tp, prep.n1, esp, bytes(16), bytes(8),
                                       no_nguid=True)
             sealed, rec = seal.finish(prep.obj, fields, gpt, prep.keyset, line)
         rec = dict(rec, keyset_line=line)
+        if ctx.adopt:
+            state_mod.update(ctx.state_path, install=dict(state_mod.load(ctx.state_path).get("install", {}), install_id=rec["install_id"]))
         _write_private(sp, sealed)
         _write_private(jp, json.dumps(rec, indent=1, sort_keys=True).encode())
         ctx.out("sealed: install %s md5 %s sha256 %s (compare out of band)" % (rec["install_id8"], rec["md5"], rec["sha256"]))
@@ -400,6 +479,25 @@ def nvram_previous(run, names):
     return prev
 
 
+def _winprep_adopt(ctx, st, rec, jp):
+    """Adopt mode: the Windows ESP belongs to the adopted install. Mount it read-only, check that the digest-named N1 file the new
+    slot pins is there, write nothing (no files, no repair copy, no NVRAM: the adopted install's group owns the ob-* settings)."""
+    ad = (st.get("install") or {}).get("adopted") or {}
+    if not ad.get("esp_guid"):
+        raise HookError("internal: the adopted ESP is not recorded")
+    if not rec.get("n1_size") or not rec.get("n1_sha256"):
+        raise HookError("the sealed slot pins no N1 firmware file, so the stub would run without Wi-Fi firmware")
+    try:
+        winprep.verify_pin(uuid.UUID(ad["esp_guid"]).bytes_le, rec["n1_sha256"], ctx.esp_ops, ctx.run, ctx.disk, ctx.out)
+    except (winprep.WinprepError, devmap.DevmapError) as e:
+        raise HookError("adopt: %s" % e)
+    ctx.out("nvram: skipped (other install %s owns the ob-* settings)" % str(ad.get("from_vgid", ""))[:8])
+    rec["nvram_skipped"] = True
+    _write_private(jp, json.dumps(rec, indent=1, sort_keys=True).encode())
+    state_mod.mark(ctx.state_path, "esp_prepared")
+    return rec
+
+
 def winprep_hook(ctx):
     def hook(ac):
         st, p = _need_partitioned(ctx.state_path)
@@ -409,6 +507,8 @@ def winprep_hook(ctx):
         with open(jp) as f:
             rec = json.load(f)
         prep = ctx.prepared
+        if ctx.adopt:
+            return _winprep_adopt(ctx, st, rec, jp)
         esp = _created_guid(p, "esp")
         files = {"seal.json": _read(jp, "seal.json")}
         files.update(esp_backup_files(st))
@@ -446,7 +546,7 @@ def write_step2_hook(ctx):
         prep = ctx.prepared
         ver = prep.version
         try:
-            res = step2gen.stage_objects(vol.path, sp, vgid, ver + stub_mod.SUFFIX, ver, None, False, ctx.out)
+            res = step2gen.stage_objects(vol.path, sp, vgid, ver + stub_mod.SUFFIX, ver, None, False, ctx.out, adopt=bool(ctx.adopt))
         except step2gen.Step2Error as e:
             raise HookError("step 2 could not be written: %s" % e)
         with open(jp) as f:
