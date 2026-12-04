@@ -2,6 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Sasha Kot
 import os
 import sys
+import contextlib
 import unittest
 from unittest import mock
 
@@ -20,9 +21,8 @@ OPTS = {"stub_bytes": 2_500_000_000, "stub_only": True, "no_log": True}
 
 
 def drop_r6():
-    """Task 4.1 removes rule R6 (esp-outside) from derive; until it lands, the model is run with ESP detection off so the
-    prediction logic itself is what is tested. Harmless once R6 is gone."""
-    return mock.patch.object(derive, "T_ESP", b"\xee" * 16)
+    """R6 (esp-outside) is gone from derive (Task 4.1 / 3.6): nothing to switch off. Kept as a no-op so the call sites read the same."""
+    return contextlib.nullcontext()
 
 
 def setup():

@@ -78,5 +78,15 @@ run "tp ends before trailer"  obslot.c      ' || (u64)v->tp_off + v->tp_size > (
 run "window mode needs nsze"  obslot.c      'v->mode != OBSLOT_MODE_READONLY && !v->nsze'                '0'               obslot
 run "window mode needs vgid"  obslot.c      '(all_zero(v->vgid, 16) || all_zero(v->disk_guid, 16))'      '0'               obslot
 
+# R6 is gone (an ESP outside the area is an Apple-set entry): re-adding an esp-outside refusal must be caught by the tests that pin the new rule
+run "R6 esp-outside re-added" nvme_derive.c '    /* R7 */
+    if (log_e) {' '    for (u32 i = 0; i < GPT_MAX_ENTRIES; i++) {
+        const struct gpt_entry *e = &v->e[i];
+        if (gpt_entry_used(e) && e != log_e && !touches(e, af, al) && !memcmp(e->type, GPT_WIN_TYPE[0], 16))
+            REFUSE("esp-outside");
+    }
+    /* R7 */
+    if (log_e) {' derive
+
 if [ "$bad" != 0 ]; then echo "check_gpt_rule_mutations: FAIL ($bad uncaught of $n mutations)"; exit 1; fi
 echo "check_gpt_rule_mutations: PASS ($n mutations all caught)"

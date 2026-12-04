@@ -48,9 +48,9 @@ disk from a generic boot option (`--fd-ok "<reason>"` overrides once, recorded).
 `HWRUN_DEFAULT_FD` names the firmware used when `--fd` is not given. No firmware hash of any vendor image is
 part of this repository.
 
-## Building the slot-gate image
+## Building the release-profile image
 
-`tools/build_dual_gate_image.sh` needs a build environment with cairosvg, pillow and fonttools (`OB_BUILD_VENV=<venv dir>`, recipe in AGENTS.md). No disk constants are compiled in: the window is derived from the install slot alone. The image is built from a scratch copy of the committed HEAD.
+`tools/build_release_image.sh` (OB_PROFILE=release) needs a build environment with cairosvg, pillow and fonttools (`OB_BUILD_VENV=<venv dir>`, recipe in AGENTS.md). No disk constants are compiled in: the window is derived from the install slot alone. The image is built from a scratch copy of the committed HEAD.
 
 ## The installed Windows' ESP
 

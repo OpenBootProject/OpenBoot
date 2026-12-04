@@ -532,6 +532,9 @@ TEST(window_slot_opens_and_latches)
     CHECK(!nvme_wlatch_allows(false, NVME_WLATCH_OP_WRITE, 1, a.last + 1, 1) || (a.last + 1 >= b.first));
     obslot_window_banner(line, sizeof line, &sh, true);
     CHECK(has(line, "nvme: slot window=") && !has(line, "refused"));
+    obslot_release_banner(line, sizeof line, obslot_boot_get(), &sh, true);
+    CHECK(has(line, "nvme: build WRITE-CAPABLE profile=release slot=") && !has(line, "slot=empty") && !has(line, "refused"));
+    CHECK(has(line, " window=") && line[strlen(line) - 1] == '\n');
 }
 
 TEST(window_refused_gives_nothing_and_latches_empty)
@@ -558,7 +561,7 @@ TEST(window_empty_slot_never_opens)
 {
     struct obslot_window sh;
     struct med_window w, w2;
-    char why[64];
+    char why[64], line[200];
 
     fresh();
     memset(own, 0, sizeof own);
@@ -566,6 +569,8 @@ TEST(window_empty_slot_never_opens)
     eval(&sh);
     CHECK(!obslot_window_decide(&sh, &w, &w2, why, sizeof why));
     CHECK_STR(why, "refused slot-empty");
+    obslot_release_banner(line, sizeof line, NULL, &sh, false);
+    CHECK_STR(line, "nvme: build WRITE-CAPABLE profile=release slot=empty window=refused slot-empty\n");
 }
 
 /* the controller's NN (3 on the Apple ANS) is not an input of the decision: only the bound namespace's identity is */

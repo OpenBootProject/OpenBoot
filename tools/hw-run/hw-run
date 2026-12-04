@@ -459,10 +459,11 @@ def window_fits(base, addr, length, capacity):
     return off >= 0 and off % 64 == 0 and off + length <= capacity - STUB_PAGE
 
 
-def sideload_cmds(length, crc, full, kc=False):
+def sideload_cmds(length, crc, full, kc=False, noslot=False):
     """The monitor lines of the device side of a push of `length` bytes with CRC-32 `crc`: its CRC (`win` is the window's base), the validating `check` and the
-    handover itself (`full` when it is the full boot object, the installed object's size class; `kc` when it is the kernel-collection object of a KC install)."""
-    base = "sideload image win 0x%x%s" % (length, " kc" if kc else " full" if full else "")
+    handover itself (`full` when it is the full boot object, the installed object's size class; `kc` when it is the kernel-collection object of a KC install; `noslot` when the
+    handover must leave the next image no install slot: --no-parent-slot)."""
+    base = "sideload image win 0x%x%s%s" % (length, " kc" if kc else " full" if full else "", " noslot" if noslot else "")
     return {"crc": "crc32 win 0x%x" % length, "check": "%s check crc=0x%08x -t 30000" % (base, crc), "go": "%s crc=0x%08x -t 30000" % (base, crc)}
 
 
@@ -591,20 +592,102 @@ def mediator_built(flag_list):
     return bool(last) and last[-1] == "1"
 
 
+MIGRATION_NOTE = "docs-src/developers/nvme-write-gate-migration.md"
+RELEASE_LINE = "nvme: build WRITE-CAPABLE profile=release"       # the first line of `monitor nvme` of an OB_PROFILE=release image (openboot/src/nvme_s1.h NVME_BUILD_TEXT)
+RELEASE_MARKER = "ob-release-marker: profile=release v1"
+RELEASE_BANNER = re.compile(r"^nvme: build WRITE-CAPABLE profile=release slot=(empty|[0-9a-f]{8}) window=(refused \S.*|\d+-\d+)$")
+
+
+def release_banner_problem(run_class, banner):
+    """What the release banner owes the run's class (None when it is as it must be): release-readonly: slot=empty and window=refused (no window can open, so nothing can be written);
+    release-window: a slot id and a window (the install slot decided one). No banner at all fails both: the slot decision is the evidence."""
+    if run_class not in ("release-readonly", "release-window"):
+        return None
+    if banner is None:
+        return "no `nvme: build WRITE-CAPABLE profile=release slot=.. window=..` line: the slot decision of the %s run was not seen" % run_class
+    slot, window = banner
+    if run_class == "release-readonly" and (slot != "empty" or not window.startswith("refused")):
+        return "the release image of a read-only gate reports slot=%s window=%s: a window opened, which a read-only gate must not allow" % (slot, window)
+    if run_class == "release-window" and (slot == "empty" or window.startswith("refused")):
+        return "the release image of a window run reports slot=%s window=%s: no window stands" % (slot, window)
+    return None
+
+
+def classify_flags(flag_list):
+    """(class, None) with class `gate` (the compile-time-proof class: NVME_NO_WRITE=1, the default) or `release` (OB_PROFILE=release, the one write-capable build), else (None, (kind, message)).
+    The gate ids are retired (M2): NVME_WRITE_GATE, and NVME_NO_WRITE=0 outside the release profile, are refused with the migration pointer."""
+    names = lambda n: [t.split("=", 1)[1] for t in flag_list if t.split("=", 1)[0] == n]
+    if names("NVME_WRITE_GATE") or any(t.split("=", 1)[0] == "NVME_WRITE_GATE" for t in flag_list):
+        return None, ("REFUSED", "NVME_WRITE_GATE is retired (M2): a write-capable image is OB_PROFILE=release and its window comes from the install slot (%s)" % MIGRATION_NOTE)
+    prof, nw = names("OB_PROFILE"), names("NVME_NO_WRITE")
+    if len(prof) > 1 or (prof and prof[0] not in ("gate", "release")):
+        return None, ("USAGE", "--flags needs at most one OB_PROFILE, gate or release (given: %s)" % " ".join(prof))
+    release = prof == ["release"]
+    if "0" in nw and not release:
+        return None, ("REFUSED", "NVME_NO_WRITE=0 without OB_PROFILE=release is retired (M2): a write-capable image is the release profile (%s)" % MIGRATION_NOTE)
+    if release and nw:
+        return None, ("USAGE", "OB_PROFILE=release implies the write-capable build: --flags must not carry NVME_NO_WRITE (given: %s)" % " ".join("NVME_NO_WRITE=" + v for v in nw))
+    return ("release" if release else "gate"), None
+
+
+def slot_class(region):
+    """The class of a slot region (SLOT_SIZE bytes, as obpack.py slot-digest reads it from an object): empty (None or all zero), readonly (parses, mode 0), window (parses, mode 1 or 2) or
+    unparsable (not a valid slot: nothing is assumed of it)."""
+    if region is None or not any(region):
+        return "empty", None
+    r = SHADOW.O.parse(bytes(region))
+    if isinstance(r, str):
+        return "unparsable", r
+    return ("readonly" if r["mode"] == 0 else "window"), None
+
+
+def classify_run(flag_list, region, owner_reason, no_parent_slot):
+    """The class of a run and what it needs, from the flags, the object's slot region (None: no slot file given), the owner opt-in and --no-parent-slot. Returns (dict, None) or (None, (kind, message)):
+      gate                      a compile-time-proof image (NVME_NO_WRITE=1): the no-write proofs are required; no owner flag, no slot
+      release-readonly          a release image with an empty or read-only slot, no parent slot: a read-only hardware gate; check_nvme_slotgate must PASS and the banner say slot=empty / window=refused
+      release-window            a release image whose slot (the object's, or with no slot file the parent's) holds a window: needs --write-image-owner-ok"""
+    cls, bad = classify_flags(flag_list)
+    if bad:
+        return None, bad
+    if cls == "gate":
+        if owner_reason is not None:
+            return None, ("USAGE", "--write-image-owner-ok is for a release image: --flags needs OB_PROFILE=release (the gate ids are retired, %s)" % MIGRATION_NOTE)
+        if no_parent_slot:
+            return None, ("USAGE", "--no-parent-slot is for a release image (OB_PROFILE=release): a gate image never uses a slot")
+        return {"class": "gate", "slot": None}, None
+    sc, why = slot_class(region)
+    if sc == "unparsable":
+        return None, ("REFUSED", "the slot is not a valid install slot (%s): nothing is assumed of it, the run is refused" % why)
+    if region is not None and sc == "window" or (region is None and owner_reason is not None):
+        if owner_reason is None:
+            return None, ("REFUSED", "this release image's slot holds a window: running it needs --write-image-owner-ok \"<reason>\" (it can write that window of the maintainer's disk)")
+        if not owner_reason.strip():
+            return None, ("REFUSED", "--write-image-owner-ok needs a reason (it is recorded in result.json and the lock)")
+        if no_parent_slot:
+            return None, ("USAGE", "--no-parent-slot withholds the slot: it cannot go with --write-image-owner-ok (a window run needs the slot)")
+        return {"class": "release-window", "slot": sc if region is not None else "parent"}, None
+    if owner_reason is not None:
+        return None, ("USAGE", "--write-image-owner-ok is for a release image with a window slot; this slot is %s: it is a read-only gate and needs no owner flag" % sc)
+    if not no_parent_slot:
+        return None, ("REFUSED", "a release image with an empty or read-only slot is a read-only gate only when no parent slot reaches it: add --no-parent-slot (a sideloaded image otherwise uses the "
+                                 "installed OpenBoot's slot and may open its window)")
+    return {"class": "release-readonly", "slot": sc}, None
+
+
 def write_owner_check(profile, kc_image, reason, flag_list):
-    """--write-image-owner-ok: (gate, None) when the opt-in is well formed, else (None, (kind, message)). It is for the --kc-image run of the boot profile, it needs a reason, and --flags must
-    carry exactly one NVME_NO_WRITE=0 and exactly one NVME_WRITE_GATE=<id> (make takes the last of a repeated variable, so a second NVME_NO_WRITE would change what is built): the image then
-    reports `nvme: build NO_WRITE=0 gate=<id>` (write_nvme_line). flag_list: the caller's NAME=VALUE tokens (parse_flags)."""
+    """--write-image-owner-ok: ("release", None) when the opt-in is well formed, else (None, (kind, message)). It is for the --kc-image run of the boot or guest-cmd profile, it needs a reason,
+    and --flags must carry exactly one OB_PROFILE=release (and no NVME_WRITE_GATE / NVME_NO_WRITE: the gate ids are retired, see MIGRATION_NOTE): the image then reports RELEASE_LINE."""
     if profile not in ("boot", "guest-cmd") or not kc_image:
         return None, ("USAGE", "--write-image-owner-ok is for the --kc-image run of the boot or guest-cmd profile")
     if not (reason or "").strip():
         return None, ("REFUSED", "--write-image-owner-ok needs a reason (it is recorded in result.json and the lock)")
-    nw = [t for t in flag_list if t.split("=", 1)[0] == "NVME_NO_WRITE"]
-    gate = [t.split("=", 1)[1] for t in flag_list if t.split("=", 1)[0] == "NVME_WRITE_GATE"]
-    if nw != ["NVME_NO_WRITE=0"] or len(gate) != 1 or not gate[0]:
-        return None, ("USAGE", "--write-image-owner-ok needs --flags with exactly one NVME_NO_WRITE=0 and exactly one NVME_WRITE_GATE=<id> (given: %s)" % (
-            " ".join(t for t in flag_list if t.split("=", 1)[0] in ("NVME_NO_WRITE", "NVME_WRITE_GATE")) or "neither"))
-    return gate[0], None
+    cls, bad = classify_flags(flag_list)
+    if bad:
+        return None, bad
+    if cls != "release" or [t for t in flag_list if t.split("=", 1)[0] == "OB_PROFILE"] != ["OB_PROFILE=release"]:
+        return None, ("USAGE", "--write-image-owner-ok needs --flags with exactly one OB_PROFILE=release (given: %s)" % (
+            " ".join(t for t in flag_list if t.split("=", 1)[0] in ("OB_PROFILE", "NVME_NO_WRITE")) or "neither"))
+    return "release", None
 
 
 def shadow_slot_check(profile, kc_image, write_owner_reason, flag_list, path):
@@ -612,8 +695,11 @@ def shadow_slot_check(profile, kc_image, write_owner_reason, flag_list, path):
     NVME_NO_WRITE=0 in --flags), and a slot file that parses (an empty or damaged slot proves nothing; the empty-slot run needs no flag)."""
     if profile != "boot" or not kc_image:
         return "--shadow-slot is for the --kc-image run of the boot profile"
-    if write_owner_reason is not None or any(f.startswith("NVME_NO_WRITE=") and f != "NVME_NO_WRITE=1" for f in flag_list) or any(f.startswith("NVME_WRITE_GATE=") for f in flag_list):
-        return "--shadow-slot is a read-only gate: NVME_NO_WRITE=1 and no --write-image-owner-ok"
+    cls, bad = classify_flags(flag_list)
+    if bad:
+        return "--shadow-slot: " + bad[1]
+    if cls == "gate" and write_owner_reason is not None:
+        return "--shadow-slot is a read-only gate of a gate-class image: NVME_NO_WRITE=1 and no --write-image-owner-ok (a release image's window run is --write-image-owner-ok with OB_PROFILE=release)"
     try:
         with open(path, "rb") as f:
             data = f.read()
@@ -631,8 +717,8 @@ def require_shadow_check(profile, kc_image, write_owner_reason, flag_list):
     """--require-shadow: the same read-only gate as --shadow-slot, without a slot file (the empty-slot run H1): the run fails unless the console shows an `obslot:` line and a `slot: window=` line."""
     if profile != "boot" or not kc_image:
         return "--require-shadow is for the --kc-image run of the boot profile"
-    if write_owner_reason is not None or any(f.startswith("NVME_NO_WRITE=") and f != "NVME_NO_WRITE=1" for f in flag_list) or any(f.startswith("NVME_WRITE_GATE=") for f in flag_list):
-        return "--require-shadow is a read-only gate: NVME_NO_WRITE=1 and no --write-image-owner-ok"
+    if write_owner_reason is not None or classify_flags(flag_list) != ("gate", None):
+        return "--require-shadow is a read-only gate of a gate-class image: NVME_NO_WRITE=1 (no OB_PROFILE=release) and no --write-image-owner-ok"
     return None
 
 
@@ -647,9 +733,9 @@ def write_pkg_check(profile, write_image_owner_ok, reason):
     return None
 
 
-def write_nvme_line(gate):
-    """The first line of `monitor nvme` of a write build (openboot/src/nvme_s1.h NVME_BUILD_TEXT)."""
-    return "nvme: build NO_WRITE=0 gate=%s" % gate
+def write_nvme_line(gate=None):
+    """The first line of `monitor nvme` of a write-capable (release profile) build (openboot/src/nvme_s1.h NVME_BUILD_TEXT). The gate id is gone: the argument is ignored."""
+    return RELEASE_LINE
 
 
 def check_caller_env(environ=None):
@@ -919,6 +1005,7 @@ class Events:
         self.shadow_ctx = []      # the console lines the model reads (nvme idns, gpt, obslot)
         self.shadow_n = 0         # `slot: window=` lines of the console
         self.obslot_n = 0         # `obslot:` lines of the console (the slot boot path ran)
+        self.release_banner = None   # (slot, window) of `nvme: build WRITE-CAPABLE profile=release slot=<empty|id> window=<f>-<l>|refused <why>` (a release image's slot decision)
         self.shadow_verdicts = []
         self.esp_known = {ESP_PREFIX.lower()} if ESP_PREFIX else set()   # GUIDs / prefixes of the installed Windows' ESP: the site hint, then what this run learned
         self.esp_parts = set()    # the partition numbers the learned ESP lines gave
@@ -1006,6 +1093,10 @@ class Events:
         must not be the failing one (refused), and with --shadow-slot its window must equal the host model's (tools/slot/expect.py) on the console's own GPT lines.
         A bad line is the event `shadow-bad` (the run stops on it); the console counts, the ring only judges."""
         text = re.sub(r"^\[[^\]]*\]\s*", "", line.strip())
+        m = RELEASE_BANNER.match(text)
+        if m:
+            self.release_banner = (m.group(1), m.group(2))
+            self.add(t, "release-banner", src, text[:200])
         if src == "console" and text.startswith("obslot: "):
             self.obslot_n += 1
         if self.SHADOW_CTX.match(text):
@@ -1196,7 +1287,8 @@ class Run:
         self.held_proven = False      # this run saw the installed OpenBoot held idle (`ms` MAINLOOP, no guest): the evidence of an in-run recovery
         self.console_m1 = None        # the agent's own console log, pulled back at the end (the safety net of the stream)
         self.ssh_probe = None         # --wait-ssh: probe(host, port) -> (ok, note); the real TCP + banner probe unless a test puts its own here
-        self.write_gate = None        # --write-image-owner-ok: the NVME_WRITE_GATE id of the --flags (resolve)
+        self.write_gate = None        # --write-image-owner-ok: "release" (the gate ids are retired; resolve)
+        self.run_class = None         # classify_run: gate | release-readonly | release-window
         self.wr_noted = set()         # --write-image-owner-ok: the recorded (not raised) aborts already logged
 
     # -------------------------------------------------------------------------------------------- --write-image-owner-ok
@@ -1205,13 +1297,18 @@ class Run:
         """--write-image-owner-ok was given (resolve() validated it): the maintainer's own write-image run in his Windows."""
         return getattr(self.a, "write_image_owner_ok", None) is not None
 
+    @property
+    def release(self):
+        """The image is the release profile (OB_PROFILE=release): write-capable by build, so the no-write proofs are recorded and never required, and it is never counted as verified no-write."""
+        return self.run_class in ("release-readonly", "release-window")
+
     def nvme_line(self):
-        """The `nvme` build line the running image must report: the no-write line, or this write run's `NO_WRITE=0 gate=<id>`."""
-        return write_nvme_line(self.write_gate) if self.write_owner else NOWRITE_LINE
+        """The `nvme` build line the running image must report: the no-write line, or the release profile's."""
+        return RELEASE_LINE if self.release else NOWRITE_LINE
 
     def image_class(self):
-        """The image word of the machine-state record: a write image is never `nowrite`, so no recovery or reboot is allowed over its guest."""
-        return "write" if self.write_owner else "nowrite"
+        """The image word of the machine-state record: a write-capable image is never `nowrite`, so no recovery or reboot is allowed over its guest."""
+        return "write" if self.release else "nowrite"
 
     def setup_write_owner(self, caller):
         """--write-image-owner-ok: judge the opt-in (write_owner_check) and put its record into result.json (and so the lock). caller: the caller's --flags tokens."""
@@ -1222,19 +1319,33 @@ class Run:
                 raise Stop(*bad)
             self.res["write_pkg_owner_ok"] = {"reason": wp.strip(), "authorisation": WRITE_PKG_AUTH, "staged_under": "obans-write"}
             self.log("--write-pkg-owner-ok (%s): a write driver package is staged to obans-write; reason: %s" % (WRITE_PKG_AUTH, wp.strip()))
+        a = self.a
+        region = None
+        if getattr(a, "shadow_slot", None):
+            with open(a.shadow_slot, "rb") as f:
+                region = f.read()
+        info, bad = classify_run(caller, region, getattr(a, "write_image_owner_ok", None), getattr(a, "no_parent_slot", False))
+        if bad:
+            raise Stop(*bad)
+        self.run_class = info["class"]
+        self.res["run_class"] = info
+        if self.release:        # a release image's slot decision is judged by its banner (release_banner_problem), not by the gate-class shadow print against the host model
+            self.ev.shadow_slot, self.ev.area = None, None
+            if getattr(a, "no_parent_slot", False):
+                self.res["no_parent_slot"] = True
+                self.log("--no-parent-slot: the handover withholds the installed OpenBoot's install slot (`sideload image ... noslot`); the image must report slot=empty window=refused")
         if not self.write_owner:
             return
-        a = self.a
         gate, bad = write_owner_check(a.profile, getattr(a, "kc_image", False), a.write_image_owner_ok, caller)
         if bad:
             raise Stop(*bad)
         self.write_gate = gate
         self.res["write_image_owner_ok"] = {"reason": a.write_image_owner_ok.strip(), "gate": gate, "nvme_line": self.nvme_line(), "authorisation": WRITE_OWNER_AUTH,
                                             "authorised_by": "owner, %s" % WRITE_OWNER_DATE,
-                                            "waived": "the no-write proofs only (%s): their verdict is recorded, not required; the internal-ESP and disk-tripwire aborts are recorded, not raised; "
+                                            "waived": "the no-write proofs only (%s): their verdict is recorded, not required (check_nvme_slotgate is required instead); the internal-ESP and disk-tripwire aborts are recorded, not raised; "
                                                       "the launch drops target=removable and asks for target=auto (a launch with no policy record offers removable media only); the image is never counted as "
                                                       "verified no-write (no teardown power cut of its guest)" % ", ".join(NOWRITE_PROOFS)}
-        self.log("--write-image-owner-ok (%s): a WRITE image (gate %s) boots the maintainer's internal Windows; reason: %s" % (WRITE_OWNER_DATE, gate, a.write_image_owner_ok.strip()))
+        self.log("--write-image-owner-ok (%s): a release image (slot class %s) boots the maintainer's internal Windows; reason: %s" % (WRITE_OWNER_DATE, info["slot"], a.write_image_owner_ok.strip()))
 
     def note_write_owner_events(self):
         """--write-image-owner-ok: the internal-ESP and disk-tripwire aborts are recorded, once each in the log and at the end in result.json, not raised."""
@@ -1628,9 +1739,9 @@ class Run:
         """The proofs of the cache entry d when they are those of these very files, else None. Links are not followed: an entry is a real
         directory of real files."""
         kc = getattr(self.a, "kc_image", False)
-        wr = self.write_owner
-        # --write-image-owner-ok: the no-write proofs are recorded, not required (their lines must still be there); every other proof must PASS. An entry is only ever used by a run of
-        # the same kind: a write entry has the marker, a normal run does not take an entry that has it.
+        wr = self.release
+        # a release-profile image: the no-write proofs are recorded, not required (their lines must still be there), and check_nvme_slotgate must PASS instead; every other proof must PASS.
+        # An entry is only ever used by a run of the same kind: a release entry has the marker, a normal run does not take an entry that has it.
         need = lambda k: (isinstance(p.get(k), str) and bool(p.get(k))) if wr and k in NOWRITE_PROOFS else " PASS" in p.get(k, "")
         files = [os.path.join(d, n) for n in ("openboot.bin", "openboot-raw.elf", "proofs.json") + (KC_FILES if kc else ())]
         if os.path.islink(d) or any(os.path.islink(f) or not os.path.isfile(f) for f in files):
@@ -1641,7 +1752,9 @@ class Run:
                   and p.get("no_rehearsal") is True and p.get("layout_by") == self.layout_by()
                   and (p.get("write_image_owner_ok") is True) == wr
                   and all(need(k) for k in PROOFS)
-                  and (not kc or (p.get("kc") == sha256(files[3]) and p.get("kc_elf") == sha256(files[4]) and all(need(k) for k in KC_PROOFS))))
+                  and (not wr or " PASS" in p.get("check_nvme_slotgate", ""))
+                  and (not kc or (p.get("kc") == sha256(files[3]) and p.get("kc_elf") == sha256(files[4]) and all(need(k) for k in KC_PROOFS)
+                                  and (not wr or " PASS" in p.get("kc_check_nvme_slotgate", "")))))
         except (OSError, ValueError, AttributeError, TypeError):
             return None
         return p if ok else None
@@ -1651,7 +1764,7 @@ class Run:
         proofs recorded for its exact hashes; a proof is never skipped for an image that has not passed it. The build and the proofs run
         in build_env(), the proofs on the very files that go into the cache."""
         key = "%s-%s%s%s" % (self.sha[:12], hashlib.sha256(self.flags.encode()).hexdigest()[:8], "-kc" if getattr(self.a, "kc_image", False) else "",
-                             "-wr" if self.write_owner else "")      # a write-image entry (--write-image-owner-ok) is never shared with a normal run
+                             "-wr" if self.release else "")      # a release-profile entry is never shared with a normal run
         d = os.path.join(HWDIR, "cache", "img", key)
         p = self.cached(d)
         if p:
@@ -1709,7 +1822,7 @@ class Run:
             celf, cimg = tmp + "/openboot-raw.elf", tmp + "/openboot.bin"
             before = (sha256(cimg), sha256(celf))
             p = {"sha": self.sha, "flags": self.flags, "layout_by": self.layout_by()}
-            if self.write_owner:
+            if self.release:
                 p["write_image_owner_ok"] = True
             layout = BUILD + "/tests/dbg_host/check_image_layout.sh"
             if not os.path.isfile(layout):
@@ -1720,9 +1833,16 @@ class Run:
                 r = sh(cmd, env=dict(env, **e))
                 open(tmp + "/%s.log" % k, "w").write(r.stdout + r.stderr)
                 last = ([l for l in r.stdout.splitlines() if l.startswith((k + ":", k.replace("_", "-") + ":"))] or ["%s: no verdict line" % k])[-1]
-                if (r.returncode or " PASS" not in last) and not (self.write_owner and k in NOWRITE_PROOFS):      # --write-image-owner-ok: this verdict is recorded, not required
+                if (r.returncode or " PASS" not in last) and not (self.release and k in NOWRITE_PROOFS):      # a release image: this verdict is recorded, not required
                     raise Stop("REFUSED", "%s did not PASS: %s" % (k, last))
                 p[k] = last
+            if self.release:
+                r = sh(["bash", BUILD + "/tests/dbg_host/check_nvme_slotgate.sh", "--elf", celf], env=env)
+                open(tmp + "/check_nvme_slotgate.log", "w").write(r.stdout + r.stderr)
+                last = ([l for l in r.stdout.splitlines() if l.startswith("check_nvme_slotgate:")] or ["check_nvme_slotgate: no verdict line"])[-1]
+                if r.returncode or " PASS" not in last:
+                    raise Stop("REFUSED", "check_nvme_slotgate did not PASS: %s" % last)
+                p["check_nvme_slotgate"] = last
             r = sh(["llvm-nm", "--just-symbol-name", celf], env=env)
             if r.returncode or not r.stdout.strip():
                 raise Stop("REFUSED", "llvm-nm could not read the image's symbols: the rehearsal check cannot run")
@@ -1777,9 +1897,16 @@ class Run:
             open(tmp + "/%s.log" % k, "w").write(r.stdout + r.stderr)
             name = {"kc_check_nvme_nowrite": "check_nvme_nowrite", "kc_nowrite_proof": "kc-nowrite-proof", "kc_check_el2_xn_image": "check_el2_xn_image"}[k]
             last = ([l for l in r.stdout.splitlines() if l.startswith(name + ":")] or ["%s: no verdict line" % name])[-1]
-            if (r.returncode or " PASS" not in last) and not (self.write_owner and k in NOWRITE_PROOFS):      # --write-image-owner-ok: this verdict is recorded, not required
+            if (r.returncode or " PASS" not in last) and not (self.release and k in NOWRITE_PROOFS):      # a release image: this verdict is recorded, not required
                 raise Stop("REFUSED", "%s on the KC did not PASS: %s" % (name, last))
             p[k] = last
+        if self.release:      # the slot is the only authority over the window: the KC's ELF must hold no disk constant and no window symbol (installer plan 2.5)
+            r = sh(["bash", BUILD + "/tests/dbg_host/check_nvme_slotgate.sh", "--elf", kce], env=env)
+            open(tmp + "/kc_check_nvme_slotgate.log", "w").write(r.stdout + r.stderr)
+            last = ([l for l in r.stdout.splitlines() if l.startswith("check_nvme_slotgate:")] or ["check_nvme_slotgate: no verdict line"])[-1]
+            if r.returncode or " PASS" not in last:
+                raise Stop("REFUSED", "check_nvme_slotgate on the KC did not PASS: %s" % last)
+            p["kc_check_nvme_slotgate"] = last
         p["kc"], p["kc_elf"] = sha256(kcm), sha256(kce)
         if (p["kc"], p["kc_elf"]) != before:
             raise Stop("REFUSED", "the KC changed while it was proved")
@@ -1807,16 +1934,14 @@ class Run:
                     raise Stop(*bad)
                 m = sh(["bash", REPO + "/tools/obans_package_mode.sh", a.pkg])
                 words = m.stdout.split()
-                if m.returncode or not (words == ["release"] or (len(words) == 2 and words[0] == "write")):
-                    raise Stop("REFUSED", "--write-pkg-owner-ok: the package is not a write package (nor a release one): " + (m.stdout + m.stderr).strip()[-200:])
-                if words[0] == "release":      # the one published package: no gate id in it, the EL2 info page decides whether it writes; staged like a write package
-                    stage, sub, only = stage + "-WRITE-release", "obans-write", ""
-                    self.res.setdefault("write_pkg_owner_ok", {})["profile"] = "release"
-                else:
-                    if words[1] != self.write_gate:
-                        raise Stop("REFUSED", "--write-pkg-owner-ok: the package's write gate %s is not the image's NVME_WRITE_GATE %s: nothing is staged" % (words[1], self.write_gate))
-                    stage, sub, only = stage + "-WRITE-" + words[1], "obans-write", ""
-                    self.res.setdefault("write_pkg_owner_ok", {})["gate"] = words[1]
+                if m.returncode or words != ["release"]:
+                    raise Stop("REFUSED", "--write-pkg-owner-ok: the package is not the obans release package (the gated write package is retired, %s): " % MIGRATION_NOTE + (m.stdout + m.stderr).strip()[-200:])
+                if self.run_class != "release-window":      # the package may write only where the image's slot class lets a window stand
+                    raise Stop("REFUSED", "--write-pkg-owner-ok: the run class is %s; a write driver package needs a release image with a window slot (release-window, --write-image-owner-ok)" % self.run_class)
+                # the one published package: no gate id in it, the EL2 info page decides whether it writes; staged like a write package
+                stage, sub, only = stage + "-WRITE-release", "obans-write", ""
+                self.res.setdefault("write_pkg_owner_ok", {})["profile"] = "release"
+                self.res["write_pkg_owner_ok"]["run_class"] = self.run_class
             r = sh(["bash", REPO + "/tools/stick_driver_files.sh", a.pkg, stage])
             self.save("pkg-check.log", r.stdout + r.stderr)
             if r.returncode or not os.path.isdir(os.path.join(stage, sub)):
@@ -2221,7 +2346,7 @@ class Run:
         result's tadfu record)."""
         self.stage_tadfu()
         sz, crc = self.obj_size, self.obj_crc
-        cmds = sideload_cmds(sz, crc, self.obj_full, getattr(self, "obj_kc", False))
+        cmds = sideload_cmds(sz, crc, self.obj_full, getattr(self, "obj_kc", False), bool(getattr(self.a, "no_parent_slot", False)))
         js = json.load(open(self.json))
         self.launch_args = "0x%x 0x%x 0x%x 0x%x 0x%x" % (js["firmware_base"], js["firmware_size"], js["firmware_entry"], js["fv_base"], js["fv_size"])
         self.con_file = open(os.path.join(self.dir, "console.log"), "a")
@@ -2336,7 +2461,7 @@ class Run:
             if not banner:
                 self.warnings.append("the new image's banner did not reach the console (its first lines come before its KIS session); its build was proved by the monitor")
             t["image"] = {"build": st.get("build") or self.short, "nvme_build": self.nvme_line(), "banner": banner[1] if banner else None}
-            if self.write_owner:
+            if self.release:
                 t["image"]["verified_no_write"] = False
             # the firmware it will launch is the cleared one in this run's object (the package's header says so in `fd`): checked before anything can launch it
             fst, _ = self.proof_read("fd", "fd-up.txt")
@@ -2346,7 +2471,7 @@ class Run:
                 raise Stop("REFUSED", bad + ": nothing is launched")
             if bad:
                 self.warnings.append("the new image's firmware could not be checked (%s); this probe launches nothing" % bad)
-            if not self.write_owner:        # a write image (--write-image-owner-ok) is never verified no-write: the teardown never power-cuts its guest
+            if not self.release:        # a release image is never verified no-write: the teardown never power-cuts its guest
                 self.image_verified = True      # the image is this run's own, no-write, with the cleared firmware: the reboot rule's `ours`
             if self.con_session < self.live_from:
                 self.warnings.append("the new image's console session never opened: console.log is empty (the lines before the handover are in console-old.log)")
@@ -2815,6 +2940,7 @@ class Run:
             kind, reason = "HW", "internal error: %s: %s" % (type(e).__name__, e)
         problem = SHADOW.end_problem(bool(getattr(a, "shadow_slot", None)), self.ev.shadow_n, self.ev.seen["shadow-bad"][1] if "shadow-bad" in self.ev.seen else None,
                                  bool(getattr(a, "require_shadow", False)), self.ev.obslot_n)
+        problem = problem or release_banner_problem(self.run_class, self.ev.release_banner)
         if kind == "OK" and problem:
             kind, reason = "EXPECT", problem
         if self.ev.shadow_n and kind == "OK" and "shadow-bad" not in self.ev.seen:
@@ -3288,13 +3414,21 @@ def build_parser():
                     help="--kc-image, boot profile, NVME_NO_WRITE=1 only (H1, H2): the run fails unless the console shows an `obslot:` line and a well-formed, non-failing `slot: window=` line; "
                          "independent of --shadow-slot (an empty-slot run has no slot file). A firmware without the slot boot path therefore cannot pass")
     ap.add_argument("--write-image-owner-ok", metavar="REASON", default=None,
-                    help="MAINTAINER OPT-IN (2026-11-16: \"%s\"), --kc-image and the boot profile only: run a WRITE image in the maintainer's own Windows. --flags must carry exactly one NVME_NO_WRITE=0 and one "
-                         "NVME_WRITE_GATE=<id>; the image must report `nvme: build NO_WRITE=0 gate=<id>`. The no-write proofs (check_nvme_nowrite, nowrite_proof and the KC's) are recorded, not required; "
-                         "the internal-ESP and disk-tripwire aborts are recorded, not raised; the launch is target=auto instead of target=removable (a launch with no boot-policy record offers removable media only; a --launch-extra target= of the caller is kept); the image is never counted as "
-                         "verified no-write, so the teardown never power-cuts its guest. Still required: image layout, no rehearsal overlay, KC link, EL2 XN check, the pack-kc/verify-kc byte check, "
-                         "SAFE_FDS / --fd-ok, the reviewed TADFU tool, --first-contact-at, the hardware lock, the debug host fitness check. The reason, the gate and the authorisation are recorded in result.json and the lock" % WRITE_OWNER_AUTH)
+                    help="MAINTAINER OPT-IN (2026-11-16: \"%s\"), --kc-image and the boot profile only: run a RELEASE-profile image whose install slot holds a window (class release-window) in the maintainer's own "
+                         "Windows. --flags must carry exactly one OB_PROFILE=release (the gate ids NVME_WRITE_GATE / NVME_NO_WRITE=0 are retired: docs-src/developers/nvme-write-gate-migration.md); the image must report "
+                         "`nvme: build WRITE-CAPABLE profile=release` and, with its slot decision, `slot=<id> window=<f>-<l>`. The no-write proofs (check_nvme_nowrite, nowrite_proof and the KC's) are recorded, "
+                         "not required, and check_nvme_slotgate must PASS instead; the internal-ESP and disk-tripwire aborts are recorded, not raised; the launch is `uefi launch target=auto` (the window's ESP, "
+                         "no other: INTERNAL boots only the slot-derived ESP) instead of target=removable (a launch with no boot-policy record offers removable media only; a --launch-extra target= of the "
+                         "caller is kept); the image is never counted as verified no-write, so the teardown never power-cuts its guest. Still required: image layout, no rehearsal overlay, KC link, EL2 XN "
+                         "check, the pack-kc/verify-kc byte check, SAFE_FDS / --fd-ok, the reviewed TADFU tool, --first-contact-at, the hardware lock, the debug host fitness check. The reason and the "
+                         "authorisation are recorded in result.json and the lock" % WRITE_OWNER_AUTH)
+    ap.add_argument("--no-parent-slot", action="store_true",
+                    help="release profile with an empty or read-only slot (class release-readonly, the read-only hardware gate): the handover is `sideload image ... noslot`, so the installed OpenBoot leaves the "
+                         "new image no install slot (needs an installed OpenBoot built from the commit that added `noslot`); the run fails unless the image reports `nvme: build WRITE-CAPABLE profile=release "
+                         "slot=empty window=refused ..`. Required for that class (without it the installed OpenBoot's slot reaches the image and may open its window: that is a --write-image-owner-ok run); "
+                         "not with --write-image-owner-ok")
     ap.add_argument("--write-pkg-owner-ok", metavar="REASON", default=None,
-                    help="MAINTAINER OPT-IN (maintainer-authorised 2026-11-17), guest-cmd with --write-image-owner-ok only: accept a WRITE or release driver package in --pkg (obans_package_mode.sh says `write <gate>` or `release`, "
+                    help="MAINTAINER OPT-IN (maintainer-authorised 2026-11-17), guest-cmd with --write-image-owner-ok only: accept the obans release driver package in --pkg (obans_package_mode.sh says `release`; the gated write package is retired), only in a release-window run ("
                          "stick_driver_files.sh checks it) and stage it to the carrier as obans-write\\ instead of obans\\ (the guest command references %%P%%\\obans-write\\...). Without it a write "
                          "package is refused. The reason is recorded in hw-run.log and result.json")
     ap.add_argument("--launch-via-menu", action="store_true",

@@ -184,9 +184,16 @@ class T(unittest.TestCase):
         s, _, g = mk()
         two = windows() + [G.entry(G.T_ESP, G.uid(77), 220_000_000, 220_000_100)]
         self.refused("esp-dup", s, G.build(apple() + two, NSZE, DISK), g)
+        # R6 is gone: an ESP outside the area is an Apple-set entry (R3), and esp_out is only the ESP inside the area
         out_ap = apple() + [G.entry(G.T_ESP, G.uid(78), 98_700_000, 98_800_000)]
-        s2 = dict(s, apple_entries=out_ap)
-        self.refused("esp-outside", s2, G.build(out_ap + windows(), NSZE, DISK), g)
+        s2, v2, g2 = mk(out_ap + windows(), ap=out_ap)
+        w = self.d(s2, v2, g2)
+        self.assertIsInstance(w, derive.Window)
+        self.assertEqual(w.esp_guid, G.uid(1))                    # outside_esp_never_in_window
+        s3, v3, g3 = mk(out_ap + windows()[1:], ap=out_ap)         # no ESP inside, one outside: nothing for INTERNAL
+        self.assertIsNone(self.d(s3, v3, g3).esp_guid)
+        old, _, g4 = mk()                                          # new_outside_esp_is_an_apple_set_difference (apple-count: the accept path offers it)
+        self.refused("apple-count", old, G.build(out_ap + windows(), NSZE, DISK), g4)
 
     # log
     def test_log(self):

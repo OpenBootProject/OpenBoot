@@ -656,6 +656,17 @@ static void boot_rank_no_window_offers_no_internal_volume(void)
     assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, FALSE, 0, 0, 0, 0, NULL, OPENBOOT_BOOT_TARGET_AUTO, &guid_zero) == MAX_UINT32);
 }
 
+static void boot_rank_internal_only_window_esp(void)
+{
+    /* INTERNAL starts the ESP inside the window whose GPT GUID is the record's (the window's ESP, found by the firmware): never an ESP outside the window, even with that
+     * GUID, never another ESP inside it, never a stick */
+    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, TRUE, 1100, 1999, WIN_FIRST, WIN_LAST, &guid_a, OPENBOOT_BOOT_TARGET_INTERNAL, &guid_a) == 0);
+    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, TRUE, 10, 500, WIN_FIRST, WIN_LAST, &guid_a, OPENBOOT_BOOT_TARGET_INTERNAL, &guid_a) == MAX_UINT32);
+    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, TRUE, 1100, 1999, WIN_FIRST, WIN_LAST, &guid_b, OPENBOOT_BOOT_TARGET_INTERNAL, &guid_a) == MAX_UINT32);
+    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, TRUE, 10, 500, 0, 0, &guid_a, OPENBOOT_BOOT_TARGET_INTERNAL, &guid_a) == MAX_UINT32); /* no window published */
+    assert(OpenBootWindowsBootRank(FALSE, FALSE, FALSE, TRUE, 1100, 1999, WIN_FIRST, WIN_LAST, &guid_a, OPENBOOT_BOOT_TARGET_INTERNAL, &guid_zero) == MAX_UINT32); /* no ESP named */
+}
+
 static void boot_order_internal_inside_window_before_stick(void)
 {
     reset(1);
@@ -1818,6 +1829,7 @@ int main(void)
     boot_rank_esp_outside_window_never();
     boot_rank_internal_non_esp_never();
     boot_rank_no_window_offers_no_internal_volume();
+    boot_rank_internal_only_window_esp();
     boot_order_internal_inside_window_before_stick();
     boot_rank_policy_targets();
     boot_order_internal_policy_offers_only_the_named_esp();

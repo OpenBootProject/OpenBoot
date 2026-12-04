@@ -23,7 +23,7 @@ ZERO16 = b"\0" * 16
 MAX_APPLE = 16
 REASONS = ("slot-empty slot-readonly slot-vgid disk-guid slot-geometry ns-id gpt-geometry gpt-rev gpt-hdrsize "
            "gpt-crc gpt-mismatch lba-size apple-entries apple-count usable straddle type dup-guid esp-dup "
-           "esp-outside log-dup log-inside log-overlap").split()
+           "log-dup log-inside log-overlap").split()
 
 
 @dataclass(frozen=True)
@@ -174,9 +174,7 @@ def _derive(slot, v, g, vgid, skip_r3):
     for e in inside_ents:
         if e[1] not in WIN_TYPES:
             raise Refuse("type")
-    # R6
-    if any(e[1] == T_ESP for e in apple):
-        raise Refuse("esp-outside")
+    # R6: an ESP outside the area is an Apple-set entry (R3), not a refusal; only the one inside is the window's
     esps = [e for e in inside_ents if e[1] == T_ESP]
     if len(esps) > 1:
         raise Refuse("esp-dup")

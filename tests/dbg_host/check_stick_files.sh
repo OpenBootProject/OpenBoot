@@ -4,7 +4,7 @@
 # tools/stick_driver_files.sh stages exactly obans.inf, obans.sys, obans.cat, obans-test.cer and rdbench.exe into <out>/obans/ and nothing
 # else: an extra file (an install.cmd) refuses, so does a missing one, and so does an obans.inf that mentions diskpart, format, clean or bcdedit
 # (the stick carries no partitioning or BCD script). rdbench.c opens the disk for reading only.
-# A write package (see obans_package_mode.sh) is staged into <out>/obans-write/ and only when <out> is named ...-WRITE-<its gate id>; a read-only package
+# A gated write package is retired (M2) and refused; a read-only package
 # goes into <out>/obans/ and never into a WRITE-named out dir; the other folder must not exist there.
 # Usage: check_stick_files.sh
 set -u
@@ -42,17 +42,13 @@ wpkg() { rm -rf "$tmp/$1" "$tmp/wout"; mkdir "$tmp/$1"; for f in $files; do echo
     printf 'DeviceName = "OpenBoot vANS NVMe disk WRITE %s"\nDiskName = "obans driver package WRITE %s"\n' "$g" "$g" > "$tmp/$1/obans.inf"
     printf 'MZ\0obans-write-gate=%s\0' "$2" > "$tmp/$1/obans.sys"; }
 stage() { bash "$script" "$tmp/$1" "$tmp/$2" >/dev/null 2>&1; }
-wpkg pkg-WRITE-$g $g; stage pkg-WRITE-$g stick-abc-WRITE-$g || bad "the good write package was refused"
-[ "$(ls "$tmp/stick-abc-WRITE-$g/obans-write" | sort | tr '\n' ' ')" = "obans-test.cer obans.cat obans.inf obans.sys rdbench.exe " ] || bad "the write package did not give exactly the 5 files in obans-write"
-[ ! -e "$tmp/stick-abc-WRITE-$g/obans" ] || bad "a write package left an obans folder"
+# the gated write package is retired (M2): it is refused wherever it is staged, with nothing left behind
+wpkg pkg-WRITE-$g $g; stage pkg-WRITE-$g stick-abc-WRITE-$g && bad "a gated write package was accepted"
+[ ! -e "$tmp/stick-abc-WRITE-$g/obans-write" ] || bad "a refused gated write package left files"
 rm -rf "$tmp/stick-abc-WRITE-$g"
-wpkg pkg-WRITE-$g $g; stage pkg-WRITE-$g stick-abc && bad "a write package into a read-only-named out dir was accepted"
+wpkg pkg-WRITE-$g $g; stage pkg-WRITE-$g stick-abc && bad "a gated write package into a read-only-named out dir was accepted"
 [ ! -e "$tmp/stick-abc" ] || bad "the refused write package left an out dir"
-wpkg pkg-WRITE-$g $g; stage pkg-WRITE-$g stick-abc-WRITE-other-id && bad "a write package into an out dir with another gate id was accepted"
-wpkg pkg-WRITE-$g $g; mkdir -p "$tmp/stick-abc-WRITE-$g/obans"; stage pkg-WRITE-$g stick-abc-WRITE-$g && bad "a write package into an out dir that already holds obans was accepted"
-rm -rf "$tmp/stick-abc-WRITE-$g"
-wpkg pkg-plain $g; stage pkg-plain stick-abc-WRITE-$g && bad "a write package in a plain-named package dir was accepted"
-wpkg pkg-WRITE-$g other-id; stage pkg-WRITE-$g stick-abc-WRITE-$g && bad "a write package whose sys names another gate was accepted"
+wpkg pkg-plain $g; stage pkg-plain stick-abc-WRITE-$g && bad "a gated write package in a plain-named package dir was accepted"
 fresh; mkdir "$tmp/out-WRITE-$g"; bash "$script" "$tmp/pkg" "$tmp/out-WRITE-$g" >/dev/null 2>&1 && bad "a read-only package into a WRITE-named out dir was accepted"
 [ ! -e "$tmp/out-WRITE-$g/obans" ] || bad "the refused read-only package left files in the WRITE-named out dir"
 fresh; mkdir -p "$tmp/out/obans-write"; bash "$script" "$tmp/pkg" "$tmp/out" >/dev/null 2>&1 && bad "a read-only package into an out dir that holds obans-write was accepted"

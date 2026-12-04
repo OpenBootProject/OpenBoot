@@ -114,6 +114,14 @@ void obslot_boot_hw_forward(void)
     printf("sideload: slot forward: %s\n", n ? "the install slot is left for the next image" : "no authoritative slot to leave");
 }
 
+void obslot_boot_hw_withhold(void)
+{
+    memset(fwd_rec_page(), 0, OBSLOT_FWD_REC_SIZE);
+    dc_civac_range(fwd_rec_page(), OBSLOT_FWD_REC_SIZE);
+    sysop("dsb sy");
+    printf("sideload: slot forward: withheld (noslot): the next image finds no install slot\n");
+}
+
 int obslot_boot_hw_window(const char *path, const char **why, struct med_window *w, struct med_window *w2, u64 nsze, u32 lba_bytes, const u8 *idns)
 {
     struct obslot_window sh;
@@ -154,6 +162,10 @@ int obslot_boot_hw_window(const char *path, const char **why, struct med_window 
     open = obslot_window_decide(&sh, &dw, &dw2, g_win_why, sizeof g_win_why);
     obslot_window_banner(line, sizeof line, &sh, open);
     printf("%s", line);
+#ifdef OB_RELEASE_PROFILE
+    obslot_release_banner(line, sizeof line, slot, &sh, open);
+    printf("%s", line);
+#endif
     memset(w, 0, sizeof *w);
     if (w2)
         memset(w2, 0, sizeof *w2);

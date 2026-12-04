@@ -13,7 +13,7 @@
  *     log-dup, dup-guid (a unique GUID twice, or an all-zero one on a used entry)
  *  R3 Apple set       apple-count, apple-entries: the used entries that do not touch the area, minus the log entry, equal the slot's, verbatim, in order
  *  R5 Windows only    straddle (an entry touches the area without lying inside it), type (inside the area and not ESP/MSR/Basic Data/Recovery)
- *  R6 ESP             esp-outside (ESP type outside the area), esp-dup (two ESPs inside)
+ *  R6 ESP             esp-dup (two ESPs inside). An ESP outside the area is an Apple-set entry (R3), not a refusal; esp_out is the one inside
  *  R7 log             log-inside (the log entry touches the area), log-overlap (not the slot's range, or overlaps an Apple entry)
  * The window is exactly the slot's area; win2 is the log entry's range when the slot's log GUID names one. */
 

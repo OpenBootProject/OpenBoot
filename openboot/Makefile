@@ -201,6 +201,32 @@ endif
 # its exFAT file creation in src/lifeline.c, the log sync monitor command). On unless the build names the gate that
 # allows writes: NVME_NO_WRITE=0 NVME_WRITE_GATE=<gate name>. The first NVMe console line is "nvme: build NO_WRITE=1" or
 # "nvme: build NO_WRITE=0 gate=<gate>" (src/nvme.c nvme_build_banner).
+# OB_PROFILE=release|gate (M2; the migration note is docs-src/developers/nvme-write-gate-migration.md). gate (the default) is the compile-time-proof class: NVME_NO_WRITE=1, every write and flush path
+# compiled out, `nvme: build NO_WRITE=1`. release is the one write-capable build: the same bytes for every machine, no gate id, no constants of any disk; NVME_NO_WRITE=0, the
+# set-once write latch enforced (NVME_WLATCH=1), the positive marker (src/ob_profile.c, OB_RELEASE_PROFILE=1), the banner `nvme: build WRITE-CAPABLE profile=release` and, with
+# the slot decision, `nvme: build WRITE-CAPABLE profile=release slot=<empty|id> window=<f>-<l>|refused <why>`. What it may write is decided at run time by the install slot.
+# NVME_WRITE_GATE (a per-run gate id) is retired.
+OB_PROFILE ?= gate
+ifneq ($(NVME_WRITE_GATE),)
+$(error NVME_WRITE_GATE is retired (M2): a write-capable image is the release profile, OB_PROFILE=release, and its window comes from the install slot. See docs-src/developers/nvme-write-gate-migration.md)
+endif
+ifeq ($(filter $(OB_PROFILE),gate release),)
+$(error OB_PROFILE must be gate or release)
+endif
+ifeq ($(OB_PROFILE),release)
+NVME_NO_WRITE ?= 0
+NVME_WLATCH ?= 1
+ifeq ($(NVME_NO_WRITE),1)
+$(error OB_PROFILE=release is the write-capable profile: it cannot be NVME_NO_WRITE=1 (use OB_PROFILE=gate))
+endif
+ifneq ($(NVME_WLATCH),1)
+$(error OB_PROFILE=release enforces the write latch: NVME_WLATCH=1)
+endif
+else
+ifeq ($(NVME_NO_WRITE),0)
+$(error NVME_NO_WRITE=0 without OB_PROFILE=release is retired (M2): a write-capable image is the release profile. See docs-src/developers/nvme-write-gate-migration.md)
+endif
+endif
 NVME_NO_WRITE ?= 1
 # the rehearsal image is a NO_WRITE build; this is first so that no write flag has to be named to see the error
 NVME_REHEARSAL ?= 0
@@ -237,33 +263,16 @@ else
 ifeq ($(NVME_WLATCH),1)
 DBG_CFG_VAL += NVME_WLATCH_ENFORCE=1
 endif
-ifeq ($(NVME_WRITE_GATE),)
-$(error NVME_NO_WRITE=0 needs NVME_WRITE_GATE=<gate name>)
-endif
-DBG_CFG_VAL += NVME_WRITE_GATE_ID=\"$(NVME_WRITE_GATE)\"
+# the compile-time write marker the sources test (fail closed: a write build exists only on this positive define); the profile, not a per-run id, names it
+DBG_CFG_VAL += NVME_WRITE_GATE_ID=\"release\"
+DBG_CFG_VAL += OB_RELEASE_PROFILE=1
 endif
 
-# OB_GATE_IGNORE_PARENT_SLOT=1 (default 0): the 3.1 hardware-gate image only. A sideloaded child discards the slot its parent forwards and treats the slot as empty
-# (src=none, a banner line on the console), so the slot decision refuses and the write latch can never open: the write-capable gate image cannot write.
-# Valid only with the latch enforced (NVME_WLATCH=1), a write build and a gate id (NVME_WRITE_GATE); refused with RELEASE=1 or OB_PROFILE=release.
+# OB_GATE_IGNORE_PARENT_SLOT (the 3.1 gate image's compile switch) is retired with the gate ids: the empty-slot hardware gate runs the release profile and withholds the
+# parent's slot at run time, `sideload image ... noslot` (hw-run --no-parent-slot).
 OB_GATE_IGNORE_PARENT_SLOT ?= 0
 ifeq ($(OB_GATE_IGNORE_PARENT_SLOT),1)
-ifeq ($(NVME_NO_WRITE),1)
-$(error OB_GATE_IGNORE_PARENT_SLOT=1 is a write-build switch: refused with NVME_NO_WRITE=1)
-endif
-ifneq ($(NVME_WLATCH),1)
-$(error OB_GATE_IGNORE_PARENT_SLOT=1 needs NVME_WLATCH=1)
-endif
-ifeq ($(NVME_WRITE_GATE),)
-$(error OB_GATE_IGNORE_PARENT_SLOT=1 is a gate image: it needs NVME_WRITE_GATE=<gate id>)
-endif
-ifneq ($(filter 1,$(RELEASE)),)
-$(error OB_GATE_IGNORE_PARENT_SLOT=1 is refused with RELEASE=1)
-endif
-ifneq ($(filter release,$(OB_PROFILE)),)
-$(error OB_GATE_IGNORE_PARENT_SLOT=1 is refused with OB_PROFILE=release)
-endif
-DBG_CFG_VAL += OB_GATE_IGNORE_PARENT_SLOT=1
+$(error OB_GATE_IGNORE_PARENT_SLOT is retired (M2): the empty-slot gate is the release profile sideloaded with `noslot` (hw-run --no-parent-slot). See docs-src/developers/nvme-write-gate-migration.md)
 endif
 
 # OB_HOLD=1 (default): the hold module (src/dbg_hold.c) brings up the m1n1 proxy's CDC gadget on usb-drd0 right after pmgr_init and stops the boot in the
@@ -1360,7 +1369,7 @@ OBJECTS := \
 	memory.o memory_asm.o mmu_pt.o tz_map.o devlayout.o devtopo.o devtable.o devtable_data.o devident.o ob_layout.o earlybuf.o early_logo.o early_logo_core.o \
 	nor_flash.o \
 	nor_write.o \
-	nvme.o nvme_tcb.o nvme_gpt.o nvme_s1.o nvme_med.o nvme_med_io.o nvme_med_guard.o $(if $(filter-out 1,$(NVME_NO_WRITE)),nvme_wlatch.o) nvme_med_wlog.o $(if $(filter validate,$(NVME_GPT_POLICY)),nvme_med_gpt.o nvme_gpt_policy.o) $(if $(filter 1,$(NVME_REHEARSAL)),nvme_med_reh.o el2_nvme_reh.o) $(if $(filter 1,$(NVME_MED)),el2_nvme_med.o med_ram.o) $(if $(filter 1,$(NVME_BENCH)),nvme_bench.o nvme_bench_core.o) $(if $(filter 1,$(NVME_HANDOFF_PROBE)),nvme_handoff_probe.o) $(if $(filter 1,$(ANS_NATIVE)),el2_ans_native.o) \
+	$(if $(filter release,$(OB_PROFILE)),ob_profile.o) nvme.o nvme_tcb.o nvme_gpt.o nvme_s1.o nvme_med.o nvme_med_io.o nvme_med_guard.o $(if $(filter-out 1,$(NVME_NO_WRITE)),nvme_wlatch.o) nvme_med_wlog.o $(if $(filter validate,$(NVME_GPT_POLICY)),nvme_med_gpt.o nvme_gpt_policy.o) $(if $(filter 1,$(NVME_REHEARSAL)),nvme_med_reh.o el2_nvme_reh.o) $(if $(filter 1,$(NVME_MED)),el2_nvme_med.o med_ram.o) $(if $(filter 1,$(NVME_BENCH)),nvme_bench.o nvme_bench_core.o) $(if $(filter 1,$(NVME_HANDOFF_PROBE)),nvme_handoff_probe.o) $(if $(filter 1,$(ANS_NATIVE)),el2_ans_native.o) \
 	$(if $(filter 1,$(OBMEDIA)),obmedia.o el2_obmedia.o) \
 	$(if $(filter 1,$(USBPT_PROBE)),usbpt_probe.o) \
 	$(if $(filter 1,$(USBPT) $(ANS_NATIVE)),el2_usbpt.o el2_usbpt_fwd.o) $(if $(filter 1,$(USBPT)),el2_usbpt_kick.o usbpt_phykick.o usbpt_holes.o usbpt_dart.o) \

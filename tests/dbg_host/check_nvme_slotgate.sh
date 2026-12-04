@@ -121,7 +121,7 @@ if [ -z "$elf" ] && [ -n "${OB_SLOTGATE_BUILD:-}" ]; then
     [ -d "$tmp/t/openboot" ] || bad "(d) cannot copy the tree"
     rm -rf "$tmp/t/openboot/build"
     [ -z "${OB_BUILD_VENV:-}" ] || PATH=$OB_BUILD_VENV/bin:$PATH
-    if make -C "$tmp/t/openboot" -j"$(nproc)" USE_CLANG=1 MTFW_NONE=1 RELEASE=1 NVME_MED=1 NVME_NO_WRITE=0 NVME_WRITE_GATE=slotgate NVME_WLATCH=1 build/openboot-raw.elf > "$tmp/build.log" 2>&1; then
+    if make -C "$tmp/t/openboot" -j"$(nproc)" USE_CLANG=1 MTFW_NONE=1 RELEASE=1 NVME_MED=1 OB_PROFILE=release build/openboot-raw.elf > "$tmp/build.log" 2>&1; then
         elf=$tmp/t/openboot/build/openboot-raw.elf
     else
         tail -5 "$tmp/build.log"

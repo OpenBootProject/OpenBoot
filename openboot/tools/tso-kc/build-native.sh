@@ -20,7 +20,7 @@
 #
 # Configuration (production, install-write-5e91c0f flags.txt + MEMDVFS=1; TSO_GUEST=0 by default):
 #  * Exact 5e91c0f production contents: OB_STANDALONE=1 OB_HOLD=1
-#    OB_SETTINGS_WRITE=1 NVME_NO_WRITE=0 NVME_WRITE_GATE=m5pro-ansnative-20261118,
+#    OB_SETTINGS_WRITE=1 OB_PROFILE=release,
 #    EL2_GUEST_CPUS=0, full INTEG_FLAGS, INPUT_SVC=tick TICK_CONSOLE=1 (no
 #    TICK_STATUS: the Makefile refuses it with NVME_NO_WRITE=0), TSO_GUEST=1,
 #    plus the install base flags (USBPT/DCP_ZC/NVME_MED/DCP_ZC_MODE120,
@@ -68,7 +68,7 @@ VERSION_TAG=${VERSION_TAG_OVERRIDE:-$(git -C "$OB" rev-parse --short=7 HEAD)} # 
 FLAGS="USE_CLANG=1 ARCH=aarch64-linux-gnu EL2_GUEST_CPUS=0 \
 USBPT=1 DCP_ZC=1 NVME_MED=0 ANS_NATIVE=1 DCP_ZC_MODE120=1 \
 OPENBOOT_VERSION_TAG=$VERSION_TAG OB_STANDALONE=1 OB_HOLD=1 OB_SETTINGS_WRITE=1 \
-NVME_NO_WRITE=0 NVME_WRITE_GATE=m5pro-ansnative-20261118 \
+OB_PROFILE=release \
 MON_DOCKCHANNEL=1 NATIVE_KIS=1 DBG_GADGET=0 \
 HWPROBE=1 SMC_INIT_PROBE=1 SMC_KEY_PROBE=1 SMC_PROBE_UI=1 \
 CPUPERF_GUARD=1 CPUPERF_TSENS=1 CPUPERF_GTS_AUTO=1 CPUPERF_RAISE=1 \
@@ -177,14 +177,14 @@ echo "OB_FD: $OB_FD  fd sha256: $(sha256sum "$OB_FD" | cut -d' ' -f1)"
 step "7-10/12 the KC link and its gates (tools/tso-kc/link-kc.sh: prelink plist, link, EL2 XN / no-gadget / native-dark, flat binary, pre-applied rela, validate_kc)"
 FLAGS="$FLAGS" bash "$HERE/link-kc.sh" | tee "$KC_BUILD/link-kc.log"
 grep -q '^link-kc: PASS' "$KC_BUILD/link-kc.log" || { echo "FAIL: link-kc"; exit 1; }
-# Write-gate banners in the KC image (the KC is a write build: NO_WRITE=0 with
-# the maintainer gate; the PSC refusal set is re-verified on the sources in step 12).
+# Write-gate banners in the KC image (the KC is the release profile: the positive marker once, no
+# per-run gate id; the PSC refusal set is re-verified on the sources in step 12).
 KC_TMP_ELF="$KC_BUILD/openboot-nobx-kc.elf"
-banner_n=$(grep -aoF 'nvme: build NO_WRITE=0 gate=m5pro-ansnative-20261118' "$KC_TMP_ELF" | wc -l)
+banner_n=$(grep -aoF 'ob-release-marker: profile=release v1' "$KC_TMP_ELF" | wc -l)
 [ "$banner_n" = 1 ] || { echo "FAIL: KC nvme write banner count $banner_n"; exit 1; }
 banner_p=$(grep -aoF 'cpuperf: build PSC_WRITE=1 gate=m5pro-integrated-20261114' "$KC_TMP_ELF" | wc -l)
 [ "$banner_p" = 1 ] || { echo "FAIL: KC cpuperf banner count $banner_p"; exit 1; }
-echo "KC write banners: nvme NO_WRITE=0 gate + cpuperf PSC_WRITE=1 gate, once each"
+echo "KC write banners: the release marker (OB_PROFILE=release) + cpuperf PSC_WRITE=1 gate, once each"
 
 step "10b/12 the FD package into the KC's payload slot (tools/obpack.py pack-kc + verify-kc, OB_FD): the daily KC boots UEFI from it"
 python3 -I ../tools/obpack.py pack-kc --kc "$KC_BUILD/openboot-nobx-kc.macho" --fd "$OB_FD" --payload-tag openboot-kc \
@@ -234,10 +234,10 @@ echo "EL2_GUEST_CPUS / INPUT_SVC_TICK / TSO_GUEST as compiled: $(echo | $CC $CFL
 echo "tick objects in OBJS: $(echo "$OBJS" | tr ' ' '\n' | grep -c 'input_svc_tick\.o\|tso_h2a\.o') (expect 2)"
 echo "--- Windows-internal-capable proof (the rejected test KC lacked the internal entry:"
 echo "---    BOOT_CAN_WINDOW needs the native window ops)"
-# 1. the mediated write-gate banner: only a NVME_NO_WRITE=0 + gate build carries it; the rejected test KC shows 'nvme: build NO_WRITE=1' instead.
+# 1. the release marker: only an OB_PROFILE=release build carries it; the rejected test KC shows 'nvme: build NO_WRITE=1' instead.
 python3 - "$OUT/openboot.bin" "$OUT/openboot-nobx-kc.macho" <<'PYEOF'
 import sys
-banner = b'nvme: build NO_WRITE=0 gate=m5pro-ansnative-20261118'
+banner = b'ob-release-marker: profile=release v1'
 for path in sys.argv[1:]:
     d = open(path, 'rb').read()
     nb = d.count(banner)
@@ -265,10 +265,10 @@ if grep -iE "mov\s+w[0-9]+, #0x1$|mov\s+w[0-9]+, #1$" "$DIS"; then
 fi
 echo "no constant-1 vCPU limit in uefi_prepare (count from cpu mask)"
 {
-    for s in 'dbg: kis' 'frozen both ways' 'endpoint stall' 'reconnect requested: Type-C re-attach' 'native:' 'OBFAILTEST:' 'nvme: build NO_WRITE=' 'nvme: write path compiled out' "$VERSION_TAG" 'gts:' 'mtfw'; do
+    for s in 'dbg: kis' 'frozen both ways' 'endpoint stall' 'reconnect requested: Type-C re-attach' 'native:' 'OBFAILTEST:' 'nvme: build NO_WRITE=' 'nvme: build WRITE-CAPABLE profile=release' 'ob-release-marker: profile=release v1' 'nvme: write path compiled out' "$VERSION_TAG" 'gts:' 'mtfw'; do
         echo "$(grep -aoF "$s" "$OUT/openboot.bin" | wc -l) $s"
     done
-    grep -aoE 'nvme: build NO_WRITE=[01]( gate=[A-Za-z0-9-]+)?' "$OUT/openboot.bin" | sort -u
+    grep -aoE 'nvme: build (NO_WRITE=1|WRITE-CAPABLE profile=release)|ob-release-marker: profile=release v1' "$OUT/openboot.bin" | sort -u
     grep -aoE 'cpuperf: build PSC_WRITE=[01]( gate=[A-Za-z0-9-]+)?' "$OUT/openboot.bin" | sort -u
 } > "$OUT/banner-strings.txt"
 echo "$FLAGS" > "$OUT/flags.txt"

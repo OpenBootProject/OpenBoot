@@ -15,14 +15,14 @@
 #
 # Secure Boot rule: the *-KD images are for kernel-debug sessions and gate G1 only, are never installed, and every other boot of the internal Windows
 # (G2, P6, P8, all other gates) uses the ordinary installed non-KD object with Secure Boot ON (latch armed).
-# Disk write path: B-WRITE-KD has it (NVME_NO_WRITE=0, the same gate as the installed object), B-TWIN-KD is the no-write variant for the gates.
+# Disk write path: B-WRITE-KD has it (OB_PROFILE=release, the installed object's profile), B-TWIN-KD is the no-write variant for the gates.
 set -euo pipefail
 WT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 OUT="${1:-./scratch/h-artifacts/kd-oblink}"
 TAG="$(git -C "$WT" rev-parse --short=8 HEAD)"
 BASE="USE_CLANG=1 ARCH=aarch64-linux-gnu EL2_GUEST_CPUS=0 USBPT=1 DCP_ZC=1 NVME_MED=0 ANS_NATIVE=1 DCP_ZC_MODE120=1 OB_STANDALONE=1 OB_HOLD=1 OB_SETTINGS_WRITE=1 DBG_GADGET=1 HWPROBE=1 SMC_INIT_PROBE=1 SMC_KEY_PROBE=1 SMC_PROBE_UI=1 CPUPERF_GUARD=1 CPUPERF_TSENS=1 CPUPERF_GTS_AUTO=1 CPUPERF_RAISE=1 CPUPERF_PSC_GATE=m5pro-integrated-20261114 CPUPERF_CPPC=1 CPUPERF_FANS=1 INPUT_SVC=tick TSO_GUEST=0 NVME_KC_BOOT_START=1 MEMDVFS=1 OB_SECUREBOOT_DEFAULT=0 WLAN_BOOT=1 WLAN_FN1=1 OB_LINK=oblink OB_HOLD_PLAIN=2 OB_HPM_ARM=1 OB_HOLD_WIN_MS=8000 OB_HOLD_POLL=1 DWC3_FROZEN_RECOVER=0 DWC3_WEDGE_RECOVER=1 DWC3_IN_KICK=0 DWC3_OUT_KICK=0 DWC3_IN_SIMPLE=1 DWC3_OUT_SIMPLE=1 DWC3_OUT_CHAIN=1 DWC3_OUT_MODE_DEFAULT=0 KD_VUART=1"
 GPU_ON="AGX_EXT=1 AGX_GUEST=1 AGX_GUEST_DISK_OK=1 AGX_LOG_IN_INFO=1"
-WR="NVME_NO_WRITE=0 NVME_WRITE_GATE=m5pro-ansnative-20261118"
+WR="OB_PROFILE=release"
 TW="NVME_NO_WRITE=1"
 build() { # name flags
   local name=$1 F=$2

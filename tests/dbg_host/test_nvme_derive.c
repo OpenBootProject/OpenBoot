@@ -292,11 +292,57 @@ TEST(derive_esp_rules)
     reslot(&c, GFX_WIN_FIRST, GFX_WIN_LAST, c.v.e[2].uniq);
     refuses(&c, "esp-dup");
 
-    base(&c); /* an ESP outside the area, honestly part of the Apple set */
-    put(&c, 8, GFX_ESP, "22222222-0000-0000-0000-000000000004", 0xA790000, 0xA79FFFF);
+}
+
+/* R6 is gone: an ESP outside the area is an Apple-set entry like any other (R3 compares it verbatim), and INTERNAL boots only the ESP inside the window */
+TEST(outside_esp_in_sealed_set_window)
+{
+    static struct cx c;
+
+    base(&c); /* a second install's ESP, there when this install's slot was sealed: part of the Apple set */
+    put(&c, 8, GFX_ESP, "22222222-0000-0000-0000-000000000004", 0xE790000, 0xE79FFFF);
     reread(&c, true);
     reslot(&c, GFX_WIN_FIRST, GFX_WIN_LAST, c.v.e[2].uniq);
-    refuses(&c, "esp-outside");
+    accepts(&c);
+    CHECK_EQ(c.w.first, GFX_WIN_FIRST);
+    CHECK_EQ(c.w.last, GFX_WIN_LAST);
+}
+
+TEST(outside_esp_never_in_window)
+{
+    static struct cx c;
+
+    base(&c);
+    put(&c, 8, GFX_ESP, "22222222-0000-0000-0000-000000000004", 0xE790000, 0xE79FFFF);
+    reread(&c, true);
+    reslot(&c, GFX_WIN_FIRST, GFX_WIN_LAST, c.v.e[2].uniq);
+    accepts(&c);
+    CHECK_EQ(c.esp[15], 0xb4); /* the ESP inside the area, not the outside one (0x04...) */
+    CHECK(memcmp(c.esp, c.v.e[8].uniq, 16) != 0);
+    base(&c); /* no ESP inside, one outside: esp_out is zero, so nothing boots INTERNAL */
+    CHECK_EQ(run(&c), 0);
+    for (int i = 0; i < GPT_MAX_ENTRIES; i++)
+        if (gpt_entry_used(&c.v.e[i]) && !memcmp(c.v.e[i].uniq, c.esp, 16))
+            memset(E(&c, i), 0, 128); /* the ESP inside the area is gone */
+    put(&c, 8, GFX_ESP, "22222222-0000-0000-0000-000000000004", 0xE790000, 0xE79FFFF);
+    reread(&c, true);
+    reslot(&c, GFX_WIN_FIRST, GFX_WIN_LAST, c.v.e[2].uniq);
+    CHECK_EQ(run(&c), 0);
+    for (int i = 0; i < 16; i++)
+        CHECK_EQ(c.esp[i], 0);
+}
+
+TEST(new_outside_esp_is_an_apple_set_difference)
+{
+    static struct cx c;
+    u8 sha[32];
+
+    base(&c); /* the slot was sealed before a second install added an ESP outside the area */
+    put(&c, 8, GFX_ESP, "22222222-0000-0000-0000-000000000004", 0xE790000, 0xE79FFFF);
+    reread(&c, true);
+    refuses(&c, "apple-count"); /* one more Apple-set entry than the slot sealed: the accept path (apple-count|apple-entries) */
+    CHECK_EQ(derive_window_live_apple(&c.s, &c.v, &c.g, c.vgid, &c.w, &c.w2, c.esp, &c.why, sha), 0); /* every other rule passes: the accept page is offered */
+    CHECK(memcmp(sha, c.s.apple_sha256, 32) != 0);
 }
 
 TEST(derive_guid_rules)

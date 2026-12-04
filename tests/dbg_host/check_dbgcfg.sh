@@ -57,7 +57,7 @@ grep -q 'OB_STANDALONE=1 needs NVME_MED=1' <<<"$out" || fail "OB_STANDALONE=1 wi
 # the failure-policy trigger is a test build: it reaches dbg_cfg.h, is not in the default one, and is refused with an installable write image
 mk OB_FAIL_TEST=4 build/dbg_cfg.h
 grep -q '^#define OB_FAIL_TEST 4$' "$cfg" || fail "OB_FAIL_TEST=4 did not reach dbg_cfg.h"
-out=$(make -s -C "$root/openboot" USE_CLANG=1 OB_STANDALONE=1 NVME_MED=1 NVME_NO_WRITE=0 NVME_WRITE_GATE=x OB_FAIL_TEST=4 build/dbg_cfg.h 2>&1) && fail "OB_FAIL_TEST with OB_STANDALONE=1 NVME_NO_WRITE=0 was accepted"
+out=$(make -s -C "$root/openboot" USE_CLANG=1 OB_STANDALONE=1 NVME_MED=1 OB_PROFILE=release OB_FAIL_TEST=4 build/dbg_cfg.h 2>&1) && fail "OB_FAIL_TEST with OB_STANDALONE=1 OB_PROFILE=release was accepted"
 grep -q 'OB_FAIL_TEST is a test build' <<<"$out" || fail "OB_FAIL_TEST write-image refusal text missing: $out"
 
 mk build/dbg_cfg.h
@@ -71,10 +71,14 @@ grep -q '^#define OB_STANDALONE 0$' "$cfg" || fail "the default dbg_cfg.h lacks 
 # NVME_NO_WRITE is on unless a write build names its gate; the image says so on the console and the log-sync
 # monitor command has no write path in it
 grep -q '^#define NVME_NO_WRITE 1$' "$cfg" || fail "the default dbg_cfg.h lacks #define NVME_NO_WRITE 1"
-out=$(make -s -C "$root/openboot" USE_CLANG=1 NVME_NO_WRITE=0 build/dbg_cfg.h 2>&1) && fail "NVME_NO_WRITE=0 without NVME_WRITE_GATE was accepted"
-grep -q 'NVME_NO_WRITE=0 needs NVME_WRITE_GATE=<gate name>' <<<"$out" || fail "NVME_NO_WRITE=0 refusal text missing: $out"
-mk NVME_NO_WRITE=0 NVME_WRITE_GATE=G9 build/dbg_cfg.h
-grep -q '^#define NVME_WRITE_GATE_ID "G9"$' "$cfg" || fail "NVME_WRITE_GATE=G9 did not reach dbg_cfg.h as NVME_WRITE_GATE_ID"
+out=$(make -s -C "$root/openboot" USE_CLANG=1 NVME_NO_WRITE=0 build/dbg_cfg.h 2>&1) && fail "NVME_NO_WRITE=0 outside the release profile was accepted"
+grep -q 'NVME_NO_WRITE=0 without OB_PROFILE=release is retired' <<<"$out" || fail "NVME_NO_WRITE=0 refusal text missing: $out"
+out=$(make -s -C "$root/openboot" USE_CLANG=1 NVME_WRITE_GATE=G9 build/dbg_cfg.h 2>&1) && fail "NVME_WRITE_GATE was accepted"
+grep -q 'NVME_WRITE_GATE is retired' <<<"$out" || fail "NVME_WRITE_GATE refusal text missing: $out"
+mk OB_PROFILE=release build/dbg_cfg.h
+grep -q '^#define NVME_WRITE_GATE_ID "release"$' "$cfg" || fail "OB_PROFILE=release did not reach dbg_cfg.h as the write marker"
+grep -q '^#define OB_RELEASE_PROFILE 1$' "$cfg" || fail "OB_PROFILE=release did not reach dbg_cfg.h as OB_RELEASE_PROFILE"
+grep -q '^#define NVME_WLATCH_ENFORCE 1$' "$cfg" || fail "OB_PROFILE=release did not enforce the write latch"
 if grep -q NVME_NO_WRITE "$cfg"; then
     fail "NVME_NO_WRITE=0 left NVME_NO_WRITE in dbg_cfg.h"
 fi

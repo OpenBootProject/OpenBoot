@@ -80,8 +80,10 @@ struct nvme_status {
 /* The console and `monitor nvme` use these formats, so the two cannot drift. Hex without leading zeros except the id fields. */
 #ifdef NVME_NO_WRITE
 #define NVME_BUILD_TEXT "nvme: build NO_WRITE=1" /* the boot banner (nvme_build_banner) and the first line of `monitor nvme`, printed as "%s\n" */
+#elif defined(OB_RELEASE_PROFILE)
+#define NVME_BUILD_TEXT "nvme: build WRITE-CAPABLE profile=release" /* the slot and window follow in `nvme: build WRITE-CAPABLE profile=release slot=.. window=..` (obslot_release_banner) */
 #else
-#define NVME_BUILD_TEXT "nvme: build NO_WRITE=0 gate=" NVME_WRITE_GATE_ID
+#define NVME_BUILD_TEXT "nvme: build NO_WRITE=0 gate=" NVME_WRITE_GATE_ID /* host tests only: the Makefile has no per-run gate id any more */
 #endif
 #define NVME_S1_PROBE_FMT "nvme-probe: boot9=0x%x boot3=0x%x cpuctl=0x%x cc=0x%x csts=0x%x lsq=0x%x r13c8=0x%x\n"
 #define NVME_S1_SART_FMT  "nvme-probe: sart[%u]=0x%x 0x%x\n"
