@@ -38,7 +38,13 @@ fi
 [ -n "$VGID" ] || { echo "REFUSED: the object has no filled install slot to read the volume group from: set OB_VGID=<uuid> (bputil -d -v shows it)" >&2; exit 64; }
 
 pol=$(bputil -d -v "$VGID" 2>&1)
-echo "$pol" | grep Paired | grep -vq 'Not Paired' && echo "$pol" | grep -q 'one true recoveryOS' || {
+# pairing (measured on Mac17,8, C1): bputil -j has properly_paired; the text line "OS Pairing Status : Not Paired" is printed for every
+# group, so it is no evidence. JSON first; without the key the text "Pairing Integrity : Valid" (older text form: a Paired line).
+pp=$(bputil -j -d -v "$VGID" 2>/dev/null </dev/null | tr '\n' ' ' | sed -n 's/.*"properly_paired"[[:space:]]*:[[:space:]]*\(true\|false\).*/\1/p')
+if [ -n "$pp" ]; then [ "$pp" = true ] && pair_ok=1 || pair_ok=0
+elif echo "$pol" | grep -Eq '^Pairing Integrity[[:space:]]*:[[:space:]]*Valid' || { echo "$pol" | grep Paired | grep -vq 'Not Paired'; }; then pair_ok=1
+else pair_ok=0; fi
+[ "$pair_ok" = 1 ] && echo "$pol" | grep -q 'one true recoveryOS' || {
     echo "REFUSED: not 1TR or not paired"; exit 2; }
 if [ -z "$VOL" ]; then # the mounted volume of the group that holds the system
     n=0

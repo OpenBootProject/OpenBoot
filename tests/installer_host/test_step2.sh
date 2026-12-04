@@ -33,12 +33,13 @@ case "$*" in
   "-j -d -v "*)
     case "${JMODE:-json}" in
       fail) exit 1 ;;
-      nokey) echo '{ "Security Mode": "Permissive" }' ;;
-      *) [ "${PAIRED:-1}" = 1 ] && pj=Paired || pj="Not Paired"
-         printf '{\n  "OS Pairing Status" : "%s",\n  "note" : "%s"\n}\n' "$pj" "$([ "${ONETRUE:-1}" = 1 ] && echo 'one true recoveryOS')" ;;
+      nokey) echo '{ "security_mode" : "permissive" }' ;;
+      *) [ "${PAIRED:-1}" = 1 ] && pj=true || pj=false   # real shape (C1): no "OS Pairing Status" key; properly_paired, os_paired_to_current
+         printf '{\n  "2F000001-0000-4000-8000-AF000000001C" : {\n    "properly_paired" : %s,\n    "os_paired_to_current" : false,\n    "note" : "%s"\n  }\n}\n' "$pj" "$([ "${ONETRUE:-1}" = 1 ] && echo 'one true recoveryOS')" ;;
     esac ;;
   "-d -v "*)
-    [ "${PAIRED:-1}" = 1 ] && echo "Paired: yes" || echo "Not Paired"
+    echo "OS Pairing Status                             : Not Paired"   # real: printed for every group, so never evidence
+    [ "${PAIRED:-1}" = 1 ] && echo "Pairing Integrity                             : Valid" || echo "Pairing Integrity                             : Invalid"
     [ "${ONETRUE:-1}" = 1 ] && echo "one true recoveryOS"
     [ -f "$ST/permissive" ] && echo "Security Mode: Permissive" || echo "Security Mode: Full"
     echo "coih: ${COIH:-0123456789ABCDEF}" ;;
@@ -121,7 +122,7 @@ has reboot_after_enter "^reboot" "$LOGF"
 has post_check "POST-CHECK OK" "$T/out"
 has remount_called "^mount -u -w $SYS clean" "$LOGF"
 [ "$(grep -n '^mount' "$LOGF" | head -1 | cut -d: -f1)" -lt "$(grep -n '^bputil -n' "$LOGF" | head -1 | cut -d: -f1)" ] && ok remount_before_policy_change || bad remount_before_policy_change
-has pairing_from_json "pairing (bputil -j): Paired" "$T/out"
+has pairing_from_json "pairing (bputil -j): properly_paired=true os_paired_to_current=false" "$T/out"
 [ ! -e "$SYS/.IAPhysicalMedia" ] && [ -e "$SYS/IAPhysicalMedia-disabled.plist" ] && ok iaphysicalmedia_renamed || bad iaphysicalmedia_renamed
 [ ! -e "$SYS/System/Library/CoreServices/SystemVersion-disabled.plist" ] && grep -q "<string>$STUBV</string>" "$SYS/System/Library/CoreServices/SystemVersion.plist" && ok systemversion_restored || bad systemversion_restored
 # result_file_written
@@ -146,13 +147,18 @@ env_new; DRY=1 run "" "" ""; hasnt dryrun_no_remount "^mount" "$LOGF"
 
 # 2c bputil -j checks and the text fallback
 env_new; PAIRED=0 run ""; chk not_paired_by_json 2 $?
-has not_paired_by_json_text "not Paired (Not Paired)" "$T/out"
+has not_paired_by_json_text "not properly paired (properly_paired=false)" "$T/out"
 env_new; JMODE=fail PAIRED=0 run ""; chk json_fail_text_fallback_refuses 2 $?
 has text_fallback_said "using the text form" "$T/out"
 env_new; JMODE=nokey run "" "" ""; chk json_nokey_text_fallback_ok 0 $?
 env_new; JMODE=nokey PAIRED=0 run ""; chk json_nokey_text_not_paired 2 $?
 env_new; JMODE=fail run "" "" ""; chk json_fail_text_fallback_ok 0 $?
 env_new; ONETRUE=0 run ""; chk json_not_one_true 2 $?
+# the text line "Not Paired" is printed for every group (C1): with a properly paired JSON it must not refuse
+env_new; run "" "" ""; chk text_not_paired_line_is_not_evidence 0 $?
+# neither source readable: refuse, change nothing
+env_new; JMODE=fail PAIRED=0 run ""; chk neither_source_refuses 2 $?
+hasnt neither_source_no_change "bputil -n\|kmutil" "$LOGF"
 
 # 2d baked policy: '-n -k' for adopt, no typed retry branch
 export ADOPT=1; env_new; run "" "" ""; chk adopt_happy 0 $?

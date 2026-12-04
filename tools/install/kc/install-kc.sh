@@ -15,7 +15,13 @@ case "$VGID$VOL" in *@*) echo "REFUSED: kit not generated (VGID/volume unset)"; 
 obj=$1
 want=$2
 pol=$(bputil -d -v "$VGID" 2>&1)
-echo "$pol" | grep Paired | grep -vq 'Not Paired' && echo "$pol" | grep -q 'one true recoveryOS' || {
+# pairing (measured on Mac17,8, C1): bputil -j has properly_paired; the text line "OS Pairing Status : Not Paired" is printed for every
+# group, so it is no evidence. JSON first; without the key the text "Pairing Integrity : Valid" (older text form: a Paired line).
+pp=$(bputil -j -d -v "$VGID" 2>/dev/null </dev/null | tr '\n' ' ' | sed -n 's/.*"properly_paired"[[:space:]]*:[[:space:]]*\(true\|false\).*/\1/p')
+if [ -n "$pp" ]; then [ "$pp" = true ] && pair_ok=1 || pair_ok=0
+elif echo "$pol" | grep -Eq '^Pairing Integrity[[:space:]]*:[[:space:]]*Valid' || { echo "$pol" | grep Paired | grep -vq 'Not Paired'; }; then pair_ok=1
+else pair_ok=0; fi
+[ "$pair_ok" = 1 ] && echo "$pol" | grep -q 'one true recoveryOS' || {
     echo "REFUSED: not 1TR or not paired"; exit 2; }
 [ -d "$VOL" ] || { echo "REFUSED: $VOL is not mounted"; exit 2; }
 case $want in *[!0-9a-fA-F]*) want= ;; esac
