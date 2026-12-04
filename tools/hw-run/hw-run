@@ -1757,12 +1757,16 @@ class Run:
                     raise Stop(*bad)
                 m = sh(["bash", REPO + "/tools/obans_package_mode.sh", a.pkg])
                 words = m.stdout.split()
-                if m.returncode or len(words) != 2 or words[0] != "write":
-                    raise Stop("REFUSED", "--write-pkg-owner-ok: the package is not a write package: " + (m.stdout + m.stderr).strip()[-200:])
-                if words[1] != self.write_gate:
-                    raise Stop("REFUSED", "--write-pkg-owner-ok: the package's write gate %s is not the image's NVME_WRITE_GATE %s: nothing is staged" % (words[1], self.write_gate))
-                stage, sub, only = stage + "-WRITE-" + words[1], "obans-write", ""
-                self.res.setdefault("write_pkg_owner_ok", {})["gate"] = words[1]
+                if m.returncode or not (words == ["release"] or (len(words) == 2 and words[0] == "write")):
+                    raise Stop("REFUSED", "--write-pkg-owner-ok: the package is not a write package (nor a release one): " + (m.stdout + m.stderr).strip()[-200:])
+                if words[0] == "release":      # the one published package: no gate id in it, the EL2 info page decides whether it writes; staged like a write package
+                    stage, sub, only = stage + "-WRITE-release", "obans-write", ""
+                    self.res.setdefault("write_pkg_owner_ok", {})["profile"] = "release"
+                else:
+                    if words[1] != self.write_gate:
+                        raise Stop("REFUSED", "--write-pkg-owner-ok: the package's write gate %s is not the image's NVME_WRITE_GATE %s: nothing is staged" % (words[1], self.write_gate))
+                    stage, sub, only = stage + "-WRITE-" + words[1], "obans-write", ""
+                    self.res.setdefault("write_pkg_owner_ok", {})["gate"] = words[1]
             r = sh(["bash", REPO + "/tools/stick_driver_files.sh", a.pkg, stage])
             self.save("pkg-check.log", r.stdout + r.stderr)
             if r.returncode or not os.path.isdir(os.path.join(stage, sub)):
@@ -3237,7 +3241,7 @@ def build_parser():
                          "verified no-write, so the teardown never power-cuts its guest. Still required: image layout, no rehearsal overlay, KC link, EL2 XN check, the pack-kc/verify-kc byte check, "
                          "SAFE_FDS / --fd-ok, the reviewed TADFU tool, --first-contact-at, the hardware lock, the debug host fitness check. The reason, the gate and the authorisation are recorded in result.json and the lock" % WRITE_OWNER_AUTH)
     ap.add_argument("--write-pkg-owner-ok", metavar="REASON", default=None,
-                    help="MAINTAINER OPT-IN (maintainer-authorised 2026-11-17), guest-cmd with --write-image-owner-ok only: accept a WRITE driver package in --pkg (obans_package_mode.sh says `write <gate>`, "
+                    help="MAINTAINER OPT-IN (maintainer-authorised 2026-11-17), guest-cmd with --write-image-owner-ok only: accept a WRITE or release driver package in --pkg (obans_package_mode.sh says `write <gate>` or `release`, "
                          "stick_driver_files.sh checks it) and stage it to the carrier as obans-write\\ instead of obans\\ (the guest command references %%P%%\\obans-write\\...). Without it a write "
                          "package is refused. The reason is recorded in hw-run.log and result.json")
     ap.add_argument("--launch-via-menu", action="store_true",

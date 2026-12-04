@@ -1,6 +1,9 @@
 @echo off
 rem obans: build, package and test-sign obans.sys (boot-start Storport miniport) with the EWDK ARM64 cross environment (call C:\tools\ewdk-env.cmd x86_arm64 on the build VM; vmbuild.cmd does that).
 rem build.cmd           read-only build: the driver is compiled with /DNVME_NO_WRITE=1.
+rem build.cmd release   release build: the one published profile. The driver is compiled with /DOBANS_RELEASE=1, without NVME_NO_WRITE and with no gate id; obans.inf is
+rem                     the read-only one (no WRITE text), obans.sys holds the text obans-profile=release. Whether it ever sends a write is decided only by the EL2
+rem                     info page at run time (write flag and window); a machine without a window stays read-only. rdbench.exe is read-only.
 rem build.cmd write ID  write build: the driver is compiled with /DOBANS_WRITE_GATE_ID=\"ID\" and without NVME_NO_WRITE, obans.inf carries "WRITE ID" in
 rem                     the device description and the disk name, obans.sys holds the text obans-write-gate=ID. rdbench.exe is read-only in both modes.
 rem Output: obj\obans.sys, obans.inf, obans.cat, obans-test.cer. Last line: "obans: build ok sys=<bytes> cat=ok" or "obans: build FAILED".
@@ -8,11 +11,15 @@ setlocal
 pushd "%~dp0"
 if not exist obj mkdir obj
 set "OBANS_WGATE="
-if not "%~1"=="" if /i not "%~1"=="write" goto :fail
+set "OBANS_REL="
+if not "%~1"=="" if /i not "%~1"=="write" if /i not "%~1"=="release" goto :fail
+if /i "%~1"=="release" if not "%~2"=="" goto :fail
+if /i "%~1"=="release" set "OBANS_REL=1"
 if /i "%~1"=="write" set "OBANS_WGATE=%~2"
 if /i "%~1"=="write" if "%OBANS_WGATE%"=="" goto :fail
 set "DRVDEF=/DNVME_NO_WRITE=1"
 if defined OBANS_WGATE set "DRVDEF=/DOBANS_WRITE_GATE_ID=\"%OBANS_WGATE%\""
+if defined OBANS_REL set "DRVDEF=/DOBANS_RELEASE=1"
 set "BENCHDEF=/DNVME_NO_WRITE=1"
 rem OBANS_NATIVE_BUILD set in the environment: the native transport (the real ANS, ACPI\OBNV0002) instead of the vANS one; the write rules above are the same
 set "NATDEF="
@@ -57,6 +64,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File sign.ps1 obans-test.pfx oban
 copy /y obans-test.cer obj\obans-test.cer >nul || goto :fail
 for %%F in (obj\obans.sys) do echo obans: build ok sys=%%~zF cat=ok
 if defined OBANS_WGATE echo obans: WRITE build gate=%OBANS_WGATE%
+if defined OBANS_REL echo obans: RELEASE build profile=release
 if exist obj\rdbench.exe for %%F in (obj\rdbench.exe) do echo obans: rdbench ok exe=%%~zF
 popd
 exit /b 0

@@ -35,6 +35,28 @@ refused() { # <name> <dir>
     mode "$2" >/dev/null && bad "$1 was accepted"
 }
 
+# mkrel <dir name>: a release package: no gate id anywhere, the profile text in the sys, the release define in the log
+mkrel() {
+    local d=$tmp/$1
+    rm -rf "$d"; mkdir -p "$d"
+    printf 'DeviceName   = "OpenBoot vANS NVMe disk"\nDiskName     = "obans driver package"\n' > "$d/obans.inf"
+    printf 'MZ\0obans-profile=release\0' > "$d/obans.sys"
+    printf 'obans: driver defines /DOBANS_RELEASE=1\nobans: rdbench defines /DNVME_NO_WRITE=1\n' > "$d/vmbuild.log"
+    echo "$d"
+}
+d=$(mkrel build-abc-RELEASE); [ "$(mode "$d")" = release ] || bad "the good release package was not accepted as 'release'"
+rm "$d/vmbuild.log"; [ "$(mode "$d")" = release ] || bad "a release package without a vmbuild.log (a staged one) was not accepted"
+d=$(mkrel build-abc-RELEASE); sed -i 's|/DOBANS_RELEASE=1|/DNVME_NO_WRITE=1|' "$d/vmbuild.log"; refused "a release package whose log shows a read-only driver" "$d"
+d=$(mkrel build-abc-RELEASE); sed -i 's|/DOBANS_RELEASE=1|/DOBANS_RELEASE=1 /DNVME_NO_WRITE=1|' "$d/vmbuild.log"; refused "a release package whose log shows NVME_NO_WRITE as well" "$d"
+d=$(mkrel build-abc-RELEASE); sed -i 's|/DOBANS_RELEASE=1|/DOBANS_RELEASE=1 /DOBANS_WRITE_GATE_ID=\\"x\\"|' "$d/vmbuild.log"; refused "a release package whose log shows a gate id as well" "$d"
+d=$(mkrel build-abc-RELEASE); sed -i 's|rdbench defines /DNVME_NO_WRITE=1|rdbench defines |' "$d/vmbuild.log"; refused "a release package with a writable rdbench" "$d"
+d=$(mkrel build-abc-WRITE-release); refused "a release package in a WRITE-named directory" "$d"
+d=$(mkrel build-abc-RELEASE); sed -i 's|"$| WRITE x"|' "$d/obans.inf"; refused "a release package whose INF carries WRITE" "$d"
+d=$(mkrel build-abc-RELEASE); printf 'MZ\0obans-profile=release\0obans-write-gate=%s\0' "$id" > "$d/obans.sys"; refused "a sys with the release profile and a gate id" "$d"
+d=$(mkrel build-abc-RELEASE); printf 'MZ\0obans-profile=beta\0' > "$d/obans.sys"; refused "a sys with another profile" "$d"
+d=$(mkrel build-abc-RELEASE); printf 'MZ\0obans-profile=release\0obans-profile=beta\0' > "$d/obans.sys"; refused "a sys with two profiles" "$d"
+d=$(mk build-abc-RELEASE ro); [ "$(mode "$d")" = ro ] || bad "a read-only package in a RELEASE-named directory was not 'ro'"
+
 d=$(mk build-abc-WRITE-$id write); [ "$(mode "$d")" = "write $id" ] || bad "the good write package was not accepted as 'write $id'"
 d=$(mk build-abc ro); [ "$(mode "$d")" = ro ] || bad "the good read-only package was not accepted as 'ro'"
 rm "$d/vmbuild.log"; [ "$(mode "$d")" = ro ] || bad "a package without a vmbuild.log (a staged one) was not accepted"

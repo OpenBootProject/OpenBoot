@@ -499,3 +499,52 @@ def test_a_write_package_whose_gate_differs_from_the_image_gate_is_refused(tmp_p
     with pytest.raises(hw.Stop) as e:
         run.package()
     assert e.value.kind == "REFUSED" and "G-N7" in str(e.value) and not os.path.exists(os.path.join(run.dir, "pkgstage-WRITE-G-N7"))
+
+
+# ------------------------------------------------------------------------------------------------ a release package (one build for every machine, no gate id)
+def release_pkg(tmp_path, name="drv-RELEASE"):
+    d = tmp_path / name
+    d.mkdir()
+    (d / "obans.inf").write_bytes(b'DeviceName = "OpenBoot vANS NVMe disk"\nDiskName = "obans driver package"\n')
+    (d / "obans.sys").write_bytes(b"MZ obans-profile=release\x00")
+    for f in ("obans.cat", "obans-test.cer", "rdbench.exe"):
+        (d / f).write_bytes(b"x")
+    return d
+
+
+def test_a_release_package_is_refused_without_the_flag(tmp_path):
+    run = pkg_run(tmp_path, release_pkg(tmp_path))
+    with pytest.raises(hw.Stop) as e:
+        run.package()
+    assert e.value.kind == "REFUSED" and "read-only packages only" in str(e.value)
+
+
+def test_a_release_package_is_staged_to_obans_write_with_the_flag(tmp_path):
+    run = pkg_run(tmp_path, release_pkg(tmp_path), write_pkg_owner_ok="release package on the gate image", write_image_owner_ok=REASON)
+    run.write_gate = "G-N6"      # the image still has its gate until the migration ends; the package has none and pairs with it
+    run.package()
+    assert sorted(os.listdir(os.path.join(run.px, "obans-write"))) == ["obans-test.cer", "obans.cat", "obans.inf", "obans.sys", "rdbench.exe"]
+    assert not os.path.exists(os.path.join(run.px, "obans"))
+    assert run.res["write_pkg_owner_ok"]["profile"] == "release" and "gate" not in run.res["write_pkg_owner_ok"]
+    assert os.path.isdir(os.path.join(run.dir, "pkgstage-WRITE-release"))
+
+
+@pytest.mark.parametrize("sys_bytes,why", [
+    (b"MZ obans-profile=release\x00obans-write-gate=G-N6\x00", "write gate"),         # both profiles in one binary
+    (b"MZ obans-profile=other\x00", "profile"),                                        # a profile that is not the release one
+    (b"MZ obans-profile=release\x00obans-profile=other\x00", "profile")])
+def test_a_mixed_release_package_is_refused(tmp_path, sys_bytes, why):
+    d = release_pkg(tmp_path)
+    (d / "obans.sys").write_bytes(sys_bytes)
+    run = pkg_run(tmp_path, d, write_pkg_owner_ok="r", write_image_owner_ok=REASON)
+    run.write_gate = "G-N6"
+    with pytest.raises(hw.Stop) as e:
+        run.package()
+    assert e.value.kind == "REFUSED" and "not a write package" in str(e.value) and not os.path.exists(os.path.join(run.dir, "pkgstage-WRITE-release"))
+
+
+def test_a_release_package_with_a_write_marker_in_its_name_is_refused(tmp_path):
+    run = pkg_run(tmp_path, release_pkg(tmp_path, "drv-WRITE-release"), write_pkg_owner_ok="r", write_image_owner_ok=REASON)
+    run.write_gate = "G-N6"
+    with pytest.raises(hw.Stop):
+        run.package()

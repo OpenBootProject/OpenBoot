@@ -85,7 +85,7 @@ check_glue() { # file
 }
 
 # build.cmd with its ^ continuations joined. The driver cl line (obans_storport.c) takes its defines from %DRVDEF%, the rdbench cl line (nvme_tcb.c) from
-# %BENCHDEF%. DRVDEF is /DNVME_NO_WRITE=1 unless the "write <id>" argument set OBANS_WGATE, and then it is the gate and not NVME_NO_WRITE; BENCHDEF is
+# %BENCHDEF%. DRVDEF is /DNVME_NO_WRITE=1 unless the "write <id>" argument set OBANS_WGATE, and then it is the gate and not NVME_NO_WRITE, or the "release" argument set OBANS_REL, and then it is /DOBANS_RELEASE=1 alone; BENCHDEF is
 # /DNVME_NO_WRITE=1 always. The write gate is named in exactly that one line of build.cmd, and the INF is stamped with the gate before Inf2Cat.
 check_build() {
     local j cl drv bench rc=0
@@ -100,7 +100,10 @@ check_build() {
     printf '%s\n' "$bench" | grep -qE 'NVME_NO_WRITE|WRITE_GATE|DRVDEF' && { echo "build.cmd: the rdbench cl line names a define itself"; rc=1; }
     [ "$(printf '%s\n' "$j" | grep -cxF 'set "DRVDEF=/DNVME_NO_WRITE=1"')" = 1 ] || { echo "build.cmd: default DRVDEF is not /DNVME_NO_WRITE=1 once"; rc=1; }
     [ "$(printf '%s\n' "$j" | grep -cxF 'if defined OBANS_WGATE set "DRVDEF=/DOBANS_WRITE_GATE_ID=\"%OBANS_WGATE%\""')" = 1 ] || { echo "build.cmd: the gate define is not set once, guarded by OBANS_WGATE"; rc=1; }
-    [ "$(printf '%s\n' "$j" | grep -c 'DRVDEF=')" = 2 ] || { echo "build.cmd: DRVDEF is set other than by the two lines"; rc=1; }
+    [ "$(printf '%s\n' "$j" | grep -cxF 'if defined OBANS_REL set "DRVDEF=/DOBANS_RELEASE=1"')" = 1 ] || { echo "build.cmd: the release define is not set once, guarded by OBANS_REL, with no NVME_NO_WRITE and no gate"; rc=1; }
+    [ "$(printf '%s\n' "$j" | grep -c 'DRVDEF=')" = 3 ] || { echo "build.cmd: DRVDEF is set other than by the three lines"; rc=1; }
+    [ "$(printf '%s\n' "$j" | grep -c 'OBANS_REL=')" = 2 ] && printf '%s\n' "$j" | grep -qxF 'set "OBANS_REL="' &&
+        printf '%s\n' "$j" | grep -qxF 'if /i "%~1"=="release" set "OBANS_REL=1"' || { echo "build.cmd: OBANS_REL is set other than empty and by the release argument"; rc=1; }
     [ "$(printf '%s\n' "$j" | grep -cxF 'set "BENCHDEF=/DNVME_NO_WRITE=1"')" = 1 ] && [ "$(printf '%s\n' "$j" | grep -c 'BENCHDEF=')" = 1 ] || { echo "build.cmd: BENCHDEF is not set once to /DNVME_NO_WRITE=1"; rc=1; }
     [ "$(printf '%s\n' "$j" | grep -c 'OBANS_WGATE=')" = 2 ] && printf '%s\n' "$j" | grep -qxF 'set "OBANS_WGATE="' &&
         printf '%s\n' "$j" | grep -qxF 'if /i "%~1"=="write" set "OBANS_WGATE=%~2"' || { echo "build.cmd: OBANS_WGATE is set other than empty and by the write argument"; rc=1; }
@@ -166,6 +169,10 @@ mut_build default-not-read-only 's#^set "DRVDEF=/DNVME_NO_WRITE=1"#set "DRVDEF="
 mut_build bench-default-writable 's#^set "BENCHDEF=/DNVME_NO_WRITE=1"#set "BENCHDEF="#'
 mut_build gate-unguarded 's#^if defined OBANS_WGATE set "DRVDEF=#set "DRVDEF=#'
 mut_build gate-with-no-write 's#^\(if defined OBANS_WGATE set "DRVDEF=\)#\1/DNVME_NO_WRITE=1 #'
+mut_build release-unguarded 's#^if defined OBANS_REL set "DRVDEF=#set "DRVDEF=#'
+mut_build release-with-no-write 's#^\(if defined OBANS_REL set "DRVDEF=\)#\1/DNVME_NO_WRITE=1 #'
+mut_build release-from-the-environment 's#^set "OBANS_REL="#set "OBANS_REL=%OBANS_ENV_REL%"#'
+mut_build release-with-a-gate 's#/DOBANS_RELEASE=1"#/DOBANS_RELEASE=1 /DOBANS_WRITE_GATE_ID=\\"x\\""#'
 mut_build bench-takes-the-driver-defines 's#%BENCHDEF% /DUNICODE#%DRVDEF% /DUNICODE#'
 mut_build driver-literal-define 's#/D_ARM64_ %DRVDEF% /FI#/D_ARM64_ /DNVME_NO_WRITE=1 /FI#'
 mut_build gate-from-the-environment 's#^set "OBANS_WGATE="#set "OBANS_WGATE=%OBANS_ENV_GATE%"#'

@@ -6,26 +6,32 @@
 # obans.cat obans-test.cer obans.pdb rdbench.exe rdbench.pdb vmbuild.log SHA256SUMS. The package is the read-only build (build.cmd pins /DNVME_NO_WRITE=1).
 # --write-gate <id> builds the write package instead: output ./scratch/obans/build-<sha>-WRITE-<id>/ (or an $OBANS_OUT whose name ends in -WRITE-<id>), the driver
 # without NVME_NO_WRITE and with OBANS_WRITE_GATE_ID, "WRITE <id>" in obans.inf, rdbench.exe still read-only. The fetched package is checked by obans_package_mode.sh.
+# --release builds the release package instead (the one published profile, build.cmd release): output ./scratch/obans/build-<sha>-RELEASE/ (or an $OBANS_OUT whose name
+# ends in -RELEASE, with no WRITE in it), the driver compiled with OBANS_RELEASE and no gate id, obans.inf read-only, obans.sys holding obans-profile=release.
 # vans_regs.h travels as C:\build\obans\include, the EL2 bench core and its headers as C:\build\obans\ob\src. The test certificate (obans-test.pfx) stays on the VM so the thumbprint is stable between builds. An existing output directory is refused, never overwritten.
 set -euo pipefail
 gate=
 native=
+release=
 # --native (first argument, before --write-gate): the native transport (OBANS_NATIVE: the real ANS, no mediator). The INF that travels binds ACPI\OBNV0002 and
 # names the device "native"; the output directory ends in -NATIVE (before a -WRITE-<id>). Everything else is the same package.
 if [ "${1:-}" = "--native" ]; then native=1; shift; fi
 case "${1:-}" in
-    --write-gate) [ $# -eq 2 ] || { echo "usage: $0 [--write-gate <id>]" >&2; exit 2; }
+    --write-gate) [ $# -eq 2 ] || { echo "usage: $0 [--write-gate <id> | --release]" >&2; exit 2; }
         gate=$2
         [[ $gate =~ ^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?$ ]] || { echo "build-obans: gate id must be letters, digits and '-' only" >&2; exit 2; } ;;
+    --release) [ $# -eq 1 ] || { echo "usage: $0 [--write-gate <id> | --release]" >&2; exit 2; }
+        release=1 ;;
     "") ;;
-    *) echo "usage: $0 [--write-gate <id>]" >&2; exit 2 ;;
+    *) echo "usage: $0 [--write-gate <id> | --release]" >&2; exit 2 ;;
 esac
 here=$(cd "$(dirname "$0")/../.." && pwd)
 src=$here/win/obans
 sha=$(git -C "$here" rev-parse --short HEAD)
-if [ -n "$gate" ]; then suffix=-WRITE-$gate; vmargs="write $gate"; else suffix=; vmargs=; fi
+if [ -n "$gate" ]; then suffix=-WRITE-$gate; vmargs="write $gate"; elif [ -n "$release" ]; then suffix=-RELEASE; vmargs=release; else suffix=; vmargs=; fi
 out=${OBANS_OUT:-./scratch/obans/build-$sha${native:+-NATIVE}$suffix}
 if [ -n "$gate" ]; then [[ $out == *-WRITE-$gate ]] || { echo "build-obans: a write build goes into a directory ending in -WRITE-$gate" >&2; exit 1; }
+elif [ -n "$release" ]; then [[ $out == *-RELEASE && $out != *WRITE* ]] || { echo "build-obans: a release build goes into a directory ending in -RELEASE with no WRITE in the name" >&2; exit 1; }
 else [[ $out != *WRITE* ]] || { echo "build-obans: a read-only build does not go into a WRITE-named directory" >&2; exit 1; }; fi
 host=${OBANS_VM:-build-vm}
 dst='C:/build/obans'
@@ -60,7 +66,7 @@ for f in obans.sys obans.inf obans.cat obans-test.cer obans.pdb rdbench.exe rdbe
     scp -q "$host:$dst/obj/$f" "$out/$f"
 done
 mode=$(bash "$here/tools/obans_package_mode.sh" "$out") || { echo "build-obans: the package is not what was asked for" >&2; exit 1; }
-want=ro; [ -z "$gate" ] || want="write $gate"
+want=ro; [ -z "$gate" ] || want="write $gate"; [ -z "$release" ] || want=release
 [ "$mode" = "$want" ] || { echo "build-obans: package mode is '$mode', asked for '$want'" >&2; exit 1; }
 echo "build-obans: package mode $mode"
 if [ -n "$native" ]; then # the same driver under names of its own (obansn.*), for an installed Windows that also holds the mediated obans

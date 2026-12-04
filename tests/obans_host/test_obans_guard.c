@@ -9,7 +9,7 @@
 
 static struct vans_info info(u64 first, u64 last)
 {
-    struct vans_info i = {.lba_bytes = LB, .mdts_bytes = MDTS, .win_first = first, .win_last = last};
+    struct vans_info i = {.flags = VANS_INFO_WRITE_ENABLED, .lba_bytes = LB, .mdts_bytes = MDTS, .win_first = first, .win_last = last};
     return i;
 }
 
@@ -83,4 +83,33 @@ TEST(obans_guard_second_window)
     w = info(0, 0);                                      /* no first window: the second one alone */
     CHECK(obans_guard_write2(&w, 5000, 5100, 5000, 1));
     CHECK(!obans_guard_write2(&w, 5000, 5100, 4000, 1));
+}
+
+/* the write path opens only on the EL2 info page: without VANS_INFO_WRITE_ENABLED no window of either kind admits a write, whatever the window fields hold;
+ * the window bounds are the page's own fields, nothing in the driver supplies one */
+TEST(obans_guard_needs_the_write_flag_of_the_info_page)
+{
+    struct vans_info w = info(1000, 2000);
+
+    CHECK(obans_guard_write(&w, 1000, 1));
+    CHECK(obans_guard_write2(&w, 5000, 5100, 5000, 1));
+    w.flags = 0;
+    CHECK(!obans_guard_write(&w, 1000, 1));
+    CHECK(!obans_guard_write(&w, 1500, 4));
+    CHECK(!obans_guard_write2(&w, 5000, 5100, 1000, 1));
+    CHECK(!obans_guard_write2(&w, 5000, 5100, 5000, 1));
+    w.flags = VANS_INFO_GPT_FORWARD | VANS_INFO_REHEARSAL; /* other flags do not open the write path */
+    CHECK(!obans_guard_write(&w, 1000, 1));
+    CHECK(!obans_guard_write2(&w, 5000, 5100, 5000, 1));
+    w.flags = VANS_INFO_WRITE_ENABLED | VANS_INFO_REHEARSAL;
+    CHECK(obans_guard_write(&w, 1000, 1));
+    /* the flag with no window opens nothing */
+    w = info(0, 0);
+    CHECK(!obans_guard_write(&w, 0, 1));
+    CHECK(!obans_guard_write2(&w, 0, 0, 0, 1));
+    w = info(1000, 2000);
+    w.win_first = 3000; /* the page changes: the next decision follows it, the driver keeps no copy */
+    w.win_last = 3100;
+    CHECK(!obans_guard_write(&w, 1000, 1));
+    CHECK(obans_guard_write(&w, 3050, 1));
 }
