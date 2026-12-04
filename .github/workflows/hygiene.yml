@@ -74,3 +74,7 @@ jobs:
             # REUSE-IgnoreEnd
           done < <(git ls-files -z '*.c' '*.h' '*.S' '*.rs' '*.py' '*.sh' '*.ld')
           exit $missing
+      - name: Repository layout
+        run: |
+          python3 -I tools/hygiene/layoutcheck.py
+          python3 -I -m unittest discover -s tools/hygiene/tests -q
