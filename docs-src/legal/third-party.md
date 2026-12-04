@@ -99,10 +99,24 @@ part of edk2 (`OvmfPkg/EnrollDefaultKeys/AuthData.c`).
 The project's own Secure Boot and driver-signing keys and certificates are never
 shipped in the repository, and contributors do not receive them. A developer
 generates a personal development set when one is needed (see the
-[Secure Boot](../drivers/secure-boot.md) page). Production images and drivers will be
-built and signed only in the project's GitHub Actions workflows, from protected
-tags (these workflows do not exist yet); the production keys are held outside
-the repository by the maintainer.
+[Secure Boot](../drivers/secure-boot.md) page). Public releases are built by the
+[release workflow](../release/release-workflow.md) from protected tags and signed offline with keys created in the
+[key ceremony](../release/key-ceremony.md); those keys are held outside the repository by the maintainer, and the maintainer's own
+development key set is never part of a public release. The workflow has not run yet.
+
+## Installer: what it downloads and what it ships
+
+- The installer never ships Apple firmware or software. Firmware the machine needs is taken at install time from the user's
+  own macOS, or, by design, from the Apple restore image that the installer downloads from Apple's servers onto the user's machine; the
+  download is made by the user's computer, not by the project, and the data stays on that computer. This design is not yet
+  confirmed as the final one.
+- The release tarball bundles the pinned Python runtime from python.org (Python Software Foundation licence, version 2). The
+  pin and the sha256 are in `tools/obinstall/python.lock`; the licence text travels with the runtime.
+- The installer follows the approach of the Asahi Linux installer (MIT, Asahi Linux Contributors). A file taken from it keeps
+  its notice and is listed in `NOTICE`.
+- The Microsoft certificates in the firmware's trust database and their provenance are listed in
+  [Microsoft certificate provenance](../release/ms-cert-provenance.md). Windows Setup itself is Microsoft's and is run by the
+  user from the user's own installation medium; it is not distributed.
 
 ## Binary distributions
 

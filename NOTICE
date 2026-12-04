@@ -67,8 +67,10 @@ Each file keeps its own notice; texts are in LICENSES/ and openboot/3rdparty_lic
   (OvmfPkg/EnrollDefaultKeys/AuthData.c, BSD-2-Clause-Patent). Only public certificates and hashes are included, no keys.
 - Project signing keys and certificates are never part of this repository. A developer who needs a Secure Boot or driver-signing set
   generates a personal development set (uefi/OpenBootPkg/Tools/make_dev_secure_boot_certs.sh, OB_SECUREBOOT_CERT_DIR; docs/secure-boot-certs.md).
-  Production images and drivers will be built and signed only in the project's GitHub Actions workflows, from tags that the maintainer protects
-  (these release workflows do not exist yet); the production keys are held outside the repository by the maintainer and are not available to contributors.
+  Public releases are built by the release workflow (.github/workflows/release.yml, not yet run) from tags that the maintainer protects and signed
+  offline; the production keys are held outside the repository by the maintainer and are not available to contributors.
+- Python (Python Software Foundation License 2.0): the installer tarball bundles the Python runtime pinned in tools/obinstall/python.lock, taken from
+  python.org at build time; the licence text travels with the runtime. It is not part of the source tree.
 - Rust crates (MIT arm used for dual-licensed ones): fatfs (Rafal
   Hrynczyszyn), bitflags, log, uuid; sha1_smol (Armin Ronacher, BSD-3-Clause).
 
