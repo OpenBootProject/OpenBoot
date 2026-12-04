@@ -1,22 +1,24 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
-# bash tools/install/build-install-object.sh <write|nowrite> <out dir> [make vars...]: a clean build of one installable 1TR object of this checkout, packed with the
+# bash tools/install/build-install-object.sh <release|nowrite> <out dir> [make vars...]: a clean build of one installable 1TR object of this checkout, packed with the
 # FD of OB_FD (default: the FD of install-*-3fecd7c) and the evidence set of ./scratch/obans/install-*-3fecd7c/ written to <out dir>:
 #   flags.txt build.log proofs.txt banner-strings.txt check_fail_test_token.txt nowrite-proof.txt (nowrite) openboot.bin openboot-raw.elf openboot-full.bin SHA256SUMS MD5SUMS
 # Flags are 3fecd7c's plus the native-KIS object's (MON_DOCKCHANNEL=1 NATIVE_KIS=1 DBG_GADGET=0); extra make vars on the command line follow them.
-# write: NVME_NO_WRITE=0 NVME_WRITE_GATE=$WRITE_GATE; nowrite: NVME_NO_WRITE=1. Never installs or runs anything.
+# release: OB_PROFILE=release (the one write-capable build, no gate id; the window comes from the install slot); nowrite: OB_PROFILE=gate NVME_NO_WRITE=1. The old `write` mode and
+# WRITE_GATE are retired (M2): docs-src/developers/nvme-write-gate-migration.md. Never installs or runs anything.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
-[ $# -ge 2 ] || { echo "usage: build-install-object.sh <write|nowrite> <out dir> [make vars...]" >&2; exit 64; }
+[ $# -ge 2 ] || { echo "usage: build-install-object.sh <release|nowrite> <out dir> [make vars...]" >&2; exit 64; }
 mode=$1; out=$2; shift 2
-WRITE_GATE=${WRITE_GATE:-m5pro-main-20261112}
+[ -z "${WRITE_GATE:-}" ] || { echo "build-install-object: WRITE_GATE is retired (M2): a write-capable object is the release profile; see docs-src/developers/nvme-write-gate-migration.md" >&2; exit 64; }
 export OB_FD=${OB_FD:-./scratch/obans/hv-TWIN-NOWRITE-standalone-fd4ad9e-20261112/OPENBOOT.fd}
 case $mode in
-    write) mflag="NVME_NO_WRITE=0 NVME_WRITE_GATE=$WRITE_GATE" ;;
-    nowrite) mflag="NVME_NO_WRITE=1" ;;
-    *) echo "build-install-object: mode is write or nowrite" >&2; exit 64 ;;
+    release) mflag="OB_PROFILE=release" ;;
+    nowrite) mflag="OB_PROFILE=gate NVME_NO_WRITE=1" ;;
+    write) echo "build-install-object: mode write is retired (M2): use release; see docs-src/developers/nvme-write-gate-migration.md" >&2; exit 64 ;;
+    *) echo "build-install-object: mode is release or nowrite" >&2; exit 64 ;;
 esac
 tag=${TAG:-$(git -C "$root" rev-parse --short=7 HEAD)}  # TAG: the commit the object is named after, when HEAD is a later commit that touches nothing the image is built from
 [ -z "$(git -C "$root" status --porcelain --untracked-files=no)" ] || { echo "build-install-object: tracked files are modified, commit first" >&2; exit 1; }
@@ -54,12 +56,18 @@ bash "$root/tests/dbg_host/check_nvme_slotgate.sh" --elf "$out/openboot-raw.elf"
 bash "$root/tests/dbg_host/check_fail_test_token.sh" "$out/openboot.bin" > /dev/null
 echo "token count $(grep -ac 'OBFAILTEST:' "$out/openboot.bin" || true)" > "$out/check_fail_test_token.txt"
 {
-    for s in 'dbg: kis' 'frozen both ways' 'endpoint stall' 'reconnect requested: Type-C re-attach' 'native:' 'OBFAILTEST:' 'nvme: build NO_WRITE=' 'nvme: write path compiled out' "$tag" 'gts:' 'mtfw'; do
+    for s in 'dbg: kis' 'frozen both ways' 'endpoint stall' 'reconnect requested: Type-C re-attach' 'native:' 'OBFAILTEST:' 'nvme: build NO_WRITE=' 'nvme: build WRITE-CAPABLE profile=release' 'ob-release-marker: profile=release v1' 'nvme: write path compiled out' "$tag" 'gts:' 'mtfw'; do
         echo "$(grep -aoF "$s" "$out/openboot.bin" | wc -l) $s"
     done
-    grep -aoE 'nvme: build NO_WRITE=[01]( gate=[A-Za-z0-9-]+)?' "$out/openboot.bin" | sort -u
+    grep -aoE 'nvme: build (NO_WRITE=1|WRITE-CAPABLE profile=release)|ob-release-marker: profile=release v1' "$out/openboot.bin" | sort -u
     grep -aoE 'cpuperf: build PSC_WRITE=[01]( gate=[A-Za-z0-9-]+)?' "$out/openboot.bin" | sort -u
 } > "$out/banner-strings.txt"
+# the release marker is the profile: exactly once in a release object, never in a gate one (installer plan 3.6)
+if [ "$mode" = release ]; then
+    bash "$root/tests/dbg_host/check_release_marker.sh" --release-elf "$out/openboot-raw.elf" > "$out/check_release_marker.txt" 2>&1 || { tail -20 "$out/check_release_marker.txt" >&2; echo "build-install-object: check_release_marker failed" >&2; exit 1; }
+else
+    bash "$root/tests/dbg_host/check_release_marker.sh" --gate-elf "$out/openboot-raw.elf" > "$out/check_release_marker.txt" 2>&1 || { tail -20 "$out/check_release_marker.txt" >&2; echo "build-install-object: check_release_marker failed" >&2; exit 1; }
+fi
 if [ "$mode" = nowrite ]; then
     bash "$root/tools/nowrite_proof.sh" "$out/openboot-raw.elf" "$out/openboot.bin" 2>&1 | tee "$out/nowrite-proof.txt" >> "$out/proofs.txt"
     grep -q '^nowrite-proof: PASS' "$out/nowrite-proof.txt" || { echo "build-install-object: nowrite-proof failed" >&2; exit 1; }

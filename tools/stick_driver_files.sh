@@ -2,9 +2,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
 # Stages the obans driver package for the install stick: copies exactly obans.inf, obans.sys, obans.cat, obans-test.cer and rdbench.exe from
-# <package dir> into <out dir>/obans/ (a read-only package) or <out dir>/obans-write/ (a write package, see obans_package_mode.sh). A write package goes only
-# into an out dir named ...-WRITE-<its gate id>, a release package only into one named ...-WRITE-release, a read-only one only into an out dir without WRITE
-# in its name, and the other folder must not exist there.
+# <package dir> into <out dir>/obans/ (a read-only package) or <out dir>/obans-write/ (the release package, see obans_package_mode.sh; the gated write package is retired, M2). A release
+# package goes only into an out dir named ...-WRITE-release, a read-only one only into an out dir without WRITE in its name, and the other folder must not exist there.
 # Refuses any other file, a missing one, and an obans.inf that mentions diskpart, format, clean or bcdedit: the stick
 # carries no partitioning or BCD script. Nothing is copied unless every check passes.
 # Usage: stick_driver_files.sh <package dir> <out dir>
@@ -30,9 +29,6 @@ ro)
     sub=obans; other=obans-write ;;
 release)
     case "$outname" in *-WRITE-release) ;; *) die "a release package goes only into a directory named ...-WRITE-release, not $out" ;; esac
-    sub=obans-write; other=obans ;;
-write*)
-    case "$outname" in *"-WRITE-${mode#write }") ;; *) die "a write package (${mode#write }) goes only into a directory named ...-WRITE-${mode#write }, not $out" ;; esac
     sub=obans-write; other=obans ;;
 esac
 [ ! -e "$out/$other" ] || die "$out already holds $other"

@@ -33,10 +33,11 @@ controller. It is built from a portable core in `core/` and one file,
   built unless it lies inside the window of blocks that EL2 allows. EL2
   enforces the same window independently.
 - **Read-only by default.** Builds define `NVME_NO_WRITE`, and the core
-  then has no write or flush command builder at all. A write package needs
-  an explicit gate identifier at build time, which is also embedded in the
-  binary so that a write build can be told from a read-only one. The
-  repository documents no routine use of the write build.
+  then has no write or flush command builder at all. A write-capable
+  package is the release profile (`obans-profile=release` in the binary,
+  one package for every machine, no gate identifier); whether it ever writes
+  is decided at run time by the window EL2 allows. The per-run gate identifier
+  is retired. The repository documents no routine use of the write build.
 
 ### UEFI: `uefi/OpenBootPkg/Drivers`
 

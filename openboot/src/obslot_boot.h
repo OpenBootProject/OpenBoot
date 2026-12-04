@@ -121,6 +121,9 @@ u32 obslot_window_format(char *buf, u32 max, const struct obslot_window *s, cons
 /* true: *win and *win2 are the window to open (the slot's, as derive_window gave it). false: nothing opens; *win and *win2 are the disabled state and why holds
  * `refused <reason>`. A slot that is not authoritative (src none or sideload-shadow) never opens anything. */
 bool obslot_window_decide(const struct obslot_window *s, struct med_window *win, struct med_window *win2, char *why, u32 whymax);
+/* The release profile's build line (OB_PROFILE=release, with the slot decision): `nvme: build WRITE-CAPABLE profile=release slot=<empty|id> window=<f>-<l>|refused <why>\n`.
+ * slot is `empty` when no authoritative slot stands (none, a sideload-shadow or an unparsable one), else the first four bytes of its install id in hex. Returns the length. */
+u32 obslot_release_banner(char *buf, u32 max, const struct obslot_view *slot, const struct obslot_window *s, bool opened);
 /* `nvme: slot window=<f>-<l>\n` or `nvme: slot window=refused <why>\n` */
 u32 obslot_window_banner(char *buf, u32 max, const struct obslot_window *s, bool opened);
 

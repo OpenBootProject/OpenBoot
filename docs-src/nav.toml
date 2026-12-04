@@ -85,6 +85,7 @@ pages = [
   "devices/add-a-device.md",
   "developers/add-a-generation.md",
   "developers/help-wanted.md",
+  "developers/nvme-write-gate-migration.md",
   "contributing/index.md",
   "contributing/ai-assisted.md",
 ]

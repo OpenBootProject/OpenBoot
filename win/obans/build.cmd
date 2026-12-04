@@ -4,21 +4,18 @@ rem build.cmd           read-only build: the driver is compiled with /DNVME_NO_W
 rem build.cmd release   release build: the one published profile. The driver is compiled with /DOBANS_RELEASE=1, without NVME_NO_WRITE and with no gate id; obans.inf is
 rem                     the read-only one (no WRITE text), obans.sys holds the text obans-profile=release. Whether it ever sends a write is decided only by the EL2
 rem                     info page at run time (write flag and window); a machine without a window stays read-only. rdbench.exe is read-only.
-rem build.cmd write ID  write build: the driver is compiled with /DOBANS_WRITE_GATE_ID=\"ID\" and without NVME_NO_WRITE, obans.inf carries "WRITE ID" in
-rem                     the device description and the disk name, obans.sys holds the text obans-write-gate=ID. rdbench.exe is read-only in both modes.
+rem build.cmd write ID  RETIRED (M2): a write-capable package is the release one. The argument is an error that points at docs-src/developers/nvme-write-gate-migration.md.
+rem                     rdbench.exe is read-only in every mode.
 rem Output: obj\obans.sys, obans.inf, obans.cat, obans-test.cer. Last line: "obans: build ok sys=<bytes> cat=ok" or "obans: build FAILED".
 setlocal
 pushd "%~dp0"
 if not exist obj mkdir obj
-set "OBANS_WGATE="
 set "OBANS_REL="
-if not "%~1"=="" if /i not "%~1"=="write" if /i not "%~1"=="release" goto :fail
+if /i "%~1"=="write" goto :retired
+if not "%~1"=="" if /i not "%~1"=="release" goto :fail
 if /i "%~1"=="release" if not "%~2"=="" goto :fail
 if /i "%~1"=="release" set "OBANS_REL=1"
-if /i "%~1"=="write" set "OBANS_WGATE=%~2"
-if /i "%~1"=="write" if "%OBANS_WGATE%"=="" goto :fail
 set "DRVDEF=/DNVME_NO_WRITE=1"
-if defined OBANS_WGATE set "DRVDEF=/DOBANS_WRITE_GATE_ID=\"%OBANS_WGATE%\""
 if defined OBANS_REL set "DRVDEF=/DOBANS_RELEASE=1"
 set "BENCHDEF=/DNVME_NO_WRITE=1"
 rem OBANS_NATIVE_BUILD set in the environment: the native transport (the real ANS, ACPI\OBNV0002) instead of the vANS one; the write rules above are the same
@@ -52,7 +49,6 @@ if exist tools\rdbench.c (
 )
 
 copy /y obans.inf obj\obans.inf >nul || goto :fail
-if defined OBANS_WGATE powershell -NoProfile -ExecutionPolicy Bypass -File inf-mode.ps1 obans.inf obj\obans.inf %OBANS_WGATE% || goto :fail
 rem stamp today's date: Inf2Cat refuses a DriverVer in the future (22.9.7)
 stampinf -f obj\obans.inf -d * -v 1.0.0.0 || goto :fail
 Inf2Cat /driver:obj /os:10_NI_ARM64 || goto :fail
@@ -63,11 +59,14 @@ if not exist obans-test.pfx (
 powershell -NoProfile -ExecutionPolicy Bypass -File sign.ps1 obans-test.pfx obans obj\obans.sys obj\obans.cat || goto :fail
 copy /y obans-test.cer obj\obans-test.cer >nul || goto :fail
 for %%F in (obj\obans.sys) do echo obans: build ok sys=%%~zF cat=ok
-if defined OBANS_WGATE echo obans: WRITE build gate=%OBANS_WGATE%
 if defined OBANS_REL echo obans: RELEASE build profile=release
 if exist obj\rdbench.exe for %%F in (obj\rdbench.exe) do echo obans: rdbench ok exe=%%~zF
 popd
 exit /b 0
+:retired
+echo obans: build FAILED: "write ID" is retired (M2): a write-capable package is the release one, "build.cmd release"; see docs-src/developers/nvme-write-gate-migration.md
+popd
+exit /b 1
 :fail
 echo obans: build FAILED
 popd

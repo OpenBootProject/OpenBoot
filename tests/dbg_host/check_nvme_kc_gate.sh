@@ -55,7 +55,7 @@ grep -q 'DBG_CFG += NVME_S1_KC_START' "$mk" || fail "the Makefile no longer defi
 if make -s -C "$root/openboot" USE_CLANG=1 NVME_S1_KC_START=1 build/dbg_cfg.h >/dev/null 2>&1; then
     fail "make accepted NVME_S1_KC_START=1 without NVME_S1_HALT=1"
 fi
-if make -s -C "$root/openboot" USE_CLANG=1 NVME_S1_KC_START=1 NVME_S1_HALT=1 NVME_NO_WRITE=0 NVME_WRITE_GATE=check build/dbg_cfg.h >/dev/null 2>&1; then
+if make -s -C "$root/openboot" USE_CLANG=1 NVME_S1_KC_START=1 NVME_S1_HALT=1 OB_PROFILE=release build/dbg_cfg.h >/dev/null 2>&1; then
     fail "make accepted a write build with NVME_S1_KC_START=1"
 fi
 

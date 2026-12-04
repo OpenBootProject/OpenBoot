@@ -348,6 +348,23 @@ bool obslot_window_decide(const struct obslot_window *s, struct med_window *win,
     return true;
 }
 
+u32 obslot_release_banner(char *buf, u32 max, const struct obslot_view *slot, const struct obslot_window *s, bool opened)
+{
+    char id[16] = "empty", win[96];
+    u32 n;
+
+    if (!max)
+        return 0;
+    if (slot && (s->src == OBSLOT_SRC_MEASURED || s->src == OBSLOT_SRC_PARENT))
+        snprintf(id, sizeof id, "%02x%02x%02x%02x", slot->install_id[0], slot->install_id[1], slot->install_id[2], slot->install_id[3]);
+    if (opened)
+        snprintf(win, sizeof win, "%lu-%lu", s->res.first, s->res.last);
+    else
+        snprintf(win, sizeof win, "refused %s", s->res.rc ? s->res.why : "not-authoritative");
+    n = (u32)snprintf(buf, max, "nvme: build WRITE-CAPABLE profile=release slot=%s window=%s\n", id, win);
+    return n < max ? n : max - 1;
+}
+
 u32 obslot_window_banner(char *buf, u32 max, const struct obslot_window *s, bool opened)
 {
     u32 n;

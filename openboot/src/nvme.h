@@ -11,8 +11,11 @@
 #include "nvme_serr.h"
 
 /* Printed once, first NVMe line of every boot, from openboot_main right after lifeline_log_init (its only call site): "nvme: build NO_WRITE=1" or
-   "nvme: build NO_WRITE=0 gate=<NVME_WRITE_GATE_ID>". A gate run without the first form is void. */
+   "nvme: build WRITE-CAPABLE profile=release" (OB_PROFILE=release). A gate run without the first form is void. */
 void nvme_build_banner(void);
+#ifdef OB_RELEASE_PROFILE
+extern const char ob_release_marker[]; /* src/ob_profile.c, linked only into OB_PROFILE=release */
+#endif
 
 /* The 128-byte NVMMU command record, one per tag (design F15); only the fields below are ever written. */
 struct nvme_tcb {

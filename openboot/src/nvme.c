@@ -491,6 +491,9 @@ void nvme_build_banner(void)
         return;
     said = true;
     printf("%s\n", NVME_BUILD_TEXT);
+#ifdef OB_RELEASE_PROFILE
+    printf("%s\n", ob_release_marker); /* the positive marker, read from the image by tests/dbg_host/check_release_marker.sh; the reference also keeps it through --gc-sections */
+#endif
 }
 
 static bool nvme_touched;
