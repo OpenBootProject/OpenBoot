@@ -37,6 +37,20 @@ def digest(path):
     return m.hexdigest(), s.hexdigest(), n
 
 
+LAB_HOLD = b"ob-lab-hold: 1"
+
+
+def has_lab_hold(path):
+    """True when the file carries the lab-hold marker (an object built with the unauthenticated USB hold)."""
+    keep = b""
+    with open(path, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            if LAB_HOLD in keep + b:
+                return True
+            keep = b[-(len(LAB_HOLD) - 1):]
+    return False
+
+
 def check_allow(a):
     if not isinstance(a, dict):
         die("firmware_allow must be an object")
@@ -62,6 +76,8 @@ def build(args):
                 continue
             if not NAME_RE.match(rel) or ".." in rel.split("/"):
                 die("unsafe file name: " + rel)
+            if has_lab_hold(p):
+                die("refusing %s: it carries the lab-hold marker (the USB hold must not be published)" % rel)
             md5, sha, size = digest(p)
             files.append({"md5": md5, "name": rel, "sha256": sha, "size": size})
     if not files:

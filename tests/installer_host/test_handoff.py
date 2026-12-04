@@ -11,6 +11,7 @@ from types import SimpleNamespace
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "tools", "obinstall", "src"))
+import plistlib  # noqa: E402
 import handoff  # noqa: E402
 import state as state_mod  # noqa: E402
 
@@ -19,8 +20,10 @@ STUB = {"vgid": VG, "system_dev": "disk9s1", "admin": "alice"}
 
 
 class Fake:
-    def __init__(self, bless_rc=(0,), boot="/dev/disk9s1", nvram_boot=""):
+    def __init__(self, bless_rc=(0,), boot="/dev/disk9s1", nvram_boot="", live_dev="disk9s1", groups=None, dup=False):
         self.calls, self.inputs = [], []
+        self.live_dev, self.dup = live_dev, dup  # where the stub System volume is right now (APFS renumbers across reboots)
+        self.groups = groups or {}  # extra device -> group id for `diskutil info`
         self.bless_rc = list(bless_rc)
         self.boot, self.nvram_boot = boot, nvram_boot
 
@@ -31,6 +34,22 @@ class Fake:
         rc = 0
         if argv[:2] == ["bless", "--setBoot"]:
             rc = self.bless_rc.pop(0) if self.bless_rc else 0
+        elif argv[:3] == ["diskutil", "apfs", "list"]:
+            vols = [{"DeviceIdentifier": self.live_dev, "Name": "OpenBoot", "Roles": ["System"], "APFSVolumeGroupID": VG,
+                     "APFSVolumeUUID": "A" * 8 + "-0000-0000-0000-000000000001"},
+                    {"DeviceIdentifier": "disk3s1", "Name": "Mac", "Roles": ["System"], "APFSVolumeGroupID": "OTHER-GROUP",
+                     "APFSVolumeUUID": "B" * 8 + "-0000-0000-0000-000000000002"}]
+            if self.dup:
+                vols.append(dict(vols[0], DeviceIdentifier="disk8s1"))
+            o = plistlib.dumps({"Containers": [{"ContainerReference": "disk9", "DesignatedPhysicalStore": "disk0s2",
+                                                "CapacityCeiling": 1, "CapacityFree": 1, "Volumes": vols}]})
+        elif argv[:3] == ["diskutil", "info", "-plist"]:
+            dev = argv[3].replace("/dev/", "")
+            grp = {self.live_dev: VG, "disk3s1": "OTHER-GROUP"}.get(dev, self.groups.get(dev))
+            if grp is None:
+                rc = 1
+            else:
+                o = plistlib.dumps({"APFSVolumeGroupID": grp})
         elif argv == ["bless", "--getBoot"]:
             o = self.boot.encode()
         elif argv == ["nvram", "boot-volume"]:
@@ -144,6 +163,42 @@ class T(unittest.TestCase):
             self.assertTrue(state_mod.load(sp)["handoff_done"])
             self.assertEqual(handoff.main(["--state", sp], r, Prompts("bless", ""), pw_seq("p"), out.append), 2)   # already done
             self.assertEqual(handoff.main(["--state", sp, "--again"], r, Prompts("bless", ""), pw_seq("p"), out.append), 0)
+
+
+class StaleDevice(unittest.TestCase):
+    """Review 2 H3: the System volume is resolved from the VGID at hand-off time; the boot volume is verified by volume group id."""
+
+    def go(self, run, ask, stub=STUB):
+        self.out = []
+        return handoff.run_handoff(stub, run, ask, pw_seq("p"), self.out.append)
+
+    def test_bless_targets_the_live_device_not_the_recorded_one(self):
+        r = Fake(live_dev="disk7s1", boot="/dev/disk7s1")
+        self.assertEqual(self.go(r, Prompts("bless", "")), 0, self.out)
+        b = [c for c in r.calls if c[:2] == ["bless", "--setBoot"]]
+        self.assertEqual(b[0][3], "/dev/disk7s1")
+
+    def test_stale_name_naming_another_group_is_not_accepted(self):
+        # the recorded name disk9s1 now belongs to another volume; getBoot (after bless to the live disk7s1) still shows it
+        r = Fake(live_dev="disk7s1", boot="/dev/disk9s1", groups={"disk9s1": "SOMETHING-ELSE"}, nvram_boot="")
+        self.assertEqual(self.go(r, Prompts("bless", "")), 4)
+        self.assertNotIn("shutdown", [c[0] for c in r.calls])
+
+    def test_getboot_same_stale_name_is_not_circular_proof(self):
+        # old behaviour: getBoot == recorded name passed. Now the group of that device must be the stub's.
+        r = Fake(live_dev="disk7s1", boot="/dev/disk9s1", groups={"disk9s1": "SOMETHING-ELSE"})
+        self.assertEqual(self.go(r, Prompts("bless", "")), 4)
+
+    def test_two_system_volumes_in_the_group_refuse(self):
+        r = Fake(dup=True)
+        self.assertEqual(self.go(r, Prompts("bless", "")), 2)
+        self.assertFalse([c for c in r.calls if c[:2] == ["bless", "--setBoot"]])
+
+    def test_no_system_volume_in_the_group_refuses(self):
+        r = Fake()
+        stub = dict(STUB, vgid="99999999-2222-3333-4444-555555555555")
+        self.assertEqual(self.go(r, Prompts("bless", ""), stub=stub), 2)
+        self.assertFalse([c for c in r.calls if c[:2] == ["bless", "--setBoot"]])
 
 
 if __name__ == "__main__":

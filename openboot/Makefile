@@ -278,7 +278,18 @@ endif
 # OB_HOLD=1 (default): the hold module (src/dbg_hold.c) brings up the m1n1 proxy's CDC gadget on usb-drd0 right after pmgr_init and stops the boot in the
 # proxy, before any NVMe command, when a host sends a valid proxy request within HOLD_CONNECT_MS + HOLD_TOKEN_MS (src/hold_decide.h). OB_HOLD=0 is the sealed
 # build: no proxy, no gadget, verdict always DARK (the debug core is never started). The restored proxy objects link only with OB_HOLD=1.
+# The release profile never carries the hold: OB_PROFILE=release defaults OB_HOLD to 0, and OB_HOLD=1 there needs OB_LAB_HOLD=1 (a lab object, never published; the marker
+# `ob-lab-hold: 1` in src/ob_profile.c is refused by tools/release/mkmanifest.py and by tests/dbg_host/check_release_marker.sh --release-elf).
+ifeq ($(OB_PROFILE),release)
+ifneq ($(OB_LAB_HOLD),1)
+OB_HOLD ?= 0
+ifeq ($(OB_HOLD),1)
+$(error OB_PROFILE=release with OB_HOLD=1 needs OB_LAB_HOLD=1: the published object has no unauthenticated USB hold)
+endif
+endif
+endif
 OB_HOLD ?= 1
+build/ob_profile.o: CFLAGS += -DOB_LAB_HOLD_VAL=$(OB_HOLD)
 # OB_HOLD_PLAIN (src/dbg_hold.c): 0 = the VDM/KIS hold, unchanged (default); 1 = the OBLink plain-USB hold (no VDM read, a bus reset plus the host's DTR handshake holds); 2 = hybrid (the VDM record decides as in 0, a bus reset without it needs the handshake).
 OB_HOLD_PLAIN ?= 0
 ifeq ($(filter $(OB_HOLD_PLAIN),0 1 2),)

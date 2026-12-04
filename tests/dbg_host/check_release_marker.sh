@@ -6,6 +6,7 @@
 # (compile-time proof) image, so no tool ever has to infer the profile from the absence of a gate id. Facts checked:
 #   (1) the Makefile links ob_profile.o only with OB_PROFILE=release (make -n), and refuses NVME_WRITE_GATE, NVME_NO_WRITE=0 outside the release profile and an unknown profile;
 #   (2) --release-elf <file>: the marker exactly once; --gate-elf <file>: zero times (a gate image: NVME_NO_WRITE=1, the string `nvme: build NO_WRITE=1`);
+#   (2b) the release image carries `ob-lab-hold: 0` once and never `ob-lab-hold: 1` (no unauthenticated USB hold in a published object)
 #   (3) --selftest: the detector itself, on synthetic files (twice, none, mixed-case text).
 # Usage: check_release_marker.sh [--release-elf <file>] [--gate-elf <file>] [--selftest]
 set -u
@@ -23,6 +24,7 @@ while [ $# -gt 0 ]; do
 done
 fail=0
 bad() { echo "check_release_marker: FAIL: $*"; fail=1; }
+hold_count() { grep -a -o -F "ob-lab-hold: $2" "$1" | wc -l; }
 count() { grep -a -o -F "$marker" "$1" | wc -l; }
 
 mk() { make -C "$root/openboot" -n USE_CLANG=1 "$@" build/openboot.bin 2>&1 || true; }
@@ -35,9 +37,16 @@ grep -q "retired (M2)" <<<"$(mk NVME_NO_WRITE=0)" || bad "NVME_NO_WRITE=0 outsid
 grep -q "OB_PROFILE must be gate or release" <<<"$(mk OB_PROFILE=beta)" || bad "an unknown profile is not refused"
 grep -q "cannot be NVME_NO_WRITE=1" <<<"$(mk OB_PROFILE=release NVME_NO_WRITE=1)" || bad "the release profile accepts NVME_NO_WRITE=1"
 grep -q "enforces the write latch" <<<"$(mk OB_PROFILE=release NVME_WLATCH=0)" || bad "the release profile accepts a missing write latch"
+# (1b) the hold stays out of the release profile (review 2, C1)
+grep -q "OB_LAB_HOLD=1" <<<"$(mk OB_PROFILE=release OB_HOLD=1)" || bad "OB_PROFILE=release OB_HOLD=1 is not refused without OB_LAB_HOLD=1"
+grep -q "OB_HOLD=1 OB_STANDALONE" <<<"$(mk OB_PROFILE=release)" && bad "the release profile defaults to OB_HOLD=1"
+grep -q "OB_HOLD=0 OB_STANDALONE" <<<"$(mk OB_PROFILE=release)" || bad "the release profile does not default to OB_HOLD=0"
+grep -q "OB_HOLD=1 OB_STANDALONE" <<<"$(mk OB_PROFILE=release OB_HOLD=1 OB_LAB_HOLD=1)" || bad "a lab object (OB_LAB_HOLD=1) does not build with the hold"
 # (2) the images
 if [ -n "$rel" ]; then
     n=$(count "$rel"); [ "$n" = 1 ] || bad "the release image holds the marker $n times, expected 1 ($rel)"
+    n=$(hold_count "$rel" 0); [ "$n" = 1 ] || bad "the release image holds 'ob-lab-hold: 0' $n times, expected 1 ($rel)"
+    n=$(hold_count "$rel" 1); [ "$n" = 0 ] || bad "the release image carries the USB hold ('ob-lab-hold: 1'): a lab object is not publishable ($rel)"
 fi
 if [ -n "$gate" ]; then
     n=$(count "$gate"); [ "$n" = 0 ] || bad "the gate image holds the marker $n times, expected 0 ($gate)"
@@ -52,6 +61,12 @@ if [ $self = 1 ]; then
     [ "$(count "$t/one")" = 1 ] || bad "selftest: one marker is not counted as 1"
     [ "$(count "$t/two")" = 2 ] || bad "selftest: two markers are not counted as 2"
     [ "$(count "$t/none")" = 0 ] || bad "selftest: no marker is not counted as 0"
+    printf '%s\0ob-lab-hold: 1\0' "$marker" > "$t/lab"
+    printf '%s\0ob-lab-hold: 0\0' "$marker" > "$t/pub"
+    [ "$(hold_count "$t/lab" 1)" = 1 ] || bad "selftest: a lab-hold marker is not detected"
+    [ "$(hold_count "$t/pub" 1)" = 0 ] && [ "$(hold_count "$t/pub" 0)" = 1 ] || bad "selftest: a published object is misjudged"
+    bash "$here/check_release_marker.sh" --release-elf "$t/lab" >/dev/null 2>&1 && bad "selftest: a lab-hold release image passes the check (a release build with the hold must fail CI)"
+    bash "$here/check_release_marker.sh" --release-elf "$t/pub" >/dev/null 2>&1 || bad "selftest: a published-shaped release image fails the check"
     [ "$(count "$t/upper")" = 0 ] || bad "selftest: a different-case text counts as the marker"
 fi
 [ $fail = 0 ] && echo "check_release_marker: PASS"

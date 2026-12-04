@@ -62,6 +62,8 @@ def _parser():
     ap.add_argument("--legacy-vgid")
     ap.add_argument("--state", default=None, help="state file (default: %s, or $OB_STATE)" % state_mod.DEFAULT_PATH)
     ap.add_argument("--device", required=True, help="device descriptor (devices/<soc>/<board>.toml)")
+    ap.add_argument("--installed-keyset", default=None, help="update: the key-set id sealed in the installed seal.json")
+    ap.add_argument("--new-keyset", default=None, help="update: the key-set id of the new object (the manifest's secureboot_keyset)")
     ap.add_argument("--backup-ack", action="store_true", help="you hold your own verified backup (Time Machine)")
     ap.add_argument("--backup-dir", default=None)
     ap.add_argument("--no-log", action="store_true")
@@ -160,6 +162,10 @@ def main(argv, run=subprocess.run, ask=input, out=print, hooks=None, env=None, p
         return _check(out, envp)
     if a.dry_run:
         return 0
+    if cmd == "update":
+        import keyset
+        if not keyset.guard(a.installed_keyset, a.new_keyset, ask, out):
+            return 2
     if not a.backup_ack:
         out("REFUSED: pass --backup-ack after a verified backup")
         return 2

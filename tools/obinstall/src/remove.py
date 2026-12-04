@@ -342,6 +342,39 @@ def install_record(st):
     return inst
 
 
+def real_predict(run, disk="disk0", own_vgid=None):
+    """The prediction gate of --stub-only: for every OpenBoot group that remains (the boot policy carries coih; the install being
+    removed is excluded) read its installed slot and derive its verdict against the live raw table. Returns "window" only when
+    there is at least one such group and every one is "window"; otherwise a text that names what is wrong (never "window")."""
+    def gate():
+        import accept
+        import diskutil as du
+        import entry
+        import osenum
+        import predict
+        try:
+            def out(argv):
+                r = run(argv, capture_output=True)
+                if r.returncode != 0 or not r.stdout:
+                    raise accept.Refused("cannot read: %s" % " ".join(argv))
+                return r.stdout
+            conts = du.parse_containers(out(["diskutil", "apfs", "list", "-plist"]))
+            texts = {g.vgid: out(["bputil", "-d", "-v", g.vgid]).decode("utf-8", "replace") for g in osenum.groups(conts, {})}
+            groups = [g for g in osenum.groups(conts, texts) if g.coih and g.vgid.upper() != str(own_vgid or "").upper()]
+            slots = entry.existing_slots(groups)
+            if not slots:
+                return "no remaining OpenBoot install to check"
+            gpt = accept.read_gpt(run, disk)
+            for vgid, slot in slots:
+                v = predict.verdict_for(slot, gpt)
+                if v != "window":
+                    return "%s: %s" % (vgid, v)
+            return "window"
+        except (accept.Refused, Stop, OSError, ValueError, KeyError, TypeError, plistlib.InvalidFileException) as e:
+            return "gate unreadable (%s)" % e
+    return gate
+
+
 def main(argv, run=subprocess.run, ask=input, out=print, predict=None, raw_reader=None):
     ap = argparse.ArgumentParser(prog="obinstall remove")
     ap.add_argument("--state", default=None, help="state file (default: %s, or $OB_STATE)" % state_mod.DEFAULT_PATH)
@@ -360,6 +393,8 @@ def main(argv, run=subprocess.run, ask=input, out=print, predict=None, raw_reade
         import accept
         raw_reader = lambda: accept.read_gpt(run, a.disk)  # noqa: E731
     other = {"mount": a.other_mount, "dev": a.other_dev} if a.other_mount and a.other_dev else None
+    if a.stub_only and predict is None:
+        predict = real_predict(run, a.disk, install.get("vgid"))
     return run_remove(run, ask, out, install, a.stub_only, a.legacy_vgid, other, predict, raw_reader, a.disk, a.state or state_mod.default_path())
 
 

@@ -93,6 +93,17 @@ class ReleaseWorkflow(unittest.TestCase):
         self.assertLess(self.text.find("mkmanifest.py"), self.text.find("verify.sh"))
         self.assertLess(self.text.find("verify.sh"), self.text.find("gh release upload"))
 
+    def test_publish_rehashes_the_artefact_against_the_signed_manifest(self):
+        p = self.jobs["publish"]
+        self.assertIn("check_manifest_files.py", p)
+        self.assertLess(p.find("verify.sh"), p.find("check_manifest_files.py"))
+        self.assertLess(p.find("check_manifest_files.py"), p.find("gh release upload"))
+
+    def test_build_has_no_hold(self):
+        ci = open(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "tools", "release", "ci-build.sh")).read()
+        self.assertIn("OB_HOLD=0", ci)
+        self.assertNotIn("OB_LAB_HOLD", ci)
+
     def test_publish_job_verifies_before_upload_and_signs_nothing(self):
         p = self.jobs["publish"]
         self.assertLess(p.find("verify.sh"), p.find("gh release upload"))

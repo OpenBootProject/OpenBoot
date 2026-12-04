@@ -11,6 +11,7 @@ The bless / getBoot / nvram command shapes and the boot-volume value format are 
 """
 import argparse
 import os
+import plistlib
 import re
 import subprocess
 import sys
@@ -80,15 +81,52 @@ def _check_stub(stub):
         raise Refused("bad admin user name")
 
 
+def _plist(run, argv):
+    r = run(list(argv), capture_output=True)
+    if r.returncode != 0 or not r.stdout:
+        return None
+    try:
+        return plistlib.loads(r.stdout)
+    except (ValueError, plistlib.InvalidFileException):
+        return None
+
+
+def resolve_system_dev(run, vgid):
+    """The device of the stub's System volume NOW: the volume with role System in volume group `vgid` (`diskutil apfs list -plist`).
+    APFS synthesized diskN numbers change across reboots and when other storage attaches, so the name recorded by stage 1 is never
+    used for bless. Exactly one such volume, else Refused."""
+    d = _plist(run, ["diskutil", "apfs", "list", "-plist"])
+    if d is None:
+        raise Refused("cannot read the APFS volumes (diskutil apfs list)")
+    found = []
+    for c in d.get("Containers", []):
+        for v in c.get("Volumes", []):
+            grp = str(v.get("APFSVolumeGroupID") or "").upper()
+            if "System" in v.get("Roles", []) and grp == vgid.upper():
+                found.append(v.get("DeviceIdentifier", ""))
+    if len(found) != 1 or not DEV_RE.match(found[0]):
+        raise Refused("%d System volumes found in the stub's volume group (exactly one expected); nothing was blessed" % len(found))
+    return found[0]
+
+
+def _group_of(run, dev):
+    d = _plist(run, ["diskutil", "info", "-plist", dev])
+    return str(d.get("APFSVolumeGroupID") or "").upper() if d else ""
+
+
 def _boot_ok(run, stub):
-    """True when `bless --getBoot` names the stub System device or boot-volume carries the stub's volume group id."""
+    """True when the device `bless --getBoot` names belongs to the stub's volume group (diskutil info: APFSVolumeGroupID), judged by
+    group id and not by comparing device names. When getBoot names nothing usable, `nvram boot-volume` carrying the group id is
+    the fallback; a getBoot device of another group is never rescued by it."""
+    vgid = stub["vgid"].upper()
     gb = run(["bless", "--getBoot"], capture_output=True)
-    got = set(gb.stdout.decode("utf-8", "replace").split()) if gb.returncode == 0 else set()
-    if got & {"/dev/" + stub["system_dev"], stub["system_dev"]}:
-        return True
+    got = [w.replace("/dev/", "") for w in gb.stdout.decode("utf-8", "replace").split()] if gb.returncode == 0 else []
+    got = [w for w in got if DEV_RE.match(w)]
+    if got:
+        return all(_group_of(run, w) == vgid for w in got)
     nv = run(["nvram", "boot-volume"], capture_output=True)
     text = nv.stdout.decode("utf-8", "replace") if nv.returncode == 0 else ""
-    return stub["vgid"].upper() in text.upper()
+    return vgid in text.upper()
 
 
 def run_handoff(stub, run=subprocess.run, ask=input, password=tty_password, out=print, state_path=None, net_note=False):
@@ -101,7 +139,7 @@ def run_handoff(stub, run=subprocess.run, ask=input, password=tty_password, out=
     except Refused as e:
         out("REFUSED: %s" % e)
         return 2
-    out("Hand-off to the stub %s (System volume %s, admin %s)." % (stub["vgid"].upper(), stub["system_dev"], stub["admin"]))
+    out("Hand-off to the stub %s (admin %s)." % (stub["vgid"].upper(), stub["admin"]))
     try:
         typed = ask('Type "bless" to make the stub the boot volume: ').strip()
     except EOFError:
@@ -116,7 +154,12 @@ def run_handoff(stub, run=subprocess.run, ask=input, password=tty_password, out=
         except Refused as e:
             out("REFUSED: %s" % e)
             return 2
-        r = run(["bless", "--setBoot", "--device", "/dev/" + stub["system_dev"], "--user", stub["admin"], "--stdinpass"],
+        try:
+            dev = resolve_system_dev(run, stub["vgid"])  # resolved immediately before the command, from the group id
+        except Refused as e:
+            out("REFUSED: %s" % e)
+            return 2
+        r = run(["bless", "--setBoot", "--device", "/dev/" + dev, "--user", stub["admin"], "--stdinpass"],
                 input=(pw + "\n").encode(), capture_output=True)
         pw = None
         if r.returncode == 0:

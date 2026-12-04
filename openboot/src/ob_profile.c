@@ -9,3 +9,11 @@
 #endif
 
 const char ob_release_marker[] __attribute__((used)) = "ob-release-marker: profile=release v1";
+
+/* The hold marker: `ob-lab-hold: 0` in every published object. A lab object with the USB hold carries `ob-lab-hold: 1`, which the release checks and the manifest refuse. */
+#ifndef OB_LAB_HOLD_VAL
+#error "OB_LAB_HOLD_VAL comes from the Makefile (OB_HOLD)"
+#endif
+#define OB_LH_STR2(x) #x
+#define OB_LH_STR(x) OB_LH_STR2(x)
+const char ob_lab_hold_marker[] __attribute__((used)) = "ob-lab-hold: " OB_LH_STR(OB_LAB_HOLD_VAL);
