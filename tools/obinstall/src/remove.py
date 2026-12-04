@@ -381,8 +381,11 @@ def real_predict(run, disk="disk0", own_vgid=None):
                 if r.returncode != 0 or not r.stdout:
                     raise accept.Refused("cannot read: bputil -d -v %s" % g.vgid)
                 texts[g.vgid] = r.stdout.decode("utf-8", "replace")
-            groups = [g for g in osenum.groups(conts, texts, vgmap) if g.coih and g.vgid.upper() != str(own_vgid or "").upper()]
-            slots = entry.existing_slots(groups)
+            every = osenum.groups(conts, texts, vgmap)
+            groups = [g for g in every if g.coih and g.vgid.upper() != str(own_vgid or "").upper()]
+            import sysinfo
+            run_ref = entry.running_container(every, sysinfo.running_group(run))
+            slots = entry.existing_slots(groups, preboot_for=lambda g: entry.preboot_of(g, run, conts, run_ref))
             if not slots:
                 return "no remaining OpenBoot install to check"
             gpt = accept.read_gpt(run, disk)

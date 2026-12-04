@@ -218,14 +218,29 @@ def run_accept(run, ask, out, slot, gpt):
     return 0
 
 
+def _find_slot(run, vgid, slot_reader):
+    """The slot of the object the group's boot policy names (coih), read from the group's own Preboot (read-only mount if needed)."""
+    import entry
+    import osenum
+    cp = osenum.bputil_d(run, vgid)
+    words = osenum.coih_words(cp.stdout.decode("utf-8", "replace")) if cp.returncode == 0 else ()
+    if not words:
+        raise Refused("no coih in the boot policy of group %s: give --object" % vgid)
+    with entry.preboot_of_vgid(run, vgid) as pre:
+        return slot_reader(entry.installed_object(vgid, words, pre))
+
+
 def main(argv, run=subprocess.run, ask=input, out=print, slot_reader=read_slot, gpt_reader=read_gpt):
     ap = argparse.ArgumentParser(prog="obinstall accept-apple")
     ap.add_argument("--vgid", required=True, help="volume group of the install to accept for")
-    ap.add_argument("--object", required=True, help="the install's object (or raw slot file) read from its Preboot volume")
+    ap.add_argument("--object", help="the install's object (or raw slot file); without it the object is found by the policy's coih in the group's own Preboot")
     ap.add_argument("--disk", default="disk0")
     a = ap.parse_args(argv)
     try:
-        slot = slot_reader(a.object)
+        if a.object:
+            slot = slot_reader(a.object)
+        else:
+            slot = _find_slot(run, a.vgid, slot_reader)
         if _guid(slot["vgid"]).upper() != a.vgid.upper():
             raise Refused("the slot belongs to volume group %s, not %s" % (_guid(slot["vgid"]), a.vgid.upper()))
         gpt = gpt_reader(run, a.disk)

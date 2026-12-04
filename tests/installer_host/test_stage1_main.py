@@ -308,7 +308,7 @@ class Entry(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.pre = os.path.join(self.tmp.name, "Preboot")
 
-    def plant(self, vgid, slot_fields, coih="a1b2", off=accept.OBJECT_SLOT_OFF):
+    def plant(self, vgid, slot_fields, coih="a1b2c3d4", off=accept.OBJECT_SLOT_OFF):
         d = os.path.join(self.pre, vgid, "boot", "h", "System", "Library", "Caches", "com.apple.kernelcaches")
         os.makedirs(d, exist_ok=True)
         obj = bytearray(off + obslot.REGION_SIZE + 64)
@@ -324,28 +324,28 @@ class Entry(unittest.TestCase):
 
     def test_slots_of_every_openboot_group_are_read(self):
         self.plant(VGL, self.slot())
-        g = osenum.Group(VGL, "disk4", (), "m1n1boot", True, False, True, True)
+        g = osenum.Group(VGL, "disk4", (), "m1n1boot", True, False, True, True, ("A1B2C3D4",))
         mac = osenum.Group(VG_MAC, "disk3", (), "Macintosh HD", False, True, False, False)
         out = entry.existing_slots([g, mac], self.pre)
         self.assertEqual([n for n, _ in out], [VGL])
         self.assertEqual(out[0][1]["install_id"], b"\x09" * 16)
 
     def test_missing_double_or_foreign_slot_refuses(self):
-        g = osenum.Group(VGL, "disk4", (), "m1n1boot", True, False, True, True)
+        g = osenum.Group(VGL, "disk4", (), "m1n1boot", True, False, True, True, ("A1B2C3D4",))
         with self.assertRaises(entry.EntryError):
             entry.existing_slots([g], self.pre)  # none
-        self.plant(VGL, self.slot(), "a1b2")
-        self.plant(VGL, self.slot(), "c3d4")
+        self.plant(VGL, self.slot(), "a1b2c3d4")
+        self.plant(VGL, self.slot(), "a1b2c3d4ff")
         with self.assertRaises(entry.EntryError):
             entry.existing_slots([g], self.pre)  # two
-        other = osenum.Group(VG_MAC, "disk3", (), "x", True, False, True, False)
+        other = osenum.Group(VG_MAC, "disk3", (), "x", True, False, True, False, ("A1B2C3D4",))
         self.plant(VG_MAC, self.slot())  # a slot bound to the legacy group's VGID sits in another group's object
         with self.assertRaises(entry.EntryError):
             entry.existing_slots([other], self.pre)
 
     def test_slot_unreadable_in_a_wrong_object(self):
         self.plant(VGL, self.slot(), off=100)  # the slot is not where the layout puts it
-        g = osenum.Group(VGL, "disk4", (), "m1n1boot", True, False, True, True)
+        g = osenum.Group(VGL, "disk4", (), "m1n1boot", True, False, True, True, ("A1B2C3D4",))
         with self.assertRaises(accept.Refused):
             entry.existing_slots([g], self.pre)
 
@@ -359,7 +359,7 @@ class Entry(unittest.TestCase):
         """entry.default_env end to end: raw GPT through dd, the legacy install's slot from a planted Preboot object."""
         self.plant(VGL, F.legacy_slot())
         disk = F.FakeDisk(F.gpt())
-        g = osenum.Group(VGL, "disk4", (), "m1n1boot", True, False, True, True)
+        g = osenum.Group(VGL, "disk4", (), "m1n1boot", True, False, True, True, ("A1B2C3D4",))
 
         def run(argv, capture_output=False, **kw):
             argv = tuple(argv)
@@ -380,7 +380,7 @@ class Entry(unittest.TestCase):
 
     def test_the_real_hook_refuses_before_any_write_when_a_slot_is_unreadable(self):
         disk = F.FakeDisk(F.gpt())
-        g = osenum.Group(VGL, "disk4", (), "m1n1boot", True, False, True, True)  # no object planted
+        g = osenum.Group(VGL, "disk4", (), "m1n1boot", True, False, True, True, ("A1B2C3D4",))  # no object planted
 
         def run(argv, capture_output=False, **kw):
             if argv[0] == "dd":

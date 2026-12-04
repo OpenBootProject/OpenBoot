@@ -26,6 +26,8 @@ import urlcache
 NEVER_FETCH_KEYS = ("OS", "SystemVolume")
 TP_NAME = "%s_Multitouch.im4p"
 FW_DIRS = ("Firmware", "restore/Firmware")
+# IPSW-root members the stub's layout is built from (bootcaches names the restore bundle path, SystemVersion becomes the stub's)
+STUB_SOURCES = ("SystemVersion.plist", "RestoreVersion.plist", "usr/standalone/bootcaches.plist")
 VERSION_RE = re.compile(r"^\d+(\.\d+){0,3}")
 
 
@@ -106,12 +108,13 @@ def select(manifest_devices, si, build_manifest=None, tss_check=None):
 
 def members_for(build_manifest, build):
     """Member paths to fetch: BuildManifest.plist, every component of the chosen identity except the OS and cryptex
-    images, plus the trackpad and Centauri firmware candidates (optional: absent members are reported, not fatal)."""
+    images, plus the SystemVersion / RestoreVersion / bootcaches sources of the stub layout (STUB_SOURCES) and the trackpad and
+    Centauri firmware candidates (optional: absent members are reported, not fatal)."""
     idents = identities(build_manifest, build.chip_id, build.board_id)
     if not idents:
         raise BundleError("identity-missing", "chip 0x%x board 0x%x" % (build.chip_id, build.board_id))
     ident = pick_identity(idents)
-    req = ["BuildManifest.plist"]
+    req = ["BuildManifest.plist"] + list(STUB_SOURCES)
     for key, comp in sorted(ident.get("Manifest", {}).items()):
         if key in NEVER_FETCH_KEYS or key.startswith("Cryptex"):
             continue

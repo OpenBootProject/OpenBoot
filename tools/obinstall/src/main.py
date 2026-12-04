@@ -158,7 +158,9 @@ def main(argv, run=subprocess.run, ask=input, out=print, hooks=None, env=None, p
                       bundle_dir=a.bundle, groups=grps, keyset=a.keyset)
             kw.update(ctx_args or {})
             hctx = hooks_mod.Ctx(**kw)
-            hooks = entry.default_hooks(run, grps, a.disk, ctx=hctx)
+            conts = diskutil.parse_containers(apfs_raw)
+            run_ref = entry.running_container(grps, si.chosen_preboot_uuid)
+            hooks = entry.default_hooks(run, grps, a.disk, ctx=hctx, preboot_for=lambda g: entry.preboot_of(g, run, conts, run_ref))
         envp = hooks.get("ob:partition")
         if a.shrink_to and cmd == "install" and not a.stub_only:
             choice["resize"] = resize_mod.request(run, diskutil.parse_containers(apfs_raw), si.chosen_preboot_uuid, a.shrink_to, grps)

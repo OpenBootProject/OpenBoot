@@ -298,7 +298,7 @@ def build_stub(ctx):
         container = container_of_store(ctx.run, ctx.disk, store)
         ctx.out("building the stub volumes in %s" % container)
         s = stub_mod.build(container, prep.bundle, prep.admin, ctx.ops, ctx.out, name=partition.APFS_VOLUME_NAME,
-                           version=prep.version, build_id=prep.build, icon=prep.icon)
+                           icon=prep.icon, chip_id=ctx.si.chip_id, board_id=ctx.si.board_id)
         rec = {"vgid": s.vgid, "stub_store_guid": guid_text(store)}
         for nm, key in (("esp", "esp_guid"), ("log", "log_guid")):
             g = _created_guid(p, nm)

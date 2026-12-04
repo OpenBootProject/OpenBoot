@@ -11,3 +11,10 @@ is written before it (results stay in `/tmp` until then). The generator bakes th
 adopt install (`--adopt`), which has no typed `retry-with-kexts` branch. Pairing and "one true recoveryOS" are read from
 `bputil -j -d -v`, with the text form as the fallback. Test knobs (`OB_VOLROOT`, `OB_NO_OPENSSL`, `OB_KCDIR_GLOB`, `OB_REBOOT`) are
 honoured only when the script was generated with `--test-knobs`.
+
+Stub layout and choreography (`src/stub.py`, `src/handoff.py`): the stub carries the bundle's real `SystemVersion.plist` (" (stub)" added to
+`ProductUserVisibleVersion` only), the bundle's `bootcaches.plist`, the restore bundle at `Preboot/<VGID>/<bless2.RestoreBundlePath>` with a
+one-identity `BuildManifest.plist` and a symlink to it on the System volume, and `.IAPhysicalMedia` naming `Finish Installation.app`.
+The hand-off keeps `SystemVersion.plist` in place for `bless`, then (after the boot-volume check and the typed Enter) renames it to
+`SystemVersion-disabled.plist`, makes sure the marker is enabled and shuts down. `step2.sh` ends by renaming the marker to
+`IAPhysicalMedia-disabled.plist` and the disabled `SystemVersion` back. `update` enables the marker again.

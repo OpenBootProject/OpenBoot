@@ -19,6 +19,8 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import stub  # noqa: E402  (marker renames of the stub System volume)
 KC_SIZE = 50331648
 PKG_OFF = 41648128            # OBFDPKG1 header; the install slot (OBSLOT01) follows at +0x4000
 OBJ = "openboot-nobx-kc.macho"
@@ -215,7 +217,12 @@ def update(sys_path, new_obj, vgid, stub_ver, restored_ver, expect_current_md5=N
         return {"object": nmd5, "rollback": cmd5}
     _atomic_copy(cur, rb)               # old rollback replaced only after the new copy is verified
     _atomic_copy(new_obj, cur)
-    return write_step2(sys_path, vgid, stub_ver, restored_ver)
+    res = write_step2(sys_path, vgid, stub_ver, restored_ver)
+    try:
+        stub.enable_marker(sys_path)         # step 2 renamed it away; the next 1TR visit needs it again
+    except stub.StubError as e:
+        out("note: %s" % e)
+    return res
 
 
 def rollback(sys_path, vgid, stub_ver, restored_ver, dry=False, out=print):
