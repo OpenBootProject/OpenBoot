@@ -18,7 +18,7 @@ start, read [Contributing](../contributing/index.md).
 | Run the analyzer on a tree from a different SoC and report what it gets wrong | [Analysis mode](../devices/analysis-mode.md) | Unclaimed |
 | Per-device driver values: move hardware ids and layouts out of driver sources and under the descriptors | [Drivers](../drivers/index.md#per-device-values) | Unclaimed |
 | Check a driver stream on a generation other than the one that has results | [Drivers](../drivers/index.md) | Unclaimed |
-| An installer for the boot object and the guest | [For Users](../users/index.md) | In progress (not released) |
+| An installer for the boot object and the guest (needs a new design) | [Installer findings](installer-findings.md) | Open, help wanted |
 | A clean-room Bluetooth hands-free audio driver (`obbtaud`) | [Bluetooth driver](../drivers/bluetooth.md) | Unclaimed |
 
 Each row is a starting point, not a specification. Ask before you invest a

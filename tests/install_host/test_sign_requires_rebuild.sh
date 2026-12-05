@@ -15,13 +15,13 @@ ssh-keygen -q -t ed25519 -N '' -f root
 ssh-keygen -q -t ed25519 -N '' -f rel
 ssh-keygen -q -s root -I t -n openboot-release -V -1d:+30d rel.pub
 mkdir ci loc
-printf a > ci/openboot.bin; printf b > ci/obinstall-1.tar.gz; printf p > ci/obans_pkg
+printf a > ci/openboot.bin; printf b > ci/extra-1.tar.gz; printf p > ci/obans_pkg
 cp ci/* loc/
 mkm() { python3 -I "$R/mkmanifest.py" --dir "$1" --release 1 --commit abc --seq 1 --expires 2099-01-01T00:00:00Z --obans-pkg obans_pkg -o "$2"; }
 mkm ci m.json
-sums() { ( cd "$1" && sha256sum openboot.bin obinstall-1.tar.gz > "$2" ); }
+sums() { ( cd "$1" && sha256sum openboot.bin extra-1.tar.gz > "$2" ); }
 sums ci "$T/ci.sums"; sums loc "$T/same.sums"
-printf 'x' > "$T/x"; mkdir other; cp ci/* other/; printf c > other/obinstall-1.tar.gz; sums other "$T/diff.sums"
+printf 'x' > "$T/x"; mkdir other; cp ci/* other/; printf c > other/extra-1.tar.gz; sums other "$T/diff.sums"
 head -1 "$T/ci.sums" > short.sums
 { cat "$T/ci.sums"; echo "$(printf b | sha256sum | cut -d' ' -f1)  extra"; } > extra.sums
 : > empty.sums
@@ -33,13 +33,13 @@ sh "$R/sign-release.sh" rel m.json ci.sums extra.sums loc >/dev/null 2>&1; expec
 sh "$R/sign-release.sh" rel m.json ci.sums empty.sums loc >/dev/null 2>&1; expect empty_refused nz $?
 sh "$R/sign-release.sh" rel m.json ci.sums nonexistent loc >/dev/null 2>&1; expect absent_refused nz $?
 # H2: a runner writes an honest SHA256SUMS but a manifest listing another tarball
-mkdir evil; cp ci/* evil/; printf EVIL > evil/obinstall-1.tar.gz; mkm evil evil.json
+mkdir evil; cp ci/* evil/; printf EVIL > evil/extra-1.tar.gz; mkm evil evil.json
 sh "$R/sign-release.sh" rel evil.json ci.sums same.sums loc >/dev/null 2>&1; expect substituted_manifest_refused nz $?
 [ -e evil.json.sig ] && bad no_sig_for_substituted || ok no_sig_for_substituted
 # a manifest with an unlisted file in the local rebuild, and one with an entry the rebuild lacks
 cp loc/obans_pkg obans_extra; mkdir loc2; cp loc/* loc2/; printf z > loc2/unlisted
 sh "$R/sign-release.sh" rel m.json ci.sums same.sums loc2 >/dev/null 2>&1; expect unlisted_local_file_refused nz $?
-mkdir loc3; cp loc/openboot.bin loc/obinstall-1.tar.gz loc3/
+mkdir loc3; cp loc/openboot.bin loc/extra-1.tar.gz loc3/
 sh "$R/sign-release.sh" rel m.json ci.sums same.sums loc3 >/dev/null 2>&1; expect manifest_entry_without_file_refused nz $?
 python3 -I "$R/check_manifest_files.py" m.json ci >/dev/null 2>&1; expect check_manifest_ok 0 $?
 python3 -I "$R/check_manifest_files.py" evil.json ci >/dev/null 2>&1; expect check_manifest_publish_rehash_refused nz $?

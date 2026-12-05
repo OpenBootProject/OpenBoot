@@ -35,8 +35,8 @@ This is bring-up code for one machine, and it moves quickly. Documentation pages
 | State | What |
 |---|---|
 | Works today (M5 Pro only) | The OpenBoot boot object and its UI; the OBLink debug link; native Windows 11 ARM64 from the internal disk with the project's drivers in development builds |
-| Experimental | GPU driver (Direct3D 11 only), Wi-Fi and Bluetooth, USB-C and Thunderbolt, installer, driver signing chain |
-| Not yet | Other Macs (an unknown machine is reported as such; an analysis mode inspects it but boots nothing), Direct3D 12, a finished installer |
+| Experimental | GPU driver (Direct3D 11 only), Wi-Fi and Bluetooth, USB-C and Thunderbolt, driver signing chain |
+| Not yet | Other Macs (an unknown machine is reported as such; an analysis mode inspects it but boots nothing), Direct3D 12, an installer |
 
 ## What is in the box
 
@@ -46,7 +46,7 @@ This is bring-up code for one machine, and it moves quickly. Documentation pages
 | UEFI | EDK II based firmware (OpenBootPkg) with storage, xHCI and USB mass storage | [Architecture](docs-src/architecture/overview.md) |
 | OBLink | Plain-USB debug link: console, monitor, image push | [OBLink](docs-src/oblink/overview.md) |
 | Windows drivers | Input, storage (NVMe), USB-C, GPU (D3D11), Wi-Fi, Bluetooth | [Drivers](docs-src/drivers/index.md) |
-| Installer | Stub-based installer, in progress | [Prerequisites](docs-src/start/prerequisites.md) |
+| Installer | None yet; help wanted | [Installer findings](docs-src/developers/installer-findings.md) |
 
 ## Quick start
 
@@ -92,7 +92,7 @@ The filesystem and boot-media tests need extra tools; see [Build](docs-src/start
 | `uefi/` | EDK II based firmware (OpenBootPkg), its host tests and notes |
 | `win/` | Windows driver sources (input, GPU, storage, Wi-Fi, Bluetooth, USB) and build scripts |
 | `devices/` | Device descriptors (one TOML per SoC and board) and the quirks table |
-| `tests/` | Host test suites (about 19: debug core, OBLink, hw-run, UI, docs, drivers, installer) |
+| `tests/` | Host test suites (about 19: debug core, OBLink, hw-run, UI, docs, drivers) |
 | `tools/` | Build, imaging, hardware-control and debugging utilities |
 | `examples/` | Small platform examples |
 | `docs-src/` | Documentation sources, built into HTML by `tools/docs` |
@@ -131,4 +131,4 @@ Code is GPL-2.0-or-later, documentation CC-BY-4.0; each file carries its own not
 m1n1 and the Asahi Linux project, uses EDK II, and uses Microsoft public trust data; see
 [`NOTICE`](NOTICE) and [`docs/upstream.md`](docs/upstream.md).
 
-**No firmware or vendor code is shipped.** The build takes device firmware from your own machine; the installer, in progress and not released, is planned to extract it at install time. Firmware is never redistributed.
+**No firmware or vendor code is shipped.** The build takes device firmware from your own machine; an installer, not yet written, is planned to extract it at install time. Firmware is never redistributed.

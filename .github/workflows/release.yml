@@ -44,7 +44,7 @@ jobs:
         run: tools/release/ci-build.sh out "${GITHUB_REF_NAME#v}"
       - name: Host tests
         run: |
-          tests/installer_host/run.sh
+          tests/install_host/run.sh
           python3 -I -B -m unittest discover -s tests/docs_host -q
       - name: Release marker, slot gate, trackpad firmware
         run: |
@@ -122,7 +122,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       - name: Publish
         run: |
-          gh release upload "$GITHUB_REF_NAME" out/obinstall-*.tar.gz out/openboot.bin sig/manifest.json sig/manifest.json.sig --clobber
+          gh release upload "$GITHUB_REF_NAME" out/openboot.bin sig/manifest.json sig/manifest.json.sig --clobber
           gh release edit "$GITHUB_REF_NAME" --draft=false --prerelease=$(case "$GITHUB_REF_NAME" in *-rc*) echo true;; *) echo false;; esac)
         env:
           GH_TOKEN: ${{ github.token }}

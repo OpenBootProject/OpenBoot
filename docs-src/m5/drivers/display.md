@@ -51,8 +51,8 @@ The published hardware results record:
 
 - the UEFI graphics output in the BGRX8888 format, with the scan-out
   matching the shadow buffer in Windows Setup;
-- the zero-copy path through the display coprocessor, with the installer
-  visible and colours normal;
+- the zero-copy path through the display coprocessor, with the Windows
+  installer visible and colours normal;
 - the fallback converter path.
 
 These results are about the firmware's display path. They are not results for

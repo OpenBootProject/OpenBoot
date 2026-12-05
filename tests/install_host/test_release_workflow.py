@@ -84,7 +84,7 @@ class ReleaseWorkflow(unittest.TestCase):
 
     def test_checks_present_and_ordered(self):
         b = self.jobs["build"]
-        order = ["ci-build.sh", "installer_host/run.sh", "check_release_marker.sh", "check_nvme_slotgate.sh", "check_mtfw.sh",
+        order = ["ci-build.sh", "install_host/run.sh", "check_release_marker.sh", "check_nvme_slotgate.sh", "check_mtfw.sh",
                  "scan_no_firmware.py", "repro.sh", "upload-artifact"]
         pos = [b.find(x) for x in order]
         self.assertNotIn(-1, pos, dict(zip(order, pos)))
@@ -122,14 +122,6 @@ class ReleaseWorkflow(unittest.TestCase):
         for r in rows:
             self.assertEqual(len(r), 3)
             self.assertTrue(all(v == "UNSET" or re.fullmatch(r"[0-9a-f]{64}", v) for v in r[1:]))
-
-    def test_bootstrap_body_is_one_function_called_last(self):
-        lines = [ln for ln in read("tools", "obinstall", "bootstrap.sh").splitlines() if ln.strip()]
-        self.assertEqual(lines[-1], 'main "$@"')
-        self.assertEqual(lines[-2], "}")
-        self.assertTrue(any(ln == "main() {" for ln in lines))
-        # nothing executable between the function end and the call, and no top-level exec before main
-        self.assertFalse(any(re.match(r"^exec\b", ln) for ln in lines))
 
 
 if __name__ == "__main__":

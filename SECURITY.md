@@ -15,10 +15,9 @@ Please give us a reasonable time to ship a fix before you disclose it.
 In scope are the code and the signing chain of this project:
 
 - the boot firmware and its monitor code (`openboot/`, `uefi/`);
-- the Windows drivers and installer tooling in this tree (`win/`, `tools/`);
+- the Windows drivers and tooling in this tree (`win/`, `tools/`);
 - Secure Boot: our key hierarchy, the signed policy, the key-enrolment and signing tools, and anything that lets
   unsigned or differently signed code run where only our signed code should;
-- the installer: how it fetches, verifies and writes files, and how it handles firmware taken from your own machine.
 
 Out of scope: vulnerabilities in Apple firmware or hardware, in Microsoft Windows, in EDK II or other upstream
 projects (report those to their maintainers; we will pass on what concerns us), problems that need physical

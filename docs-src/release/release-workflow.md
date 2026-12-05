@@ -23,7 +23,7 @@ ceremony has not been done, so the inputs it needs do not exist yet.
 
 ## Stages
 
-1. **Build.** `tools/release/ci-build.sh` builds the boot object and the installer tarball. The job then runs the installer host
+1. **Build.** `tools/release/ci-build.sh` builds the boot object. The job then runs the install-kit host
    tests, the release marker, install-slot and trackpad-firmware checks, scans every output for vendor firmware
    (`tools/release/scan_no_firmware.py`), and builds twice in the same environment to see that the bytes are equal
    (`tools/release/repro.sh`).
@@ -57,5 +57,5 @@ The hygiene workflow uses one optional secret for its private-geometry check; it
 - The workflow has not been run on a real tag; a tag pushed before the ceremony fails at the inputs stage by design.
 - The build container is a plain base image with the toolchain installed at build time, so the build is not yet reproducible
   across runs of the workflow on different days. A toolchain image pinned by digest is still to be made.
-- Whether the object, firmware volume and tarball are byte-identical between the CI container and the maintainer's machine is
+- Whether the object and firmware volume are byte-identical between the CI container and the maintainer's machine is
   untested.

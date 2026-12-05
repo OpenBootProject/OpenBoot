@@ -1,29 +1,21 @@
 +++
 title = "Windows Setup on an OpenBoot disk"
-summary = "How stock Windows Setup is meant to run against the partitions the installer pre-creates, and the QEMU tripwire that checks it never rewrites the partition table."
+summary = "How stock Windows Setup is meant to run against the partitions a future installer pre-creates, and the QEMU tripwire that checks it never rewrites the partition table."
 status = "draft"
 facts_source = "own-code"
 last_verified = "not verified"
 +++
 
-The installer is designed to create the Windows partitions itself, so stock
+A future installer is meant to create the Windows partitions itself, so stock
 Windows Setup only has to pick the Basic Data partition and format it. This
 page describes the design and the host test that guards it. It is not an
-installation guide: no released installer exists yet.
+installation guide: there is no installer yet (see [Installer findings](../developers/installer-findings.md)).
 
 ## The Setup kit
 
-`tools/obinstall/src/setupkit.py` writes the files that go on the stick next
-to Windows Setup:
-
-- `OpenBoot/drivers/obans/`: the public driver package, checked against the
-  `obans_pkg` digest in the release manifest before and after the copy.
-- `OpenBoot/cks/policy.cip`: the signed code-integrity policy, only for the
-  Secure Boot path. A kit for the Secure Boot-off path has no policy.
-- `OpenBoot/README.txt`: the steps and the package digest to compare with the
-  one the installer printed.
-
-The kit holds no partitioning or boot-configuration script.
+The removed installer wrote a kit onto the stick next to Windows Setup: the public driver package, the signed
+code-integrity policy (Secure Boot path only) and a README with the package digest. The code is in the repository history
+(see [Installer findings](../developers/installer-findings.md)). The kit held no partitioning or boot-configuration script.
 
 ## The tripwire
 

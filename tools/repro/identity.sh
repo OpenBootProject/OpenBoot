@@ -14,7 +14,7 @@
 #   identity.sh drivers-compare <refdir> <newdir>
 #   identity.sh drivers-touched <baseref> <ref>            drivers whose input set intersects the diff
 # profiles:
-#   G1   default dev image                  G2  published release (ci-build.sh: openboot.bin + installer tarball)
+#   G1   default dev image                  G2  published release (ci-build.sh: openboot.bin)
 #   G3   integrated dev image + KC          G3p G3 + PMP_M5C=1
 #   G4r / G4n   install objects (release / nowrite); need OB_FD (the firmware volume to pack)
 #   G5   firmware volume (uefi/build.sh in the fixed clone $W/fdtree, certificates from $W/certs; needs EDK2_REFERENCE)
@@ -125,7 +125,7 @@ build_profile() { # <sha> <profile> <outdir>
         mkdir -p "$cert"
         ( cd "$W/tree" && OB_SECUREBOOT_CERT_DIR=$cert tools/release/ci-build.sh "$W/g2out" 0.0.0-layout ) > "$W/g2.log" 2>&1 \
             || { tail -30 "$W/g2.log" >&2; die "G2 build failed"; }
-        record G2 "$out" "$W/g2out/openboot.bin" "$W/g2out/obinstall-0.0.0-layout.tar.gz"
+        record G2 "$out" "$W/g2out/openboot.bin"
         record_objects G2 "$out"
         ;;
     G3)

@@ -180,7 +180,7 @@ def test_help_wanted_rows_are_unclaimed():
     page = (SRC / "developers" / "help-wanted.md").read_text()
     rows = [r for r in body_rows(page) if not r.startswith("|---") and "Task" not in r]
     assert len(rows) >= 6
-    assert all(r.rstrip().endswith(("| Unclaimed |", "| In progress (not released) |")) for r in rows)
+    assert all(r.rstrip().endswith(("| Unclaimed |", "| In progress (not released) |", "| Open, help wanted |")) for r in rows)
 
 
 def test_top_level_sections():

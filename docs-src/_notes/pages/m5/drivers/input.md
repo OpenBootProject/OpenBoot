@@ -37,8 +37,8 @@ without it (`MTFW_NONE=1`, keyboard only). See
 does not work.
 
 A release build (`OB_PROFILE=release`) never carries the trackpad firmware:
-the build forces `MTFW_NONE=1` and refuses `MTFW_PLIST`. The installer reads the
-firmware from your own macOS and seals it into the measured install slot
+the build forces `MTFW_NONE=1` and refuses `MTFW_PLIST`. The firmware is meant to be read
+from your own macOS and sealed into the measured install slot
 (`tp_off`, `tp_size`, `tp_sha256`); the boot prints
 `mtfw: load ok src=slot` when that blob loaded, and `mtfw: blob none (no slot
 blob)` when the slot holds none (the trackpad then stays off, the keyboard

@@ -18,8 +18,6 @@ Each file keeps its own notice; texts are in LICENSES/ and openboot/3rdparty_lic
   are tagged GPL-2.0-or-later, keep the Asahi copyright line and carry the
   note "Portions derived from m1n1, MIT, see openboot/LICENSE.MIT"; the MIT
   text is in LICENSES/MIT.txt and openboot/LICENSE.MIT.
-- Asahi installer (MIT): Copyright The Asahi Linux Contributors. tools/obinstall/src/stub.py (the stub layout and the rename choreography)
-  and the launcher of tools/obinstall/step2/Finish Installation.app are derived from its src/stub.py and src/step2/step2_launcher.sh.
 - minilzlib: Copyright (c) 2020 Alex Ionescu (MIT).
 - tinf: Copyright (c) 2003-2019 Joergen Ibsen (Zlib); algorithms from zlib,
   Copyright 1995-1998 Jean-loup Gailly and Mark Adler.
@@ -71,8 +69,6 @@ Each file keeps its own notice; texts are in LICENSES/ and openboot/3rdparty_lic
   generates a personal development set (uefi/OpenBootPkg/Tools/make_dev_secure_boot_certs.sh, OB_SECUREBOOT_CERT_DIR; docs/secure-boot-certs.md).
   Public releases are built by the release workflow (.github/workflows/release.yml, not yet run) from tags that the maintainer protects and signed
   offline; the production keys are held outside the repository by the maintainer and are not available to contributors.
-- Python (Python Software Foundation License 2.0): the installer tarball bundles the Python runtime pinned in tools/obinstall/python.lock, taken from
-  python.org at build time; the licence text travels with the runtime. It is not part of the source tree.
 - Rust crates (MIT arm used for dual-licensed ones): fatfs (Rafal
   Hrynczyszyn), bitflags, log, uuid; sha1_smol (Armin Ronacher, BSD-3-Clause).
 

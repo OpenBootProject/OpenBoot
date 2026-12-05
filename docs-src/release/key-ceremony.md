@@ -70,7 +70,7 @@ For each release the maintainer, on the offline machine:
    which refuses unless the local rebuild equals the CI build (see [Release workflow](release-workflow.md)).
 4. Copies the signed files and the public keys to removable media; nothing private is on that media.
 
-`tools/release/verify.sh` and the installer bootstrap verify the manifest against the pinned root before anything is unpacked.
+`tools/release/verify.sh` verifies the manifest against the pinned root before anything is unpacked.
 
 ## Rotation and compromise
 
@@ -80,6 +80,6 @@ root means a new bootstrap with a new pin and a raised `release_seq`.
 ## Open items
 
 - Release key type (FIDO2 or plain Ed25519): depends on the macOS verification check.
-- The helper scripts are tested only with throwaway keys (`tests/installer_host/test_ceremony.sh`); the interactive passphrase
+- The helper scripts are tested only with throwaway keys (`tests/install_host/test_ceremony.sh`); the interactive passphrase
   path and the FIDO2 path have not been run.
 - Nobody has run this ceremony; fingerprints are not published.

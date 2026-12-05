@@ -6,7 +6,7 @@
 usage: obfwextract.py (--bundle DIR | --preboot DIR | --dir DIR) --board j716s --out DIR
          [--allow manifest.json --macos-build BUILD] [--only tp|n1] [--accept-unlisted]
 
---bundle DIR   the directory the installer fetched the pinned bundle members into (tools/obinstall restore_bundle).
+--bundle DIR   a directory holding the pinned bundle members.
                The source digests must be in firmware_allow[BUILD]: --allow and --macos-build are required and
                --accept-unlisted is ignored, so nothing from a bundle is extracted unless it is pinned.
 --preboot DIR  fallback from the running macOS: DIR is the volume group's Preboot directory (/System/Volumes/Preboot/<VGID>):

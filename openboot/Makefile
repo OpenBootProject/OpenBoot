@@ -291,7 +291,7 @@ endif
 OB_HOLD ?= 1
 build/ob_profile.o build/obslot_boot.o: CFLAGS += -DOB_LAB_HOLD_VAL=$(OB_HOLD)
 # OB_KEYSET (release profile): the Secure Boot key-set id the object prints as `sb: keyset <name>` at boot (src/ob_profile.c). It is the same text as secureboot_keyset in
-# seal.json, so `obinstall verify` and `hw-run --expect-keyset` compare equal text. Characters [A-Za-z0-9._=: -] only; default `unset`.
+# seal.json, so `hw-run --expect-keyset` compare equal text. Characters [A-Za-z0-9._=: -] only; default `unset`.
 OB_KEYSET ?= unset
 ifeq ($(shell printf '%s' '$(OB_KEYSET)' | grep -c '^[A-Za-z0-9._=: -][A-Za-z0-9._=: -]*$$'),0)
 $(error OB_KEYSET must be non-empty and use only [A-Za-z0-9._=: -])

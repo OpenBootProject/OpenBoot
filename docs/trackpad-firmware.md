@@ -20,9 +20,9 @@ Nothing in the repository is derived from the firmware's contents.
 built-in trackpad stays inactive until the firmware is supplied; an external keyboard and
 mouse are not affected.
 
-## Planned: installer pulls it from your own machine
+## Planned: pull it from your own machine
 
-A future OpenBoot installer will fetch the firmware bundle from the macOS volume of the
+A future OpenBoot installer (none exists yet) would fetch the firmware bundle from the macOS volume of the
 machine it is installing on, generate the load image there, and store it with the
 installed boot image. The firmware then never travels with the OpenBoot download, and each
 machine uses the firmware that matches its own macOS version.

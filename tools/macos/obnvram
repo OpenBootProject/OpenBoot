@@ -4,7 +4,7 @@
 #   obnvram show apple-accept             the Apple-entry accept value (ob-apple-accept=<108 hex characters>|<absent>): a convenience control for the digest the boot menu
 #                                         stores after you accept a changed Apple partition set; OpenBoot ties it to the install and to exactly that set, so a value
 #                                         written here only matters if it equals the one the menu would write. It is not a security boundary.
-#                                         To set it use `obinstall accept-apple --vgid <install>` (it checks the table, shows the differences and asks); this script only shows and clears it.
+#                                         This script only shows and clears it.
 #   obnvram clear apple-accept            deletes ob-apple-accept (the next boot offers the accept page again if the Apple entries still differ)
 #   obnvram show                          one line per variable: ob-autoboot=1, ob-default=esp:<GUID>[:<loader path>]|macos, ob-timeout=<absent>, ob-lastfail=<absent>
 #   obnvram set autoboot on|off           ob-autoboot=1|0

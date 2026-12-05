@@ -3,7 +3,7 @@
 """Trackpad (multi-touch) firmware image: mtfw payload plist -> CBOR blob.
 
 The encoder mirrors AppleHIDTransportBootloaderCBOR::encodeObject as implemented in tools/ui/gen_mtfw_blob.py
-(kept byte-identical; tests/installer_host/test_obfwextract.py compares both on synthetic input).
+(kept byte-identical; tests/install_host/test_obfwextract.py compares both on synthetic input).
 """
 import os
 import sys

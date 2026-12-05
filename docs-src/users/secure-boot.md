@@ -1,12 +1,12 @@
 +++
 title = "Secure Boot after a fresh install"
-summary = "The planned order for turning Secure Boot on after Windows Setup, and the checker that tells where an installation is in it."
+summary = "The planned order for turning Secure Boot on after Windows Setup."
 status = "draft"
 facts_source = "own-code"
 last_verified = "not verified"
 +++
 
-This page describes the order the installer's design uses to get a fresh
+This page describes the order a future installer is meant to use to get a fresh
 Windows install from "Setup done" to "Secure Boot on, test signing off, the
 project's drivers loaded". It has **not** been run end to end yet: the QEMU
 Setup run and the hardware run that would prove it are still to do, so treat
@@ -33,18 +33,9 @@ Updates keep the installed key set unless you type a consent to change it.
 
 ## Checking where you are
 
-`tools/obinstall/src/sbonboard.py steps` prints the sequence and the six lines
-you export on the Windows side. `sbonboard.py check <file>` reads that file and
-prints the phase and the next step. It changes nothing and reads nothing else.
-
-| Exported line | Values |
-|---|---|
-| `secureboot` | `on`, `off` |
-| `testsigning` | `on`, `off` |
-| `cks_policy` | `present`, `absent` |
-| `obans` | `installed`, `absent` |
-| `obans_loaded` | `yes`, `no` |
-| `latch` | `armed`, `unarmed` |
+The checker that printed the phase from six exported lines (`secureboot`, `testsigning`, `cks_policy`, `obans`,
+`obans_loaded`, `latch`) went with the installer; it is in the repository history. Until it is brought back, check each
+item by hand.
 
 ## Not verified
 

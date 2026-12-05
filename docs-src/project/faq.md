@@ -41,8 +41,8 @@ machine, or builds without it. See [Prerequisites](../start/prerequisites.md).
 
 ## Is it safe to install?
 
-There is no released installer and no installation guide yet; an
-installer is in development. Installing a custom
+There is no installer and no installation guide; the earlier installer was removed and
+[a new design is needed](../developers/installer-findings.md). Installing a custom
 boot object changes the boot configuration of the machine; do not install an
 image on a machine whose data you cannot lose. See
 [For Users](../users/index.md).

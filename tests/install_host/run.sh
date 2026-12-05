@@ -1,0 +1,14 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2026 Sasha Kot
+# Runs every host-only test of the 1TR install kit, the release chain, the firmware extractor and the slot model.
+set -u
+here=$(cd "$(dirname "$0")" && pwd)
+rc=0
+for t in test_install_kc_1tr.sh test_kit_install.sh test_release_chain.sh test_h3_flip.sh test_ceremony.sh test_sign_requires_rebuild.sh; do
+    out=$(bash "$here/$t" 2>&1) || rc=1
+    echo "$out" | tail -1
+done
+out=$(python3 -I -B -m unittest discover -s "$here" 2>&1) || rc=1
+echo "$out" | tail -3
+exit $rc

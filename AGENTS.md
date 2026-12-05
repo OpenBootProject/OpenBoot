@@ -85,7 +85,7 @@ make -C tests/dbg_host -j"$(nproc)" test                         # boot object l
 python3 -m pytest -q tests/ui_host                               # boot menu and UI
 python3 -m pytest -q tests/hwrun_host                            # hardware-run launcher
 python3 -m pytest -q tests/oblink_host                           # debug link, host side
-bash tests/installer_host/run.sh                                 # installer scripts
+bash tests/install_host/run.sh                                   # 1TR install kit, release chain, firmware extractor
 python3 efi/tests/test_xhci.py
 python3 efi/tests/test_usb_msc.py
 ```

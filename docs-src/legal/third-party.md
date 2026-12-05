@@ -104,16 +104,13 @@ generates a personal development set when one is needed (see the
 [key ceremony](../release/key-ceremony.md); those keys are held outside the repository by the maintainer, and the maintainer's own
 development key set is never part of a public release. The workflow has not run yet.
 
-## Installer: what it downloads and what it ships
+## Firmware and a future installer
 
-- The installer never ships Apple firmware or software. Firmware the machine needs is taken at install time from the user's
-  own macOS, or, by design, from the Apple restore image that the installer downloads from Apple's servers onto the user's machine; the
-  download is made by the user's computer, not by the project, and the data stays on that computer. This design is not yet
-  confirmed as the final one.
-- The release tarball bundles the pinned Python runtime from python.org (Python Software Foundation licence, version 2). The
-  pin and the sha256 are in `tools/obinstall/python.lock`; the licence text travels with the runtime.
-- The installer follows the approach of the Asahi Linux installer (MIT, Asahi Linux Contributors). A file taken from it keeps
-  its notice and is listed in `NOTICE`.
+- OpenBoot never ships Apple firmware or software. Firmware the machine needs is meant to be taken at install time from the
+  user's own macOS, on the user's computer; the data stays there. There is no installer today (see
+  [Installer findings](../developers/installer-findings.md)).
+- A future installer that follows the approach of the Asahi Linux installer (MIT, Asahi Linux Contributors) keeps the notice
+  of any file taken from it and lists it in `NOTICE`.
 - The Microsoft certificates in the firmware's trust database and their provenance are listed in
   [Microsoft certificate provenance](../release/ms-cert-provenance.md). Windows Setup itself is Microsoft's and is run by the
   user from the user's own installation medium; it is not distributed.
