@@ -5,7 +5,7 @@ NAT  := $(abspath $(HERE)../native)/
 OUT  ?= ./scratch/agx-cov-build/native
 MESA_BUILD ?= ./scratch/agx3c-build/mesa
 DXIL_BUILD ?= ./scratch/agxdxil-build/build-dxil-spirv
-UMD  := $(abspath $(HERE)../../../win/agxumd)/
+UMD  := $(abspath $(HERE)../../../win/gpu/agxumd)/
 include $(MESA_BUILD)/agx3c_flags.mk
 B := $(MESA_BUILD)/src
 MESALIBS := $(B)/compiler/spirv/libvtn.a $(B)/compiler/nir/libnir.a $(B)/compiler/libcompiler.a $(B)/util/libmesa_util.a \

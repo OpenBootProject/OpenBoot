@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
-# The guest command file of the GPU S1 H2-INIT4 run (hw-run guest-cmd --cmd win/agxkmd/hwrun/s1-h2-init4.cmd): the
+# The guest command file of the GPU S1 H2-INIT4 run (hw-run guest-cmd --cmd win/gpu/agxkmd/hwrun/s1-h2-init4.cmd): the
 # retry of gpu-s1-h2-init3 with the agxkmd-init package whose DriverEntry fills every dxgkrnl-required DDI slot
 # (S1-INIT3-DDI-RECON.md: dxgkrnl's render-adapter validator vendor function returns 0xC0000059 for NULL required DDIs,
 # and agxkmd-init left 8+ of them NULL while the inbox BasicRender.sys on the same 26100 boot.wim fills them and
@@ -25,7 +25,7 @@
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 top=$(cd "$here/../.." && pwd)
-f=$top/win/agxkmd/hwrun/s1-h2-init4.cmd
+f=$top/win/gpu/agxkmd/hwrun/s1-h2-init4.cmd
 rc=0
 bad() { echo "check_hwrun_cmd3: FAIL: $*" >&2; rc=1; }
 

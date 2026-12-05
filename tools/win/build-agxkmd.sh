@@ -1,22 +1,22 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
-# Build, package and test-sign win/agxkmd for ARM64 on the Windows build VM (ssh build-vm, EWDK in C:\tools\ewdk-env.cmd).
-# Copies the sources to C:\build\agxkmd, runs vmbuild.cmd there and fetches obj\ to win/agxkmd/out/ (gitignored) with SHA256SUMS.
-# The same run builds the display-only KMDOD agxdod (win/agxkmd/dod, plan T12) into obj\dod\ and fetches agxdod.{sys,inf,cat},
-# and the H2-INIT variant agxkmd-init (win/agxkmd/build.cmd compiles the same sources with /DAGX_INIT_PROBE=1, S1-B2 owner
+# Build, package and test-sign win/gpu/agxkmd for ARM64 on the Windows build VM (ssh build-vm, EWDK in C:\tools\ewdk-env.cmd).
+# Copies the sources to C:\build\agxkmd, runs vmbuild.cmd there and fetches obj\ to win/gpu/agxkmd/out/ (gitignored) with SHA256SUMS.
+# The same run builds the display-only KMDOD agxdod (win/gpu/agxkmd/dod, plan T12) into obj\dod\ and fetches agxdod.{sys,inf,cat},
+# and the H2-INIT variant agxkmd-init (win/gpu/agxkmd/build.cmd compiles the same sources with /DAGX_INIT_PROBE=1, S1-B2 owner
 # init-test consent 2026-11-16) into obj\init\ and fetches agxkmd-init.{sys,inf,cat}.
-# The same run builds the plain WDM host agxsys (win/agxkmd/sys, milestone M2, no dxgkrnl/displib) into obj\sys\ and fetches agxsys.{sys,inf,cat}.
+# The same run builds the plain WDM host agxsys (win/gpu/agxkmd/sys, milestone M2, no dxgkrnl/displib) into obj\sys\ and fetches agxsys.{sys,inf,cat}.
 # The test certificate (agxkmd-test.pfx) stays on the VM so the thumbprint is stable between builds; nothing
 # is installed and no certificate store is touched. Refuses to start while cl.exe or link.exe runs on the VM (one build at a time).
-# The H2-INIT3 variant (agxkmd-init, win/agxkmd/build.cmd's init block) is compiled against the matching 26100
+# The H2-INIT3 variant (agxkmd-init, win/gpu/agxkmd/build.cmd's init block) is compiled against the matching 26100
 # headers and linked against the 26100 displib (the WinPE target's DDI maximum is 26100 WDDM3_2 = 0x11007; the 28000
 # WDK's 0x11008 is not the target value and the 28000 displib rejects 0x11007). tools/win/fetch-wdk26100.sh fetches
-# the pinned 26100 NuGet WDK/SDK into win/agxkmd/out/wdk26100 (gitignored; AGX_WDK26100_ROOT overrides) and the tree
+# the pinned 26100 NuGet WDK/SDK into win/gpu/agxkmd/out/wdk26100 (gitignored; AGX_WDK26100_ROOT overrides) and the tree
 # is copied to C:\build\wdk26100 on the VM before vmbuild.cmd runs.
 set -euo pipefail
 here=$(cd "$(dirname "$0")/../.." && pwd)
-src=$here/win/agxkmd
+src=$here/win/gpu/agxkmd
 out=$src/out
 host=${AGXKMD_VM:-build-vm}
 dst='C:/build/agxkmd'
@@ -34,9 +34,9 @@ ssh "$host" '(if not exist C:\build\agxkmd mkdir C:\build\agxkmd) & (if exist C:
 scp -rq "$src/build.cmd" "$src/vmbuild.cmd" "$src/mktestcert.ps1" "$src/sign.ps1" "$src/agxkmd.inf" "$src/core" "$src/wddm" "$src/msvc" "$src/dod" "$src/sys" "$host:$dst/"
 # core\agx_submit_abi_unit.c includes ..\..\agxumd\agx_submit_abi.c (the ABI validator shared with the UMD): the three files go next to the build directory, C:\build\agxumd
 ssh "$host" '(if not exist C:\build\agxumd mkdir C:\build\agxumd)'
-scp -q "$here/win/agxumd/agx_submit_abi.c" "$here/win/agxumd/agx_submit_abi.h" "$here/win/agxumd/agx_user_block.h" "$here/win/agxumd/agx_user_seen.h" "$host:C:/build/agxumd/"
+scp -q "$here/win/gpu/agxumd/agx_submit_abi.c" "$here/win/gpu/agxumd/agx_submit_abi.h" "$here/win/gpu/agxumd/agx_user_block.h" "$here/win/gpu/agxumd/agx_user_seen.h" "$host:C:/build/agxumd/"
 # 26100 headers + km libs for the agxkmd-init H2-INIT3 build (see the header note above). The scp of the
-# extracted NuGet trees goes to C:\build\wdk26100 matching the paths in win/agxkmd/build.cmd's init block.
+# extracted NuGet trees goes to C:\build\wdk26100 matching the paths in win/gpu/agxkmd/build.cmd's init block.
 c=$(bash "$here/tools/win/fetch-wdk26100.sh" --check)
 km=$(echo "$c" | awk -F= '/^AGX_WDK26100_KM=/{print $2}')
 shared=$(echo "$c" | awk -F= '/^AGX_WDK26100_SHARED=/{print $2}')

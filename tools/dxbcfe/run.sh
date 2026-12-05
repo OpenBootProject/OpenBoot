@@ -7,7 +7,7 @@ here=$(cd "$(dirname "$0")" && pwd); root=$(cd "$here/../.." && pwd)
 W=$(mktemp -d); H=${RTC_PROBE:-$here/build/rtc_probe}; A=${AGX3CC:-./scratch/agx-pscbv-build/native/agx3cc}
 ssh build-vm 'mkdir C:\build\dxbcfe\src 2>nul & mkdir C:\build\dxbcfe\src\out 2>nul' || true
 scp -q "$here"/shaders/*.hlsl "$here"/shaders/build*.cmd build-vm:C:/build/dxbcfe/
-scp -q "$here"/dxbc2dxil_probe.c "$here"/build.cmd "$root"/win/agxumd/agxumd_dxbc.[ch] build-vm:C:/build/dxbcfe/src/
+scp -q "$here"/dxbc2dxil_probe.c "$here"/build.cmd "$root"/win/gpu/agxumd/agxumd_dxbc.[ch] build-vm:C:/build/dxbcfe/src/
 ssh build-vm 'cd /d C:\build\dxbcfe && build.cmd >nul && build-dxil.cmd >nul && cd src && build.cmd x64 >nul && for %f in (..\dxbc\*.dxbc) do dxbc2dxil_probe_x64.exe out %f' | grep rc=
 scp -q "build-vm:C:/build/dxbcfe/src/out/*" "$W/"; mkdir -p "$W/dxil"; scp -q "build-vm:C:/build/dxbcfe/dxil/*" "$W/dxil/"
 cd "$W"

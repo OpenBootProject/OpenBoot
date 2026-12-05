@@ -7,7 +7,7 @@
 # --selftest: the agx-int-129 text (NumExecutionNodes = 1) must FAIL.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
-src="$here/../../win/agxkmd/wddm"
+src="$here/../../win/gpu/agxkmd/wddm"
 check() { # $1 = agx_wddm.c, $2 = agx_wavd.c
     local f=$1 w=$2 fail=0
     grep -q 'NbAsymetricProcessingNodes = agx_wavd_node_count(a->avd)' "$f" || { echo "check_avd_node_count: FAIL (DRIVERCAPS node count not from agx_wavd_node_count)"; fail=1; }

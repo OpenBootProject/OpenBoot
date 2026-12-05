@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<!-- agx3 submit command of one render pass: header, user block, trailer.  Sources: render-user-side-report.md, render-state-report.md, gpudb render_state / registers rows, win/agxkmd/core/agx_render*.{c,h}.
+<!-- agx3 submit command of one render pass: header, user block, trailer.  Sources: render-user-side-report.md, render-state-report.md, gpudb render_state / registers rows, win/gpu/agxkmd/core/agx_render*.{c,h}.
      Language: GENPACK.md.  Status (mandatory on every field): P = proven (a registers / render_state DB row of confidence P, a reference statement, an ANSWER of the RE
      session, or a named one-change scene pair; the source is in evidence="..."), H = marked inference, U = unknown (unk_*) or zero in every captured scene (zero_*).
      rs:<text> = render_state row, reg 0x.. = registers row (tools/gpudb/data/registers.tsv, confidence in brackets), Qn = answer block of the open-questions list.

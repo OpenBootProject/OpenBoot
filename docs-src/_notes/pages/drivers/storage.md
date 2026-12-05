@@ -15,7 +15,7 @@ The internal disk sits behind a storage coprocessor, not behind a standard
 NVMe controller. OpenBoot offers the guest two ways to reach it, and the code
 for both is in the tree.
 
-### Windows: `win/obans`
+### Windows: `win/storage/obans`
 
 `obans.sys` is a boot-start Storport miniport (`StartType` 0, load order
 group "SCSI miniport", class `SCSIAdapter`). The package binds to

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
 /* openboot/src/dbg/dbg_obhid_inj.c: pure obhid page writer, sink routing and touch-inject grammar (see dbg_obhid_inj.h).
- * Ring layout PROVEN by win/obhid/core/obhid_dbg_page.h (_Static_assert on every offset) and docs/obhid-debug.md section 3:
+ * Ring layout PROVEN by win/input/obhid/core/obhid_dbg_page.h (_Static_assert on every offset) and docs/obhid-debug.md section 3:
  * key ring ev_head 0x080 / ev_tail 0x100 / ev[256] at 0x400 (4-byte slots), touch ring tev_head 0x800 / tev_tail 0x880 /
  * tev[128] at 0xC00 (8-byte slots); indices only grow, slot = index mod size; writer order: slots, dmb, head. */
 #include "dbg_obhid_inj.h"

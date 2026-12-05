@@ -28,6 +28,8 @@ class FakeCont:
 
     def __init__(self, boot="disk3s1", booted=VG_MAC, stub_uuids=NEW_VOLS, fail_group_delete=False, stub_present=True):
         self.log = []
+        self.mounts = {}          # device -> mount point (a directory of the test)
+        self.mountable = {}       # device -> mount point `diskutil mount readOnly` yields
         self.boot = boot
         self.booted = booted
         self.fail = fail_group_delete
@@ -57,7 +59,21 @@ class FakeCont:
             return ok(plistlib.dumps({"DiskUUID": GAP_GUIDS[argv[3]]}))
         if argv[:3] == ["diskutil", "info", "-plist"]:
             v = next((v for v in self.vols if v[0] == argv[3]), None)
-            return ok(plistlib.dumps({"APFSVolumeGroupID": v[3]})) if v else bad
+            d = {"APFSVolumeGroupID": v[3]} if v else None
+            if d is not None and argv[3] in self.mounts:
+                d["MountPoint"] = self.mounts[argv[3]]
+            return ok(plistlib.dumps(d)) if v else bad
+        if argv[:3] == ["diskutil", "mount", "readOnly"]:
+            if argv[3] not in self.mountable:
+                return bad
+            self.mounts[argv[3]] = self.mountable[argv[3]]
+            return ok()
+        if argv[:2] == ["diskutil", "unmount"]:
+            self.mounts.pop(argv[2], None)
+            return ok()
+        if argv[:4] == ["diskutil", "apfs", "deleteVolume", argv[3] if len(argv) > 3 else ""] and len(argv) == 4:
+            self.vols = [v for v in self.vols if v[0] != argv[3]]
+            return ok()
         if argv[:2] == ["bless", "--getBoot"]:
             return ok(("/dev/%s\n" % self.boot).encode() if self.boot else b"")
         if argv[:4] == ["diskutil", "apfs", "deleteVolumeGroup", argv[3] if len(argv) > 3 else ""] and len(argv) == 4:
@@ -68,7 +84,7 @@ class FakeCont:
         raise AssertionError("unexpected command %r" % (argv,))
 
     def destructive(self):
-        return [c for c in self.log if c[:3] == ("diskutil", "apfs", "deleteVolumeGroup") or any(c[:len(f)] == f for f in FORBIDDEN)
+        return [c for c in self.log if c[:3] == ("diskutil", "apfs", "deleteVolumeGroup") or c[:3] == ("diskutil", "apfs", "deleteVolume") or any(c[:len(f)] == f for f in FORBIDDEN)
                 or c[0] in ("gpt", "sgdisk") or c[:2] == ("diskutil", "partitionDisk")]
 
 
@@ -77,6 +93,15 @@ def rec(**kw):
          "adopted": {"from_vgid": VG_LEG}, "nvram_set": {}}
     d.update(kw)
     return d
+
+
+def kit_state(td, lines):
+    """A stub System volume mount point holding OpenBoot/1tr/state.txt with `lines`."""
+    d = os.path.join(td, "stubsys", "OpenBoot", "1tr")
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, "state.txt"), "w") as f:
+        f.write("".join(ln + "\n" for ln in lines))
+    return os.path.join(td, "stubsys")
 
 
 def go(sysm, inst, answers=("remove",), **kw):
@@ -234,6 +259,153 @@ class TestContainerRemove(unittest.TestCase):
                     for c in s.log:
                         self.assertFalse(any(c[:len(f)] == f for f in FORBIDDEN), c)
                         self.assertNotIn(c[0], ("gpt", "sgdisk", "rm", "nvram"))
+
+
+class TestFilledGroupNeedsUndo(unittest.TestCase):                       # M5
+    def setUp(self):
+        import tempfile
+        self.td = tempfile.TemporaryDirectory()
+        self.addCleanup(self.td.cleanup)
+        self.st = os.path.join(self.td.name, "state.json")
+
+    def kit_recorded(self):
+        import state
+        state.save(self.st, {"kit_written": True})
+
+    def test_refuses_a_filled_group_until_the_undo_ran(self):
+        self.kit_recorded()
+        s = FakeCont()
+        s.mounts["disk3s10"] = kit_state(self.td.name, ["fill.start=x", "fill=ok", "fill.check=ok"])
+        rc, out = go(s, rec(), stub_only=False, predict=None, other={"mount": "/", "dev": "disk3s1"}, state_path=self.st)
+        self.assertEqual(rc, 3, out)
+        self.assertEqual(s.destructive(), [])
+        self.assertTrue(any("1TR undo has not been run" in o for o in out), out)
+        self.assertTrue(any('ob1tr.sh" --undo' in o for o in out), out)
+
+    def test_allows_it_after_undo_ok(self):
+        self.kit_recorded()
+        s = FakeCont()
+        s.mounts["disk3s10"] = kit_state(self.td.name, ["fill.start=x", "fill=ok", "undo=ok"])
+        rc, out = go(s, rec(), state_path=self.st)
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(s.destructive(), [("diskutil", "apfs", "deleteVolumeGroup", VG_NEW)])
+
+    def test_a_refill_after_an_undo_needs_a_new_undo(self):
+        self.kit_recorded()
+        s = FakeCont()
+        s.mounts["disk3s10"] = kit_state(self.td.name, ["fill=ok", "undo=ok", "fill.start=y"])
+        rc, out = go(s, rec(), state_path=self.st)
+        self.assertEqual(rc, 3, out)
+        self.assertEqual(s.destructive(), [])
+
+    def test_kit_written_and_unreadable_state_refuses(self):
+        self.kit_recorded()
+        s = FakeCont()                                   # System volume not mounted and not mountable
+        rc, out = go(s, rec(), state_path=self.st)
+        self.assertEqual(rc, 3, out)
+        self.assertEqual(s.destructive(), [])
+        self.assertTrue(any("cannot be read" in o for o in out), out)
+
+    def test_kit_written_never_filled_is_removable(self):
+        self.kit_recorded()
+        s = FakeCont()
+        s.mounts["disk3s10"] = os.path.join(self.td.name, "empty")
+        os.makedirs(s.mounts["disk3s10"])
+        rc, out = go(s, rec(), state_path=self.st)
+        self.assertEqual(rc, 0, out)
+
+    def test_a_read_only_mount_is_made_for_the_read_and_undone(self):
+        self.kit_recorded()
+        s = FakeCont()
+        s.mountable["disk3s10"] = kit_state(self.td.name, ["fill=ok", "undo=ok"])
+        rc, out = go(s, rec(), state_path=self.st)
+        self.assertEqual(rc, 0, out)
+        self.assertIn(("diskutil", "mount", "readOnly", "disk3s10"), s.log)
+        self.assertIn(("diskutil", "unmount", "disk3s10"), s.log)
+
+    def test_no_kit_no_probe_no_mount(self):
+        s = FakeCont()
+        rc, out = go(s, rec(), state_path=self.st)
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn(("diskutil", "mount", "readOnly", "disk3s10"), s.log)
+
+    def test_leftover_preboot_dir_is_reported_with_the_exact_command(self):
+        s = FakeCont()
+        left = os.path.join(self.td.name, "Preboot")
+        os.makedirs(os.path.join(left, VG_NEW))
+        old = remove.PREBOOT_MOUNT
+        remove.PREBOOT_MOUNT = left
+        self.addCleanup(setattr, remove, "PREBOOT_MOUNT", old)
+        rc, out = go(s, rec(), state_path=self.st)
+        self.assertEqual(rc, 0, out)
+        self.assertTrue(any("survives" in o and "rm -rf" in o and VG_NEW in o for o in out), out)
+
+
+class TestHalfMadeGroup(unittest.TestCase):                              # M6
+    def half(self, **kw):
+        d = {"install_id": "i1", "placement": "container", "container_ref": "disk3", "partial": True,
+             "stub_volume_uuids": [NEW_VOLS[0]], "pending_volume": "OpenBoot", "adopted": {"from_vgid": VG_LEG}}
+        d.update(kw)
+        return d
+
+    def lone_data(self):
+        s = FakeCont()
+        s.vols = [v for v in s.vols if v[0] != "disk3s10"]          # only D was created
+        return s
+
+    def test_a_half_made_record_is_actionable_and_deletes_only_recorded_volumes(self):
+        s = self.lone_data()
+        rc, out = go(s, self.half())
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(s.destructive(), [("diskutil", "apfs", "deleteVolume", "disk3s9")])
+        self.assertEqual({v[0] for v in s.vols}, {"disk3s1", "disk3s2", "disk3s3", "disk3s4", "disk3s7", "disk3s8"})
+
+    def test_both_volumes_made_but_no_vgid_yet(self):
+        s = FakeCont()
+        rc, out = go(s, self.half(stub_volume_uuids=list(NEW_VOLS)))
+        self.assertEqual(rc, 0, out)
+        self.assertEqual([c[3] for c in s.destructive()], ["disk3s10", "disk3s9"])        # System first
+
+    def test_a_recorded_uuid_that_sits_in_another_group_is_refused(self):
+        s = FakeCont()
+        rc, out = go(s, self.half(stub_volume_uuids=[U(7)]))      # U(7) not present: nothing to remove
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(s.destructive(), [])
+        s = FakeCont()
+        rc, out = go(s, self.half(stub_volume_uuids=[U(3)]))      # U(3) is the legacy Data volume
+        self.assertEqual(rc, 3, out)
+        self.assertEqual(s.destructive(), [])
+        s = FakeCont()
+        rc, out = go(s, self.half(stub_volume_uuids=[U(1)]))      # U(1) is Macintosh HD (the running group)
+        self.assertEqual(rc, 3, out)
+        self.assertEqual(s.destructive(), [])
+
+    def test_an_unrecorded_extra_volume_in_the_group_is_refused(self):
+        s = FakeCont()
+        rc, out = go(s, self.half(stub_volume_uuids=[NEW_VOLS[0]]))   # S of the group exists but is not recorded
+        self.assertEqual(rc, 3, out)
+        self.assertEqual(s.destructive(), [])
+
+    def test_nothing_recorded_but_a_volume_of_that_name_exists_is_never_deleted_by_name(self):
+        s = self.lone_data()
+        s.vols.append(("disk3s11", "OpenBoot", ["System"], VG_NEW, U(30)))
+        rc, out = go(s, self.half(stub_volume_uuids=[]))
+        self.assertEqual(rc, 2, out)
+        self.assertEqual(s.destructive(), [])
+        self.assertTrue(any("NOT touched" in o for o in out), out)
+
+    def test_boot_volume_in_the_stub_is_a_stop(self):
+        s = self.lone_data()
+        s.boot = "disk3s9"
+        rc, out = go(s, self.half())
+        self.assertEqual(rc, 3, out)
+        self.assertEqual(s.destructive(), [])
+
+    def test_a_partial_flag_cannot_smuggle_a_vgid_record_past_the_full_checks(self):
+        s = FakeCont()
+        rc, out = go(s, rec(partial=True, stub_volume_uuids=[NEW_VOLS[0]]))
+        self.assertEqual(rc, 3, out)
+        self.assertEqual(s.destructive(), [])
 
 
 if __name__ == "__main__":

@@ -84,7 +84,7 @@ void el2_obhid_claim_regs(struct input_status *s, u64 now_ticks, u64 tick_hz, u6
 
 /*
  * The debug test-input registration (EL2_HVC_FID_OBHID_TEST, docs/obhid-debug.md section 2; P:T16). A debug obhid.sys registers its
- * shared page (struct obhid_dbg_page of win/obhid/core/obhid_dbg_page.h) so that the debug core's `monitor input inject` writes there.
+ * shared page (struct obhid_dbg_page of win/input/obhid/core/obhid_dbg_page.h) so that the debug core's `monitor input inject` writes there.
  *   x1 = 0: unregister (obhid_test = 0), 0, whatever x2, x3 and the session are (also when nothing was registered, or mb is NULL).
  *   no debug core up (dbg_mbox_core_up) or host_attached 0: OBHID_TEST_NOT_ATTACHED, nothing changed.
  *   x1 not 4096-aligned, x2 != 4096, x3 != OBHID_DBG_VERSION (2), the page not inside [EL2_S2_DRAM_BASE, EL2_S2_DRAM_END) on both ends,

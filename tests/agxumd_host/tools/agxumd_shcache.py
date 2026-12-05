@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
-"""Offline tool of the agxumd shader cache (win/agxumd/agxumd_gen.h, file format AGXSHC01).
+"""Offline tool of the agxumd shader cache (win/gpu/agxumd/agxumd_gen.h, file format AGXSHC01).
 
   agxumd_shcache.py key FILE                    print the cache key of the bytes of FILE: FNV-1a 64, 16 hex digits (same as agx_shader_key)
   agxumd_shcache.py build OUT [--vs SRC=REC]... [--ps SRC=REC]...

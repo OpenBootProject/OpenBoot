@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
-/* SCO core of win/obbt/core: HCI SCO packet framing, the 0x2C/0x2D/0x05 passive tracking, the eight-entry
+/* SCO core of win/network/obbt-n1/core: HCI SCO packet framing, the 0x2C/0x2D/0x05 passive tracking, the eight-entry
  * software FIFOs and the direct-interface query rules (v1.1.0, the HFP mic/speaker path for obbtaud). */
 #include <string.h>
 #include "dbg_test.h"

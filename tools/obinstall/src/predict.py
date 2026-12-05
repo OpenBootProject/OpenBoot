@@ -55,12 +55,15 @@ def verdict_for(slot: dict, gpt: gptread.Gpt) -> str:
     return r
 
 
-def run(post_gpt: gptread.Gpt, slots: List[tuple], phase: str = "before-write") -> List[Verdict]:
+STRICT = ("window",)  # container placement: nothing may change in the table, so even `apple-entries` refuses
+
+
+def run(post_gpt: gptread.Gpt, slots: List[tuple], phase: str = "before-write", allowed=ALLOWED) -> List[Verdict]:
     """slots: [(install name, slot dict)] for every existing install and the new one. Raises PredictRefused."""
     out = []
     for name, slot in slots:
         v = verdict_for(slot, post_gpt)
-        out.append(Verdict(name, v, v in ALLOWED))
+        out.append(Verdict(name, v, v in allowed))
     if not all(v.allowed for v in out):
         raise PredictRefused(out, phase)
     return out
@@ -89,9 +92,9 @@ class PredictChanged(Exception):
     pass
 
 
-def recheck(pre: List[Verdict], real_gpt: gptread.Gpt, slots: List[tuple]) -> List[Verdict]:
+def recheck(pre: List[Verdict], real_gpt: gptread.Gpt, slots: List[tuple], allowed=ALLOWED) -> List[Verdict]:
     """After writing: the same gate on the real re-read table; a different result stops the run (caller prints the rollback)."""
-    post = run(real_gpt, slots, "after-write")
+    post = run(real_gpt, slots, "after-write", allowed)
     if [(v.install, v.verdict) for v in pre] != [(v.install, v.verdict) for v in post]:
         raise PredictChanged("verdicts after the write differ from the prediction: %s -> %s; roll back with "
                              "`obinstall remove --stub-only`" % ([v.verdict for v in pre], [v.verdict for v in post]))

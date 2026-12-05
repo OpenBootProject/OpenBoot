@@ -4,13 +4,13 @@
 """The Python + black box path as the REFERENCE build target of the native path (item 4 of the native task): builds the five shaders m2_vs, m2_ps, vs_cbuffer, ps_textured, cs_small with the old drivers
 (frag/dxil_vs.py, frag/dxil_ps.py, frag/compile.py pieces, asm/kernelbytes.py) into REFDIR as X.code.bin / X.rec.bin, then runs agx3cc on the same inputs and compares byte for byte.
     AGX3C_BIN=<agx3c> DXILFE=<dxilfe> DXILFE_BE=<dxilfe-be> python3 tools/agx3c/native/ref_all.py REFDIR NATIVEDIR AGX3CC
-Inputs: M2_DIR (win/agxumd/m2 of a development stream), SHADERS (tools/dxilfe/shaders of a development stream)."""
+Inputs: M2_DIR (win/gpu/agxumd/m2 of a development stream), SHADERS (tools/dxilfe/shaders of a development stream)."""
 import os, re, shutil, subprocess, sys, tempfile
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..')))
 from tools.agx3c.asm import blackbox as BB, kernelbytes as observation  # noqa
 from tools.agx3c.frag import compile as C, captures as CAP, dxil_ps, dxil_vs, record as REC, snap as SNAP, tmpl as T  # noqa
 
-M2 = os.environ.get('M2_DIR', './scratch/agxumd-m2-wt/win/agxumd/m2')
+M2 = os.environ.get('M2_DIR', './scratch/agxumd-m2-wt/win/gpu/agxumd/m2')
 SH = os.environ.get('SHADERS', './scratch/dxil-fe-wt/tools/dxilfe/shaders')
 DXILFE = os.environ.get('DXILFE', './scratch/dxil-fe-wt/build/dxilfe')
 DXILFE_BE = os.environ.get('DXILFE_BE', './scratch/dxil-fe-wt/build/dxilfe-be')

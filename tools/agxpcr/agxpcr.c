@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Sasha Kot
 /* agxpcr: host decoder of agxkmd's persistent crumb ring (C:\Windows\Temp\agxkmd-crumbs.bin, the raw ring the driver's ticker / named flushes write; format core/agx_pcr.h).
  * The .txt next to it is the same text, but only as of the last named flush; the .bin is also written by the ticker every ~300 ms, so after a hang it is the newer one.
- * Build: cc -O1 -I win/agxkmd/core -o agxpcr tools/agxpcr/agxpcr.c win/agxkmd/core/agx_pcr.c
+ * Build: cc -O1 -I win/gpu/agxkmd/core -o agxpcr tools/agxpcr/agxpcr.c win/gpu/agxkmd/core/agx_pcr.c
  * Use:   agxpcr crumbs.bin [from_seq]    -> a header line (valid, next / oldest seq, instance), then one line per record: seq, instance, seconds since that instance's DriverEntry, text */
 #include <stdint.h>
 #include <stdio.h>

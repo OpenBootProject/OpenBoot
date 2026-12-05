@@ -60,9 +60,9 @@ else
     say "Only the committed HEAD of each tree is built (git archive); changes in a working tree are not part of the proof."
     build old "$old_tree" "$old_flags" || { say "build of the old tree failed (log: $out.old-build.log)"; finish 1 "FAIL build-old"; }
     build new "$new_tree" "$new_flags" || { say "build of the new tree failed (log: $out.new-build.log)"; finish 1 "FAIL build-new"; }
-    # the write-class sources of src and src/dbg (dbg_pmp_m5b.c lives in src/dbg)
-    srcs=$( (cd "$scratch/old/openboot/src" && ls && cd dbg 2> /dev/null && ls | sed 's|^|dbg/|';
-             cd "$scratch/new/openboot/src" && ls && cd dbg 2> /dev/null && ls | sed 's|^|dbg/|') 2> /dev/null | grep -E "$wclass" | sort -u)
+    # the write-class sources below openboot/src, recursively (dbg_pmp_m5b.c lives in src/dbg, SoC code may live in src/soc/<soc>)
+    srcs=$( (for t in old new; do (cd "$scratch/$t/openboot/src" 2> /dev/null && find . -type f | sed 's,^\./,,'); done) |
+            while read -r f; do [[ ${f##*/} =~ $wclass ]] && echo "$f"; done | sort -u)
     sdiff=""
     for f in $srcs; do
         sdiff+=$(diff -u --label "old/openboot/src/$f" --label "new/openboot/src/$f" "$scratch/old/openboot/src/$f" "$scratch/new/openboot/src/$f" 2>&1)$'\n'
@@ -78,8 +78,27 @@ else
 fi
 
 list() { (cd "$1" && find . -name '*.o' | sed 's,^\./,,' | sort); }
-list "$odir_old" > "$scratch/old.list"
-list "$odir_new" > "$scratch/new.list"
+list "$odir_old" > "$scratch/old.all"
+list "$odir_new" > "$scratch/new.all"
+# write-class objects are matched by unique basename (a moved object keeps its name), all others by build-relative path
+declare -A wold wnew
+dups=""
+split() { # split <side> <map name>: non-write-class paths to <side>.list, write-class paths into the map; duplicate basenames are collected
+    local side=$1 f b
+    local -n map=$2
+    : > "$scratch/$side.list"
+    while read -r f; do
+        b=${f##*/}
+        if [[ $b =~ $wclass ]]; then
+            if [ -n "${map[$b]:-}" ]; then dups+="$f "; else map[$b]=$f; fi
+        else
+            echo "$f" >> "$scratch/$side.list"
+        fi
+    done < "$scratch/$side.all"
+}
+split old wold
+split new wnew
+[ -z "$dups" ] || finish 1 "FAIL duplicate-basename $(sed 's/ $//' <<< "$dups")"
 same=() differ=() only_new=() only_old=()
 while read -r f; do
     a=$(sum "$odir_old/$f") b=$(sum "$odir_new/$f")
@@ -87,6 +106,15 @@ while read -r f; do
 done < <(comm -12 "$scratch/old.list" "$scratch/new.list")
 while read -r f; do only_new+=("$f"); done < <(comm -13 "$scratch/old.list" "$scratch/new.list")
 while read -r f; do only_old+=("$f"); done < <(comm -23 "$scratch/old.list" "$scratch/new.list")
+for b in $(printf '%s\n' "${!wold[@]}" "${!wnew[@]}" | sort -u); do
+    po=${wold[$b]:-} pn=${wnew[$b]:-}
+    if [ -z "$po" ]; then only_new+=("$pn")
+    elif [ -z "$pn" ]; then only_old+=("$po")
+    else
+        a=$(sum "$odir_old/$po") c=$(sum "$odir_new/$pn")
+        if [ -n "$a" ] && [ "$a" = "$c" ]; then same+=("$pn"); else differ+=("$pn"); fi
+    fi
+done
 
 wc_of() { for f in "$@"; do b=${f##*/}; [[ $b =~ $wclass ]] && echo "$f"; done; }
 w_same=$(wc_of "${same[@]}")

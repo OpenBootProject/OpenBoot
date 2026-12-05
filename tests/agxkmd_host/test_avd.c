@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
-/* agxkmd node 1 = AVD (AVD-WDDM.md B1): the pure half (win/agxkmd/avd/agx_avd.c): platform record (_DSM 4, _CRS), firmware gate, power state machine,
- * node-1 queue / fences / preemption / reset, job ABI, escape envelope, digests. The moved avdkmd core has its own suite (win/agxkmd/avd/test, `make avdcore`). */
+/* agxkmd node 1 = AVD (AVD-WDDM.md B1): the pure half (win/gpu/agxkmd/avd/agx_avd.c): platform record (_DSM 4, _CRS), firmware gate, power state machine,
+ * node-1 queue / fences / preemption / reset, job ABI, escape envelope, digests. The moved avdkmd core has its own suite (win/gpu/agxkmd/avd/test, `make avdcore`). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "agx_test.h"
-#include "../../win/agxkmd/avd/agx_avd.h"
+#include "../../win/gpu/agxkmd/avd/agx_avd.h"
 
 static void put32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24); }
 static void put64(uint8_t *p, uint64_t v) { put32(p, (uint32_t)v); put32(p + 4, (uint32_t)(v >> 32)); }
@@ -519,8 +519,8 @@ TEST(wavd_free_req_under_lock_text)
     free(g);
 }
 
-/* ---- B1 part 2: the dart-avd0 mirror (win/agxkmd/avd/agx_avd_mirror.c, agx_avd_vmfind.c) ---- */
-#include "../../win/agxkmd/avd/agx_avd_mirror.h"
+/* ---- B1 part 2: the dart-avd0 mirror (win/gpu/agxkmd/avd/agx_avd_mirror.c, agx_avd_vmfind.c) ---- */
+#include "../../win/gpu/agxkmd/avd/agx_avd_mirror.h"
 #include "agx_m2.h"
 
 struct mt_mem { uint64_t next_pa; unsigned live, allocs, fail_after; };

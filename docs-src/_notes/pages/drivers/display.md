@@ -14,7 +14,7 @@ results are on the page of each generation; the table at the end links them.
 - **Firmware framebuffer.** The UEFI firmware offers a graphics output
   protocol to the boot manager and the Windows loader. How the pixels reach the
   panel is generation specific and is described on the generation pages.
-- **Windows display-only miniport.** `agxdod` (`win/agxkmd/dod`), bound to the
+- **Windows display-only miniport.** `agxdod` (`win/gpu/agxkmd/dod`), bound to the
   ACPI node `ACPI\OBD0001`, takes over the firmware framebuffer and presents by
   CPU copies. It never touches the display coprocessor. It is built together
   with the other GPU drivers; see [GPU](gpu.md).

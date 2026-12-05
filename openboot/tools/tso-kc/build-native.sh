@@ -144,6 +144,9 @@ RUST_SHA=$(sha256sum build/librust.a | cut -d' ' -f1)
 echo "librust.a rebuilt from sources: sha256 $RUST_SHA"
 grep -q . "$KC_BUILD/librust-build.log" || { echo "FAIL: empty librust build log"; exit 1; }
 
+# the FD must have been built with the handoff records this tree's EL2 sends (a stale FD refuses the whole handoff: G4b review F1, 2026-12-05)
+python3 -I "$OB/../uefi/OpenBootPkg/Tools/handoff_abi.py" check --fd "$OB_FD" || { echo "FAIL: OB_FD handoff ABI"; exit 1; }
+
 step "5/12 raw production images through the gated Makefile path (OB_FD=$OB_FD)"
 # all: openboot.macho + openboot.bin (image layout / EL2 XN / no-gadget /
 # native-dark gate the raw link); openboot-full.bin: obpack pack+verify with

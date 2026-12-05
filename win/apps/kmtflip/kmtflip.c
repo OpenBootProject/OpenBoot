@@ -24,7 +24,7 @@
  * 2 when a setup step failed, 3 when presents failed, 1 on usage. Ctrl-C ends the flip loop early; the teardown (release ownership, destroy) always runs.
  *
  * Exclusive ownership of a VidPN source is for a process of the session that owns the console (dxgkrnl refuses other sessions); run it from the console user's session (an interactive
- * scheduled task), not from the ssh session. The allocation private data is agx_alloc_priv (win/agxumd/agx_submit_abi.h) exactly as the KMD builds it for the CDD's shared primary
+ * scheduled task), not from the ssh session. The allocation private data is agx_alloc_priv (win/gpu/agxumd/agx_submit_abi.h) exactly as the KMD builds it for the CDD's shared primary
  * (agx_wdisp_standard_alloc): kind TARGET, layout LINEAR, pitch w x 4, BGRA8, CPU_VISIBLE | PRIMARY. Plain C, ARM64 (and x64 for a compile check), system libraries only. */
 #define WIN32_NO_STATUS
 #include <windows.h>

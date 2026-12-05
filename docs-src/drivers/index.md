@@ -30,13 +30,13 @@ each generation, reached from [Supported hardware](../hardware/index.md).
 
 | Page | Hardware | Code |
 |---|---|---|
-| [Input](input.md) | built-in keyboard and trackpad | `win/obhid` |
-| [Storage](storage.md) | internal NVMe disk | `win/obans`, UEFI drivers under `uefi/OpenBootPkg/Drivers` |
-| [USB-C](usb-c.md) | USB-C port glue | `win/obusbc` |
-| [Wi-Fi](wifi.md) | built-in wireless function | `win/obwlan` |
-| [Bluetooth](bluetooth.md) | built-in Bluetooth function | `win/obbt` |
-| [GPU](gpu.md) | Apple GPU | `win/agxkmd`, `win/agxumd` |
-| [Display](display.md) | panel output | firmware framebuffer, `win/agxkmd/dod` |
+| [Input](input.md) | built-in keyboard and trackpad | `win/input/obhid` |
+| [Storage](storage.md) | internal NVMe disk | `win/storage/obans`, UEFI drivers under `uefi/OpenBootPkg/Drivers` |
+| [USB-C](usb-c.md) | USB-C port glue | `win/usb/obusbc` |
+| [Wi-Fi](wifi.md) | built-in wireless function | `win/network/obwlan-n1` |
+| [Bluetooth](bluetooth.md) | built-in Bluetooth function | `win/network/obbt-n1` |
+| [GPU](gpu.md) | Apple GPU | `win/gpu/agxkmd`, `win/gpu/agxumd` |
+| [Display](display.md) | panel output | firmware framebuffer, `win/gpu/agxkmd/dod` |
 | [Secure Boot](secure-boot.md) | firmware trust set | `uefi/OpenBootPkg/Drivers/OpenBootSecureBootDxe` |
 
 USB4 and Thunderbolt: not working; no support is built, so there is no switch to turn on.

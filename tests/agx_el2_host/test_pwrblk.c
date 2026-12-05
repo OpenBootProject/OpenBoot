@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
-/* Host tests of the power block fill (win/agxkmd/core/agx_pwrblk.h): the soft single-precision helpers against the host FPU, and the bytes
+/* Host tests of the power block fill (win/gpu/agxkmd/core/agx_pwrblk.h): the soft single-precision helpers against the host FPU, and the bytes
  * the fill writes for the M5 Pro inputs (gpu-num-perf-states 13, gpu-perf-base-pstate 1, gpu-pwr-sample-period-aic-clks 0x30d40). */
 #include <stdint.h>
 #include <string.h>

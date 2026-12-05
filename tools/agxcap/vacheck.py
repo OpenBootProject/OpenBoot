@@ -6,7 +6,7 @@ gen_replay knows plus 32-bit code immediates, must point into a staged extent, a
 moved segment must name the same byte at its new VA after the relocation.
 
 Forms (gen_replay.scan_sites / extract_render):
-  strong (an unstaged target refuses the build): the user block's address words (AGX_USER_ADDR_WORD_TABLE of win/agxumd/agx_user_block.h, the words the KMD checks),
+  strong (an unstaged target refuses the build): the user block's address words (AGX_USER_ADDR_WORD_TABLE of win/gpu/agxumd/agx_user_block.h, the words the KMD checks),
   ESL pairs outside code heaps, shdr and jmp instructions in data segments, vdm6 words in low segments (a 0x4000002e launch at any 4-aligned offset), and the
   PPP FS blocks of low segments (gen_replay.ppf_sites: ppf6 = the fragment ESL program field (VA - 2^40) >> 6, cfb = cf_bindings - 2^40; round 14 D1).
   weak (an unstaged target is listed only): the other user-block q64 words that look like a VA (REC_NONPTR skipped), segment q64 in [2^32, 2^41) outside code
@@ -28,7 +28,7 @@ import gen_replay as G
 import extract_render as X
 
 STRONG = ('rec-addr', 'esl', 'shdr', 'jmp', 'vdm6', 'ppf6', 'cfb')
-_UB = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'win', 'agxumd', 'agx_user_block.h')
+_UB = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'win', 'gpu', 'agxumd', 'agx_user_block.h')
 
 
 def user_addr_words():

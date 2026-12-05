@@ -20,7 +20,7 @@ from fakes import (BASE_PARTS, GB, MAC, VG_LEG, VG_MAC, VG_MAC2, VG_OB, Runner, 
 
 DEVICE = {"device": {"chip_ids": [0x6050], "board_ids": [0x0C]}}
 SI = sysinfo.SysInfo("Mac17,8", 0x6050, 0x0C, "27.0", "", "user", True, False, VG_MAC)
-BPUT_OB = "Paired: yes\ncoih: 12ab\nSecurity Mode: Permissive\n"
+BPUT_OB = "Paired: yes\ncoih: 12ab34cd56ef\nSecurity Mode: Permissive\n"
 BPUT_MAC = "Paired: yes\nSecurity Mode: Full\n"
 
 

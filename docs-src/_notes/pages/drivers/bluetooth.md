@@ -12,7 +12,7 @@ links them.
 
 ## What the driver is
 
-`win/obbt` is a KMDF bus driver for the Bluetooth function of the built-in
+`win/network/obbt-n1` is a KMDF bus driver for the Bluetooth function of the built-in
 wireless module, bound by the PCI id of that function (given on the generation pages). It
 does not implement a Bluetooth stack. It carries HCI packets between Windows
 and the module and creates one static child device with a hardware ID of its

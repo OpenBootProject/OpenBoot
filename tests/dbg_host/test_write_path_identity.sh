@@ -9,6 +9,9 @@
 #   a changed byte in dbg_pmp_m5b.o              -> FAIL dbg/dbg_pmp_m5b.o
 #   a changed byte in dbg_pmp_m5c.o              -> FAIL dbg/dbg_pmp_m5c.o
 #   dbg/dbg_core.o differs (not write class)     -> PASS, listed as "differing, not write class"
+#   dbg_pmp_m5b.o moved to dbg/soc/t6050/, same bytes   -> PASS
+#   the same with one changed byte                      -> FAIL dbg/soc/t6050/dbg_pmp_m5b.o
+#   two write-class objects with one basename in a tree -> FAIL duplicate-basename
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 script=$here/../../tools/install/write-path-identity.sh
@@ -80,5 +83,25 @@ run nonwrite
 [ "$rc" = 0 ] || fail "non-write difference exit $rc"
 [ "$last" = "write-path-identity: PASS 5 identical" ] || fail "non-write difference: last line '$last'"
 grep -q '^differing, not write class: dbg/dbg_core.o$' "$tmp/nonwrite" || fail "non-write difference is not listed"
+
+fresh
+mkdir -p "$tmp/new/dbg/soc/t6050"
+mv "$tmp/new/dbg/dbg_pmp_m5b.o" "$tmp/new/dbg/soc/t6050/dbg_pmp_m5b.o"
+run moved
+[ "$rc" = 0 ] || fail "moved dbg_pmp_m5b.o exit $rc"
+[ "$last" = "write-path-identity: PASS 5 identical" ] || fail "moved dbg_pmp_m5b.o: last line '$last'"
+
+fresh
+obj "$tmp/new" dbg/soc/t6050/dbg_pmp_m5b.o 9
+rm "$tmp/new/dbg/dbg_pmp_m5b.o"
+run movedchanged
+[ "$rc" = 1 ] || fail "moved and changed dbg_pmp_m5b.o exit $rc"
+[ "$last" = "write-path-identity: FAIL dbg/soc/t6050/dbg_pmp_m5b.o" ] || fail "moved and changed: last line '$last'"
+
+fresh
+obj "$tmp/new" dbg/soc/t6050/dbg_pmp_m5b.o 5
+run dupname
+[ "$rc" = 1 ] || fail "duplicate basename exit $rc"
+case $last in "write-path-identity: FAIL duplicate-basename "*) ;; *) fail "duplicate basename: last line '$last'" ;; esac
 
 echo "test_write_path_identity: PASS"

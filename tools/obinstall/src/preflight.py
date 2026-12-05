@@ -74,6 +74,34 @@ def probe_pending_update(run):
     return parse_pending_update(r.stdout.decode("utf-8", "replace"))
 
 
+def staged_not_applied(preboot, vgid, running_build, nsih):
+    """True when the update `softwareupdate -l --no-scan` lists is only downloaded (staged), not applied; False when it is applied
+    or its state cannot be read (then the refusal stays).
+
+    `softwareupdate -l --no-scan` lists a downloaded Beta/update that is still sitting in Preboot/staging, so the listing alone
+    cannot tell "staged" from "pending install". The same rule as local_source.check_consistency decides: an update is applied
+    (pending reboot/install) when the active restore/ tree is not the running build or boot/active is not the policy's nsih.
+    A staged update leaves both untouched, so the stub can be built from the active tree and the staged one stays staged.
+    An unknown nsih is never a pass (the nsih check is what shows a prepared boot)."""
+    if not (preboot and vgid and running_build and nsih):
+        return False
+    import local_source
+    try:
+        local_source.check_consistency(preboot, vgid, running_build, nsih=nsih)
+    except (local_source.LocalSourceError, OSError):
+        return False
+    return True
+
+
+def settle_pending(facts, staged_only):
+    """A listed macOS update that is only staged is not pending: facts['pending_update'] becomes False and 'staged_update' True.
+    staged_only() -> bool (staged_not_applied with the running group's data); it is asked only when the listing says True."""
+    if facts.get("pending_update") is True and staged_only():
+        facts["pending_update"] = False
+        facts["staged_update"] = True
+    return facts
+
+
 def vkey(v):
     return tuple(int(x) for x in re.findall(r"\d+", v or "")) or (0,)
 
@@ -136,7 +164,20 @@ def run(si, device, facts, groups, opts=None, planner_check=None):
     if inst.get("min_sfr") and vkey(si.sfr or si.macos) < vkey(inst["min_sfr"]):
         refuse("sfr-too-old", "system firmware release %s is older than the required %s" % (si.sfr or si.macos, inst["min_sfr"]))
     # console user "root" (nobody logged in: login window, or ssh after a cold boot with FileVault) is never an admin session
-    if not facts.get("console_is_admin") or si.console_user in ("", "root", "nobody") or facts.get("invoker") != si.console_user:
+    lab = opts.get("lab_console_user")
+    if lab:
+        # LAB OVERRIDE (--lab-console-user NAME, owner-run sessions over ssh as root, where the console user is root or nobody).
+        # Safest minimal form: NAME must be a named local administrator (main checked `id -Gn NAME` and made it si.console_user,
+        # the account the stub records as its admin and bless uses), never root/nobody, and the invoker must be that user or plain
+        # root over ssh. The installer's commands keep running as the invoker, unchanged; nothing is elevated or impersonated.
+        if lab in ("", "root", "nobody") or not facts.get("console_is_admin") or si.console_user != lab \
+                or facts.get("invoker") not in (lab, "root"):
+            refuse("not-admin-console", "--lab-console-user %s needs an existing administrator account other than root, run by that "
+                   "user or by root" % lab)
+        else:
+            p.warnings.append("lab-console-user: the administrator account %s stands in for the console user (no one is logged in at "
+                              "the screen); a normal install never takes this path" % lab)
+    elif not facts.get("console_is_admin") or si.console_user in ("", "root", "nobody") or facts.get("invoker") != si.console_user:
         refuse("not-admin-console", "run this from an administrator account: " + LOGIN_HINT % (si.console_user or "nobody"))
     if not si.on_ac:
         refuse("on-battery", "connect the power adapter")
@@ -170,6 +211,8 @@ def run(si, device, facts, groups, opts=None, planner_check=None):
         refuse("pending-macos-update", "a macOS update is pending; finish or cancel it first")
     elif facts.get("pending_update") is None:
         p.warnings.append("could not check for a pending macOS update")
+    if facts.get("staged_update"):
+        p.warnings.append("staged-macos-update: a downloaded macOS update is staged, not applied; it stays staged and is not touched")
     if si.filevault:
         p.warnings.append("filevault-on: the recovery steps need the console user's password")
     if facts.get("tm_snapshots"):

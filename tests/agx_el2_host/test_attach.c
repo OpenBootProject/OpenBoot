@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
-/* Host tests of the persistent descriptor of `agxfw detach` / `agxfw attach` (win/agxkmd/core/agx_attach.c): the pure logic only (seal, check, checksum, version and layout refusal,
+/* Host tests of the persistent descriptor of `agxfw detach` / `agxfw attach` (win/gpu/agxkmd/core/agx_attach.c): the pure logic only (seal, check, checksum, version and layout refusal,
  * the kick-queue timestamp read-back). The capture / adopt round trip over the live structures is the hardware test. */
 #include <string.h>
 #include "agx_test.h"

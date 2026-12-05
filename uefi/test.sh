@@ -54,7 +54,7 @@ clang "${CFLAGS[@]}" -I"$ROOT/openboot/src" \
   "$ROOT/openboot/src/agx_ext.c" \
   "$ROOT/uefi/tests/test_handoff_bootesp.c" -o "$OUT/test_handoff_bootesp"
 "$OUT/test_handoff_bootesp"
-clang "${CFLAGS[@]}" -I"$ROOT/openboot/src" \
+clang "${CFLAGS[@]}" -DEDK2_HANDOFF_WLAN -I"$ROOT/openboot/src" \
   "$ROOT/uefi/OpenBootPkg/Library/OpenBootHandoffLib/HandoffValidate.c" \
   "$ROOT/uefi/OpenBootPkg/Library/OpenBootPMURtcLib/OpenBootPMURtcLib.c" \
   "$ROOT/openboot/src/edk2_handoff.c" \
@@ -120,12 +120,12 @@ clang "${CFLAGS[@]}" -UMDEPKG_NDEBUG -I"$EDK2/MdeModulePkg/Include" -I"$ROOT/uef
 ANS_OBJ="$OUT/ans_native"
 mkdir -p "$ANS_OBJ"
 clang -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -DDBG_HOST -DNVME_NO_WRITE=1 -DOBANS_NATIVE=1 -DNRIG_RAM_IDENTITY \
-  -I"$ROOT/win/obans/core" -I"$ROOT/openboot/src" -I"$ROOT/include" -I"$ROOT/tests/dbg_host" -I"$ROOT/tests/obans_host" \
+  -I"$ROOT/win/storage/obans/core" -I"$ROOT/openboot/src" -I"$ROOT/include" -I"$ROOT/tests/dbg_host" -I"$ROOT/tests/obans_host" \
   -c "$ROOT/tests/obans_host/nrig.c" -o "$ANS_OBJ/nrig.o"
 ANS_DXE="$ROOT/uefi/OpenBootPkg/Drivers/OpenBootAnsDxe"
 clang "${CFLAGS[@]}" -UMDEPKG_NDEBUG -Wno-unused-function -I"$EDK2/MdeModulePkg/Include" -I"$ROOT/uefi/tests" \
   -DDBG_HOST -DNVME_NO_WRITE=1 -DOBANS_NATIVE=1 -DNRIG_RAM_IDENTITY \
-  -I"$ROOT/win/obans/core" -I"$ROOT/openboot/src" -I"$ROOT/include" -I"$ROOT/tests/dbg_host" -I"$ROOT/tests/obans_host" \
+  -I"$ROOT/win/storage/obans/core" -I"$ROOT/openboot/src" -I"$ROOT/include" -I"$ROOT/tests/dbg_host" -I"$ROOT/tests/obans_host" \
   -include "$ROOT/uefi/tests/vans_window_pcd_stubs.h" \
   "$ROOT/uefi/OpenBootPkg/Library/OpenBootHandoffLib/HandoffValidate.c" \
   "$ANS_DXE/OpenBootAnsDxe.c" "$ANS_DXE"/Core*.c \

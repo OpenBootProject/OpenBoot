@@ -66,7 +66,7 @@ PLAN = os.environ.get('AGX_PRERAST_PLAN', './scratch/agx-gg6g2-build/tools/prera
 
 def plan(**kw):
     if not os.access(PLAN, os.X_OK):
-        pytest.skip('no prerast_plan (cc -Iwin/agxumd tests/agxumd_host/tools/prerast_plan.c win/agxumd/agxumd_prerast.c)')
+        pytest.skip('no prerast_plan (cc -Iwin/gpu/agxumd tests/agxumd_host/tools/prerast_plan.c win/gpu/agxumd/agxumd_prerast.c)')
     r = subprocess.run([PLAN] + ['%s=%d' % kv for kv in kw.items()], capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
     p = {'launch': []}

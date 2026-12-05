@@ -28,7 +28,7 @@ const struct agxpwr_word agxpwr_words[AGXPWR_NWORDS] = {
     {"ps_die_f04000", 0x2300f04000ULL},
 };
 
-/* Rows 0..17: win/agxkmd/core/agx_probe.c agx_probe_reads[] with the offsets of agx_regs.h (CHIP_INFO_0..5 0xd04000, 08, 10, 14, 18,
+/* Rows 0..17: win/gpu/agxkmd/core/agx_probe.c agx_probe_reads[] with the offsets of agx_regs.h (CHIP_INFO_0..5 0xd04000, 08, 10, 14, 18,
  * 1c; UAT 0xd08000, 04, 08, 14, 18, 2c; gfx-asc 0x2600000 + 0x44, 0x8000, 0x8114; RVBAR 0x2050000; fault 0xd8c0). Rows 18..21: the
  * A8-HWQ section of hw-queue.md (fault_addr with correction C-1; chip_info_04 / _0c of Q-A3; sgx_d14000 of Q-A2), last because
  * nothing in the local material says what sits at those words. */

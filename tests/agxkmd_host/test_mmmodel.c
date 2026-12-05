@@ -31,7 +31,7 @@ static char *slurp(const char *path)
     return buf;
 }
 
-#define W "../../win/agxkmd/wddm/"
+#define W "../../win/gpu/agxkmd/wddm/"
 
 TEST(model_0_is_physical_with_no_caps_1_is_the_uat_shaped_three_levels_2_is_two_levels_with_a_resizable_root_and_others_are_refused) {
     struct agx_mm_model m;
@@ -261,7 +261,7 @@ TEST(glue_update_page_table_goes_through_ptxlat_for_users_and_the_software_table
 TEST(tlbi_hook_uses_the_arm64_sys_intrinsic_with_aside1os_encoding_and_barriers_and_is_on_by_default_in_the_registry_defaults) {
     char *o = slurp(W "agx_os_wdm.c");
     char *a = slurp(W "agx_wddm_aux.c");
-    char *i = slurp("../../win/agxkmd/agxkmd.inf");
+    char *i = slurp("../../win/gpu/agxkmd/agxkmd.inf");
 
     CHECK(o && a && i);
     if (o && a && i) {
@@ -280,7 +280,7 @@ TEST(tlbi_hook_uses_the_arm64_sys_intrinsic_with_aside1os_encoding_and_barriers_
 
 TEST(logs_the_extended_buffer_keeps_pb_lines_out_of_the_80_record_page) {
     char *o = slurp(W "agx_os_wdm.c");
-    char *h = slurp("../../win/agxkmd/sys/agxsys_ioctl.h");
+    char *h = slurp("../../win/gpu/agxkmd/sys/agxsys_ioctl.h");
 
     CHECK(o && h);
     if (o && h) {

@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Sasha Kot
 """scanout2png.py: decode the file `agxlog -P FILE` writes (the primary the panel scans out, DisplayMode 3) to a PNG.
 
-File = struct agxsys_scanout_hdr (80 bytes, little endian, win/agxkmd/sys/agxsys_ioctl.h) + the raw frame (hdr.total bytes):
+File = struct agxsys_scanout_hdr (80 bytes, little endian, win/gpu/agxkmd/sys/agxsys_ioctl.h) + the raw frame (hdr.total bytes):
   linear      rows of hdr.pitch bytes (B G R X, or R G B A when hdr.format = 1)
   compressed  the data plane (hdr.data_bytes) followed by the tag plane (hdr.tag_bytes): the AGX framebuffer codec, decoded by agxfb.py (the same layout core/agx_fbc.c ports)
 The panel's alpha is X (ignored): the PNG is opaque. Exit 0 ok, 1 usage / bad file, 7 the file has no frame.

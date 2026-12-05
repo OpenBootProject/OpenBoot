@@ -10,7 +10,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..')))
-M2_DXIL = os.environ.get('M2_VS_DXIL', './scratch/agxumd-m2-wt/win/agxumd/m2/m2_vs.dxil')
+M2_DXIL = os.environ.get('M2_VS_DXIL', './scratch/agxumd-m2-wt/win/gpu/agxumd/m2/m2_vs.dxil')
 DXILFE = os.environ.get('DXILFE', './scratch/dxil-fe-wt/build/dxilfe')
 AGX3C = os.environ.get('AGX3C_BIN', '')
 

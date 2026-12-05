@@ -43,7 +43,7 @@ whose tool stamp differs is ignored. A normal `pytest` run therefore starts the 
 ## 3. Alignment of `end` (derived, not assumed)
 
 Listing headers say "the end instruction may need a 2-byte nop in front of it (4-byte alignment) once bytes exist". ISA reference 3.1: "every program ends with `end` on a 4-byte boundary (a 2-byte nop is inserted
-if needed)". Measured on the 223 hardware kernels of `win/agxkmd/core/agx_ktab_data.h` with OUR decoder (`tests/test_asm_align.py`): every instruction length is even; in **223 of 223** the `end` (4 bytes) starts at
+if needed)". Measured on the 223 hardware kernels of `win/gpu/agxkmd/core/agx_ktab_data.h` with OUR decoder (`tests/test_asm_align.py`): every instruction length is even; in **223 of 223** the `end` (4 bytes) starts at
 a multiple of 4; **158** have one 2-byte `nop` (id 14404, `06 00`) directly in front of `end`, and exactly in those the code before the nop ends at 2 mod 4; **65** have none and the code before `end` ends at 0 mod 4;
 no kernel has a nop anywhere else.
 **Rule: insert one `op14404 #0x0` directly before the final `end` iff `end` would start at an offset == 2 (mod 4).** Applied to the 27 listings: 14 get the nop, 13 do not (k1/k01, k03; k1-ra/k01, k03, k05, k07;

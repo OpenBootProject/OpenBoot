@@ -6,7 +6,7 @@ All paths below are relative to the worktree. Everything is little endian.
 
 ## 1. Container `<name>.rpl` (AGXRPL01)
 
-Authoritative reader: `win/agxkmd/core/agx_render_replay.c` (`agx_rpl_open`, line 86); layout comment `agx_render_replay.h:1-20`. Writer: `tools/agxcap/gen_replay.py pack()` (line 261).
+Authoritative reader: `win/gpu/agxkmd/core/agx_render_replay.c` (`agx_rpl_open`, line 86); layout comment `agx_render_replay.h:1-20`. Writer: `tools/agxcap/gen_replay.py pack()` (line 261).
 
 | offset | field |
 |---|---|

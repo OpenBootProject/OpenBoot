@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
 /* CAPIMPL4 (CAPIMPL4.md): the pass without attachments (P2, g4_psuav_noatt) end to end behind AGX_GG_PSUAV: the command list opens it, generator v1 builds it with a target descriptor, the
- * validator (the code agxkmd compiles: agx_submit_validate_mapped) takes its words.  The pack is in the tree (win/agxumd/m2/packs/s4_g4_psuav_noatt.pack); AGXUMD_BATCH_DIR/packs wins when set. */
+ * validator (the code agxkmd compiles: agx_submit_validate_mapped) takes its words.  The pack is in the tree (win/gpu/agxumd/m2/packs/s4_g4_psuav_noatt.pack); AGXUMD_BATCH_DIR/packs wins when set. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,7 +15,7 @@
 #include "agx_user_seen.h"
 #include "data/capimpl3_cap.h"
 
-#define TREE_PACK "../../win/agxumd/m2/packs/s4_g4_psuav_noatt.pack"
+#define TREE_PACK "../../win/gpu/agxumd/m2/packs/s4_g4_psuav_noatt.pack"
 #define NOATT_ON (AGX_GG_DEFAULT)
 
 static uint8_t *slurp(const char *path, size_t *len)

@@ -8,7 +8,7 @@
 # Missing headers are not a failure: prints "wdk-syntax: skipped (no headers)" and exits 0.
 set -euo pipefail
 here=$(cd "$(dirname "$0")/../.." && pwd)
-a=$here/win/agxkmd
+a=$here/win/gpu/agxkmd
 root=${AGX_WDK_ROOT:-/tmp/scratch/agxkmd-wdk/x}
 WDK=${WDK:-$root/Microsoft.Windows.WDK.ARM64/c/Include/10.0.28000.0}
 SDK=${SDK:-$root/Microsoft.Windows.SDK.CPP/c/Include/10.0.28000.0}

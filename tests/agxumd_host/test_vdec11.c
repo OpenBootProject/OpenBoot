@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
-/* Host tests of the D3D11 video decoder core (AVDDDI: win/agxumd/agxumd_vdec11.[ch]) and of the decoder NV12 array (agxumd_d11res.c, planar 3), on the fake kmt.
+/* Host tests of the D3D11 video decoder core (AVDDDI: win/gpu/agxumd/agxumd_vdec11.[ch]) and of the decoder NV12 array (agxumd_d11res.c, planar 3), on the fake kmt.
  *
  * The D3D11 call sequence of the DDI (Begin / buffers / translate / End) is driven with the recorded DXVA buffers of `make vdecdata` (H.264, 9 streams, ~700 frames; tools/avd/dxva_pack.py) and of
  * `make hevcdata` (HEVC Main, 13 streams, 104 pictures; tools/avd/hevc_dxva.py).  The job the decoder hands to the fake kmt is compared byte for byte with the job the direct translator calls build for the

@@ -3,7 +3,7 @@
 """Bytes for the compiler's kernels: listing -> black box -> X.bin / X.hex / X.bytes.json, the 4-byte alignment of `end`, and the checks of the bytes.
 
 Alignment rule (ISA reference 3.1: "every program ends with `end` on a 4-byte boundary, a 2-byte nop is inserted if needed"), measured here on the 223 hardware kernels of
-win/agxkmd/core/agx_ktab_data.h with OUR decoder (tests/test_asm_align.py pins the numbers): all instruction lengths are even; in 223 of 223 kernels the `end` (id 706, 4 bytes) sits at an
+win/gpu/agxkmd/core/agx_ktab_data.h with OUR decoder (tests/test_asm_align.py pins the numbers): all instruction lengths are even; in 223 of 223 kernels the `end` (id 706, 4 bytes) sits at an
 offset that is a multiple of 4; in 158 of them one 2-byte `nop` (id 14404, bytes 06 00) sits directly in front of `end`, and in exactly those the code before the nop ends at an offset
 == 2 (mod 4); in the other 65 the code before `end` ends at 0 (mod 4) and there is no nop; no kernel has a nop anywhere else.
   rule: insert ONE `op14404 #0x0` directly before the final `end` iff the end would otherwise start at an offset == 2 (mod 4).

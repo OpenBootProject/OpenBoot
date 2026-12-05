@@ -9,7 +9,7 @@
 # self-test.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
-root="${CHECK_NO_FW_PAYLOAD_ROOT:-$here/../../win/agxkmd}"
+root="${CHECK_NO_FW_PAYLOAD_ROOT:-$here/../../win/gpu/agxkmd}"
 pat='crc32|crc_32|image_crc|fw_crc|payload_crc|firmware_crc|sha256|memcmp'
 if [ ! -d "$root" ]; then
     echo "check_no_fw_payload: FAIL (root is not a directory: $root)"

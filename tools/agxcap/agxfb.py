@@ -424,7 +424,7 @@ def verify(dirs, out_dir=None):
 
 # ---------------------------------------------------------------- monitor log -> PNG ----------------------------------------------------------------
 def parse_log(text):
-    """records of the EL2 monitor's `agxfw render 14` dumps (OpenBoot win/agxkmd/core/agx_fbc_view.h documents the lines; each is prefixed `agxfw fbc `):
+    """records of the EL2 monitor's `agxfw render 14` dumps (OpenBoot win/gpu/agxkmd/core/agx_fbc_view.h documents the lines; each is prefixed `agxfw fbc `):
       planes W H FMT COMPRESSED DATA_BYTES TAG_BYTES   starts a record (the decoded target: size, format name, 1 = compressed, plane sizes)
       legend C RRGGBBAA COUNT                          colour class of the ASCII dump ('#' = every colour beyond the table)
       window X0 Y0 W H                                 the ASCII window;   row Y CHARS = one row of it

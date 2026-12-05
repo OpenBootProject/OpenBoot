@@ -17,7 +17,7 @@ SDK_SHA256=dd94b09e98fc808273e303d67785d8a3025956955102c39a68dcef0a7bb60f77
 INC=10.0.26100.0
 
 here=$(cd "$(dirname "$0")/../.." && pwd)
-root=${AGX_WDK26100_ROOT:-$here/win/agxkmd/out/wdk26100}
+root=${AGX_WDK26100_ROOT:-$here/win/gpu/agxkmd/out/wdk26100}
 wdk=$root/Microsoft.Windows.WDK.ARM64.$WDK_VERSION/c
 sdk=$root/Microsoft.Windows.SDK.CPP.$SDK_VERSION/c
 casefix=$root/casefix

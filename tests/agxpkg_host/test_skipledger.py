@@ -66,7 +66,7 @@ class LineTests(unittest.TestCase):
                         'agx_skip_note_why(AGX_SK_RES_MEMONLY,"Typeless resource!");agx_skip_note_n(AGX_SK_LIST_REFUSED,4);'
                         'agx_skip_format(b,sizeof b,99);printf("agxumd: [5] %s\\n",b);return 0;}\n')
             exe = os.path.join(d, 't')
-            u = os.path.join(REPO, 'win', 'agxumd')
+            u = os.path.join(REPO, 'win', 'gpu', 'agxumd')
             subprocess.run([cc, '-I' + u, '-o', exe, src, os.path.join(u, 'agxumd_skip.c')], check=True)
             out = subprocess.run([exe], check=True, capture_output=True, text=True).stdout
             self.assertEqual(sl.parse_line(out), (99, {'draw.novs': 2, 'list.refused': 4, 'res.memonly:typeless_resource': 2}))

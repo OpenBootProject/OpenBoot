@@ -2,6 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Sasha Kot
 """Local-source stub input (LS1): refusals, member map, sizes, BaseSystem, export. A synthetic Preboot tree only."""
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -38,9 +39,22 @@ def manifest(extra_manifest=None, variants=("macOS Customer Software Update",)):
           "RestoreLogo": {"Info": {"Path": "Firmware/logo.im4p"}},
           "iBEC": {"Info": {"Path": "Firmware/ibec.im4p"}}}
     mf.update(extra_manifest or {})
+    for k, v in mf.items():   # the digests the ticket must carry (the real manifest: Digest + Trusted on every trusted AP component)
+        v["Digest"] = hashlib.sha384(k.encode()).digest()
+        v["Trusted"] = True
+    mf["Wireless1,Radio"] = {"Info": {}, "Digest": hashlib.sha384(b"radio").digest(), "Trusted": True}
     return {"ProductBuildVersion": BUILD, "BuildIdentities": [
         {"ApChipID": hex(CHIP), "ApBoardID": hex(BOARD), "Info": {"Variant": v, "DeviceClass": "j999ap"}, "Manifest": mf}
         for v in variants]}
+
+
+def ticket_bytes(drop=None):
+    """A fake global ticket: DER SEQUENCE + IM4M + the digest of every AP-side trusted component (not the Wireless1,* ones, as measured)."""
+    body = b"IM4M"
+    for k in sorted(manifest()["BuildIdentities"][0]["Manifest"]):
+        if "," not in k and k != drop:
+            body += hashlib.sha384(k.encode()).digest()
+    return b"\x30\x82" + len(body).to_bytes(2, "big") + body
 
 
 def write(root, rel, data):
@@ -69,6 +83,7 @@ class Tree:
         write(r, "Firmware/%s_Multitouch.im4p" % "J999", b"tp")
         write(r, "Firmware/dcp/restore.im4p", b"x")
         write(r, "meta.bin", b"m")
+        write(r, "apticket.j999ap.im4m", ticket_bytes())
         write(r, "cx.dmg", b"c")
         write(self.vg, "boot/active", NSIH.encode())
         write(self.vg, "boot/%s/usr/standalone/firmware/FUD/x.img4" % NSIH, b"f" * 50)

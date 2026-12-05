@@ -7,7 +7,7 @@ usage: layoutcheck.py [--root DIR] [--record]
 
 Works on `git ls-files` of the root and reads tools/hygiene/layout.toml:
 
-  a. every first path component below win/ is in [win].entries;
+  a. every first path component below win/ is in [win].entries, and a group directory holds driver directories only;
   b. every first-level directory below openboot/src is in [openboot_src].dirs;
   c. ratchet: a tracked text file in the [ratchet] scope (outside the exempt directories) that names a SoC id or the board
      id must be listed in [ratchet].files; a listed file that no longer names one must be removed from the list, so the
@@ -103,6 +103,8 @@ def main():
             top = p.split("/")[1]
             if top not in win_ok:
                 bad.append("%s: new entry win/%s is not in layout.toml [win]: a new directory is a reviewed change" % (p, top))
+            elif top not in ("README.md", "apps") and len(p.split("/")) < 4:
+                bad.append("%s: win/%s is a group: a driver goes in win/%s/<driver>/" % (p, top, top))
     dirs_ok = set(cfg["openboot_src"]["dirs"])
     for p in files:
         parts = p.split("/")

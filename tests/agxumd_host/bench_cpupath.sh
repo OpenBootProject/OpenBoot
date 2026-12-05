@@ -14,7 +14,7 @@ build() {   # <tree> <exe> [defines]
     local t=$1 exe=$2; shift 2
     local list=""
     for s in $srcs; do list="$list $t/tests/agxumd_host/$s"; done
-    (cd "$t/tests/agxumd_host" && cc -pthread -std=gnu11 -O2 -w "$@" -I../../win/agxumd -I../../win/agxumd/third_party/agx3c -I../../win/agxumd/gen -I../../win/agxkmd/core -I. \
+    (cd "$t/tests/agxumd_host" && cc -pthread -std=gnu11 -O2 -w "$@" -I../../win/gpu/agxumd -I../../win/gpu/agxumd/third_party/agx3c -I../../win/gpu/agxumd/gen -I../../win/gpu/agxkmd/core -I. \
         -o "$exe" "$here/bench_cpupath.c" $list -lm)
 }
 build "$old" "$out/bench_old"

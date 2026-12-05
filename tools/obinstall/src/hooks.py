@@ -5,13 +5,16 @@
     prepare()         read-only: the release object, the pinned bundle, the firmware extract, the admin info and the key-set id are
                       all checked BEFORE the first disk write, so a missing input refuses with nothing changed
     ob:build-stub     D/S/B/R volumes in the stub container found from the recorded partition GUID, filled from the bundle;
-                      adopt mode records the adopted install under state["install"]["adopted"], never as esp/log/windows GUIDs
+                      adopt mode records the adopted install under state["install"]["adopted"], never as esp/log/windows GUIDs.
+                      Container placement (partition record placement == "container"): only D and S, in the running container,
+                      found by VolumeUUID set difference, no write under Preboot or Recovery (SIP; the 1TR fill does that)
     ob:fill-slot      (adopt: seal.build_adopt on the source slot, a new install id; the source slot and the sealed slot are copied
                       to the root-only copies directory) seal.py with the real VGID of the new System volume group, the area, the log, the ESP, the trackpad blob and the
                       N1 file, checked by the independent derive model against the live table
     ob:winprep        the digest-named N1 file and the install record on the ESP (found by GUID), NVRAM defaults for the only install
                       (adopt: the existing ESP is mounted read-only and only checked for the pinned N1 file; nothing is written)
     ob:write-step2    the sealed object and step2.sh (baked digests) on the stub System volume
+    ob:write-1tr-kit  (container placement only) the 1TR kit on the stub System volume: the fill script and its list, written by fillgen
     --rollback-object  (adopt) an older slot-capable object from the manifest list, zeroed and rebound (slot v1) as the step-2 rollback
     ob:update-object  `update`: a new object sealed from the installed slot, staged with the installed one kept as the rollback
 
@@ -37,6 +40,7 @@ import accept  # noqa: E402
 import entry  # noqa: E402
 import devmap  # noqa: E402
 import diskutil  # noqa: E402
+import fillgen  # noqa: E402
 import osenum  # noqa: E402
 import partition  # noqa: E402
 import restore_bundle  # noqa: E402
@@ -107,6 +111,8 @@ class Ctx:
     platform_support_path: str = PLATFORM_SUPPORT  # the running Mac's real file, passed to the stub (local source)
     copies_dir: str = COPIES_DEFAULT     # root-only copies of the source slot and the sealed slot(s)
     rollback_object: Optional[str] = None  # adopt: an older slot-capable object to rebind to the stub as its rollback
+    placement: str = "gap"               # "container": the bundle is a member list (local_source --member-list), the stub is inside the running container
+    kit_test: bool = False               # host tests only: bake the 1TR kit's test knobs (fillgen test=True)
 
     def __post_init__(self):
         if self.work_dir is None:
@@ -312,6 +318,30 @@ def _check_adopt_esp(ctx, src, n1):
         raise HookError("adopt: %s" % e)
 
 
+def check_member_list(ctx, bundle, rec, admin):
+    """The bundle's kind must match the placement (a member list holds digests, no files; an export holds the files), and a member list
+    must be the running group's, still current (admin plist), and complete enough for the kit and the System volume: read now, before
+    the first write."""
+    is_list = rec.get("placement") == "container" or isinstance(rec.get("member_digests"), dict)
+    if ctx.placement != "container":
+        if is_list:
+            raise HookError("this bundle is a member list (container placement); give --placement container, or a bundle that holds the files")
+        return
+    if not (rec.get("placement") == "container" and isinstance(rec.get("member_digests"), dict) and rec["member_digests"]):
+        raise HookError("the bundle is not a member list made by `local_source.py --member-list`; container placement does not copy files")
+    src = (ctx.si.chosen_preboot_uuid or "").upper()
+    if not src or rec.get("source") != "local:" + src:
+        raise HookError("the member list was made from %s, not from the running group %s" % (rec.get("source"), src or "?"))
+    for need in ("base", "admin", "symlinks", "bm_md5", "build", "version"):
+        if need not in rec:
+            raise HookError("the member list has no %r" % need)
+    if not isinstance(rec["admin"], dict) or rec["admin"].get("md5") != _md5(admin.plist_bytes):
+        raise HookError("the admin recovery plist changed since the member list was made; run `local_source.py --member-list` again")
+    for rel in ("BuildManifest.plist", "SystemVersion.plist", os.path.join("usr", "standalone", "bootcaches.plist")):
+        if not os.path.isfile(os.path.join(bundle, rel)):
+            raise HookError("the member list directory has no %s" % rel)
+
+
 def prepare(ctx):
     """Check and read every input of the install. Reads only; refuses with HookError before the first write."""
     if not ctx.release_dir:
@@ -326,6 +356,8 @@ def prepare(ctx):
     keyset = ctx.keyset or manifest.get("secureboot_keyset")
     if not isinstance(keyset, str) or not keyset or not re.match(r"^[A-Za-z0-9._=: -]{1,128}$", keyset):
         raise HookError("the Secure Boot key-set id is unknown (the manifest has no secureboot_keyset; give --keyset)")
+    if ctx.placement == "container" and not ctx.bundle_dir:
+        raise HookError("container placement needs --bundle <dir>: the member list made by `local_source.py --member-list` (nothing is fetched for it)")
     bundle = ensure_bundle(ctx, manifest)
     with open(os.path.join(bundle, "stub-bundle.json")) as f:
         rec = json.load(f)
@@ -334,6 +366,7 @@ def prepare(ctx):
         stub_mod.check_admin(admin, ctx.out)
     except stub_mod.StubError as e:
         raise HookError(str(e))
+    check_member_list(ctx, bundle, rec, admin)
     source = rec.get("source", "") if isinstance(rec.get("source", ""), str) else ""
     pre_dir, ps = None, None
     if source.startswith("local:"):  # exported from the running group: its own Preboot has the firmware, its own file is the platform list
@@ -400,8 +433,44 @@ def container_of_store(run, disk, store_guid):
     return hits[0].ref
 
 
+def container_placement(p):
+    """The container reference of a partition record made for placement "container" (the stub group lives inside an existing APFS
+    container, no partition was made), else None. The record's `container_ref` is set by stage 1 (IC1); anything else is refused."""
+    if not isinstance(p, dict) or p.get("placement") != "container":
+        return None
+    ref = p.get("container_ref")
+    if not isinstance(ref, str) or not re.match(r"^disk[0-9]+$", ref):
+        raise HookError("the partition record says placement container but has no valid container_ref")
+    return ref
+
+
 def _stub_container(ctx, p):
+    ref = container_placement(p)
+    if ref:
+        return ref
     return container_of_store(ctx.run, ctx.disk, _created_guid(p, "stub"))
+
+
+def container_stub_devs(ctx, container, inst):
+    """(system dev, data dev) of an in-container stub, found by the VolumeUUIDs the install record holds (never by a device number or
+    by asking `diskutil info` about the other volumes of the shared container)."""
+    ids = [str(u).upper() for u in inst.get("stub_volume_uuids") or []]
+    if len(ids) != 2:
+        raise HookError("the install record has %d stub volume ids (two expected)" % len(ids))
+    r = ctx.run(["diskutil", "apfs", "list", "-plist"], capture_output=True)
+    if r.returncode != 0 or not r.stdout:
+        raise HookError("diskutil apfs list failed")
+    cs = [c for c in diskutil.parse_containers(r.stdout) if c.ref == container]
+    if len(cs) != 1:
+        raise HookError("container %s is not known to diskutil" % container)
+    by = {v.uuid.upper(): v for v in cs[0].volumes}
+    if not all(u in by for u in ids):
+        raise HookError("the stub volumes %s are not all in container %s" % (", ".join(ids), container))
+    systems = [by[u].device for u in ids if "System" in by[u].roles]
+    datas = [by[u].device for u in ids if "Data" in by[u].roles]
+    if len(systems) != 1 or len(datas) != 1:
+        raise HookError("the recorded stub volumes are not one System and one Data volume")
+    return systems[0], datas[0]
 
 
 def find_stub_volumes(run, vgid, container=None):
@@ -437,12 +506,69 @@ def adopted_record(ctx, prep, gpt):
 
 # ---- ob:build-stub ---------------------------------------------------------------------------------------------------
 
+CONTAINER_PARTIAL_KEYS = ("pending_volume", "partial")
+
+
+def _build_stub_container(ctx, st, p, container):
+    """Container placement: D and S in the running container (stub.build_system), recorded in the container-mode shape `remove` takes
+    (placement, container_ref, stub_volume_uuids, vgid, adopted; never created/stub_store_guid/esp_guid/log_guid/windows_guids)."""
+    prep = ctx.prepared
+    if not ctx.adopt:
+        raise HookError("container placement needs --adopt (the stub takes over an installed object's window)")
+    inst = st.get("install", {})
+    if st.get("stub_built") and inst.get("vgid"):
+        sysdev, datadev = container_stub_devs(ctx, container, inst)
+        ctx.out("resuming: the stub %s is already built" % inst["vgid"])
+        vol = ctx.ops.volume(sysdev)
+        ctx.stub = stub_mod.Stub(inst["vgid"], sysdev, datadev, "", inst.get("stub_system_uuid", ""), inst.get("stub_data_uuid", ""))
+        return ctx.stub
+    if inst.get("stub_volume_uuids") or inst.get("pending_volume"):
+        raise HookError("an earlier run left stub volumes %s (pending %r) without a complete group: remove them first "
+                        "(`remove --stub-only` deletes exactly the recorded volumes); nothing was created" % (inst.get("stub_volume_uuids"), inst.get("pending_volume")))
+    ids = []
+    # known before the first addVolume: recorded with the first command, so a crash leaves a record `remove` can act on (`partial`:
+    # delete only the recorded VolumeUUIDs; the group id is not known until S exists)
+    adopted = adopted_record(ctx, prep, ctx.read_gpt())
+
+    def record(event, **kw):
+        cur = state_mod.load(ctx.state_path).get("install", {})
+        if event == "creating":
+            cur = dict(cur, placement="container", container_ref=container, pending_volume=kw["name"], adopted=adopted, partial=True)
+        else:
+            ids.append(kw["uuid"])
+            cur = dict(cur, placement="container", container_ref=container, stub_volume_uuids=list(ids), adopted=adopted, partial=True)
+            cur.pop("pending_volume", None)
+        state_mod.update(ctx.state_path, install=cur)
+    others = [g.vgid for g in ctx.groups] + [ctx.si.chosen_preboot_uuid or ""]
+    ctx.out("building the stub volumes (Data, System) in the running container %s" % container)
+    s = stub_mod.build_system(container, prep.bundle, prep.admin, ctx.ops, ctx.out, name=partition.APFS_VOLUME_NAME, icon=prep.icon,
+                              chip_id=ctx.si.chip_id, board_id=ctx.si.board_id, platform_support=prep.platform_support,
+                              forbid_groups=[o for o in others if o], record=record)
+    rec = {"placement": "container", "container_ref": container, "stub_volume_uuids": [s.data_uuid, s.system_uuid],
+           "stub_data_uuid": s.data_uuid, "stub_system_uuid": s.system_uuid, "vgid": s.vgid,
+           "adopted": adopted}
+    if p.get("container_store_guid"):
+        rec["container_store_guid"] = p["container_store_guid"]
+    old = state_mod.load(ctx.state_path).get("install", {})
+    rec.update({k: v for k, v in old.items() if k not in rec and k not in CONTAINER_PARTIAL_KEYS})
+    state_mod.update(ctx.state_path, install=rec)
+    state_mod.mark(ctx.state_path, "stub_built")
+    ctx.stub = s
+    return s
+
+
 def build_stub(ctx):
     def hook(ac):
         st, p = _need_partitioned(ctx.state_path)
         prep = ctx.prepared
         if prep is None:
             raise HookError("internal: prepare() did not run")
+        container = container_placement(p)
+        if container:
+            try:
+                return _build_stub_container(ctx, st, p, container)
+            except stub_mod.StubError as e:
+                raise HookError(str(e))
         inst = st.get("install", {})
         if st.get("stub_built") and inst.get("vgid"):
             sysdev, datadev = find_stub_volumes(ctx.run, inst["vgid"], _stub_container(ctx, p))
@@ -558,7 +684,8 @@ def fill_slot(ctx):
                 raise HookError("the planned area is not the adopt source's; nothing sealed")
             try:  # D-L2: a new install id; the new group's VGID; the carried window; the N1 pin of the release object's file
                 fields = seal.build_adopt(prep.adopt_slot, gpt, uuid.UUID(vgid).bytes_le, tp=prep.tp, n1=prep.n1, max_version=2,
-                                          out=lambda t: ctx.out("adopt: " + t), expect_added=[_created_guid(p, "stub")])
+                                          out=lambda t: ctx.out("adopt: " + t),
+                                          expect_added=[] if container_placement(p) else [_created_guid(p, "stub")])
                 sealed, rec = seal.finish(prep.obj, fields, gpt, prep.keyset, line)
             except seal.SealError as e:
                 raise HookError("adopt seal refused: %s" % e)
@@ -689,7 +816,8 @@ def write_step2_hook(ctx):
         inst = st.get("install", {})
         vgid = inst["vgid"]
         sp, jp = sealed_paths(ctx)
-        sysdev, _ = find_stub_volumes(ctx.run, vgid, _stub_container(ctx, p))
+        cont = container_placement(p)
+        sysdev, _ = container_stub_devs(ctx, cont, inst) if cont else find_stub_volumes(ctx.run, vgid, _stub_container(ctx, p))
         vol = ctx.ops.volume(sysdev)
         prep = ctx.prepared
         ver = prep.version
@@ -711,7 +839,118 @@ def write_step2_hook(ctx):
     return hook
 
 
+# ---- ob:write-1tr-kit ----------------------------------------------------------------------------------------------------
+
+KIT_SUBDIR = ("OpenBoot", "1tr")
+ONE_TR_STATE = "state.txt"          # written by fill.sh on the stub System volume once the 1TR fill has started
+
+
+def _md5(b):
+    return hashlib.md5(b).hexdigest()
+
+
+def kit_inputs(ctx, st, p, container):
+    """The values fillgen bakes into the 1TR kit, from the recorded install, the member list and the live volumes. Reads only."""
+    inst = st.get("install", {})
+    prep = ctx.prepared
+    vgid = inst.get("vgid")
+    ad = inst.get("adopted") or {}
+    if not vgid or not ad.get("from_vgid"):
+        raise HookError("the install record has no stub group or adopt source")
+    bdir = prep.bundle
+    rec = json.loads(_read(os.path.join(bdir, "stub-bundle.json"), "stub-bundle.json"))
+    if rec.get("placement") != "container" or not isinstance(rec.get("member_digests"), dict):
+        raise HookError("the bundle is not a local-source member list (run `local_source --member-list`): the 1TR kit needs digests, not copies")
+    src = (ctx.si.chosen_preboot_uuid or "").upper()
+    if not src or rec.get("source") != "local:" + src:
+        raise HookError("the member list was made from group %s, not the running one" % str(rec.get("source"))[len("local:"):])
+    admin_md5 = _md5(prep.admin.plist_bytes)
+    if rec["admin"]["md5"] != admin_md5:
+        raise HookError("the admin recovery plist changed since the member list was made; run `local_source --member-list` again")
+    g = osenum.find_openboot(ctx.groups, ad["from_vgid"])
+    if g is None:
+        raise HookError("no volume group %s (the adopt source)" % ad["from_vgid"])
+    try:
+        with (ctx.preboot_for(g) if ctx.preboot_for else contextlib.nullcontext(ctx.preboot)) as pre:
+            kc = entry.installed_object(g.vgid, g.coih_words, pre)
+            kc_rel = os.path.relpath(kc, os.path.join(pre, g.vgid)).replace(os.sep, "/")
+            kc_md5 = _md5(_read(kc, "the installed legacy kernelcache"))
+    except (entry.EntryError, OSError) as e:
+        raise HookError("the legacy installed object cannot be read: %s" % e)
+    try:
+        pb_uuid = ctx.ops.role_volume_uuid(container, "Preboot")
+        rv_uuid = ctx.ops.role_volume_uuid(container, "Recovery")
+        bc = plistlib.loads(_read(os.path.join(bdir, "usr", "standalone", "bootcaches.plist"), "bootcaches.plist"))
+        rbp = stub_mod.restore_bundle_path(bc)
+        full = plistlib.loads(_read(os.path.join(bdir, "BuildManifest.plist"), "BuildManifest.plist"))
+        reduced = plistlib.dumps(stub_mod.reduced_manifest(full, ctx.si.chip_id, ctx.si.board_id), fmt=plistlib.FMT_XML)
+    except (stub_mod.StubError, ValueError, plistlib.InvalidFileException) as e:
+        raise HookError(str(e))
+    members = [{"rel": k, "size": v["size"], "md5": v["md5"]} for k, v in sorted(rec["member_digests"].items())]
+    b = rec["base"]
+    return dict(stub_vgid=vgid, src_vgid=src, legacy_vgid=g.vgid, pb_uuid=pb_uuid, rv_uuid=rv_uuid, s_uuid=inst["stub_system_uuid"],
+                d_uuid=inst["stub_data_uuid"], name_s=partition.APFS_VOLUME_NAME, name_d=partition.APFS_VOLUME_NAME + " - Data",
+                build=rec["build"], rbp=rbp, members=members, links=dict(rec["symlinks"]),
+                base={"src": b["src"], "dst": b["src"], "size": b["size"], "md5": b["md5"]},
+                admin={"src": rec["admin"]["src"], "dst": rec["admin"]["src"], "size": rec["admin"]["size"], "md5": admin_md5},
+                bm_md5=rec["bm_md5"], legacy_kc_rel=kc_rel, legacy_kc_md5=kc_md5, reduced_manifest=reduced,
+                bundle_record=rec)
+
+
+def write_kit(dest, files):
+    """The kit files into `dest`, each through a .part file (fsynced) and a rename; an existing kit with the same fill.list is kept, a
+    different one is replaced only while the 1TR fill has not started (no state.txt next to it). -> "written" | "kept"."""
+    if os.path.isdir(dest):
+        if os.path.exists(os.path.join(dest, ONE_TR_STATE)):
+            raise HookError("the 1TR fill has started on this volume (%s exists): run `ob1tr.sh --undo` in 1TR before the kit is rewritten" % ONE_TR_STATE)
+        try:
+            if all(_read(os.path.join(dest, n), n) == data for n, data in files.items()):
+                return "kept"
+        except HookError:
+            pass
+    os.makedirs(dest, exist_ok=True)
+    for n, data in sorted(files.items()):
+        part = os.path.join(dest, n + ".part")
+        fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o755 if n.endswith(".sh") else 0o644)
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(part, os.path.join(dest, n))
+    return "written"
+
+
+def write_1tr_kit_hook(ctx):
+    def hook(ac):
+        st, p = _need_partitioned(ctx.state_path)
+        container = container_placement(p)
+        if not container:
+            raise HookError("the 1TR kit belongs to container placement")
+        if not st.get("step2_written"):
+            raise HookError("step 2 is not written yet; the 1TR kit is written after it")
+        inst = st.get("install", {})
+        sysdev, _ = container_stub_devs(ctx, container, inst)
+        vol = ctx.ops.volume(sysdev)
+        try:
+            files = fillgen.kit_files(**kit_inputs(ctx, st, p, container), test=bool(getattr(ctx, "kit_test", False)))
+        except fillgen.FillgenError as e:
+            raise HookError("the 1TR kit cannot be generated: %s" % e)
+        dest = os.path.join(vol.path, *KIT_SUBDIR)
+        how = write_kit(dest, files)
+        kid = _md5(files["fill.list"])
+        state_mod.mark(ctx.state_path, "kit_written", kit_fill_list_md5=kid)
+        ctx.out("1tr kit %s on the stub System volume (fill.list md5 %s, %d files, %d bytes); nothing was written under Preboot or Recovery" %
+                (how, kid, len(files), sum(len(b) for b in files.values())))
+        ctx.out("next, 1TR visit 1 (the power-hold recoveryOS): 'shutdown -h now', hold power, Options, Continue, log in, Utilities - Terminal:")
+        ctx.out("    sh \"/Volumes/%s/OpenBoot/1tr/ob1tr.sh\"     (diskutil list | grep %s, diskutil mount <device> if it is not mounted)\n"
+                "    it also tries step 2 from that 1TR: when that works there is no visit 2, otherwise it says what to do next. Either way the default boot "
+                "ends on the legacy group; pick the new stub in the startup options until it has booted" %
+                (partition.APFS_VOLUME_NAME, partition.APFS_VOLUME_NAME))
+        return {"kit": dest, "fill_list_md5": kid}
+    return hook
+
+
 def make_hooks(ctx):
     """The hooks main hands to the stage 1 loop (without `ob:partition`, which entry.default_hooks adds)."""
     return {"ob:build-stub": build_stub(ctx), "ob:fill-slot": fill_slot(ctx), "ob:winprep": winprep_hook(ctx),
-            "ob:write-step2": write_step2_hook(ctx)}
+            "ob:write-step2": write_step2_hook(ctx), "ob:write-1tr-kit": write_1tr_kit_hook(ctx)}

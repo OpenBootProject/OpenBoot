@@ -7,7 +7,7 @@
 # usage: obhid-stick.sh [<pkgdir>...] <outdir>
 # Each <pkgdir> holds <name>.inf, <name>.sys, <name>.cat and one or more *.cer (the test certificate).
 # Default pkgdir: out/obhid-vm/release (tools/win/build-obhid-vm.sh release). More than one pkgdir
-# (e.g. win/obusbc later) is laid out as a second driver folder next to the first.
+# (e.g. win/usb/obusbc later) is laid out as a second driver folder next to the first.
 # stock-media-facts.md (nothing verified on real media).
 # Stock Setup image (boot.wim idx 2, build 26100) has pnputil, drvload, bcdedit, mshidkmdf.sys, KMDF 1.35 but NO certutil, certmgr,
 # citool and NO INF\MsHidKmdf.inf: so the package INF must be self-contained (no Include=MsHidKmdf.inf), and certificate trust

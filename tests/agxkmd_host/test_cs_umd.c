@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
-/* The UMD's compute launch builder (win/agxumd/agxumd_cs.c) against the KMD's proven kernel-job encoders (core/agx_chan.c): same CDM stream, same state block, same constant-program line. */
+/* The UMD's compute launch builder (win/gpu/agxumd/agxumd_cs.c) against the KMD's proven kernel-job encoders (core/agx_chan.c): same CDM stream, same state block, same constant-program line. */
 #include <string.h>
 #include "agx_test.h"
 #include "agx_vendor_data.h"
 #include "agx_chan.h"
-#include "../../win/agxumd/agxumd_cs.h"
+#include "../../win/gpu/agxumd/agxumd_cs.h"
 
 #define CSVA 0x10020000000ull
 

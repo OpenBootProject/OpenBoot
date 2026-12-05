@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
-/* _DSD integer lookup of win/obbt/core on a buffer laid out as acpiioct.h's ACPI_EVAL_OUTPUT_BUFFER. */
+/* _DSD integer lookup of win/network/obbt-n1/core on a buffer laid out as acpiioct.h's ACPI_EVAL_OUTPUT_BUFFER. */
 #include <string.h>
 #include "dbg_test.h"
 #include "obbt_core.h"

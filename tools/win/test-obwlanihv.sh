@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
-# Smoke test of win/obwlan/ihv/obwlanihv.c on the Windows build VM: the same source built for the VM's own architecture (amd64; the product is ARM64) and driven
+# Smoke test of win/network/obwlan-n1/ihv/obwlanihv.c on the Windows build VM: the same source built for the VM's own architecture (amd64; the product is ARM64) and driven
 # by tests/obwlan_host/ihv_harness.c, which fakes wlanext.exe's API table and the driver; the harness runs as LocalSystem (a scheduled task). The DLL's log (C:\Windows\Temp\obwlanihv.log) is printed at the end.
 set -euo pipefail
 here=$(cd "$(dirname "$0")/../.." && pwd)
 host=${OBWLAN_VM:-build-vm}
 dst='C:/build/obwlan-ihv-test'
 ssh "$host" '(if exist C:\build\obwlan-ihv-test rmdir /s /q C:\build\obwlan-ihv-test) & mkdir C:\build\obwlan-ihv-test\t & del /q C:\Windows\Temp\obwlanihv.log 2>nul & echo ok' >/dev/null
-scp -rq "$here/win/obwlan/core" "$here/win/obwlan/ihv" "$host:$dst/"
+scp -rq "$here/win/network/obwlan-n1/core" "$here/win/network/obwlan-n1/ihv" "$host:$dst/"
 scp -q "$here/tests/obwlan_host/ihv_harness.c" "$host:$dst/t/"
 cat > ${TMPDIR:-/tmp}/obwlanihv-test.$$.cmd <<'CMD'
 @echo off

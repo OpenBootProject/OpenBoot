@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
-/* the glue's pure decisions (win/obans/storport/obans_gate.h): the poll timer, the entry into the core, the SRBs a reset completes, and the hold of the tags it aborted until their quiet point. */
+/* the glue's pure decisions (win/storage/obans/storport/obans_gate.h): the poll timer, the entry into the core, the SRBs a reset completes, and the hold of the tags it aborted until their quiet point. */
 #include <string.h>
 #define OB_BARRIER() __sync_synchronize()
 #include "obans_gate.h"

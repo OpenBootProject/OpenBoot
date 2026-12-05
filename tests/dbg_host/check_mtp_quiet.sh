@@ -252,7 +252,7 @@ image_dis() {
     fi
 }
 
-# scratch_tree: a copy of src, sysinc, config.h, include, uefi/OpenBootPkg/Include and win/obhid/core with an EMPTY build/build_cfg.h, so that units which include it through release_gate.h
+# scratch_tree: a copy of src, sysinc, config.h, include, uefi/OpenBootPkg/Include and win/input/obhid/core with an EMPTY build/build_cfg.h, so that units which include it through release_gate.h
 # compile in the default configuration without depending on openboot/build (absent in a clean export, or holding `#define RELEASE`
 # after a RELEASE=1 build: the walk from el2_obhid_test_hvc needs the default object). Made once; the path is in $scratch_dir.
 scratch_dir=""
@@ -263,9 +263,9 @@ scratch_tree() {
     mkdir -p "$d/openboot/build" "$d/include" || return 1
     cp -R "$root/openboot/src" "$root/openboot/sysinc" "$root/openboot/config.h" "$d/openboot/" || return 1
     cp -R "$root/include/." "$d/include/" || return 1
-    mkdir -p "$d/uefi/OpenBootPkg" "$d/win/obhid" || return 1
+    mkdir -p "$d/uefi/OpenBootPkg" "$d/win/input/obhid" || return 1
     cp -R "$root/uefi/OpenBootPkg/Include" "$d/uefi/OpenBootPkg/" || return 1
-    cp -R "$root/win/obhid/core" "$d/win/obhid/" || return 1
+    cp -R "$root/win/input/obhid/core" "$d/win/input/obhid/" || return 1
     # an empty dbg_cfg.h: the default configuration (ui_mtp_probe.c includes dbg/dbg_config.h for SMC_INIT_PROBE)
     : >"$d/openboot/build/build_cfg.h"
     : >"$d/openboot/build/dbg_cfg.h"

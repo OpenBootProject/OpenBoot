@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
-/* Static guards of the WDDM glue (win/agxkmd/wddm/agx_wddm.c). The glue is WDK-only and has no host build, so these check its text, the
+/* Static guards of the WDDM glue (win/gpu/agxkmd/wddm/agx_wddm.c). The glue is WDK-only and has no host build, so these check its text, the
  * way test_uat.c does for the attach hooks; the compile against the real WDK headers is check_wdk_syntax.sh and the build-vm build. They pin
  * the invariants and the review carries (T7 F4, T13 L1-L3/N1, T15 I-6, T16 M-1/L-5) put on the glue. */
 #include <stdio.h>
@@ -31,7 +31,7 @@ static char *slurp(const char *path)
     return buf;
 }
 
-#define GLUE "../../win/agxkmd/wddm/agx_wddm.c"
+#define GLUE "../../win/gpu/agxkmd/wddm/agx_wddm.c"
 
 /* The text of one function: from its signature to the first line that is a lone closing brace. */
 static char *body_of(const char *src, const char *sig)
@@ -288,7 +288,7 @@ TEST(glue_maps_crs_interrupt_roles_by_index_and_logs_the_index) {
 }
 
 TEST(glue_hands_agx_mm_to_the_core_after_its_init_and_before_the_ladder) {
-    char *core = slurp("../../win/agxkmd/core/agx_gpu.c");
+    char *core = slurp("../../win/gpu/agxkmd/core/agx_gpu.c");
     char *setup = core ? body_of(core, "int agx_gpu_setup(") : NULL;
 
     /* S13a: agx_mm_start moved into the core's agx_gpu_setup (the same function the monitor calls): the table is initialised, handed to the device as dev.mm, and only then the ladder runs */
@@ -324,7 +324,7 @@ TEST(glue_start_device_tears_down_when_agx_mm_start_fails) {
 TEST(glue_start_device_never_clears_agx_mm_directly) {
     char *src = slurp(GLUE);
     char *start = src ? body_of(src, "static NTSTATUS AgxDdiStartDevice(") : NULL;
-    char *core = slurp("../../win/agxkmd/core/agx_gpu.c");
+    char *core = slurp("../../win/gpu/agxkmd/core/agx_gpu.c");
 
     CHECK(start != NULL);
     CHECK(start != NULL && strstr(start, "agx_mm_init(") == NULL);
@@ -408,9 +408,9 @@ static unsigned count_of(const char *t, const char *needle)
 TEST(glue_reads_both_owner_switches_after_agx_armed_and_only_through_the_core_decoders) {
     char *src = slurp(GLUE);
     char *start = src ? body_of(src, "static NTSTATUS AgxDdiStartDevice(") : NULL;
-    char *inf = slurp("../../win/agxkmd/agxkmd.inf");
-    char *dinf = slurp("../../win/agxkmd/dod/agxdod.inf");
-    char *light = slurp("../../win/agxkmd/core/agx_gpu_light.c");
+    char *inf = slurp("../../win/gpu/agxkmd/agxkmd.inf");
+    char *dinf = slurp("../../win/gpu/agxkmd/dod/agxdod.inf");
+    char *light = slurp("../../win/gpu/agxkmd/core/agx_gpu_light.c");
     char *inputs = light ? body_of(light, "void agx_gpu_light_inputs(") : NULL;
 
     /* S13a: the two owner switches past AgxArmed (A8-SWITCH) are gone from the normal start: their hw-queue questions are answered, the ladder boots with the shared-L2 write allowed and
@@ -435,8 +435,8 @@ TEST(glue_reads_both_owner_switches_after_agx_armed_and_only_through_the_core_de
     /* the old guard `count_of(src, "buf_flags =") == 1` (the decoder was the one writer in the glue) in its new shape: no glue assigns the RTKit buffer class at all, the shared start's
      * inputs have exactly one writer (0x3) and agx_gpu_setup exactly one reader into the ladder */
     {
-        char *sys = slurp("../../win/agxkmd/sys/agx_sys.c");
-        char *gpu = slurp("../../win/agxkmd/core/agx_gpu.c");
+        char *sys = slurp("../../win/gpu/agxkmd/sys/agx_sys.c");
+        char *gpu = slurp("../../win/gpu/agxkmd/core/agx_gpu.c");
 
         CHECK(sys != NULL && gpu != NULL);
         CHECK_EQ(count_of(src, "buf_flags ="), 0);
@@ -471,7 +471,7 @@ TEST(glue_passes_the_dsm_size_of_the_shared_l2_and_clears_it_first) {
 
 /* final-review-4 L-1: the map_phys comment and log line name the shared L2 page too (it is the third user of the hook since AU4-4). */
 TEST(glue_map_phys_names_the_shared_l2_page) {
-    char *src = slurp("../../win/agxkmd/wddm/agx_os_wdm.c");
+    char *src = slurp("../../win/gpu/agxkmd/wddm/agx_os_wdm.c");
     char *mp = src ? body_of(src, "void *agx_os_wdm_map_phys(") : NULL;
 
     CHECK(mp != NULL);
@@ -483,7 +483,7 @@ TEST(glue_map_phys_names_the_shared_l2_page) {
 /* A9-L1 (final-review-5 L-1): the glue keeps the L3 page the core marks. agx_os_wdm.c is WDK-only, so its text is checked; the core side
  * (the mark, the free-all of the unmarked blocks) is test_uat's slot2_map_overwritten_after_store_*. */
 TEST(glue_free_all_skips_a_block_the_core_marked_with_keep_coherent) {
-    char *src = slurp("../../win/agxkmd/wddm/agx_os_wdm.c");
+    char *src = slurp("../../win/gpu/agxkmd/wddm/agx_os_wdm.c");
     char *init = src ? body_of(src, "void agx_os_wdm_init(") : NULL;
     char *keep = src ? body_of(src, "static void agx_os_wdm_keep_coherent(") : NULL;
     char *all = src ? body_of(src, "void agx_os_wdm_free_all(") : NULL;
@@ -521,7 +521,7 @@ TEST(glue_teardown_comment_names_the_keep_coherent_exception) {
 
 /* S13a: the plain WDM host (sys/agx_sys.c) starts through the same shared core as the WDDM glue and the EL2 monitor, runs the first-light jobs before its poll timer, and refuses a stop. */
 TEST(agxsys_starts_through_the_shared_core_runs_first_light_before_the_timer_and_refuses_the_stop) {
-    char *src = slurp("../../win/agxkmd/sys/agx_sys.c");
+    char *src = slurp("../../win/gpu/agxkmd/sys/agx_sys.c");
     char *start = src ? body_of(src, "static NTSTATUS agxsys_start_hw(") : NULL;
     char *light = src ? body_of(src, "static void agxsys_first_light(") : NULL;
     char *jobs = src ? body_of(src, "static ULONG agxsys_run_jobs(") : NULL; /* the jobs were split out of first_light so the rerun IOCTL shares them */
@@ -551,7 +551,7 @@ TEST(agxsys_starts_through_the_shared_core_runs_first_light_before_the_timer_and
 
 /* Task H run B5: the text order that makes interrupt mode safe. The driver glue is built only by the Windows build (cl /W4 /WX); what a host test can pin is the order of the statements. */
 TEST(agxsys_interrupt_mode_orders_arm_params_resources_connect_first_light_service_and_defaults_to_poll) {
-    char *src = slurp("../../win/agxkmd/sys/agx_sys.c");
+    char *src = slurp("../../win/gpu/agxkmd/sys/agx_sys.c");
     char *start = src ? body_of(src, "static NTSTATUS agxsys_start_hw(") : NULL;
     char *isr = src ? body_of(src, "static BOOLEAN agxsys_isr(") : NULL;
     char *svc = src ? body_of(src, "static void agxsys_service(") : NULL;
@@ -603,7 +603,7 @@ TEST(agxsys_interrupt_mode_orders_arm_params_resources_connect_first_light_servi
 }
 
 TEST(agxsys_stop_paths_disconnect_the_interrupts_after_the_poll_stops_and_before_the_teardown) {
-    char *src = slurp("../../win/agxkmd/sys/agx_sys.c");
+    char *src = slurp("../../win/gpu/agxkmd/sys/agx_sys.c");
     const char *stop = src ? strstr(src, "case IRP_MN_STOP_DEVICE:") : NULL;
     const char *rem = src ? strstr(src, "case IRP_MN_REMOVE_DEVICE:") : NULL;
     const char *hw = src ? strstr(src, "static void agxsys_stop_hw_locked(") : NULL; /* agxsys_stop_hw only wraps it in the job mutex */
@@ -624,7 +624,7 @@ TEST(agxsys_stop_paths_disconnect_the_interrupts_after_the_poll_stops_and_before
 }
 
 TEST(agxsys_inf_carries_the_parameter_defaults_with_poll_mode_and_no_render_job) {
-    char *inf = slurp("../../win/agxkmd/sys/agxsys.inf");
+    char *inf = slurp("../../win/gpu/agxkmd/sys/agxsys.inf");
 
     CHECK(inf != NULL);
     CHECK(strstr(inf, "HKR,Parameters,IrqMask,0x00010003,0") != NULL);
@@ -638,7 +638,7 @@ TEST(agxsys_inf_carries_the_parameter_defaults_with_poll_mode_and_no_render_job)
 TEST(both_glues_pass_the_armed_log_mirror_to_the_shared_start_after_arming_it) {
     char *w = slurp(GLUE);
     char *ws = w ? body_of(w, "static NTSTATUS AgxDdiStartDevice(") : NULL;
-    char *y = slurp("../../win/agxkmd/sys/agx_sys.c");
+    char *y = slurp("../../win/gpu/agxkmd/sys/agx_sys.c");
     char *ys = y ? body_of(y, "static NTSTATUS agxsys_start_hw(") : NULL;
     const char *asg = "cfg.logbuf = agx_logbuf_armed(&a->os.logbuf) ? &a->os.logbuf : NULL;";
 
@@ -656,7 +656,7 @@ TEST(both_glues_pass_the_armed_log_mirror_to_the_shared_start_after_arming_it) {
 TEST(agxsys_and_wddm_place_their_ksm_buffers_with_the_va_allocator) {
     char *w = slurp(GLUE);
     char *ws = w ? body_of(w, "static NTSTATUS AgxDdiStartDevice(") : NULL;
-    char *y = slurp("../../win/agxkmd/sys/agx_sys.c");
+    char *y = slurp("../../win/gpu/agxkmd/sys/agx_sys.c");
     char *ys = y ? body_of(y, "static NTSTATUS agxsys_start_hw(") : NULL;
 
     /* M1: the WDDM glue takes the hardware-proven agxsys inputs (VA allocator in the bit-40 window, the M5 Pro constant power set, read_only 0); it used the fixed layout before, which no hardware run ever covered.
@@ -675,7 +675,7 @@ TEST(agxsys_and_wddm_place_their_ksm_buffers_with_the_va_allocator) {
  * AND invalidate, and read the line again right after the call. Under WDM the dcache_clean hook therefore does both, in that order (write back, then drop the CPU's copy), so those
  * sites see the coprocessor's stores; the EL2 monitor's own hook is unchanged. */
 TEST(wdm_dcache_clean_writes_back_then_invalidates_like_the_monitors_civac) {
-    char *src = slurp("../../win/agxkmd/wddm/agx_os_wdm.c");
+    char *src = slurp("../../win/gpu/agxkmd/wddm/agx_os_wdm.c");
     char *fl = src ? body_of(src, "static void agx_os_wdm_flush(") : NULL;
     char *cl = src ? body_of(src, "static void agx_os_wdm_dcache_clean(") : NULL;
 
@@ -860,8 +860,8 @@ TEST(tdrctx_create_context_waits_for_the_submit_gate_and_never_refuses_it_silent
 TEST(glue_submit_virtual_asserts_passive_level_says_the_isr_gate_caveat_and_the_readme_describes_the_asynchronous_completion) {
     char *src = slurp(GLUE);
     char *b = src ? body_of(src, "static NTSTATUS AgxDdiSubmitCommandVirtual(") : NULL;
-    char *rd = slurp("../../win/agxkmd/README.md");
-    char *os = slurp("../../win/agxkmd/wddm/agx_os_wdm.c");
+    char *rd = slurp("../../win/gpu/agxkmd/README.md");
+    char *os = slurp("../../win/gpu/agxkmd/wddm/agx_os_wdm.c");
 
     CHECK(b != NULL && rd != NULL && os != NULL);
     CHECK(b && strstr(b, "NT_ASSERT(KeGetCurrentIrql() == PASSIVE_LEVEL);") != NULL);
@@ -877,7 +877,7 @@ TEST(glue_submit_virtual_asserts_passive_level_says_the_isr_gate_caveat_and_the_
 }
 
 TEST(agxsys_has_no_job_entry_and_does_not_call_the_submit_function) {
-    char *y = slurp("../../win/agxkmd/sys/agx_sys.c");
+    char *y = slurp("../../win/gpu/agxkmd/sys/agx_sys.c");
 
     CHECK(y != NULL);
     CHECK(y && strstr(y, "agx_gpu_submit_render") == NULL); /* no IOCTL interface: its jobs are the first-light sequence only */
@@ -887,9 +887,9 @@ TEST(agxsys_has_no_job_entry_and_does_not_call_the_submit_function) {
 /* ---- M1: the render-only adapter's life cycle, breadcrumbs and control channel (source-text contracts; the Windows code is built on the VM, not run) ---- */
 
 TEST(m1_detach_orders_disarm_quiesce_capture_seal_unmap_like_agxsys) {
-    char *src = slurp("../../win/agxkmd/wddm/agx_life.c");
+    char *src = slurp("../../win/gpu/agxkmd/wddm/agx_life.c");
     char *det = src ? body_of(src, "_Bool agx_life_detach(") : NULL;
-    char *ref = slurp("../../win/agxkmd/sys/agx_sys.c");
+    char *ref = slurp("../../win/gpu/agxkmd/sys/agx_sys.c");
     char *rd = ref ? body_of(ref, "static _Bool agxsys_detach(") : NULL;
 
     CHECK(det != NULL && rd != NULL);
@@ -912,7 +912,7 @@ TEST(m1_detach_orders_disarm_quiesce_capture_seal_unmap_like_agxsys) {
 
 TEST(m1_start_logs_boot_and_attach_done_and_decides_before_the_core_start) {
     char *src = slurp(GLUE);
-    char *life = slurp("../../win/agxkmd/wddm/agx_life.c");
+    char *life = slurp("../../win/gpu/agxkmd/wddm/agx_life.c");
     char *start = src ? body_of(src, "static NTSTATUS AgxDdiStartDevice(") : NULL;
 
     CHECK(start != NULL && life != NULL);
@@ -931,7 +931,7 @@ TEST(m1_every_driver_entry_add_device_and_start_step_leaves_a_breadcrumb) {
     char *de = src ? body_of(src, "NTSTATUS DriverEntry(") : NULL;
     char *ad = src ? body_of(src, "static NTSTATUS AgxDdiAddDevice(") : NULL;
     char *st = src ? body_of(src, "static NTSTATUS AgxDdiStartDevice(") : NULL;
-    char *aux = slurp("../../win/agxkmd/wddm/agx_wddm_aux.c");
+    char *aux = slurp("../../win/gpu/agxkmd/wddm/agx_wddm_aux.c");
     char *tr = aux ? body_of(aux, "void agx_trace(") : NULL;
     static const char *const de_steps[] = {"DriverEntry enter", "DriverEntry DDI table filled", "DriverEntry DxgkInitialize", "DriverEntry done"};
     static const char *const st_steps[] = {"StartDevice enter", "StartDevice DxgkCbGetDeviceInformation", "StartDevice resources", "StartDevice dsm regions", "StartDevice stub done", "StartDevice done"};
@@ -957,7 +957,7 @@ TEST(m1_every_driver_entry_add_device_and_start_step_leaves_a_breadcrumb) {
 TEST(m1_control_device_is_created_in_adddevice_and_deleted_after_the_last_removedevice_not_pinning_the_image) {
     char *src = slurp(GLUE);
     char *de = src ? body_of(src, "NTSTATUS DriverEntry(") : NULL;
-    char *aux = slurp("../../win/agxkmd/wddm/agx_wddm_aux.c");
+    char *aux = slurp("../../win/gpu/agxkmd/wddm/agx_wddm_aux.c");
     char *cr = aux ? body_of(aux, "long agx_ctl_create(") : NULL;
     char *io = aux ? body_of(aux, "static NTSTATUS agx_ctl_dispatch_ioctl(") : NULL;
 
@@ -986,8 +986,8 @@ TEST(m1_control_device_is_created_in_adddevice_and_deleted_after_the_last_remove
 }
 
 TEST(m1_inf_is_display_class_demand_start_with_no_umd_no_coinstaller_and_version_1_1_0_0) {
-    char *inf = slurp("../../win/agxkmd/agxkmd.inf");
-    char *bs = slurp("../../win/agxkmd/build-agxkmd-m1.cmd");
+    char *inf = slurp("../../win/gpu/agxkmd/agxkmd.inf");
+    char *bs = slurp("../../win/gpu/agxkmd/build-agxkmd-m1.cmd");
 
     CHECK(inf != NULL && bs != NULL);
     CHECK(inf && strstr(inf, "ACPI\\OBG0001") != NULL && strstr(inf, "StartType     = 3") != NULL);
@@ -1042,7 +1042,7 @@ TEST(glue_cache_cb_cleans_extents_outside_the_segment_window_through_a_pa_alias)
 
 /* M2-PREP 45: the 0xd08030 register invalidate at unpark was tried in 44 (no effect, gate7b: a no-op at raw EL2) and is reverted: the unpark uses the CPU TLBI only */
 TEST(core_ctx_unpark_uses_the_cpu_tlb_invalidate_only) {
-    char *src = slurp("../../win/agxkmd/core/agx_gpu.c");
+    char *src = slurp("../../win/gpu/agxkmd/core/agx_gpu.c");
     char *b = src ? body_of(src, "agx_status agx_gpu_ctx_unpark(") : NULL;
 
     CHECK(src != NULL && b != NULL);
@@ -1101,7 +1101,7 @@ TEST(glue_failed_adapter_reset_marks_the_gpu_lost_instead_of_failing_and_lost_re
 /* ICACHE.md: the two registry knobs reach the core after the first-light jobs and before the poll starts */
 TEST(glue_icache_and_cookie_knobs_reach_the_core) {
     char *src = slurp(GLUE);
-    char *aux = slurp("../../win/agxkmd/wddm/agx_wddm_aux.c");
+    char *aux = slurp("../../win/gpu/agxkmd/wddm/agx_wddm_aux.c");
 
     CHECK(src && aux);
     CHECK(src && strstr(src, "a->g.icache_inv_off = a->prm.icache_inv ? 0 : 1;") != NULL && strstr(src, "a->g.devctl_no_pwr_cookie = a->prm.devctl_pwr_cookie ? 0 : 1;") != NULL);
@@ -1113,7 +1113,7 @@ TEST(glue_icache_and_cookie_knobs_reach_the_core) {
 
 /* INTEGRATION.md 066: every switch kept on hardware is a built-in default (the registry only overrides); BusyCache bit 1 (display deferral) and the diagnostics stay off */
 TEST(glue_kept_switches_are_built_in_defaults) {
-    char *aux = slurp("../../win/agxkmd/wddm/agx_wddm_aux.c");
+    char *aux = slurp("../../win/gpu/agxkmd/wddm/agx_wddm_aux.c");
 
     CHECK(aux && strstr(aux, "p->icache_inv = 2;") && strstr(aux, "p->icache_skip = 1;") && strstr(aux, "p->kick_spin_us = 400;") && strstr(aux, "p->perf_temp_c = 95;") &&
           strstr(aux, "p->perf_afr = 4;") && strstr(aux, "p->busy_cache = 1;") && strstr(aux, "p->cache_scope = 7;") && strstr(aux, "p->rtm_zero_need = 1;") && strstr(aux, "p->completion_mode = 1;"));
@@ -1149,11 +1149,11 @@ TEST(glue_first_light_failure_starts_lost_and_a_failed_request_is_logged_and_rep
 TEST(glue_tlb_invalidate_knobs_modes_and_the_hvc_routine) {
     char *src = slurp(GLUE);
     char *run = src ? body_of(src, "static agx_status agx_wddm_run_req(") : NULL;
-    char *o = slurp("../../win/agxkmd/wddm/agx_os_wdm.c");
-    char *h = slurp("../../win/agxkmd/wddm/agx_os_wdm.h");
-    char *asmf = slurp("../../win/agxkmd/wddm/agx_hvc_msvc.asm");
-    char *cmd = slurp("../../win/agxkmd/build-agxkmd-m1.cmd");
-    char *aux = slurp("../../win/agxkmd/wddm/agx_wddm_aux.c");
+    char *o = slurp("../../win/gpu/agxkmd/wddm/agx_os_wdm.c");
+    char *h = slurp("../../win/gpu/agxkmd/wddm/agx_os_wdm.h");
+    char *asmf = slurp("../../win/gpu/agxkmd/wddm/agx_hvc_msvc.asm");
+    char *cmd = slurp("../../win/gpu/agxkmd/build-agxkmd-m1.cmd");
+    char *aux = slurp("../../win/gpu/agxkmd/wddm/agx_wddm_aux.c");
     char *cfg = slurp("../../openboot/src/el2_guest_cfg.h");
 
     CHECK(run && o && h && asmf && cmd && aux && cfg);
@@ -1179,7 +1179,7 @@ TEST(glue_tlb_invalidate_knobs_modes_and_the_hvc_routine) {
 
 /* TLB.md (b2): agx_gpu_ctx_cycle = park's remove + unpark's install on a ready context, both with the CPU TLBI; a failure takes the context out of service */
 TEST(core_ctx_cycle_removes_and_writes_the_record_with_the_tlbi_and_refuses_a_parked_context) {
-    char *src = slurp("../../win/agxkmd/core/agx_gpu.c");
+    char *src = slurp("../../win/gpu/agxkmd/core/agx_gpu.c");
     char *b = src ? body_of(src, "agx_status agx_gpu_ctx_cycle(") : NULL;
 
     CHECK(b != NULL);
@@ -1197,7 +1197,7 @@ TEST(glue_completion_word_is_per_context_cookie_checked_and_logged_with_its_pa) 
     char *cm = src ? body_of(src, "static volatile ULONGLONG *agx_wddm_compl_map(") : NULL;
     char *cc = src ? body_of(src, "static NTSTATUS AgxDdiCreateContext(") : NULL;
     char *scv = src ? body_of(src, "static NTSTATUS AgxDdiSubmitCommandVirtual(") : NULL;
-    char *umd = slurp("../../win/agxumd/agxumd_kmt_win.c");
+    char *umd = slurp("../../win/gpu/agxumd/agxumd_kmt_win.c");
     char *uc = umd ? body_of(umd, "int agx_kmt_ctx_create_node(")   /* AVD-WDDM.md B2: agx_kmt_ctx_create is a node-0 wrapper of it */ : NULL;
     char *ud = umd ? body_of(umd, "void agx_kmt_ctx_destroy(") : NULL;
 
@@ -1221,9 +1221,9 @@ TEST(glue_completion_word_is_per_context_cookie_checked_and_logged_with_its_pa) 
 TEST(glue_gpu_busy_hint_is_opt_in_and_wired_at_the_job_boundaries_only)
 {
     char *src = slurp(GLUE);
-    char *o = slurp("../../win/agxkmd/wddm/agx_os_wdm.c");
-    char *aux = slurp("../../win/agxkmd/wddm/agx_wddm_aux.c");
-    char *gbh = slurp("../../win/agxkmd/core/agx_gbh.h");
+    char *o = slurp("../../win/gpu/agxkmd/wddm/agx_os_wdm.c");
+    char *aux = slurp("../../win/gpu/agxkmd/wddm/agx_wddm_aux.c");
+    char *gbh = slurp("../../win/gpu/agxkmd/core/agx_gbh.h");
     char *fn = src ? strstr(src, "static void agx_wddm_gbh(AGX_ADAPTER *a, BOOLEAN start)") : NULL;
 
     CHECK(src && o && aux && gbh && fn);

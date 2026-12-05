@@ -11,7 +11,7 @@ last_verified = "not verified"
 ## Hardware on this generation
 
 The GPU of the M5 Pro (T6050) is the Apple G17X family. The kernel-mode core
-under `win/agxkmd/core` is written for it: its register map and its
+under `win/gpu/agxkmd/core` is written for it: its register map and its
 coprocessor protocol headers (`agx_regs.h`, `agx_rtkit.h`). The firmware-image
 table in `agx_fwinit.h` has rows for three chip classes; the code marks the
 class names as inferred, and states the M5 Pro as chip class 0x18 with its

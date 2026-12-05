@@ -27,7 +27,7 @@
 #include "agx_fbc_view.h"
 #include "agx_attach.h"
 #include "agx_attach_rctx.h"
-#include "../../win/agxumd/agx_user_seen.h"
+#include "../../win/gpu/agxumd/agx_user_seen.h"
 #include "../agxumd_host/user_block_fill.h"
 
 #define GFX AGX_GFX_WIN_BASE

@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Sasha Kot
 # Host build of rtc_probe: the UMD's rtc module linked with the compiler library (same inputs as `make -C tests/agxumd_host rtc_lib`).
 set -euo pipefail
-here=$(cd "$(dirname "$0")" && pwd); root=$(cd "$here/../.." && pwd); U=$root/win/agxumd
+here=$(cd "$(dirname "$0")" && pwd); root=$(cd "$here/../.." && pwd); U=$root/win/gpu/agxumd
 AGX3C_OUT=${AGX3C_OUT:-./scratch/agx-pscbv-build/native}; MESA_BUILD=${MESA_BUILD:-./scratch/agx3c-build/mesa}; DXIL_BUILD=${DXIL_BUILD:-./scratch/agxdxil-build/build-dxil-spirv}
 OUT=${OUT:-$here/build}; mkdir -p "$OUT"
 MB=$MESA_BUILD/src

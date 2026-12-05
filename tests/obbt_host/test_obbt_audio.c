@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
-/* Audio-link readers of win/obbt/core (bt12): latency buckets, the AVDTP marks, SBC frames, the link policy rewrite. */
+/* Audio-link readers of win/network/obbt-n1/core (bt12): latency buckets, the AVDTP marks, SBC frames, the link policy rewrite. */
 #include <string.h>
 #include "dbg_test.h"
 #include "obbt_core.h"

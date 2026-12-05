@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
-"""S3: the hardware kernel table (win/agxkmd/core/agx_ktab_data.h, 223 kernels, 2459 instructions, all hardware-run) against the encoder.
+"""S3: the hardware kernel table (win/gpu/agxkmd/core/agx_ktab_data.h, 223 kernels, 2459 instructions, all hardware-run) against the encoder.
 
 (a) re-encode every instruction from the interpreter's operand text (exemplars), per id, generic and exact-first;
 (d) whole kernels: encode_listing(listing) == the kernel's bytes;

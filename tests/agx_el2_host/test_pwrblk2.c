@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
-/* Host tests of the extended power block fill (win/agxkmd/core/agx_pwrblk2.h): the bytes for the M5 Pro inputs (F 13, base 1, 8 ms,
+/* Host tests of the extended power block fill (win/gpu/agxkmd/core/agx_pwrblk2.h): the bytes for the M5 Pro inputs (F 13, base 1, 8 ms,
  * 0x30d40 AIC clocks, chip 0x18), the F / base dependence, the refusals, and that the two fills never write the same byte. */
 #include <stdint.h>
 #include <string.h>

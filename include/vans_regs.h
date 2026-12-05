@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* SPDX-FileCopyrightText: 2026 Sasha Kot */
-/* vANS: the register window EL2 shows a guest in place of the Apple ANS NVMe coprocessor (EL2 mediator, EDK2, win/obans).
+/* vANS: the register window EL2 shows a guest in place of the Apple ANS NVMe coprocessor (EL2 mediator, EDK2, win/storage/obans).
  * C99. Fixed-width types come from <stdint.h> for each of VANS_U8, VANS_U32 and VANS_U64 the includer did not define first (each name is independent). */
 #ifndef VANS_REGS_H
 #define VANS_REGS_H

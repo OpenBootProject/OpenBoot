@@ -274,8 +274,8 @@ static int before_f(const char *t, const char *a, const char *b)
 
 TEST(glue_wires_burst_floor_behind_the_knob_at_job_start_idle_and_thread_end)
 {
-    char *s = slurp_f("../../win/agxkmd/wddm/agx_wddm.c");
-    char *aux = slurp_f("../../win/agxkmd/wddm/agx_wddm_aux.c");
+    char *s = slurp_f("../../win/gpu/agxkmd/wddm/agx_wddm.c");
+    char *aux = slurp_f("../../win/gpu/agxkmd/wddm/agx_wddm_aux.c");
 
     CHECK(s && aux);
     CHECK(aux && strstr(aux, "{L\"BurstFloor\", offsetof(struct agx_params, burst_floor)}") && strstr(aux, "{L\"BurstHoldMs\", offsetof(struct agx_params, burst_hold_ms)}") &&

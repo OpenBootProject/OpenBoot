@@ -688,7 +688,7 @@ STATIC_ASSERT (sizeof (OPENBOOT_CPUPERF_EXTENSION) == 552, "OpenBoot cpuperf ext
 // `gfx-shared-l2-region-base/size`, `gpu-region-base/size`, `gfx-data-base/size`, `gfx-data-shared-ro-base/size`,
 // `gfx-data-shared-rw-base/size`, `gfx1-data-base/size`, `rtkit-private-vm-region-base/size` on /arm-io/sgx [PROVEN:
 // recon-el2-gpu.md:38 ioreg:12247-12307; HWQ-A9, the 2026-11-04 runtime ADT]. The same order is `enum agx_region` of
-// win/agxkmd/core/agx_dsm.h (design 8.3) and the `_DSM` function 1 buffer. DRAM entries 0..7 are 16 KiB aligned; entry 8
+// win/gpu/agxkmd/core/agx_dsm.h (design 8.3) and the `_DSM` function 1 buffer. DRAM entries 0..7 are 16 KiB aligned; entry 8
 // is copied as is. Only in AGX_EXT images: without EDK2_HANDOFF_LAYOUT_AGX no record is written, an older FD's validator
 // refuses an unknown extension type.
 #define OPENBOOT_AGX_VERSION                1U

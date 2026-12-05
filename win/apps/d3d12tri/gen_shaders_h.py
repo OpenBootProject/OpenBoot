@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
 """Regenerates m2_shaders.h from the two DXIL containers.  The containers come from:
-    dxc.exe -T vs_6_0 -E main -Od -Fo m2_vs.dxil m2_vs.hlsl     (win/agxumd/m2)
+    dxc.exe -T vs_6_0 -E main -Od -Fo m2_vs.dxil m2_vs.hlsl     (win/gpu/agxumd/m2)
     dxc.exe -T ps_6_0 -E main -Od -Fo m2_ps.dxil m2_ps.hlsl
-plus the depth mode's vertex shader (m2_tri_vs.dxil, `-T vs_6_0 -E main -Od`, the source is tools/agxdxil/hlsl/tri_vs.hlsl: vertex-buffer position / colour); and the --tex mode's pair vs_cbuffer.dxil / ps_textured.dxil (copies of tests/agxumd_host/data/vs_cbuffer.cso, ps_textured.cso; sources tools/dxilfe/shaders/vs_cbuffer.hlsl, ps_textured.hlsl of the compiler repository); their FNV-1a 64 keys are in win/agxumd/agxumd_m2.h (AGX_M2_VS_KEY / AGX_M2_PS_KEY); d3d12tri.exe prints them at start-up and compares."""
+plus the depth mode's vertex shader (m2_tri_vs.dxil, `-T vs_6_0 -E main -Od`, the source is tools/agxdxil/hlsl/tri_vs.hlsl: vertex-buffer position / colour); and the --tex mode's pair vs_cbuffer.dxil / ps_textured.dxil (copies of tests/agxumd_host/data/vs_cbuffer.cso, ps_textured.cso; sources tools/dxilfe/shaders/vs_cbuffer.hlsl, ps_textured.hlsl of the compiler repository); their FNV-1a 64 keys are in win/gpu/agxumd/agxumd_m2.h (AGX_M2_VS_KEY / AGX_M2_PS_KEY); d3d12tri.exe prints them at start-up and compares."""
 import os
 here = os.path.dirname(os.path.abspath(__file__))
 d = os.path.join(here, '..', 'agxumd', 'm2')

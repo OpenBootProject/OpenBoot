@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
-/* The native transport (win/obans/core/obans_native.c, ans_rtkit.c) against the register-level fake of nrig.c: the RTKit start in its order, the SART,
+/* The native transport (win/storage/obans/core/obans_native.c, ans_rtkit.c) against the register-level fake of nrig.c: the RTKit start in its order, the SART,
  * the NVMe bring-up, READ (and in a write build WRITE/FLUSH) end to end through the SCSI layer, the completion walk, the handoff forms and the refusals. */
 #include <string.h>
 #include "nrig.h"

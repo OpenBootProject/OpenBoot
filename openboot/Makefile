@@ -459,7 +459,7 @@ endif
 # AGX_PWRPROBE=1 (src/dbg/dbg_agxpwr.c, stream A task A9-PWR): the `agxpwr` monitor command of the debug core, a fixed step with no
 # arguments, MAINLOOP only. It powers the GPU's GFX PMGR domain the way ApplePMGR does for the sgx gate (AFR, GPX, GFX, each
 # (old & 0xfffffcf0) | 0xf with an 8 ms wait for bits 7:4 == 0xf, a word already on is not written), then reads the stream-A probe
-# table (win/agxkmd/core/agx_probe.c rows plus four hw-queue rows) only if ps_gfx reads on. Volatile register writes only: the three
+# table (win/gpu/agxkmd/core/agx_probe.c rows plus four hw-queue rows) only if ps_gfx reads on. Volatile register writes only: the three
 # PS words 0x2300e80100, 0x2300e80000, 0x2300e80110; nothing is powered off, the GPU firmware is not started. Not a default; the default
 # image does not link it and has no `agxpwr` command.
 AGX_PWRPROBE ?= 0
@@ -488,7 +488,7 @@ endif
 DBG_CFG += AGX_LOG_IN_INFO
 endif
 
-# AGX_FWBOOT=1 (gpu-real milestone 1, src/agx_fwboot.c): the `agxfw` monitor commands. The Windows driver core (win/agxkmd/core,
+# AGX_FWBOOT=1 (gpu-real milestone 1, src/agx_fwboot.c): the `agxfw` monitor commands. The Windows driver core (win/gpu/agxkmd/core,
 # compiled unchanged through src/agxcore/*.c) runs its armed bring-up ladder on the main core at EL2, before any guest: PMGR
 # AFR/GPX/GFX on, UAT ctx-0 record, firmware init buffers and the register window in the shared-L2 slot, handoff magic, gfx-ASC RUN,
 # RTKit handshake, init word, ready, ack; then `agxfw poll`, `agxfw stat`, `agxfw log`. Volatile register and RAM writes only, nothing
@@ -1582,9 +1582,9 @@ build/ui_mtfw_blob.o: build/ui_mtfw_blob.c | mtfw-check
 # The debug core may not call libc string functions (spec 5.1); no builtin may turn into one.
 build/dbg/%.o: CFLAGS += -fno-builtin
 # dbg_hwprobe.c (`hwprobe gpu`) includes the pure text half of the firmware-side hang diagnostics from the Windows driver core (agx_diag_fmt.h, agx_crash.h)
-build/dbg/dbg_hwprobe.o: CFLAGS += -I../win/agxkmd/core
+build/dbg/dbg_hwprobe.o: CFLAGS += -I../win/gpu/agxkmd/core
 # -Oz: the core is 76 KiB of text at -O2 and the image keeps 64 KiB of .bss headroom (check_image_layout); nothing here is hot
-build/agxcore/%.o build/agx_os_el2.o build/agx_fwboot.o build/agx_fwboot_hw.o build/agx_adt_power.o build/agx_rtqfile.o build/agx_rplfile.o build/agx_rndbench.o build/agx_multi.o build/agx_fbc_cmd.o: CFLAGS += -I../win/agxkmd/core -DAGX_NO_FLOAT -Oz
+build/agxcore/%.o build/agx_os_el2.o build/agx_fwboot.o build/agx_fwboot_hw.o build/agx_adt_power.o build/agx_rtqfile.o build/agx_rplfile.o build/agx_rndbench.o build/agx_multi.o build/agx_fbc_cmd.o: CFLAGS += -I../win/gpu/agxkmd/core -DAGX_NO_FLOAT -Oz
 AGX_KTAB_WIN ?=
 AGX_K6_WIN ?=
 # AGX_UMA_BLOCKS=<1..32>: 4 MiB blocks in the compute UMA (USC private memory) pool, and as many more MiB in the EL2 GPU pool (mem-pagelist-report.md); unset = 32 (uma-ring-default-report.md: 256x256 draws need the ring form and the 32-block pool, a ray-tracing job needs >= 22; 1 block hangs the second job, uma-pool-hw-report.md); override with AGX_UMA_BLOCKS=<n>
@@ -1683,7 +1683,7 @@ ifeq ($(AGX_RENDER),0)
 build/agx_fwboot.o: CFLAGS += -DAGX_RENDER_OFF
 endif
 # Task E: `agxfw stop` / `agxfw restart`. Every step whose correctness on hardware is UNKNOWN is a flag, default 0; with a flag at 0 the stop
-# plan (win/agxkmd/core/agx_restart.c) refuses the command before anything is touched and names the inventory row and the question. 0 or 1 each:
+# plan (win/gpu/agxkmd/core/agx_restart.c) refuses the command before anything is touched and names the inventory row and the question. 0 or 1 each:
 #   AGX_STOP_ASC_HALT   Q1/Q12  the halt recipe of core/agx_regs.h:187-197 on gfx1-asc then gfx-asc (CPU_CONTROL bit 4, read-back, IDLE_STATUS)
 #   AGX_STOP_RTKIT_PWR  Q3      AP_PWR_STATE QUIESCED then IOP_PWR_STATE quiesced with ack waits, role 1 then role 0 (src/rtkit.c:702-753)
 #   AGX_STOP_RTKIT_WAKE Q3      the boot after a stop that quiesced the RTKit sends IOP_PWR_STATE 0x220 (rtkit.c:524-533) after each ASC RUN, before the HELLO wait

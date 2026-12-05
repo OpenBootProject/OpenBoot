@@ -1,9 +1,9 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
-# win/agxumd/third_party/agx3c/*.h are verbatim copies of the compiler repository's headers at the commit SOURCE.txt names (SKIP when the repository is not on this host).
+# win/gpu/agxumd/third_party/agx3c/*.h are verbatim copies of the compiler repository's headers at the commit SOURCE.txt names (SKIP when the repository is not on this host).
 set -u
-cd "$(dirname "$0")/../../win/agxumd/third_party/agx3c" || exit 2
+cd "$(dirname "$0")/../../win/gpu/agxumd/third_party/agx3c" || exit 2
 intree=../../../../tools/agx3c
 if [ -f "$intree/native/agx3c.h" ] && [ -f "$intree/be/agx3_binding.h" ]; then      # the compiler tree is part of this repository (a development stream merged): the in-tree files are the source
     fail=0

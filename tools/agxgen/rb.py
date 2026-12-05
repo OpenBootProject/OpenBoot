@@ -32,7 +32,7 @@ PRIORITY = ('rb_fill_4k_ov16', 'rb_fill_1080p_ov16', 'rb_msaa4_1080p', 'rb_heavy
 OTHERS = ('rb_fill_1080p_ov1', 'rb_fill_1080p_ov4', 'rb_fill_4k_ov1', 'rb_fill_4k_ov4', 'rb_dpre_a_1080p', 'rb_dpre_b_1080p', 'rb_geo_1m_256')
 ALL = PRIORITY + OTHERS
 
-# limits of the monitor, from the sources of the trunk worktree (openboot/src/agx_rplfile.h, win/agxkmd/core/agx_render.h); the file and line are named in handover.md
+# limits of the monitor, from the sources of the trunk worktree (openboot/src/agx_rplfile.h, win/gpu/agxkmd/core/agx_render.h); the file and line are named in handover.md
 RPLF_MAX = 0x100000                 # AGX_RPLF_MAX: the container load buffer
 EXP_MAX = 0x50000                   # AGX_EXP_MAX: verbatim expectation (AGXEXP01 / 02)
 EXP3_MAX = 0x400000                 # AGX_EXP3_MAX: AGXEXP03 file

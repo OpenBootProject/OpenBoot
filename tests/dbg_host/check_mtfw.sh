@@ -105,7 +105,8 @@ if [ -e "$elf" ]; then
     size=$(llvm-nm -S --defined-only "$elf" | awk '$4 == "ui_mtfw_blob" { print $2 }')
     if grep -qaF 'ob-release-marker: profile=release v1' "$elf"; then
         # a release image: the stub only, and no trace of the embedded firmware's sha256 line
-        [ "$size" = 0000000000000008 ] || { echo "check_mtfw: a release image holds an embedded trackpad blob (ui_mtfw_blob size '$size')" >&2; fail=1; }
+        # (the linker may drop the unreferenced 8-byte stub altogether: no symbol is as good as the stub)
+        [ "$size" = 0000000000000008 ] || [ -z "$size" ] || { echo "check_mtfw: a release image holds an embedded trackpad blob (ui_mtfw_blob size '$size')" >&2; fail=1; }
     elif [ "$size" = 0000000000000008 ] && { [ ! -e "$plist" ] || [ "${MTFW_NONE:-}" = 1 ]; }; then
         echo "SKIP mtfw: the image was built without a trackpad blob (MTFW_NONE=1 or no firmware plist here)"
         skipped=$((skipped + 1))

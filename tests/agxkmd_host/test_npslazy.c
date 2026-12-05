@@ -98,7 +98,7 @@ TEST(nps1_vmap_copy_and_range_pieces_carry_the_flag) {
     CHECK_EQ(agx_vmap_copy(&c, &m), AGX_OK);
     CHECK_EQ(c.e[0].nocpu, 1);
     {   /* agx_vmap_clip and the range phase live in core/agx_gpu_submit.c (not in this group): text guard */
-        char *g = slurp("../../win/agxkmd/core/agx_gpu_submit.c");
+        char *g = slurp("../../win/gpu/agxkmd/core/agx_gpu_submit.c");
 
         CHECK(g && strstr(g, "out[k].nocpu = e[i].nocpu;") != NULL && strstr(g, "piece.nocpu = e->nocpu;") != NULL);
         free(g);
@@ -107,7 +107,7 @@ TEST(nps1_vmap_copy_and_range_pieces_carry_the_flag) {
 
 /* ---- text guards of the glue ---- */
 TEST(nps1_knob_default_off_and_clamped) {
-    char *aux = slurp("../../win/agxkmd/wddm/agx_wddm_aux.c");
+    char *aux = slurp("../../win/gpu/agxkmd/wddm/agx_wddm_aux.c");
 
     CHECK(aux != NULL);
     CHECK(aux && strstr(aux, "{L\"LazyInval\", offsetof(struct agx_params, lazy_inval)}") != NULL);
@@ -117,7 +117,7 @@ TEST(nps1_knob_default_off_and_clamped) {
 }
 
 TEST(nps1_glue_skips_only_flagged_extents_behind_the_knob) {
-    char *w = slurp("../../win/agxkmd/wddm/agx_wddm.c"), *cb, *da, *pu, *st;
+    char *w = slurp("../../win/gpu/agxkmd/wddm/agx_wddm.c"), *cb, *da, *pu, *st;
 
     CHECK(w != NULL);
     if (!w)
@@ -140,7 +140,7 @@ TEST(nps1_glue_skips_only_flagged_extents_behind_the_knob) {
 }
 
 TEST(nps1_paging_ops_settle_overlapping_ranges_only_with_the_knob) {
-    char *w = slurp("../../win/agxkmd/wddm/agx_wddm.c"), *ps, *os, *bp;
+    char *w = slurp("../../win/gpu/agxkmd/wddm/agx_wddm.c"), *ps, *os, *bp;
 
     CHECK(w != NULL);
     if (!w)
@@ -159,8 +159,8 @@ TEST(nps1_paging_ops_settle_overlapping_ranges_only_with_the_knob) {
 }
 
 TEST(nps1_umd_bit_is_opt_in) {
-    char *f = slurp("../../win/agxumd/agxumd_front.c");
-    char *h = slurp("../../win/agxumd/agxumd_kmt.h");
+    char *f = slurp("../../win/gpu/agxumd/agxumd_front.c");
+    char *h = slurp("../../win/gpu/agxumd/agxumd_kmt.h");
 
     CHECK(f != NULL && h != NULL);
     CHECK(f && strstr(f, "f->rdefer_swap = (rd & 2) != 0;") != NULL);

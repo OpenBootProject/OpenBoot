@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
-"""Copy / check the genpack-generated C pack headers under win/agxumd/gen/.
+"""Copy / check the genpack-generated C pack headers under win/gpu/agxumd/gen/.
 
 The headers are OUR generated code (genpack.py of the agxgen worktree reads our XML descriptions agx3_cmd.xml, agx3_user.xml, agx3_desc.xml).
 They are produced here by running the generator into a temporary directory (the agxgen worktree is not written), so a stale committed copy
 is detected even when nobody ran `genpack.py --all` there.  agx3_packrt.h is hand-written in agxgen and copied as is.
 
-Usage:  sync_pack_headers.py [--agxgen DIR] <win/agxumd/gen>           regenerate and copy
-        sync_pack_headers.py [--agxgen DIR] --check <win/agxumd/gen>   exit 1 and name the files that differ
+Usage:  sync_pack_headers.py [--agxgen DIR] <win/gpu/agxumd/gen>           regenerate and copy
+        sync_pack_headers.py [--agxgen DIR] --check <win/gpu/agxumd/gen>   exit 1 and name the files that differ
 """
 import os
 import subprocess

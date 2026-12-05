@@ -76,25 +76,65 @@ class Layout(unittest.TestCase):
         self.assertTrue(os.path.islink(link))
         self.assertEqual(os.readlink(link), os.path.join(self.B, VG, "restore"))
 
-    def test_bootcaches_is_the_bundles_own_file(self):
-        self.build()
-        want = self.files["usr/standalone/bootcaches.plist"]
-        self.assertEqual(open(os.path.join(self.S, "usr/standalone/bootcaches.plist"), "rb").read(), want)
-        self.assertEqual(open(os.path.join(self.B, VG, "restore/usr/standalone/bootcaches.plist"), "rb").read(), want)
+    # real shape of a macOS 26 bootcaches.plist (anonymised): a bless2 dict with BootObjects and NO RestoreBundlePath
+    REAL_BC = {"bless2": {"BootObjects": {"ANE": "./usr/standalone/firmware/FUD/ANE.img4", "AOP": "./usr/standalone/firmware/FUD/AOP.img4"},
+                          "BootObjectsPath": "usr/standalone/firmware"},
+               "preBootPaths": {"Boot": "/usr/standalone/firmware"}}
 
-    def test_restore_bundle_path_comes_from_bless2(self):
-        bc = {"bless2": {"RestoreBundlePath": "restore2/bundle"}}
+    def set_bc(self, bc):
         with open(os.path.join(self.bundle, "usr/standalone/bootcaches.plist"), "wb") as f:
             f.write(plistlib.dumps(bc))
-        self.build()
-        self.assertTrue(os.path.isfile(os.path.join(self.B, VG, "restore2/bundle/RestoreVersion.plist")))
-        self.assertEqual(os.readlink(os.path.join(self.S, "restore2/bundle")), os.path.join(self.B, VG, "restore2/bundle"))
 
-    def test_unsafe_or_missing_restore_bundle_path_refused_before_any_volume(self):
-        for bc in ({"bless2": {"RestoreBundlePath": "../x"}}, {"bless2": {"RestoreBundlePath": "/abs"}}, {"bless2": {}}, {}):
-            with open(os.path.join(self.bundle, "usr/standalone/bootcaches.plist"), "wb") as f:
-                f.write(plistlib.dumps(bc))
-            with self.assertRaises(stub.StubError):
+    def stub_bc(self):
+        return plistlib.load(open(os.path.join(self.S, "usr/standalone/bootcaches.plist"), "rb"))
+
+    def test_stub_bootcaches_names_its_own_restore_dir_absolute(self):
+        self.build()
+        want = "/System/Volumes/Preboot/%s/restore" % VG
+        bc = self.stub_bc()
+        self.assertEqual(bc["bless2"]["RestoreBundlePath"], want)
+        # everything else of the bundle's file is kept; the restore bundle keeps the bundle's own bytes
+        orig = plistlib.loads(self.files["usr/standalone/bootcaches.plist"])
+        bc["bless2"].pop("RestoreBundlePath")
+        orig["bless2"].pop("RestoreBundlePath", None)
+        self.assertEqual(bc, orig)
+        self.assertEqual(open(os.path.join(self.B, VG, "restore/usr/standalone/bootcaches.plist"), "rb").read(),
+                         self.files["usr/standalone/bootcaches.plist"])
+
+    def test_running_plist_without_the_key_real_shape_builds(self):
+        self.set_bc(self.REAL_BC)
+        self.build()
+        self.assertEqual(self.stub_bc()["bless2"]["RestoreBundlePath"], "/System/Volumes/Preboot/%s/restore" % VG)
+        self.assertEqual(self.stub_bc()["bless2"]["BootObjects"], self.REAL_BC["bless2"]["BootObjects"])
+        self.assertTrue(os.path.isfile(os.path.join(self.B, VG, "restore/RestoreVersion.plist")))
+        self.assertEqual(os.readlink(os.path.join(self.S, "restore")), os.path.join(self.B, VG, "restore"))
+
+    def test_running_plist_without_bless2_at_all_builds(self):
+        self.set_bc({"preBootPaths": {}})
+        self.build()
+        self.assertEqual(self.stub_bc()["bless2"]["RestoreBundlePath"], "/System/Volumes/Preboot/%s/restore" % VG)
+
+    def test_present_key_is_a_cross_check_only(self):
+        # the running Mac's key names ITS group; the stub gets its own VGID, the directory name below it is kept
+        for key, sub in (("restore2/bundle", "restore2/bundle"), ("/System/Volumes/Preboot/%s/restore2" % ("1" * 8 + VG[8:]), "restore2"),
+                         ("restore", "restore")):
+            self.set_bc({"bless2": {"RestoreBundlePath": key}})
+            self.build()
+            self.assertEqual(self.stub_bc()["bless2"]["RestoreBundlePath"], "/System/Volumes/Preboot/%s/%s" % (VG, sub), key)
+            self.assertTrue(os.path.isfile(os.path.join(self.B, VG, sub, "RestoreVersion.plist")), key)
+            self.assertEqual(os.readlink(os.path.join(self.S, sub)), os.path.join(self.B, VG, sub))
+            import shutil
+            shutil.rmtree(self.vols)
+            os.makedirs(self.vols)
+            self.ops = TS.FakeOps(self.vols)
+
+    def test_unsafe_present_restore_bundle_path_refused_before_any_volume(self):
+        for bc in ({"bless2": {"RestoreBundlePath": "../x"}}, {"bless2": {"RestoreBundlePath": "/abs"}},
+                   {"bless2": {"RestoreBundlePath": "/System/Volumes/Preboot/not-a-guid/restore"}},
+                   {"bless2": {"RestoreBundlePath": "/System/Volumes/Preboot/%s/../x" % VG}},
+                   {"bless2": {"RestoreBundlePath": 5}}, {"bless2": {"RestoreBundlePath": ""}}):
+            self.set_bc(bc)
+            with self.assertRaises(stub.StubError, msg=bc):
                 self.build()
             self.assertEqual(self.ops.calls, [])
 

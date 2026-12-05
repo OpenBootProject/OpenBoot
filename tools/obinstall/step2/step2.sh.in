@@ -151,6 +151,8 @@ finish_volume() {
         mv -f "$cs/SystemVersion-disabled.plist" "$cs/SystemVersion.plist" || die 7 "FAILED: SystemVersion.plist restore"
     fi
     [ -f "$cs/SystemVersion.plist" ] || die 7 "FAILED: SystemVersion.plist is not on the volume"
+    # the in-container stub's visit-1 script reads this line: it must not run again on an installed stub
+    if [ -d "$OB_VOL/OpenBoot/1tr" ]; then echo "step2=done" >> "$OB_VOL/OpenBoot/1tr/state.txt" || die 7 "FAILED: state.txt"; fi
     grep -qF "$STUB_VER" "$cs/SystemVersion.plist" || say "note: SystemVersion.plist does not show \"$STUB_VER\" (REST_VER $REST_VER)"
 }
 

@@ -7,7 +7,7 @@
 #include <string.h>
 #include "agx_test.h"
 #include "agx_fflip.h"
-#include "../../win/agxumd/agx_submit_abi.h"
+#include "../../win/gpu/agxumd/agx_submit_abi.h"
 
 #define W 3456u
 #define H 2234u

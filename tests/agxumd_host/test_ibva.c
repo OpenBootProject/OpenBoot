@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "agx_test.h"
-#include "../../win/agxumd/agxumd_gen1.c"
+#include "../../win/gpu/agxumd/agxumd_gen1.c"
 
 TEST(an_index_buffer_below_2_40_is_copied_not_bound_in_place)
 {

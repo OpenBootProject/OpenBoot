@@ -55,8 +55,8 @@
   gOpenBootPkgTokenSpaceGuid.PcdOpenBootVansWinLast   ## PRODUCES
 
 [BuildOptions]
-  # the core's own headers (win/obans/core) and the shared register headers (include/) are outside the package
-  GCC:*_*_*_CC_FLAGS = -I$(WORKSPACE)/include -I$(WORKSPACE)/win/obans/core -Wno-unused-function
+  # the core's own headers (win/storage/obans/core) and the shared register headers (include/) are outside the package
+  GCC:*_*_*_CC_FLAGS = -I$(WORKSPACE)/include -I$(WORKSPACE)/win/storage/obans/core -Wno-unused-function
 
 [Depex]
   TRUE

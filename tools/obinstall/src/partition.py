@@ -17,6 +17,7 @@ import hashlib
 import re
 import signal
 import subprocess
+import uuid
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Tuple
 
@@ -136,13 +137,14 @@ class PartPlan:
     warnings: List[str] = field(default_factory=list)
     protected: List[Tuple[int, int]] = field(default_factory=list)  # other installs' areas and logs
     lba: int = LBA
+    container: Optional[dict] = None  # container placement: {"ref", "store_guid", "free", "need"}; no partition is created then
 
     def to_dict(self):
         return {"steps": [[s.id, s.kind, list(s.cmd), s.target, list(s.expect) if s.expect else None] for s in self.steps],
                 "parts": [[p.name, p.type_guid.hex(), p.first, p.last] for p in self.parts],
                 "stub_gap": self.stub_gap, "area": self.area, "log": self.log, "resize": self.resize,
                 "before": self.before, "warnings": self.warnings, "protected": [list(x) for x in self.protected],
-                "lba": self.lba}
+                "lba": self.lba, "container": self.container}
 
     @staticmethod
     def from_dict(d):
@@ -151,7 +153,7 @@ class PartPlan:
                         [Planned(p[0], bytes.fromhex(p[1]), p[2], p[3], lba) for p in d["parts"]],
                         tuple(d["stub_gap"]) if d["stub_gap"] else None, tuple(d["area"]) if d["area"] else None,
                         tuple(d["log"]) if d["log"] else None, d["resize"], d["before"], list(d["warnings"]),
-                        [tuple(x) for x in d.get("protected", [])], lba)
+                        [tuple(x) for x in d.get("protected", [])], lba, d.get("container"))
 
 
 def _protected(slots):
@@ -245,7 +247,67 @@ def _alloc(gaps, groups, lba):
     return res
 
 
+# Container placement (the stub group is added inside the running macOS's APFS container, the GPT never changes). The budget is the
+# plain-copy figure of the L0 measurement (the clone path needs about 1.3 GB, a plain copy 3.6-4.0 GB); the reserve keeps the running
+# macOS able to update; below LOW_AFTER bytes free after the install a warning is printed.
+CONTAINER_BUDGET_BYTES = 4_000_000_000
+CONTAINER_RESERVE_BYTES = 15 << 30
+CONTAINER_LOW_AFTER_BYTES = 30_000_000_000
+_STORE_RE = re.compile(r"^disk[0-9]+s([0-9]+)$")
+_REF_RE = re.compile(r"^disk[0-9]+$")
+
+
+def _plan_container(gpt: Gpt, slots, opts: dict) -> PartPlan:
+    """No partition command at all: the plan carries the adopted area and log, the container the stub volumes go into, and the table
+    it was made for (`before`). The container is the running group's; its physical store must be an APFS entry outside every
+    install's area and log."""
+    adopt = opts.get("adopt")
+    if not adopt or not adopt.get("area"):
+        raise PlanRefused("container placement needs an adopted install (its area and log): nothing else is supported")
+    if opts.get("resize"):
+        raise PlanRefused("container placement: a resize is not combined with it")
+    prot = _protected(slots)
+    for what, rng in (("area", adopt.get("area")), ("log", adopt.get("log"))):
+        if rng is not None and tuple(rng) not in prot:
+            raise PlanRefused("adopt: the %s %s is not that of an existing install's slot" % (what, tuple(rng)))
+    c = opts.get("container")
+    if not isinstance(c, dict) or not isinstance(c.get("ref"), str) or not _REF_RE.match(c["ref"]):
+        raise PlanRefused("container placement: the running macOS's container is unknown")
+    m = _STORE_RE.match(str(c.get("store", "")))
+    if not m:
+        raise PlanRefused("container placement: the container's physical store %r is not a partition of a disk" % (c.get("store"),))
+    free = c.get("free")
+    if not isinstance(free, int) or isinstance(free, bool) or free < 0:
+        raise PlanRefused("container placement: the container's free space is unknown")
+    order = sorted(gpt.entries, key=lambda e: e.first)  # diskutil numbers the partitions by position
+    n = int(m.group(1))
+    if not 1 <= n <= len(order):
+        raise PlanRefused("container placement: %s is not an entry of this table" % c["store"])
+    store = order[n - 1]
+    if store.type_guid != tguid(APFS_T):
+        raise PlanRefused("container placement: %s is not an APFS partition of this table" % c["store"])
+    for pf, pl in prot:
+        if not (store.last < pf or store.first > pl):
+            raise PlanRefused("container placement: the container's store lies inside an install's area or log; refusing")
+    budget = int(opts.get("container_budget", CONTAINER_BUDGET_BYTES))
+    need = budget + CONTAINER_RESERVE_BYTES
+    if free < need:
+        raise PlanRefused("no-space: the container %s has %d bytes free; the stub needs %d (%d for the group plus a %d reserve for macOS updates)"
+                          % (c["ref"], free, need, budget, CONTAINER_RESERVE_BYTES))
+    warnings = []
+    if free - budget < CONTAINER_LOW_AFTER_BYTES:
+        warnings.append("low free space: about %d bytes would be left in %s after the install (macOS updates want %d)"
+                        % (free - budget, c["ref"], CONTAINER_LOW_AFTER_BYTES))
+    warnings.append("container placement: no partition is created or changed; the stub group is added inside %s" % c["ref"])
+    before = {e.unique.hex(): e.raw.hex() for e in gpt.entries}
+    guid = str(uuid.UUID(bytes_le=bytes(store.unique))).upper()
+    return PartPlan([], [], None, tuple(adopt["area"]), tuple(adopt["log"]) if adopt.get("log") else None, None, before, warnings, prot,
+                    gpt.lba, {"ref": c["ref"], "store_guid": guid, "free": free, "need": need})
+
+
 def plan(gpt: Gpt, slots_of_existing_installs: List[dict], opts: dict) -> PartPlan:
+    if opts.get("placement") == "container":
+        return _plan_container(gpt, slots_of_existing_installs, opts)
     lba = gpt.lba
     mib = gpt.mib
     stub_b = _size("stub_bytes", opts["stub_bytes"])

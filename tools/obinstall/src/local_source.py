@@ -27,10 +27,12 @@ import hashlib
 import json
 import os
 import plistlib
+import re
 import shutil
 import sys
 
-import urlcache
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I drops the script directory from the path
+import urlcache  # noqa: E402
 
 PREBOOT = "/System/Volumes/Preboot"
 SKIP_KEYS = ("BaseSystem", "OS", "Ap,SystemVolumeCanonicalMetadata", "RestoreRamDisk", "RestoreTrustCache")
@@ -369,11 +371,135 @@ def export(vgid, preboot, recovery_dir, bootcaches, out, chip_id, board_id, boar
     return rec
 
 
+def _digests(path):
+    """(size, md5, sha256) of a file in one read pass."""
+    md5, sha, n = hashlib.md5(), hashlib.sha256(), 0
+    with open(path, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            n += len(b)
+            md5.update(b)
+            sha.update(b)
+    return n, md5.hexdigest(), sha.hexdigest()
+
+
+def _list_name_ok(rel):
+    """A member name the 1TR fill list can carry: no TAB/newline/backslash, no empty, `.` or `..` component, no leading `/`, no .part."""
+    return _safe_rel(rel) and "\t" not in rel and "\n" not in rel and "\r" not in rel and not rel.endswith(".part")
+
+
+APTICKET_RE = re.compile(r"(^|/)apticket\.[^/]*\.im4m$")   # every ticket: only the board's own global one is copied (ticket_check), never a per-install one
+BOARD_RE = re.compile(r"^[a-z][a-z0-9]{1,15}$")
+TICKET_MIN_SHARE = 0.9                                      # of the trusted AP-side digests that the ticket must carry
+LIST_SMALL = ("SystemVersion.plist", "RestoreVersion.plist", "BuildManifest.plist")   # copied into the list directory (a few hundred KB)
+ADMIN_REL = "var/db/AdminUserRecoveryInfo.plist"
+
+
+def ticket_check(restore, ident):
+    """The board's own global ticket `apticket.<DeviceClass>.im4m` of the source restore/ (the one bputil opens at
+    /Volumes/Preboot/<VGID>/restore/ to verify the manifest; no ECID, no nonce, identical in every group of the same build) must exist
+    and belong to this build: a DER SEQUENCE holding an IM4M, and the digest of at least 90 % of the identity's trusted components of the
+    application processor (names without a comma; the Wireless1,* ones are not in it) inside it. Reads only. -> {"rel", "size", "hit", "need"}."""
+    dc = str(ident.get("Info", {}).get("DeviceClass", "")).lower()
+    if not BOARD_RE.match(dc):
+        raise LocalSourceError("local-source-ticket", "the build identity has no usable DeviceClass")
+    rel = "apticket.%s.im4m" % dc
+    path = os.path.join(restore, rel)
+    if os.path.islink(path) or not os.path.isfile(path):
+        raise LocalSourceError("local-source-ticket", "%s is missing in the source restore directory (the per-install ticket is no substitute)" % rel)
+    size = os.path.getsize(path)
+    if size < 64 or size > (1 << 20):
+        raise LocalSourceError("local-source-ticket", "%s has an implausible size %d" % (rel, size))
+    with open(path, "rb") as f:
+        data = f.read()
+    if data[0] != 0x30 or b"IM4M" not in data[:64]:
+        raise LocalSourceError("local-source-ticket", "%s is not an IM4M ticket" % rel)
+    want = [v["Digest"] for k, v in sorted(ident.get("Manifest", {}).items())
+            if isinstance(v, dict) and v.get("Trusted") is True and isinstance(v.get("Digest"), bytes) and v["Digest"] and "," not in k]
+    if not want:
+        raise LocalSourceError("local-source-ticket", "the manifest names no trusted digests to check %s against" % rel)
+    hit = sum(1 for d in want if d in data)
+    need = -(-len(want) * 9 // 10)
+    if hit < need:
+        raise LocalSourceError("local-source-ticket", "%s carries %d of %d trusted digests of this build (need %d): it is another build's ticket" % (rel, hit, len(want), need))
+    return {"rel": rel, "size": size, "hit": hit, "need": need, "of": len(want)}
+
+
+def member_list(vgid, preboot, recovery_dir, bootcaches, out, chip_id, board_id, board, running_build, love=None, nsih=None, version_extra=""):
+    """In-container placement (no export): the same checks as `export`, then a record of every member of the running group's
+    Preboot/<VGID>/restore and of its BaseSystem as (size, md5, sha256), WITHOUT copying them: the stub's Preboot and Recovery are written
+    from a 1TR by clones of these same files. The directory `out` gets only `stub-bundle.json` and the small plists the System volume
+    needs (SystemVersion.plist, RestoreVersion.plist, BuildManifest.plist, usr/standalone/bootcaches.plist). -> the record.
+
+    Listed: the board's own global apticket (apticket.<DeviceClass>.im4m; no ECID, checked against the build by `ticket_check`), because
+    bputil reads it from the stub's restore/. It is copied by the fill on this machine from this machine's own Preboot; its content is
+    never read into the record beyond the digest. Not listed, never copied: any other apticket (per-install <board>.<ECID>, other boards),
+    BuildManifest.plist (the stub gets a reduced one),
+    anything outside restore/ except the BaseSystem and the admin plist, which are recorded by digest only (its content is never read
+    into the record). Names the 1TR list cannot carry are refused."""
+    if not os.path.isfile(bootcaches):
+        raise LocalSourceError("local-source-incomplete", "the running bootcaches.plist is missing")
+    c, m, base = _prepare(vgid, preboot, recovery_dir, chip_id, board_id, running_build, love, nsih, version_extra)
+    if os.path.isdir(out) and os.listdir(out):
+        raise LocalSourceError("local-source-output", "%s is not empty" % out)
+    restore = os.path.join(preboot, vgid, "restore")
+    ticket = ticket_check(restore, _identity(_load(os.path.join(restore, "BuildManifest.plist"), "BuildManifest"), chip_id, board_id))
+    links = symlinks(restore)
+    members = {}
+    for r, dirs, files in os.walk(restore):
+        dirs.sort()
+        for n in sorted(files):
+            src = os.path.join(r, n)
+            if os.path.islink(src):
+                continue
+            rel = os.path.relpath(src, restore).replace(os.sep, "/")
+            if not _list_name_ok(rel):
+                raise LocalSourceError("local-source-member-name", repr(rel))
+            if rel == "BuildManifest.plist" or (APTICKET_RE.search(rel) and rel != ticket["rel"]):
+                continue
+            size, md5, sha = _digests(src)
+            members[rel] = {"size": size, "md5": md5, "sha256": sha}
+    for rel in links:
+        if not _list_name_ok(rel):
+            raise LocalSourceError("local-source-member-name", repr(rel))
+    admin = os.path.join(preboot, vgid, *ADMIN_REL.split("/"))
+    if not os.path.isfile(admin):
+        raise LocalSourceError("local-source-incomplete", "the group's AdminUserRecoveryInfo.plist is missing")
+    a_size, a_md5, _ = _digests(admin)
+    b_size, b_md5, b_sha = _digests(base)
+    bname = os.path.basename(base)
+    if not _list_name_ok(bname):
+        raise LocalSourceError("local-source-member-name", repr(bname))
+    _, bm_md5, _ = _digests(os.path.join(restore, "BuildManifest.plist"))
+    os.makedirs(out, exist_ok=True)
+    for rel in LIST_SMALL:
+        src = os.path.join(restore, rel)
+        if not os.path.isfile(src):
+            raise LocalSourceError("local-source-incomplete", "%s is missing" % rel)
+        _sha256_copy(src, os.path.join(out, rel))
+    _sha256_copy(bootcaches, os.path.join(out, "usr", "standalone", "bootcaches.plist"))
+    rec = {"build": c["build"], "version": c["version"], "board": board, "source": "local:" + vgid, "variant": m["variant"],
+           "placement": "container", "restore_only_missing": m["restore_only_missing"], "rsr_extra": c["rsr_extra"],
+           "symlinks": {k: links[k] for k in sorted(links)},
+           "members": {k: members[k]["sha256"] for k in sorted(members)},
+           "member_digests": {k: members[k] for k in sorted(members)},
+           "base": {"src": "usr/standalone/firmware/" + bname, "name": bname, "size": b_size, "md5": b_md5, "sha256": b_sha},
+           "admin": {"src": ADMIN_REL, "size": a_size, "md5": a_md5}, "bm_md5": bm_md5, "firmware_src": {}, "ticket": ticket}
+    rec["members"]["usr/standalone/bootcaches.plist"] = _digests(bootcaches)[2]   # as `export` lists them (stub.find_base_system, update)
+    rec["members"][BASE_MEMBER] = b_sha
+    tmp = os.path.join(out, "stub-bundle.json.tmp")
+    with open(tmp, "w") as f:
+        json.dump(rec, f, sort_keys=True, indent=1)
+        f.write("\n")
+    os.replace(tmp, os.path.join(out, "stub-bundle.json"))
+    return rec
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="local_source")
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--inventory", action="store_true")
     g.add_argument("--export", metavar="OUT")
+    g.add_argument("--member-list", metavar="OUT", help="in-container placement: record the members by digest, copy only the small plists")
     ap.add_argument("--vgid", required=True)
     ap.add_argument("--preboot", default=PREBOOT)
     ap.add_argument("--recovery", required=True, help="the group's Recovery usr/standalone/firmware directory (read-only mount)")
@@ -388,6 +514,10 @@ def main(argv=None):
     a = ap.parse_args(argv)
     chip, bid = int(a.chip, 0), int(a.board_id, 0)
     try:
+        if a.member_list:
+            rec = member_list(a.vgid, a.preboot, a.recovery, a.bootcaches, a.member_list, chip, bid, a.board, a.running_build, a.love, a.nsih, a.version_extra)
+            print("listed %d members and the BaseSystem, build %s, source %s (nothing large was copied)" % (len(rec["members"]), rec["build"], rec["source"]))
+            return 0
         if a.export:
             rec = export(a.vgid, a.preboot, a.recovery, a.bootcaches, a.export, chip, bid, a.board, a.running_build, a.love, a.nsih, a.version_extra)
             print("exported %d members, build %s, source %s" % (len(rec["members"]), rec["build"], rec["source"]))

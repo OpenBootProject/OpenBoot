@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
-"""Generate win/agxumd/agx_user_seen.h: what the captured render passes put in the user block, as a BRING-UP RESTRICTION of the submit path.
+"""Generate win/gpu/agxumd/agx_user_seen.h: what the captured render passes put in the user block, as a BRING-UP RESTRICTION of the submit path.
 
 Inputs: tools/agxgen/agx3_user.xml of the agxgen worktree (struct UserBlock, via gen_user_block_table.classify) and every .rpl replay set under a
 directory (default ./scratch/agxgen; the rec section of each set is one user block).  Nothing else.  The header holds small integers and register
 values only, no captured memory contents.
 
-  ADDR words   (29, win/agxumd/agx_user_block.h): per word a flag "zero is allowed" = the word is zero in at least one captured set (the field is
+  ADDR words   (29, win/gpu/agxumd/agx_user_block.h): per word a flag "zero is allowed" = the word is zero in at least one captured set (the field is
                optional in the captured scenes: depth / stencil / visibility, no vertex buffer ...).  A word that is non-zero in every captured set
                must be non-zero (AGX_SUBMIT_E_USER_ADDR_ZERO).  Non-zero values are checked against the memory the context has staged (core).
   ZERO words   (220): re-checked here: the generator fails if any set has a non-zero value there.
@@ -118,7 +118,7 @@ def emit(xml_path, rpl_dir):
     o.append(' * checked against staged memory by the core (agx_gpu_submit_render).  Words that feed the knobs of the core (agx_rpl_knobs_keep: sizes, flags, register')
     o.append(' * values; agx_rpl_mirror: the 3D record words) are covered by these checks: every one of the %d words of the block is an address word, a must-be-zero word, or' % nw)
     o.append(' * one of the words below.  AGX UNRESOLVED(user-block-unknown-words): what the unknown words mean is not understood; a value outside the captured set may be')
-    o.append(' * harmless, but nobody has shown it.  Regenerate: python3 tests/agxumd_host/tools/gen_user_block_seen.py <agx3_user.xml> ./scratch/agxgen win/agxumd/agx_user_seen.h')
+    o.append(' * harmless, but nobody has shown it.  Regenerate: python3 tests/agxumd_host/tools/gen_user_block_seen.py <agx3_user.xml> ./scratch/agxgen win/gpu/agxumd/agx_user_seen.h')
     o.append(' * Two words are NOT here: render_width / target_width (0x3e0 / 0x498 / 0x840) must equal the record target descriptor (agx_submit_abi.c), any size 1..AGX_SUBMIT_MAX_DIM.')
     o.append(' */')
     o.append('#ifndef AGX_USER_SEEN_H')

@@ -358,23 +358,37 @@ cmd_coverage() {
 drv_inputs() { # <drv>
     local common='(build\.cmd|vmbuild\.cmd|mktestcert\.ps1|sign\.ps1)'
     case $1 in
-    obans) echo "^win/obans/(build\.cmd|vmbuild\.cmd|pack-native\.cmd|mktestcert\.ps1|sign\.ps1|inf-mode\.ps1|obans\.inf)\$|^win/obans/(core|storport|tools)/|^include/|^openboot/src/[^/]*\.h\$|^openboot/src/dbg/[^/]*\.h\$|^openboot/src/(nvme_bench_core|nvme_tcb)\.c\$|^tools/win/build-obans\.sh\$|^tools/obans_package_mode\.sh\$" ;;
-    obhid) echo "^win/obhid/(kmdf|core)/|^win/obhid/obhid\.inf\$|^tools/win/vm/obhid-[^/]*\$|^tools/win/build-obhid-vm\.sh\$" ;;
-    obusbc) echo "^win/obusbc/($common|obusbc\.inf)\$|^win/obusbc/(core|kmdf)/|^tools/win/build-obusbc\.sh\$" ;;
-    obbt) echo "^win/obbt/($common|obbt\.inf|obbtscoif\.h)\$|^win/obbt/(core|kmdf)/|^tools/win/build-obbt\.sh\$" ;;
-    obwlan) echo "^win/obwlan/($common|obwlan\.inf)\$|^win/obwlan/(core|kmdf|ihv)/|^tools/win/build-obwlan\.sh\$" ;;
-    agxkmd) echo "^win/agxkmd/(build\.cmd|vmbuild\.cmd|mktestcert\.ps1|sign\.ps1|agxkmd\.inf)\$|^win/agxkmd/(core|wddm|msvc|dod|sys)/|^win/agxumd/(agx_submit_abi\.c|agx_submit_abi\.h|agx_user_block\.h|agx_user_seen\.h)\$|^tools/win/build-agxkmd\.sh\$" ;;
-    agxumd) echo "^win/agxumd/build-night\.cmd\$|^win/agxumd/[^/]*\.[ch]\$|^win/agxumd/gen/[^/]*\.h\$|^win/agxkmd/core/|^win/agxumd/build-vm\.sh\$" ;;
-    kdcom-samsung) echo "^win/kdcom-samsung/" ;;
+    obans) echo "^win/storage/obans/(build\.cmd|vmbuild\.cmd|pack-native\.cmd|mktestcert\.ps1|sign\.ps1|inf-mode\.ps1|obans\.inf)\$|^win/storage/obans/(core|storport|tools)/|^include/|^openboot/src/[^/]*\.h\$|^openboot/src/dbg/[^/]*\.h\$|^openboot/src/(nvme_bench_core|nvme_tcb)\.c\$|^tools/win/build-obans\.sh\$|^tools/obans_package_mode\.sh\$" ;;
+    obhid) echo "^win/input/obhid/(kmdf|core)/|^win/input/obhid/obhid\.inf\$|^tools/win/vm/obhid-[^/]*\$|^tools/win/build-obhid-vm\.sh\$" ;;
+    obusbc) echo "^win/usb/obusbc/($common|obusbc\.inf)\$|^win/usb/obusbc/(core|kmdf)/|^tools/win/build-obusbc\.sh\$" ;;
+    obbt) echo "^win/network/obbt-n1/($common|obbt\.inf|obbtscoif\.h)\$|^win/network/obbt-n1/(core|kmdf)/|^tools/win/build-obbt\.sh\$" ;;
+    obwlan) echo "^win/network/obwlan-n1/($common|obwlan\.inf)\$|^win/network/obwlan-n1/(core|kmdf|ihv)/|^tools/win/build-obwlan\.sh\$" ;;
+    agxkmd) echo "^win/gpu/agxkmd/(build\.cmd|vmbuild\.cmd|mktestcert\.ps1|sign\.ps1|agxkmd\.inf)\$|^win/gpu/agxkmd/(core|wddm|msvc|dod|sys)/|^win/gpu/agxumd/(agx_submit_abi\.c|agx_submit_abi\.h|agx_user_block\.h|agx_user_seen\.h)\$|^tools/win/build-agxkmd\.sh\$" ;;
+    agxumd) echo "^win/gpu/agxumd/build-night\.cmd\$|^win/gpu/agxumd/[^/]*\.[ch]\$|^win/gpu/agxumd/gen/[^/]*\.h\$|^win/gpu/agxkmd/core/|^win/gpu/agxumd/build-vm\.sh\$" ;;
+    kdcom-samsung) echo "^win/debug/kdcom-samsung/" ;;
     *) die "no input set for $1" ;;
+    esac
+}
+
+drv_dir() { # <drv>: the repository directory of a driver package
+    case $1 in
+    obans) echo win/storage/obans ;;
+    obhid) echo win/input/obhid ;;
+    obusbc) echo win/usb/obusbc ;;
+    obbt) echo win/network/obbt-n1 ;;
+    obwlan) echo win/network/obwlan-n1 ;;
+    agxkmd) echo win/gpu/agxkmd ;;
+    agxumd) echo win/gpu/agxumd ;;
+    kdcom-samsung) echo win/debug/kdcom-samsung ;;
+    *) die "no directory for $1" ;;
     esac
 }
 
 drv_required() { # <drv>: the repository files the build script copies (without them the build cannot start)
     case $1 in
-    obans) echo "win/obans/build.cmd win/obans/vmbuild.cmd win/obans/pack-native.cmd win/obans/mktestcert.ps1 win/obans/sign.ps1 win/obans/inf-mode.ps1 win/obans/obans.inf" ;;
-    obhid) echo "tools/win/vm/obhid-build.cmd tools/win/vm/obhid-pkg.cmd tools/win/vm/obhid-sign.ps1 win/obhid/obhid.inf" ;;
-    obusbc | obbt | obwlan) echo "win/$1/build.cmd win/$1/vmbuild.cmd win/$1/mktestcert.ps1 win/$1/sign.ps1 win/$1/$1.inf" ;;
+    obans) echo "win/storage/obans/build.cmd win/storage/obans/vmbuild.cmd win/storage/obans/pack-native.cmd win/storage/obans/mktestcert.ps1 win/storage/obans/sign.ps1 win/storage/obans/inf-mode.ps1 win/storage/obans/obans.inf" ;;
+    obhid) echo "tools/win/vm/obhid-build.cmd tools/win/vm/obhid-pkg.cmd tools/win/vm/obhid-sign.ps1 win/input/obhid/obhid.inf" ;;
+    obusbc | obbt | obwlan) local dd; dd=$(drv_dir "$1"); echo "$dd/build.cmd $dd/vmbuild.cmd $dd/mktestcert.ps1 $dd/sign.ps1 $dd/$1.inf" ;;
     esac
 }
 
@@ -457,13 +471,13 @@ cmd_drivers() {
             rm -rf "$out/obhid-build" ;;
         obusbc | obbt | obwlan)
             local var=${d^^}_VM
-            rm -rf "$dt/win/$d/out"
+            rm -rf "$dt/$(drv_dir "$d")/out"
             ( cd "$dt" && env "$var=$OB_DRV_VM" bash "tools/win/build-$d.sh" ) > "$log" 2>&1 \
                 || { tail -20 "$log" >&2; echo "$d - not buildable here: build failed (see $log)" >> "$out/drivers.txt"; continue; }
             local files="$d.sys $d.inf $d.cat $d-test.cer"
             [ "$d" != obwlan ] || files="$files obwlanihv.dll"
             # shellcheck disable=SC2086
-            drv_record "$d" "$dt/win/$d/out" "$out" $files ;;
+            drv_record "$d" "$dt/$(drv_dir "$d")/out" "$out" $files ;;
         esac
     done
     echo "identity: drivers done: $(grep -c . "$out/drivers.txt") lines in $out/drivers.txt" >&2

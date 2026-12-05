@@ -1,13 +1,13 @@
-# Host tests of win/obans/core, the Storport-independent core of the Windows miniport. One binary per group: build/test_obans_<group> from
+# Host tests of win/storage/obans/core, the Storport-independent core of the Windows miniport. One binary per group: build/test_obans_<group> from
 # test_obans_<group>.c, the shared runner (the dbg_host one), the rig and the core. The end-to-end groups link the real mediator
 # (openboot/src/nvme_med*.c) and tests/dbg_host/fake_ans.c. The write group is a write build (core and mediator); every other group is NO_WRITE.
 CC := clang
-OB := ../../win/obans/core
+OB := ../../win/storage/obans/core
 M := ../../openboot/src
 H := ../dbg_host
-TOOLS := ../../win/obans/tools
+TOOLS := ../../win/storage/obans/tools
 CFLAGS := -std=gnu11 -O1 -g -Wall -Wextra -Werror -Wno-unused-parameter -Wno-unused-function \
-	-fsanitize=undefined -fsanitize-trap=undefined -DDBG_HOST -I$(OB) -I$(TOOLS) -I../../win/obans/storport -I$(M) -I../../include -I$(H) -I.
+	-fsanitize=undefined -fsanitize-trap=undefined -DDBG_HOST -I$(OB) -I$(TOOLS) -I../../win/storage/obans/storport -I$(M) -I../../include -I$(H) -I.
 
 GROUPS := contract start scsi prp tags guard gate irq rdbench
 CORE := $(OB)/obans_core.c $(OB)/obans_scsi.c $(OB)/obans_prp.c $(OB)/obans_tags.c $(OB)/obans_guard.c
@@ -68,8 +68,8 @@ nowrite:
 	@! nm build/obj/*.o | grep -E ' [TtDdRr] obans_io_(write|flush)'
 	@nm build/objw/*.o | grep -q ' T obans_io_write'
 	@nm build/objw/*.o | grep -q ' T obans_io_flush'
-	@$(CC) $(CFLAGS) -DNVME_NO_WRITE=1 -c -o build/obj/obans_mode.o ../../win/obans/storport/obans_mode.c
-	@$(CC) $(CFLAGS) -UNVME_NO_WRITE -DOBANS_WRITE_GATE_ID=\"hosttest\" -c -o build/objw/obans_mode.o ../../win/obans/storport/obans_mode.c
+	@$(CC) $(CFLAGS) -DNVME_NO_WRITE=1 -c -o build/obj/obans_mode.o ../../win/storage/obans/storport/obans_mode.c
+	@$(CC) $(CFLAGS) -UNVME_NO_WRITE -DOBANS_WRITE_GATE_ID=\"hosttest\" -c -o build/objw/obans_mode.o ../../win/storage/obans/storport/obans_mode.c
 	@! nm build/obj/obans_mode.o | grep -q obans_write_gate
 	@nm build/objw/obans_mode.o | grep -q ' R obans_write_gate'
 	@strings build/objw/obans_mode.o | grep -qx 'obans-write-gate=hosttest'
@@ -119,18 +119,18 @@ release: $(addprefix build/r/test_obans_,$(RGROUPS) native)
 	@for f in $(CORE); do $(CC) $(CFLAGS) -UNVME_NO_WRITE -DOBANS_RELEASE=1 -c -o build/robj/$$(basename $$f .c).o $$f; done
 	@nm build/robj/*.o | grep -q ' T obans_io_write'
 	@nm build/robj/*.o | grep -q ' T obans_io_flush'
-	@$(CC) $(CFLAGS) -UNVME_NO_WRITE -DOBANS_RELEASE=1 -c -o build/robj/obans_mode.o ../../win/obans/storport/obans_mode.c
+	@$(CC) $(CFLAGS) -UNVME_NO_WRITE -DOBANS_RELEASE=1 -c -o build/robj/obans_mode.o ../../win/storage/obans/storport/obans_mode.c
 	@nm build/robj/obans_mode.o | grep -q ' R obans_profile'
 	@! nm build/robj/obans_mode.o | grep -q obans_write_gate
 	@strings build/robj/obans_mode.o | grep -qx 'obans-profile=release'
 	@! strings build/robj/obans_mode.o | grep -q 'obans-write-gate'
-	@! $(CC) $(CFLAGS) -UNVME_NO_WRITE -DOBANS_RELEASE=1 -DOBANS_WRITE_GATE_ID=\"x\" -fsyntax-only ../../win/obans/storport/obans_mode.c 2>/dev/null
-	@$(CC) $(CFLAGS) -DNVME_NO_WRITE=1 -DOBANS_RELEASE=1 -c -o build/robj/obans_mode_ro.o ../../win/obans/storport/obans_mode.c
+	@! $(CC) $(CFLAGS) -UNVME_NO_WRITE -DOBANS_RELEASE=1 -DOBANS_WRITE_GATE_ID=\"x\" -fsyntax-only ../../win/storage/obans/storport/obans_mode.c 2>/dev/null
+	@$(CC) $(CFLAGS) -DNVME_NO_WRITE=1 -DOBANS_RELEASE=1 -c -o build/robj/obans_mode_ro.o ../../win/storage/obans/storport/obans_mode.c
 	@! nm build/robj/obans_mode_ro.o | grep -q obans_profile
 	@echo "obans release: the write groups pass with OBANS_RELEASE and no gate id; obans-profile=release only in the release object; NVME_NO_WRITE=1 still wins; the two profiles exclude each other"
 
 # the driver holds no disk address: no window, ESP or partition constant, no include of the window config, in the core or the glue
 nolba:
-	@! grep -rn -E 'nvme_window_cfg|NVME_WINDOW_|NVME_WRITE_GATE' ../../win/obans/core ../../win/obans/storport || { echo "obans nolba: a compiled window or gate reference"; exit 1; }
-	@! grep -n -i -E '0x[0-9a-f]{7,}' ../../win/obans/core/obans_guard.c  || { echo "obans nolba: a long hex constant in the guard"; exit 1; }
+	@! grep -rn -E 'nvme_window_cfg|NVME_WINDOW_|NVME_WRITE_GATE' ../../win/storage/obans/core ../../win/storage/obans/storport || { echo "obans nolba: a compiled window or gate reference"; exit 1; }
+	@! grep -n -i -E '0x[0-9a-f]{7,}' ../../win/storage/obans/core/obans_guard.c  || { echo "obans nolba: a long hex constant in the guard"; exit 1; }
 	@echo "obans nolba: no window, ESP, gate or disk constant in the driver core and glue"

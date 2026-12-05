@@ -24,6 +24,8 @@ import state as state_mod  # noqa: E402
 import sysinfo  # noqa: E402
 
 ISC_PREBOOT = "/System/Volumes/iSCPreboot"
+PREBOOT_MOUNT = "/System/Volumes/Preboot"      # macOS can read the shared Preboot volume here (it cannot write it)
+KIT_STATE = ("OpenBoot", "1tr", "state.txt")   # on the stub System volume: the 1TR scripts append `key=value` lines
 UUID_RE = re.compile(r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$")
 
 
@@ -152,7 +154,7 @@ def run_remove(run, ask, out, install, stub_only=False, legacy_vgid=None, other=
     raw_reader: callable returning the raw whole-disk GPT (gptread.Gpt); required with `created`.
     Returns 0 ok, 2 refused, 3 stopped before a write, 4 command failed, 5 verification failed."""
     try:
-        rc = _remove(run, ask, out, install, stub_only, legacy_vgid, other, predict, raw_reader, disk)
+        rc = _remove(run, ask, out, install, stub_only, legacy_vgid, other, predict, raw_reader, disk, state_path)
     except Stop as e:
         out("STOPPED: %s" % e)
         return 3
@@ -208,9 +210,152 @@ def _guard_container(run, cont, vgid, what="container"):
         raise Stop("the %s %s holds volumes of another group %s; refusing" % (what, cont[0], sorted(groups)))
 
 
-def _remove_container(run, ask, out, install, stub_only, legacy_vgid, predict):
+def _undo_command(name):
+    return ('sh "/Volumes/%s/OpenBoot/1tr/ob1tr.sh" --undo' % name)
+
+
+def _kit_state_lines(run, dev, mount_ro=True):
+    """(lines of the stub System volume's OpenBoot/1tr/state.txt, or None when the volume cannot be read; None means unknown, [] means no
+    such file). A volume that is not mounted is mounted read-only for the read and unmounted again."""
+    r = run(["diskutil", "info", "-plist", dev], capture_output=True)
+    mp = ""
+    if r.returncode == 0 and r.stdout:
+        try:
+            mp = str(plistlib.loads(r.stdout).get("MountPoint") or "")
+        except Exception:
+            mp = ""
+    mounted_here = False
+    if not mp and mount_ro:
+        if run(["diskutil", "mount", "readOnly", dev], capture_output=True).returncode == 0:
+            mounted_here = True
+            r = run(["diskutil", "info", "-plist", dev], capture_output=True)
+            try:
+                mp = str(plistlib.loads(r.stdout).get("MountPoint") or "")
+            except Exception:
+                mp = ""
+    try:
+        if not mp.startswith("/") or ".." in mp:
+            return None
+        path = os.path.join(mp, *KIT_STATE)
+        if not os.path.exists(path):
+            return []
+        try:
+            with open(path, "r", errors="replace") as f:
+                return [ln.strip() for ln in f if ln.strip()]
+        except OSError:
+            return None
+    finally:
+        if mounted_here:
+            run(["diskutil", "unmount", dev], capture_output=True)
+
+
+def _filled_without_undo(run, out, install, state_path, sysdev, name):
+    """Stop when the 1TR fill ran and the 1TR undo has not been run since. Once the group is deleted the kit (on the stub System
+    volume) is gone, so the leftover `Preboot/<vgid>` and `Recovery/<vgid>` could only be removed by a hand-typed 1TR command."""
+    recorded = False
+    if state_path:
+        try:
+            recorded = bool(state_mod.load(state_path).get("kit_written"))
+        except state_mod.StateError:
+            recorded = True    # an unreadable state file is not a reason to guess "no kit"
+    lines = _kit_state_lines(run, sysdev, mount_ro=recorded)
+    fill_ran = lines is not None and any(ln.startswith("fill.") or ln == "fill=ok" for ln in lines)
+    undone = bool(lines) and lines[-1] == "undo=ok"
+    if lines is None and not recorded:
+        return                       # no kit was ever written and the volume is not mounted: nothing to protect
+    if lines is None or (fill_ran and not undone):
+        why = ("the state file of the stub System volume cannot be read, and the install record says the 1TR kit was written"
+               if lines is None else "the 1TR fill ran on this group and the 1TR undo has not been run since")
+        out("REFUSED: %s. Deleting the group now would leave Preboot/%s and Recovery/%s in the shared volumes (they can only be removed from "
+            "a 1TR) and delete the kit that does it." % (why, install["vgid"], install["vgid"]))
+        out("Do this first: 'shutdown -h now', power-hold into the 1TR, Utilities - Terminal, then (diskutil mount the volume named %s if it "
+            "is not mounted): %s ; if the boot volume is the stub group it will refuse and tell you to choose m1n1boot or Macintosh HD as "
+            "the startup disk first. When it prints UNDO DONE, boot macOS and run remove again." % (name, _undo_command(name)))
+        raise Stop("1TR undo first")
+
+
+def _remove_half_made(run, ask, out, install, stub_only, legacy_vgid, predict):
+    """A record written while the group was being made (`partial`: no vgid yet). Deletes ONLY the recorded VolumeUUIDs that are in the
+    recorded container, after checking they are in no group other than one whose every volume is recorded."""
+    ref = install.get("container_ref")
+    if not isinstance(ref, str) or not re.match(r"^disk[0-9]+$", ref):
+        out("REFUSED: container-mode record: no valid container_ref")
+        return 2
+    src = install.get("adopted")
+    if not isinstance(src, dict) or not isinstance(src.get("from_vgid"), str) or not UUID_RE.match(src["from_vgid"]):
+        out("REFUSED: container-mode record: the adopt source (adopted.from_vgid) is not recorded as a UUID")
+        return 2
+    for k in ("created", "stub_store_guid", "esp_guid", "log_guid", "windows_guids"):
+        if k in install:
+            out("REFUSED: a container-mode record must not carry %r" % k)
+            return 2
+    ids = install.get("stub_volume_uuids") or []
+    if not isinstance(ids, list) or not all(isinstance(u, str) and UUID_RE.match(u) for u in ids) or len({u.upper() for u in ids}) != len(ids) or len(ids) > 2:
+        out("REFUSED: stub_volume_uuids of the half-made record is not a list of at most two distinct UUIDs")
+        return 2
+    want = [u.upper() for u in ids]
+    raw = run(["diskutil", "apfs", "list", "-plist"], capture_output=True).stdout
+    cs = [c for c in diskutil.parse_containers(raw) if c.ref == ref]
+    if len(cs) != 1:
+        out("REFUSED: container %s is not known to diskutil" % ref)
+        return 2
+    c = cs[0]
+    if not want:
+        out("the record names no created volume (an interrupted run before the first volume was recorded%s); nothing to remove" %
+            (": pending '%s'" % install["pending_volume"] if install.get("pending_volume") else ""))
+        if install.get("pending_volume") and any(v.name == install["pending_volume"] for v in c.volumes):
+            out("NOTE: a volume named '%s' is in %s but was never recorded. It is NOT touched (nothing is deleted by name): check "
+                "`diskutil apfs list` and delete it by hand if it is the leftover." % (install["pending_volume"], c.ref))
+            return 2
+        return 0
+    booted = booted_group(run)
+    present = [v for v in c.volumes if v.uuid.upper() in want]
+    if not present:
+        out("none of the recorded volumes is in %s; nothing to remove" % c.ref)
+        return 0
+    vg = _vgmap(run, [c])
+    groups = {vgroups.group_of_volume(vg, v.device) for v in present}
+    if len(groups) != 1 or "" in groups:
+        raise Stop("the recorded volumes are not in one volume group (%s); refusing" % sorted(groups))
+    grp = next(iter(groups))
+    forbidden = {booted, src["from_vgid"].upper()} | ({legacy_vgid.upper()} if legacy_vgid else set())
+    if grp in forbidden:
+        raise Stop("the recorded volumes are in group %s, which is the running system's or the adopt source's; refusing" % grp)
+    members = set(vg[grp]["systems"]) | set(vg[grp]["datas"])
+    have = {v.uuid.upper() for v in c.volumes if v.device in members}
+    if not have <= set(want):
+        raise Stop("group %s holds volumes that are not recorded (%s); refusing" % (grp, sorted(have - set(want))))
+    devs = [v.device for v in present]
+    out("will remove the half-made stub volumes %s of %s (group %s); nothing else" % (", ".join(sorted(devs)), c.ref, grp))
+    if ask('Type "remove" to continue: ').strip() != "remove":
+        out("not confirmed, nothing changed")
+        return 1
+    gb = run(["bless", "--getBoot"], capture_output=True)
+    boot = gb.stdout.decode("utf-8", "replace").strip().split() if gb.returncode == 0 else []
+    if not boot:
+        raise Stop("cannot read the boot volume; not deleting volumes that might be it")
+    if any(b.replace("/dev/", "", 1) in set(devs) for b in boot):
+        raise Stop("boot-volume points into the stub volumes; nothing was deleted")
+    # System first (it is grouped with Data), then Data
+    order = sorted(present, key=lambda v: 0 if "System" in v.roles else 1)
+    for v in order:
+        if run(["diskutil", "apfs", "deleteVolume", v.device]).returncode != 0:
+            out("FAILED: deleteVolume %s" % v.device)
+            return 4
+    raw = run(["diskutil", "apfs", "list", "-plist"], capture_output=True).stdout
+    left = [v for cc in diskutil.parse_containers(raw) for v in cc.volumes if v.uuid.upper() in want]
+    if left:
+        out("VERIFY FAILED: %s is still present" % ", ".join(v.device for v in left))
+        return 5
+    out("removed the half-made stub volumes; no partition, container or other group was touched")
+    return 0
+
+
+def _remove_container(run, ask, out, install, stub_only, legacy_vgid, predict, state_path=None):
     """Removal of a stub group that lives inside an existing container. The only destructive command is
     `diskutil apfs deleteVolumeGroup <recorded VGID>`; never deleteContainer, eraseVolume or a partition command."""
+    if install.get("partial") is True and "vgid" not in install and install.get("placement") == "container":
+        return _remove_half_made(run, ask, out, install, stub_only, legacy_vgid, predict)
     bad = _container_record_problem(install)
     if bad:
         out("REFUSED: container-mode record: %s" % bad)
@@ -237,6 +382,9 @@ def _remove_container(run, ask, out, install, stub_only, legacy_vgid, predict):
     have = {v.uuid.upper() for v in c.volumes if v.device in members}
     if have != want:
         raise Stop("the volumes of group %s (%s) are not the recorded set (%s); refusing" % (vgid, sorted(have), sorted(want)))
+    sysv = next((v for v in c.volumes if v.uuid.upper() in want and "System" in v.roles), None)
+    if sysv is not None:
+        _filled_without_undo(run, out, install, state_path, sysv.device, sysv.name)
     out("will remove: volume group %s in %s (volumes %s)" % (vgid, c.ref, ", ".join(sorted(members))))
     if ask('Type "remove" to continue: ').strip() != "remove":
         out("not confirmed, nothing changed")
@@ -260,12 +408,17 @@ def _remove_container(run, ask, out, install, stub_only, legacy_vgid, predict):
             out("VERIFY FAILED: the legacy group predicts %r, not 'window'" % verdict)
             return 5
     out("removed group %s; no partition and no container was touched" % vgid)
+    left = os.path.join(PREBOOT_MOUNT, vgid)
+    if os.path.isdir(left):
+        out("NOTE: %s survives in the shared Preboot volume. Only a 1TR can remove it: in the 1TR Terminal run `diskutil mount <Preboot disk>` "
+            "(diskutil list | grep Preboot), then: chflags -R nouchg,noschg \"/Volumes/Preboot/%s\" && rm -rf \"/Volumes/Preboot/%s\" "
+            "(the same for Recovery/%s)." % (left, vgid, vgid, vgid))
     return 0
 
 
-def _remove(run, ask, out, install, stub_only, legacy_vgid, other, predict, raw_reader=None, disk="disk0"):
+def _remove(run, ask, out, install, stub_only, legacy_vgid, other, predict, raw_reader=None, disk="disk0", state_path=None):
     if install.get("placement") == "container":
-        return _remove_container(run, ask, out, install, stub_only, legacy_vgid, predict)
+        return _remove_container(run, ask, out, install, stub_only, legacy_vgid, predict, state_path)
     if any(k in install for k in CONTAINER_KEYS):
         out("REFUSED: a record with container fields but not in the container-mode shape is not removed")
         return 2

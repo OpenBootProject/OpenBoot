@@ -9,7 +9,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 cd "$here" || exit 2
 root=$here/../..
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-cflags=(-DDBG_HOST -DOBLINK -std=gnu11 -O1 -w -I"$tmp/src" -I"$root/win/agxkmd/core" -I"$root/include" -I"$root/uefi/OpenBootPkg/Include" -I"$here" -I"$root/tests/fixtures")
+cflags=(-DDBG_HOST -DOBLINK -std=gnu11 -O1 -w -I"$tmp/src" -I"$root/win/gpu/agxkmd/core" -I"$root/include" -I"$root/uefi/OpenBootPkg/Include" -I"$here" -I"$root/tests/fixtures")
 derive_srcs=(nvme_derive.c obslot.c sha256.c nvme_med_guard.c nvme_gpt.c dbg/dbg_util.c)
 derive_fix=("$here/fake_mem.c" "$here/gpt_fixture.c")
 obslot_srcs=(obslot.c sha256.c)

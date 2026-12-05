@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
-# The guest command files of stream C's hardware gates (task C-HWQ; hw-run guest-cmd --cmd win/obhid/hwrun/<name>.cmd):
+# The guest command files of stream C's hardware gates (task C-HWQ; hw-run guest-cmd --cmd win/input/obhid/hwrun/<name>.cmd):
 # load.cmd (H2, H4), idle.cmd (H2, the 10-minute idle of Q-G1-B) and type.cmd (H3, attended). hw-run does not scan a command
 # file (main's docs/hw-runs-standard.md, "Guest command files"), so this check is where their limits are pinned:
 #   - each file starts with @echo off, sets P from %1 (the carrier's volume the wrapper passes) and ends with exit /b 0;
@@ -14,7 +14,7 @@
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 top=$(cd "$here/../.." && pwd)
-dir=$top/win/obhid/hwrun
+dir=$top/win/input/obhid/hwrun
 rc=0
 bad() { echo "check_hwrun_cmd: FAIL: $*" >&2; rc=1; }
 

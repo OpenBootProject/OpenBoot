@@ -4,7 +4,7 @@
 # ZEROFILL (ZEROFILL-DESIGN.md 4.2): every KMD CPU write into GPU-shared memory is followed by a cache clean (dc civac + DSB) before the operation returns,
 # and every KMD CPU read of such memory is preceded by one. Text guards on the Windows-only glue (no host build). Fails on a new write site without a clean.
 set -u
-d="$(cd "$(dirname "$0")/../../win/agxkmd" && pwd)"
+d="$(cd "$(dirname "$0")/../../win/gpu/agxkmd" && pwd)"
 w="$d/wddm/agx_wddm.c"; o="$d/wddm/agx_os_wdm.c"; u="$d/core/agx_uat.c"; rc=0
 fail() { echo "check_zerofill_cmo: $*"; rc=1; }
 # body of a function / case: lines from the first line matching $2 to the first line matching $3 after it

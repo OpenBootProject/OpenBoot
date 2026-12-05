@@ -15,7 +15,7 @@ to turn on.
 
 ## What the driver is
 
-`win/obusbc` is a small KMDF function driver for the ACPI nodes
+`win/usb/obusbc` is a small KMDF function driver for the ACPI nodes
 `ACPI\OBUC0001` and `ACPI\OBUC0002`, one per USB-C port. It does not
 implement USB. The intended design leaves the xHCI registers to Windows'
 own `USBXHCI` driver and has `obusbc` handle the platform-specific glue

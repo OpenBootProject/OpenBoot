@@ -10,7 +10,7 @@ AGXGEN_ROOT = a tree that holds tools/agxgen (read only), VIEW = a capture view 
   slice   g5_rtv_slice_load: one slice of a 2-D array as target; programs 92de65da / cef4675a / 5652dec9; class bit 1024
   v3d     g5_rtv_3d_load: one plane of a 3-D texture; programs f58bb358 / f22eebe0 / 1388874b; class bit 2048
   noatt   g4_psuav_noatt (CAPIMPL3 P2): no colour target, no depth, a side-effect fragment; programs uber BG 9f58b064 + the stop EOT 6a5e8b3a; class bit 4096 ("targets":[] + "noatt":true)
-The class is part of the key text ("ntargets":2, "view":"slice" / "3d"); win/agxumd/agxumd_gen1.c pack_is_textured reads it.  The pass is the capture's record with the highest pass id (G4DEC section 0: in the
+The class is part of the key text ("ntargets":2, "view":"slice" / "3d"); win/gpu/agxumd/agxumd_gen1.c pack_is_textured reads it.  The pass is the capture's record with the highest pass id (G4DEC section 0: in the
 g5_rtv views the ring is reused and the capture pass is not the last record).  Pool detection (capture.Cap.pool_calls) finds nothing in g5_rtv_slice_load (G4DEC T1): then every non-heap allocation counts as pool.
 The pack holds captured bytes: never committed."""
 import hashlib, json, os, struct, sys

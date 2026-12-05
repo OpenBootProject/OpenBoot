@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* SPDX-FileCopyrightText: 2026 Sasha Kot */
-/* `agxfw` (AGX_FWBOOT=1): the armed bring-up ladder of the AGX driver core (win/agxkmd/core, agx_bringup_run) hosted at EL2, before
+/* `agxfw` (AGX_FWBOOT=1): the armed bring-up ladder of the AGX driver core (win/gpu/agxkmd/core, agx_bringup_run) hosted at EL2, before
  * any guest, so the gfx-ASC firmware start is tried on hardware without Windows (design GPU-DRIVER-DESIGN.md section 8, milestone 1).
  * Pure over struct agx_el2_io (agx_os_el2.h): the hardware glue is agx_fwboot_hw.c, the host test is tests/agx_el2_host/test_fwboot.c.
  *
@@ -58,7 +58,7 @@ struct agx_restart_keep {
     uint64_t wake_word[2], wake_ack[2];
 };
 
-/* S3: the device state of the GPU is struct agx_gpu g (win/agxkmd/core/agx_gpu.h, access s->g.<field>); this struct is the monitor's own state around it. */
+/* S3: the device state of the GPU is struct agx_gpu g (win/gpu/agxkmd/core/agx_gpu.h, access s->g.<field>); this struct is the monitor's own state around it. */
 #if AGX_MULTI
 /* test a of `agxfw render 20` (agx_fwboot.c): the job state of a render instance that is not the monitor's single `rnd` (swapped into `rnd` / `rplf_*` while a single-job function runs on it) */
 struct agx_mu_slot {

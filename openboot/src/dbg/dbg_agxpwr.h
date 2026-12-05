@@ -6,7 +6,7 @@
  * own, no libc. The only writes are the three PS words below, and every one of them goes through agxpwr_write_allowed().
  *
  * Shim reason: none needed at run time; this is a diagnostic step of the hypervisor's monitor, not a guest-visible shim. Windows gets
- * the GPU natively (agxkmd powers the domain itself, win/agxkmd/core/agx_power.c); exit path: the step is deleted once agxkmd's own
+ * the GPU natively (agxkmd powers the domain itself, win/gpu/agxkmd/core/agx_power.c); exit path: the step is deleted once agxkmd's own
  * probe line (agx_probe_log) has been seen on the hardware.
  *
  * The facts and their labels are the static part of the task (design.md note A9-PWR, task-A9-PWR-report.md section 1):
@@ -74,7 +74,7 @@ struct agxpwr_row {
     u32 gpu_off; /* offset in the GPU window */
     u8 width;    /* 32 or 64 */
 };
-/* Rows 0..17 are win/agxkmd/core/agx_probe.c agx_probe_reads[] (same names, offsets, widths, order; a host test compares them);
+/* Rows 0..17 are win/gpu/agxkmd/core/agx_probe.c agx_probe_reads[] (same names, offsets, widths, order; a host test compares them);
  * rows 18..21 are the extra rows of the A8-HWQ section of hw-queue.md: fault_addr 0xd8c8 (64-bit), chip_info_04 0xd04004,
  * chip_info_0c 0xd0400c, sgx_d14000 0xd14000 (Q-A2). */
 #define AGXPWR_PROBE_ROWS 18u

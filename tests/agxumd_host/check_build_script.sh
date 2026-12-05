@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Sasha Kot
 # build-vm.sh / build-night.cmd stay inside their own VM directory and never sign, install or load anything.
 set -u
-cd "$(dirname "$0")/../../win/agxumd" || exit 2
+cd "$(dirname "$0")/../../win/gpu/agxumd" || exit 2
 fail=0
 bash -n build-vm.sh || { echo "check_build_script: FAIL bash -n"; fail=1; }
 # only one VM directory is ever deleted or created

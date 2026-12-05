@@ -12,7 +12,7 @@ import pytest
 
 from test_texops import compile_ps, BASE, pytestmark  # noqa: F401  (the same tools, the same SKIP)
 
-TSV = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'win', 'agxumd', 'gg_bits.tsv')
+TSV = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'win', 'gpu', 'agxumd', 'gg_bits.tsv')
 ZCMPREF = 1 << int(re.search(r'^(\d+)\tZCMPREF\t', open(TSV).read(), re.M).group(1))      # the allocator's number (R20: by name)
 
 # name -> (op, control word) of the oracle instruction

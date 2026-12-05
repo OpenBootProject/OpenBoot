@@ -3,7 +3,7 @@
 /* obwlan stage 3, pure parts: the AciConnect body against the byte example of WIFI-PROTOCOL-SPEC.md 2.7, the 802.11 <-> Ethernet II conversion, the RSN element,
  * SHA-1 / HMAC / PRF / AES / key wrap against published vectors. `test_conn hs` is the authenticator end of a 4-way handshake on stdin/stdout (hex lines) for
  * test_handshake.py, an independent supplicant. */
-#include "../../win/obwlan/core/obwlan_wpa.h"
+#include "../../win/network/obwlan-n1/core/obwlan_wpa.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>

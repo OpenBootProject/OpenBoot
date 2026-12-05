@@ -1,12 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
-# The guest command file of the GPU S1 H2-INIT3 run (hw-run guest-cmd --cmd win/agxkmd/hwrun/s1-h2-init3.cmd): the
+# The guest command file of the GPU S1 H2-INIT3 run (hw-run guest-cmd --cmd win/gpu/agxkmd/hwrun/s1-h2-init3.cmd): the
 # retry of gpu-s1-h2-init2 with the rebuilt agxkmd-init package that claims the 26100 DDI version. H2-INIT2 proved PnP
 # binds ACPI\OBG0001\0 to agxkmd-init.inf (oem0.inf, Display class) but DriverEntry then failed with Problem 37 /
 # 0xC0000059 (STATUS_REVISION_MISMATCH) before StartDevice, because the init KMD claimed WDDM3_0 (0xF003) while the
 # inbox render-only BasicRender.sys on the same 26100 boot.wim claims 0x11007 (26100 WDDM3_2); the INIT3 package is
-# built against the matching 26100 headers and claims 0x11007 (win/agxkmd/build.cmd, the agxkmd-init block). This file
+# built against the matching 26100 headers and claims 0x11007 (win/gpu/agxkmd/build.cmd, the agxkmd-init block). This file
 # is s1-h2-init2.cmd with the INIT3 markers: it keeps the nonpersistent drvload of the agxkmd-init package and the PnP
 # diagnosis: pnputil /enum-devices of the GPU0 instance before/after drvload, pnputil /enum-devices /problem before/after,
 # and one pnputil /scan-devices so PnP binds and starts the driver (that start runs the bounded AGX_INIT_PROBE init the
@@ -26,7 +26,7 @@
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 top=$(cd "$here/../.." && pwd)
-f=$top/win/agxkmd/hwrun/s1-h2-init3.cmd
+f=$top/win/gpu/agxkmd/hwrun/s1-h2-init3.cmd
 rc=0
 bad() { echo "check_hwrun_cmd3: FAIL: $*" >&2; rc=1; }
 

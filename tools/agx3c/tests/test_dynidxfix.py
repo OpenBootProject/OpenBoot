@@ -12,7 +12,7 @@ import pytest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, 'data', 'smalls')
-TSV = os.path.join(HERE, '..', '..', '..', 'win', 'agxumd', 'gg_bits.tsv')
+TSV = os.path.join(HERE, '..', '..', '..', 'win', 'gpu', 'agxumd', 'gg_bits.tsv')
 AGX3CC = os.environ.get('AGX3CC', './scratch/agx-dynidxfix-build/native/agx3cc')
 DXC = os.environ.get('DXC', './scratch/agxdxil-build/dl-dxc/bin/dxc')
 BASE = int(os.environ.get('GG_DEFAULT', '0x44000f01d01e00'), 0)

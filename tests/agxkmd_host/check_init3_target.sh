@@ -7,7 +7,7 @@
 #     DXGKDDI_INTERFACE_VERSION_WDDM3_2 = 0x11007, the 28000 headers 0x11008; WDDM3_0 = 0xF003 in both;
 #   - the 28000 and the 26100 displib DxgkInitialize client checks accept the official list and
 #     >= their own WDDM3_2, so the 28000 displib REJECTS 0x11007: the init build must use the 26100
-#     headers + 26100 displib (win/agxkmd/build.cmd init block, staged from tools/win/fetch-wdk26100.sh);
+#     headers + 26100 displib (win/gpu/agxkmd/build.cmd init block, staged from tools/win/fetch-wdk26100.sh);
 #   - the gpu-s1-h2-init2 run failed DriverEntry with 0xC0000059 on a 0xF003 claim while the inbox
 #     BasicRender.sys on the same 26100 boot.wim writes init.Version = 0x11007 and loads.
 # This check always pins the build define and the staging paths in build.cmd; when the fetched header
@@ -18,7 +18,7 @@
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 top=$(cd "$here/../.." && pwd)
-bc=$top/win/agxkmd/build.cmd
+bc=$top/win/gpu/agxkmd/build.cmd
 rc=0
 bad() { echo "check_init3_target: FAIL: $*" >&2; rc=1; }
 
@@ -45,7 +45,7 @@ printf '%s\n' "$normline" | grep -q '/DDXGKDDI_INTERFACE_VERSION=DXGKDDI_INTERFA
     || bad "normal cl line no longer defines WDDM3_0"
 
 # --- 2. header pins: compile static-assert probes against the fetched NuGet header trees
-root=${AGX_WDK26100_ROOT:-$top/win/agxkmd/out/wdk26100}
+root=${AGX_WDK26100_ROOT:-$top/win/gpu/agxkmd/out/wdk26100}
 w26100=$(echo "$root"/Microsoft.Windows.WDK.ARM64.*/c/Include/10.0.26100.0)
 s26100=$(echo "$root"/Microsoft.Windows.SDK.CPP.*/c/Include/10.0.26100.0)
 cf=$root/casefix
@@ -93,7 +93,7 @@ if [ -f "$w28/shared/d3dkmddi.h" ] && [ -n "$clang_bin" ]; then
 fi
 
 # --- 3. built binary pin: DriverEntry must store 0x11007, never 0xF003 (old init) or 0x11008 (WDK28000-only)
-sys=$top/win/agxkmd/out/agxkmd-init.sys
+sys=$top/win/gpu/agxkmd/out/agxkmd-init.sys
 if [ -f "$sys" ] && command -v llvm-objdump > /dev/null && command -v python3 > /dev/null; then
     dis=$probe/init.asm
     llvm-objdump -d --no-show-raw-insn "$sys" > "$dis" 2>/dev/null

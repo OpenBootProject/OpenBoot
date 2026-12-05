@@ -9,7 +9,7 @@
 #include "ptd_decode.h"
 #include "soc/t6050/tsens_t6050.h"
 #include "agx_crash.h"
-#include "agx_diag_fmt.h" /* the text of the crash log and the ring tail, shared with the Windows driver (win/agxkmd/core) */
+#include "agx_diag_fmt.h" /* the text of the crash log and the ring tail, shared with the Windows driver (win/gpu/agxkmd/core) */
 #include <stdarg.h>
 #include <string.h>
 
@@ -567,7 +567,7 @@ size_t dbg_hwprobe_format_agxstat(dbg_hwprobe_rd rd, void *ctx, char *buf, size_
 }
 
 /* ---- `hwprobe agxlog` (H2-INIT6 P-LOG): the bounded read-only reader of the KMD's guest-RAM log mirror. The
- * page layout is the contract of win/agxkmd/core/agx_logbuf.h (written once on the KMD side): a 24-byte header
+ * page layout is the contract of win/gpu/agxkmd/core/agx_logbuf.h (written once on the KMD side): a 24-byte header
  * (u64 magic, u64 next_seq, u32 count, u32 reserved) and 80 fixed 192-byte records at +24 + i*192. Read-only:
  * the only accesses are io->readable and io->rd. Contract and line formats: dbg_hwprobe.h. ---- */
 
@@ -755,7 +755,7 @@ struct gpurow {
     u8 width;
 };
 
-/* ASC window 0x2302600000 (CPU_CONTROL +0x44, CPU_STATUS +0x48, IDLE_STATUS +0x8000: win/agxkmd/core/agx_regs.h), the GPU MMU first-fault record words (+0xd8c0 status, +0xd8c8 address word; the kext writes a select
+/* ASC window 0x2302600000 (CPU_CONTROL +0x44, CPU_STATUS +0x48, IDLE_STATUS +0x8000: win/gpu/agxkmd/core/agx_regs.h), the GPU MMU first-fault record words (+0xd8c0 status, +0xd8c8 address word; the kext writes a select
  * at +0xd800 first, this dump does NOT: the words are shown as they stand), UAT enable and RVBAR as `hwprobe agxstat` reads them */
 static const struct gpurow gpu_rows[] = {
     {"asc_cpu_control", AGXPWR_GPU_WIN + 0x2600044ULL, 4},

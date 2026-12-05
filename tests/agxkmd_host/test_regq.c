@@ -106,7 +106,7 @@ static char *slurp(const char *path)
 
 /* Text guard: no RTL_QUERY_REGISTRY_TABLE array in the KMD / UMD sources has a hand-written size. */
 TEST(no_query_table_has_a_hand_written_size) {
-    static const char *files[] = {"../../win/agxkmd/wddm/agx_wddm_aux.c", "../../win/agxkmd/sys/agx_sys.c"};
+    static const char *files[] = {"../../win/gpu/agxkmd/wddm/agx_wddm_aux.c", "../../win/gpu/agxkmd/sys/agx_sys.c"};
 
     for (unsigned f = 0; f < 2; f++) {
         char *src = slurp(files[f]);

@@ -1,4 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* SPDX-FileCopyrightText: 2026 Sasha Kot */
 /* AGX_FWBOOT=1: the Windows driver core file, compiled unchanged into the EL2 bring-up host (agx_fwboot.h). */
-#include "../../../win/agxkmd/core/agx_bringup.c"
+#include "../../../win/gpu/agxkmd/core/agx_bringup.c"

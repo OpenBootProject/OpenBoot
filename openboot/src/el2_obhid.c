@@ -14,7 +14,7 @@
 #include "dbg/dbg_mbox.h"
 #include "dbg/dbg_region.h"
 #include "el2_stage2.h"
-#include "../../win/obhid/core/obhid_dbg_page.h" /* the one page definition (docs/obhid-debug.md section 3) */
+#include "../../win/input/obhid/core/obhid_dbg_page.h" /* the one page definition (docs/obhid-debug.md section 3) */
 #endif
 #ifndef DBG_HOST
 #include "arm_cpu_regs.h"

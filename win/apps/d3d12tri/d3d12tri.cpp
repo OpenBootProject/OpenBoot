@@ -15,7 +15,7 @@
 //
 // Default: the first adapter whose description contains "AGX", "Apple" or "OpenBoot" (--match overrides; --vendor picks by PCI-style vendor id; --adapter by index).
 // --warp runs the same sequence on the WARP software adapter (reference; validates this test).  Exit 0 = PASS, 1 = FAIL, 2 = could not run (no adapter, device creation failed).
-// No dependencies beyond the Windows SDK (d3d12.dll, dxgi.dll).  The two shaders are the dxc containers of win/agxumd/m2 (m2_shaders.h).
+// No dependencies beyond the Windows SDK (d3d12.dll, dxgi.dll).  The two shaders are the dxc containers of win/gpu/agxumd/m2 (m2_shaders.h).
 #define _CRT_SECURE_NO_WARNINGS
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX

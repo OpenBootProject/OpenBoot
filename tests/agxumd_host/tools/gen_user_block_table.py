@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
-"""Generate win/agxumd/agx_user_block.h: the address words of the 0x9d0-byte user block (ABI v2).
+"""Generate win/gpu/agxumd/agx_user_block.h: the address words of the 0x9d0-byte user block (ABI v2).
 
 Source of truth: tools/agxgen/agx3_user.xml of the agxgen worktree (struct UserBlock).  Every field of type va64 is an address word; the
 kernel driver checks each against the user VA range (agx_submit_validate).  Words of the block that are not address words are counted by
@@ -72,7 +72,7 @@ def render(xml_path):
         size // 8, n('ADDR'), sum(a[2] == 'P' for a in addr), sum(a[2] == 'H' for a in addr), sum(a[2] == 'U' for a in addr), n('ZERO'), n('MIXED'), n('KNOWN'), n('UNKNOWN')))
     o.append(' * The validator checks the address words against the user VA range only; that range is NOT a boundary (the kernel-owned buffers of the core lie inside it: in a submitter\'s own user')
     o.append(' * context (U2, agx_gpu_rctx) the TA / 3D records, channel pages, PM state, RTM and context-store buffer; the kick queues are mapped in context 0 only there, but in the device\'s own')
-    o.append(' * context-0 instance they are inside it too; AGX UNRESOLVED(user-writable-kernel-pages), see agx_gpu_submit.h): the core (agx_gpu_submit_render) checks every non-zero address word against the memory staged for the context, and win/agxumd/agx_user_seen.h (generated from the captured')
+    o.append(' * context-0 instance they are inside it too; AGX UNRESOLVED(user-writable-kernel-pages), see agx_gpu_submit.h): the core (agx_gpu_submit_render) checks every non-zero address word against the memory staged for the context, and win/gpu/agxumd/agx_user_seen.h (generated from the captured')
     o.append(' * sets by gen_user_block_seen.py) says where zero is allowed and which values the other words may hold.  AGX UNRESOLVED(user-block-unknown-words): what the UNKNOWN words mean is not')
     o.append(' * understood, addresses hidden in 32-bit forms inside the pass memory (ESL programs, descriptors, the stream) are not validated either. */')
     o.append('#ifndef AGX_USER_BLOCK_H')

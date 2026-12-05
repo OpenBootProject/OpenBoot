@@ -6,7 +6,7 @@
 # no pipefail: most checks end in `grep -q`, which exits at the first match and closes the pipe; with pipefail the upstream awk / grep then dies of SIGPIPE (141) on a large input and the whole
 # pipeline reads as "no match" (the guard missed a stale phrase, or reported a missing row that is there): check_readme_ids_selftest failed about once in 40 runs. The status of the last command is the answer.
 set -eu
-f=${1:-$(cd "$(dirname "$0")/../.." && pwd)/win/agxkmd/README.md}
+f=${1:-$(cd "$(dirname "$0")/../.." && pwd)/win/gpu/agxkmd/README.md}
 bad=0
 if grep -n 'README-local' "$f" | grep -Eq 'U-1[3-6]'; then echo "check_readme_ids: README-local id collides with design U-13..U-16"; bad=1; fi
 grep -q 'irq_roles\|role mapping' "$f" && ! grep -q 'R-1 (README-local' "$f" && { echo "check_readme_ids: R-1 row missing"; bad=1; }

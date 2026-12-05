@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
-"""Measurements over the hardware kernel table (win/agxkmd/core/agx_ktab_data.h): used by tests/test_enc_ktab.py and by `python3 -m tools.agx3c.enc.report`.
+"""Measurements over the hardware kernel table (win/gpu/agxkmd/core/agx_ktab_data.h): used by tests/test_enc_ktab.py and by `python3 -m tools.agx3c.enc.report`.
 
 reencode(): every instruction of the 223 kernels, operands = the interpreter's exemplar text of those bytes (ktab_listing.interp_instructions), re-encoded in a mode;
   counts per id: exact (bytes equal with the natural length), with_length (equal when the length of the original is forced), refused (Unencodable), bad (encodes, bytes differ).

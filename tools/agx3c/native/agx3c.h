@@ -18,8 +18,8 @@
 extern "C" {
 #endif
 
-/* GLOBALGEN support bits of agx3c_key.gg_mask (the same values as AGX_GG_* of win/agxumd/agxumd_gg.h): a form a GG round added is compiled only with its bit; a clear bit refuses it exactly as before */
-/* BEGIN GENERATED gg_bits.tsv (tools/agxpkg/gen_gg_bits.py; edit win/agxumd/gg_bits.tsv, not this block) */
+/* GLOBALGEN support bits of agx3c_key.gg_mask (the same values as AGX_GG_* of win/gpu/agxumd/agxumd_gg.h): a form a GG round added is compiled only with its bit; a clear bit refuses it exactly as before */
+/* BEGIN GENERATED gg_bits.tsv (tools/agxpkg/gen_gg_bits.py; edit win/gpu/agxumd/gg_bits.tsv, not this block) */
 #define AGX3C_GG_INTRT    (1u << 27)  /* INTRT: 8 / 16-bit integer render targets clamped and merged per pixel (rgba8 / rg8 / rg16 / rgba16 uint / sint, rgb10a2 uint; r8 / r16 uint / sint get the clamp), an integer target's blend state ignored (the same value as AGX_GG_INTRT) */
 #define AGX3C_GG_CAPIMPL  (1ull << 42) /* CAPIMPL.md / CAPIMPL2.md (G4DEC 8 B1 / B2): the vertex 32-word window from the per-launch D0 table; vertex-stage textures (U0/8 states, U2/8 samplers, buffers and draw words 4 words up). Opt-in: unproven on hardware (the same value as AGX_GG_CAPIMPL) */
 #define AGX3C_GG_BLENDAPL (1ull << 49) /* MSCOLOR4.md: Apple's form of blending at multisample: the 4x per-colour-group wrapper over the 1x blend arithmetic (oracle bl_*_s4); the compiler twin names the case; with it clear nothing changes. STATUS: reserved for the wrapper, the 4x blend is still refused (the CF scopes of the wrapper are not built); the op14753 / op585 encodings of the wrapper are in the compiler already. (the same value as AGX_GG_BLENDAPL) */

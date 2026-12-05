@@ -15,7 +15,7 @@ Compiler stream (M5) of the agxgen work. This directory holds, side by side:
 | `interp/decoder.py` | bytes -> `Insn` for the subset; it loads `interp/forms_data.json` (learned instruction forms, not part of the public tree: the decoder and the tests that need it are unavailable) (the reference has no bit layout: `docs/INTERP-GAPS.md` section 1) |
 | `interp/textasm.py` | text -> `Insn` (`opNNNNN` lines of the reference, the assembler's friendly lines, labels): the path for compiler output |
 | `interp/lastuse.py`, `interp/layout.py` | last-use liveness / static lint, operand roles of the subset |
-| `interp/ktab.py`, `interp/runner.py` | loader of the kernel table `win/agxkmd/core/agx_ktab_data.h` (name, code, input, expected output, dispatch config) and the buffer layout of `agx_ktab_data_fill` / `agx_ktab_check` |
+| `interp/ktab.py`, `interp/runner.py` | loader of the kernel table `win/gpu/agxkmd/core/agx_ktab_data.h` (name, code, input, expected output, dispatch config) and the buffer layout of `agx_ktab_data_fill` / `agx_ktab_check` |
 | `interp/__main__.py` | the CLI |
 | `gen_forms.py`, `gen_docs.py`, `census.py`, `subset.py` | regenerate the learned forms, `docs/SUBSET.md`, `docs/CENSUS.md`; the table of instruction ids |
 | `tests/` | pytest: unit tests per family, the worked byte examples of the reference, the oracle test over the hardware-passed kernels, strict-mode negatives, `data/` = read-only DB snapshots |
@@ -82,7 +82,7 @@ The public tree carries the compiler sources but not everything the full build n
 | part | public state |
 |---|---|
 | `interp/` host interpreter, text programs (`python3 -m tools.agx3c.interp text prog.s ...`), `textasm`, the op tests in `tests/` | works; the test suite runs them (`python3 -m pytest tools/agx3c`: the tests that need absent inputs are skipped, the rest pass) |
-| `interp list` / `run` over the kernel table, the binary decoder | not available: they need `win/agxkmd/core/agx_ktab_data.h` and `interp/forms_data.json`, which are not published |
+| `interp list` / `run` over the kernel table, the binary decoder | not available: they need `win/gpu/agxkmd/core/agx_ktab_data.h` and `interp/forms_data.json`, which are not published |
 | Mesa-based NIR toolchain (`build-mesa.sh`, `Makefile` S0 targets, `nir/`, `kernels/`) | sources are complete; it needs a Mesa checkout and its own build (`build-mesa.sh`); not exercised by the repository checks |
 | `agx3c` back end (`be/`, `meson.build`, the S1 targets) | does not configure: the register-domain header is generated from the encoding tables in `enc/data/*.tsv`, which are not published |
 | native compiler `native/` (`libagx3c.a`, `agx3cc`) | does not build: it links the Apple-derived encoder port (`tools/agx3enc/src/port`), the captured instruction templates (`native/agx3c_tmpl.c`) and the texture-instruction maps (`native/agx3c_texenc.c`), none of which is published |

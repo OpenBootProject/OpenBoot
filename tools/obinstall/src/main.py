@@ -6,6 +6,11 @@
             [--local <release dir>] [--bundle <dir>] [--keyset <id>] [--device <toml>]
   obinstall install --adopt <vgid>             adopt the Windows area and log of the OpenBoot install in that group: only the stub
                                                container is created, no ESP, no Windows partitions; the group stays as the rollback
+  obinstall install --adopt <vgid> --placement container --bundle <member-list dir>
+                                               the stub is a volume group INSIDE the running macOS's APFS container: no partition is
+                                               made, the GPT must stay byte for byte as it is, nothing is written under Preboot or
+                                               Recovery from macOS (a 1TR fill does that). The bundle is made by
+                                               `local_source.py --member-list <dir> ...` (digests, no copies)
   obinstall fetch [--local <release dir>] [--bundle <dir>] [--keyset <id>] [--device <toml>]
                                                the read-only inputs of an install (release object, pinned bundle, firmware, admin
                                                users) are fetched and checked; nothing is written to the disk
@@ -85,9 +90,11 @@ def _parser():
     ap.add_argument("--backup-ack", action="store_true", help="accepted and ignored (kept for old command lines): the installer takes its own verified backup")
     ap.add_argument("--no-backup", action="store_true", help="skip the installer's own verified backup (loud typed confirmation)")
     ap.add_argument("--shrink-to", default=None, metavar="SIZE", help="shrink the running macOS's container to SIZE (300GB, 280GiB, 322122547200B or min) to make room")
-    ap.add_argument("--bundle", default=None, help="a directory that already holds the pinned restore bundle (stub-bundle.json)")
+    ap.add_argument("--bundle", default=None, help="a directory that already holds the pinned restore bundle (stub-bundle.json); with --placement container: the member list made by local_source.py --member-list")
+    ap.add_argument("--placement", choices=("gap", "container"), default="gap", help="gap (default): the stub is a new partition in a free gap; container: a volume group inside the running macOS's container (needs --adopt and --bundle)")
     ap.add_argument("--keyset", default=None, help="the Secure Boot key-set id of the object (default: the manifest's secureboot_keyset)")
     ap.add_argument("--backup-dir", default=None)
+    ap.add_argument("--lab-console-user", default=None, metavar="NAME", help="LAB ONLY: for owner-run sessions over ssh as root (no one logged in at the screen): an existing administrator account NAME (never root) stands in for the console user. A normal install refuses without a logged-in administrator console")
     ap.add_argument("--no-log", action="store_true")
     ap.add_argument("--stub-only", action="store_true")
     ap.add_argument("--stop-before-handoff", action="store_true")
@@ -110,6 +117,25 @@ def _collect(run, disk):
         r = osenum.bputil_d(run, g.vgid)
         texts[g.vgid] = (r.stdout if r.returncode == 0 else b"").decode("utf-8", "replace")
     return si, disk_raw, apfs_raw, osenum.groups(conts, texts, vgmap)
+
+
+def _staged_only(run, si, grps, apfs_raw):
+    """The running group's update state for preflight.settle_pending: reads Preboot, `sw_vers` and `bputil -d -v` only.
+    Any failure to read is False (the pending-macos-update refusal stays)."""
+    try:
+        vgid = si.chosen_preboot_uuid
+        g = next((x for x in grps if x.vgid.upper() == str(vgid or "").upper()), None)
+        if g is None:
+            return False
+        r = run(["sw_vers", "-buildVersion"], capture_output=True)
+        build = r.stdout.decode("utf-8", "replace").strip() if r.returncode == 0 else ""
+        b = osenum.bputil_d(run, g.vgid)
+        nsih = osenum.nsih_words(b.stdout.decode("utf-8", "replace") if b.returncode == 0 else "")
+        conts = diskutil.parse_containers(apfs_raw)
+        with entry.preboot_of(g, run, conts, entry.running_container(grps, vgid)) as pre:
+            return preflight.staged_not_applied(pre, g.vgid, build, nsih[0] if nsih else None)
+    except Exception:
+        return False
 
 
 def main(argv, run=subprocess.run, ask=input, out=print, hooks=None, env=None, password=None, handoff_fn=None, ctx_args=None):
@@ -152,6 +178,14 @@ def main(argv, run=subprocess.run, ask=input, out=print, hooks=None, env=None, p
     if a.adopt and (cmd != "install" or a.vgid or a.legacy_vgid or a.shrink_to or a.stub_only):
         out("REFUSED: --adopt belongs to `install` alone (not with --vgid, --legacy-vgid, --shrink-to or --stub-only: it creates the stub only)")
         return 2
+    container = a.placement == "container"
+    if container and (cmd != "install" or not a.adopt or a.shrink_to or a.stub_only):
+        out("REFUSED: --placement container belongs to `install --adopt` (not with --shrink-to or --stub-only): it adds a volume group "
+            "inside the running macOS's container and makes no partition")
+        return 2
+    if container and not a.bundle:
+        out("REFUSED: --placement container needs --bundle <dir>: the member list made by `local_source.py --member-list`")
+        return 2
     state_path = a.state or state_mod.default_path()
     try:
         device = sysinfo.load_device(a.device)
@@ -183,7 +217,7 @@ def main(argv, run=subprocess.run, ask=input, out=print, hooks=None, env=None, p
             kw = dict(run=run, state_path=state_path, out=out, disk=a.disk, si=si, board=board,
                       release_dir=a.local or (env if env is not None else os.environ).get("OB_RELEASE_DIR"),
                       bundle_dir=a.bundle, groups=grps, keyset=a.keyset, adopt=a.adopt, preboot_for=preboot_for,
-                      rollback_object=a.rollback_object)
+                      rollback_object=a.rollback_object, placement=a.placement)
             kw.update(ctx_args or {})
             hctx = hooks_mod.Ctx(**kw)
             hooks = entry.default_hooks(run, grps, a.disk, ctx=hctx, preboot_for=hctx.preboot_for)
@@ -201,6 +235,18 @@ def main(argv, run=subprocess.run, ask=input, out=print, hooks=None, env=None, p
             if slot is not None and not slot.get("empty") and slot.get("mode"):
                 choice["adopt"].update(area=(slot["area_first"], slot["area_last"]), mode=slot["mode"],
                                        log=(slot["log_first"], slot["log_last"]) if slot["mode"] == 2 else None)
+        if container:  # the running macOS's container: its free space and its physical store decide the plan
+            run_ref = entry.running_container(grps, si.chosen_preboot_uuid)
+            run_c = next((c for c in diskutil.parse_containers(apfs_raw) if run_ref and c.ref == run_ref), None)
+            if run_c is None:
+                raise Refused("the running macOS's container is unknown; container placement needs it")
+            choice["placement"] = "container"
+            choice["container"] = {"ref": run_c.ref, "store": run_c.store, "free": run_c.free}
+        elif cmd == "install":
+            prec = (state_mod.load(state_path).get("partition") or {})
+            if prec.get("placement") == "container":
+                raise Refused("the state file holds a container-placement stage 1; run `install --placement container` to resume it, "
+                              "or `remove --stub-only` to take it back")
         opts = planner.partition_opts(choice)
 
         def space_check(gpt):
@@ -213,10 +259,20 @@ def main(argv, run=subprocess.run, ask=input, out=print, hooks=None, env=None, p
                     msg += preflight.NO_FIT_HINT
                 raise preflight.NoSpace(msg)
         facts = preflight.collect_facts(run, a.disk, read_gpt=lambda: accept.read_gpt(run, a.disk), env=env if env is not None else os.environ)
+        lab = a.lab_console_user
+        if lab:
+            import handoff
+            if not handoff.USER_RE.match(lab) or lab in ("root", "nobody"):
+                raise Refused("--lab-console-user needs the short name of an existing administrator account, not %r" % lab)
+            si = dataclasses.replace(si, console_user=lab)  # the account the stub records as admin and bless uses
+            if hctx is not None:  # the hooks' context was built from the real si above: they must see the same account
+                hctx.si = si
         facts["console_is_admin"] = preflight.admin_of(run, si.console_user)
         if adopt_fact is not None:
             facts["adopt"] = adopt_fact
-        pf = preflight.run(si, device, facts, grps, {"vgid": target, "read_only": cmd == "check", "dry_run": a.dry_run, "adopt": a.adopt},
+        preflight.settle_pending(facts, lambda: _staged_only(run, si, grps, apfs_raw))
+        pf = preflight.run(si, device, facts, grps, {"vgid": target, "read_only": cmd == "check", "dry_run": a.dry_run, "adopt": a.adopt,
+                                     "lab_console_user": lab},
                            space_check if cmd not in ("update", "check") else None)
         # `check` only reads the installed slots: no plan (it would refuse an existing install, or a missing backup ack)
         pl = planner.plan(si, disk_raw, apfs_raw, grps, choice, device, state_mod.load(state_path)) \
@@ -290,6 +346,10 @@ def main(argv, run=subprocess.run, ask=input, out=print, hooks=None, env=None, p
             if r.returncode != 0:
                 out("FAILED: %s" % " ".join(ac.cmd))
                 return 4
+    if container:
+        rc = stage1.recheck_container(hooks["ob:partition"], state_path, pl.partition_opts, out)
+        if rc:
+            return rc
     stub = results.get("ob:build-stub")
     if stub is None:
         if pl.mode == "update":
@@ -298,6 +358,11 @@ def main(argv, run=subprocess.run, ask=input, out=print, hooks=None, env=None, p
         out("STOPPED: the stub step reported no stub, so there is nothing to hand off")
         return 4
     rec = {"vgid": stub.vgid, "system_dev": stub.system_dev, "admin": si.console_user}
+    if container:  # the GPT did not change: no accept, no hand-off; the stub's Preboot and Recovery are filled from the 1TR kit
+        rec["adopt"] = hooks_mod.adopt_record(hctx) if hctx is not None else {"from_vgid": a.adopt.upper()}
+        state_mod.update(state_path, stub=rec, ready_for_1tr=True)
+        out("stage 1 complete (container placement); no accept and no hand-off are needed. Next: 1TR visit 1, the command is printed above")
+        return 0
     if a.adopt:
         rec["adopt"] = hooks_mod.adopt_record(hctx) if hctx is not None else {
             "from_vgid": a.adopt.upper(), "from_install_id": "", "source_slot": os.path.join(hooks_mod.COPIES_DEFAULT, hooks_mod.ADOPT_SOURCE_COPY)}
@@ -328,7 +393,8 @@ def _fetch(a, run, out, env, ctx_args):
         out("REFUSED: %s" % e)
         return 2
     kw = dict(run=run, state_path=state_path, out=out, disk=a.disk, si=si, board=os.path.splitext(os.path.basename(a.device))[0],
-              release_dir=a.local or (env if env is not None else os.environ).get("OB_RELEASE_DIR"), bundle_dir=a.bundle, keyset=a.keyset)
+              release_dir=a.local or (env if env is not None else os.environ).get("OB_RELEASE_DIR"), bundle_dir=a.bundle, keyset=a.keyset,
+              placement=a.placement)
     kw.update(ctx_args or {})
     ctx = hooks_mod.Ctx(**kw)
     try:

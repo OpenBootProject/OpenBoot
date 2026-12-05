@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
-/* Gate 10: the pure builders of win/agxkmd/core/agx_render.c (TA / 3D records, register lists, kick entries, geometry, parameter manager fill, events).
+/* Gate 10: the pure builders of win/gpu/agxkmd/core/agx_render.c (TA / 3D records, register lists, kick entries, geometry, parameter manager fill, events).
  * No hardware; the record layouts are the static RE of the analysis notes, so the tests pin the offsets and counts the report names.
  * With AGX_RND_TSV=<path> the test also writes the field table (the analysis notes) and prints the label counts. */
 #include <stdio.h>

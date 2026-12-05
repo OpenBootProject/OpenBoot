@@ -1,0 +1,78 @@
+; SPDX-License-Identifier: GPL-2.0-or-later
+; SPDX-FileCopyrightText: 2026 Sasha Kot
+;; agxsys.inf
+;;
+;; System-class WDM function driver (milestone M2) that hosts the agxkmd core for the Apple AGX G17X (M5 Pro) with no graphics
+;; kernel subsystem involved: a device of this class does not make the OS take over the panel. Built, catalogued and test-signed by
+;; tools/win/build-agxkmd.sh (EWDK ARM64, win/gpu/agxkmd/sys/build-sys.cmd); build-sys.cmd stamps DriverVer with stampinf, so the value
+;; below is a placeholder.
+;;
+;; Hardware id: ACPI\OBG0001, the same node agxkmd.inf binds (OpenBoot's SSDT GPU node). Install one of the two packages, never both.
+;; Test signing on the target is the maintainer's step (see agxkmd.inf header); nothing here touches a certificate store or the registry.
+
+[Version]
+Signature   = "$Windows NT$"
+Class       = System
+ClassGuid   = {4D36E97D-E325-11CE-BFC1-08002BE10318}
+Provider    = %Provider%
+DriverVer   = 11/17/2026,0.0.0.0   ;; placeholder: build-sys.cmd runs stampinf -d * -v 1.0.0.0 on the copy in obj\sys\
+CatalogFile = agxsys.cat
+PnpLockdown = 1
+
+[DestinationDirs]
+agxsys.Files = 13                  ; DIRID 13: run from the driver store
+
+[SourceDisksNames]
+1 = %DiskName%
+
+[SourceDisksFiles]
+agxsys.sys = 1
+
+[Manufacturer]
+%Manufacturer% = agxsys,NTarm64.10.0...16299   ;; DIRID 13 needs 10.0.16299 (infverif 1199)
+
+[agxsys.NTarm64.10.0...16299]
+%DeviceName% = agxsys_Install, ACPI\OBG0001       ;; OpenBoot GPU node
+
+[agxsys_Install]
+FeatureScore = F9
+CopyFiles    = agxsys.Files
+
+[agxsys_Install.HW]
+AddReg = agxsys_Security
+
+;; inst-002: the user-mode interface (agxlog.exe) is for SYSTEM and Administrators only; the DACL is applied by PnP to the device stack (the driver creates the device with plain IoCreateDevice)
+[agxsys_Security]
+HKR,,Security,,"D:P(A;;GA;;;SY)(A;;GA;;;BA)"
+
+[agxsys_Install.Services]
+AddService = agxsys,0x00000002,agxsys_Service     ;; SPSVCINST_ASSOCSERVICE
+
+[agxsys_Service]
+ServiceType   = 1          ;; SERVICE_KERNEL_DRIVER
+StartType     = 3          ;; SERVICE_DEMAND_START: PnP-started
+ErrorControl  = 0
+ServiceBinary = %13%\agxsys.sys
+AddReg        = agxsys_Params
+
+;; Task H runs C0..C4: the driver's parameters (sys\agx_sys.c, agxsys_params). Defaults only (0x10003 = REG_DWORD, do not overwrite an existing value); the guest command files of
+;; a run change them with `reg add HKLM\SYSTEM\CurrentControlSet\Services\agxsys\Parameters /v <name> /t REG_DWORD /d <n> /f` between drvload and the PnP rescan.
+;; IrqMask 0 = poll mode (bit i connects the i-th _CRS interrupt); RenderJob 0 = no render job; RenderBase = NT path of the bridge container without extension.
+[agxsys_Params]
+HKR,Parameters,IrqMask,0x00010003,0
+HKR,Parameters,IrqStormLimit,0x00010003,256
+HKR,Parameters,IrqStormWindowMs,0x00010003,100
+HKR,Parameters,WatchdogMs,0x00010003,20
+HKR,Parameters,SummaryMs,0x00010003,3000
+HKR,Parameters,RenderJob,0x00010003,0
+HKR,Parameters,RenderMs,0x00010003,10000
+HKR,Parameters,RenderBase,0x00000002,"\??\C:\agx\render\ub_tri0"
+
+[agxsys.Files]
+agxsys.sys
+
+[Strings]
+Provider     = "OpenBoot"
+Manufacturer = "OpenBoot"
+DeviceName   = "Apple AGX G17X (OpenBoot agxsys, plain WDM)"
+DiskName     = "agxsys installation media"

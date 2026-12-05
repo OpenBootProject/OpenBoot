@@ -7,7 +7,7 @@
 #include "agx_test.h"
 #include "agx_segdesc.h"
 
-#define GLUE "../../win/agxkmd/wddm/agx_wddm.c"
+#define GLUE "../../win/gpu/agxkmd/wddm/agx_wddm.c"
 
 static char *slurp(const char *path)
 {
@@ -112,8 +112,8 @@ TEST(glue_text_qai15_answers_the_fdo_handle_node_record_is_74_bytes_and_the_gpum
 }
 
 TEST(registry_defaults_answer_type_15_and_keep_the_paging_buffer_out_of_the_memory_segment) {
-    char *aux = slurp("../../win/agxkmd/wddm/agx_wddm_aux.c");
-    char *inf = slurp("../../win/agxkmd/agxkmd.inf");
+    char *aux = slurp("../../win/gpu/agxkmd/wddm/agx_wddm_aux.c");
+    char *inf = slurp("../../win/gpu/agxkmd/agxkmd.inf");
 
     CHECK(aux != NULL && inf != NULL);
     if (aux && inf) {

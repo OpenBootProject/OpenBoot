@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
-# The guest command files of the task H sheet C runs (win/agxkmd/hwrun/h-c-*.cmd). Same rules as m2-agxsys.cmd (check_hwrun_m2.sh) plus the one thing they add: `reg add` of the agxsys
+# The guest command files of the task H sheet C runs (win/gpu/agxkmd/hwrun/h-c-*.cmd). Same rules as m2-agxsys.cmd (check_hwrun_m2.sh) plus the one thing they add: `reg add` of the agxsys
 # Parameters values under HKLM\SYSTEM\CurrentControlSet\Services\agxsys\Parameters and `reg query` of that key. Nothing else may touch the registry, the disk, the certificate store, the
 # BCD, the driver store or the devnodes, and no file may be written. Each negative line below is a mutant of the first file that must be refused.
 set -u
 top=$(cd "$(dirname "$0")/../.." && pwd)
-d=$top/win/agxkmd/hwrun
+d=$top/win/gpu/agxkmd/hwrun
 rc=0
 bad() { echo "check_hwrun_c: FAIL: $*" >&2; rc=1; }
 

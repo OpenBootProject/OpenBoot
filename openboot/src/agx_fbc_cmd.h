@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* SPDX-FileCopyrightText: 2026 Sasha Kot */
 /* `agxfw render 16..18` family (AGX_FBC=1; actions 12..15 belong to the triangle branch: verdict / unmap / hex of a buffer / poke, so the action field is ctl & 0xff here, was 4 bits.
- * The sub-command is action - 16, knob ids stay ctl >> 8: `render 16` = verdict, `render 17` = load, `render 18` = pre-fill; fbdec branch had 14 / 0x1e / 0x2e): the image-level verdict of a replayed render target (decoder: win/agxkmd/core/agx_fbc.h) and the uncompressed-target helpers
+ * The sub-command is action - 16, knob ids stay ctl >> 8: `render 16` = verdict, `render 17` = load, `render 18` = pre-fill; fbdec branch had 14 / 0x1e / 0x2e): the image-level verdict of a replayed render target (decoder: win/gpu/agxkmd/core/agx_fbc.h) and the uncompressed-target helpers
  * (agx_fbc_rt.h). Pure parts live in the core; this file is the monitor glue (stick read of <name>.rgba, knobs, log lines).
  *
  *   render 17 <id>      load the expected image /agxreplay/<name>.rgba (AGXRGB01, agx_fbc_view.h) of container / set <id> into the EL2 pool; 0 drops it.

@@ -28,7 +28,7 @@ SEQ = {
     'hist_bg_rgb10a2': ['op14568 R0, #0x40, #0x8, U2/4, #0x0, U3/4, #0x0, U4/4, #0x0, U5/4, #0x0', LST_32],
     'hist_ld_rgb10a2': ['op14568 R0, #0x1000000, #0x8, R0, #0x10, R1, #0x10, R2, #0x10, R3, #0x10', LST_32],
 }
-src = open(os.path.join(HERE, '..', '..', 'win', 'agxumd', 'agxumd_gen1.c')).read()
+src = open(os.path.join(HERE, '..', '..', 'win', 'gpu', 'agxumd', 'agxumd_gen1.c')).read()
 asm = agx3mcasm.McAsm(agx3mc.AGX3MC())
 bad = 0
 for name, lines in SEQ.items():

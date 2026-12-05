@@ -2,7 +2,7 @@
 /* SPDX-FileCopyrightText: 2026 Sasha Kot */
 /* The native ANS path (docs: specs/2026-11-17-ans-native-design): the guest drives the real Apple ANS NVMe coprocessor itself. This header is the
  * contract between EL2 (which audits the GPT before the launch, publishes the info page below and releases the controller in the QUIESCE form), the
- * firmware driver and the Windows driver (win/obans, OBANS_NATIVE). Register offsets are the ones openboot/src/nvme.c, asc.c, sart.c and rtkit.c use
+ * firmware driver and the Windows driver (win/storage/obans, OBANS_NATIVE). Register offsets are the ones openboot/src/nvme.c, asc.c, sart.c and rtkit.c use
  * and have run on Mac17,8. C99; fixed-width types from <stdint.h> unless ANSN_U8/U32/U64 are defined first. */
 #ifndef ANS_NATIVE_H
 #define ANS_NATIVE_H

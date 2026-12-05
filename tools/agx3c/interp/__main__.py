@@ -4,7 +4,7 @@
    python3 -m tools.agx3c.interp list
    python3 -m tools.agx3c.interp text FILE --grid X[,Y,Z] --local X[,Y,Z] [--tgmem N] [--in W,W,...] [--words N] [--strict] [--trace]
 
-`run` executes a kernel of the project's kernel table (win/agxkmd/core/agx_ktab_data.h) and prints its output words next to the expected ones. `text` runs a text program (opNNNNN lines
+`run` executes a kernel of the project's kernel table (win/gpu/agxkmd/core/agx_ktab_data.h) and prints its output words next to the expected ones. `text` runs a text program (opNNNNN lines
 and the assembler's friendly lines, see textasm.py) with buffer 0 = the --in words and buffer 1 = the out region (sentinel 0xdeadbeef). --trace prints one line per executed
 instruction: pc, simdgroup, instruction, execution mask before / after, mask stack (nest:saved mask), register writes (active lanes' values)."""
 import argparse

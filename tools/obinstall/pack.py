@@ -217,6 +217,7 @@ def collect(repo, version, pkg, lock):
         add_disk(a, full)
     add_disk("install/mkkit.py", os.path.join(repo, "tools", "install", "mkkit.py"))
     add_disk("install/obpack.py", os.path.join(repo, "tools", "obpack.py"))
+    add_disk("ui_mtp_mtfw.py", os.path.join(repo, "tools", "ui_mtp_mtfw.py"))   # obfwextract/mtfw.py imports it from `..`
     for arc, mode, kind, payload in python_members(pkg, lock):
         items[arc] = (mode, kind, payload)
     return items

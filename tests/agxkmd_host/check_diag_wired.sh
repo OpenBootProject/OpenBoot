@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Sasha Kot
 # the hazard list 13: the firmware-side GPU report must be taken BEFORE any reset, and must be reachable through agxlog -g. Text guards on the glue (the Windows-only code has no host build).
 set -u
-d="$(cd "$(dirname "$0")/../../win/agxkmd" && pwd)"
+d="$(cd "$(dirname "$0")/../../win/gpu/agxkmd" && pwd)"
 w="$d/wddm/agx_wddm.c"; a="$d/wddm/agx_wddm_aux.c"; ah="$d/wddm/agx_wddm_aux.h"; ih="$d/sys/agxsys_ioctl.h"; al="$d/tools/agxlog.c"; rc=0
 need() { grep -q -- "$2" "$1" || { echo "check_diag_wired: $1 lacks: $2"; rc=1; }; }
 line() { grep -n -- "$2" "$1" | head -1 | cut -d: -f1; }

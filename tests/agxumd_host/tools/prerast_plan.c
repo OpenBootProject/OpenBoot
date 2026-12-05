@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
-/* GG6G2: prints the prerast plan (agx_prerast_plan_make of win/agxumd/agxumd_prerast.c) of a draw as `key value` lines, for the interpreter's end-to-end test of a GS draw
+/* GG6G2: prints the prerast plan (agx_prerast_plan_make of win/gpu/agxumd/agxumd_prerast.c) of a draw as `key value` lines, for the interpreter's end-to-end test of a GS draw
  * (tools/agx3c/tests/test_gg6g2.py runs the kernels at the planner's offsets).  Usage: prerast_plan key=value ... with the fields of agx_prerast_in (shape, topology, count, instances,
  * vs_nout, gs_nout, gs_maxvert, gs_instances, gs_out_topo, gs_nrs, gs_dynamic, so; GG6T2: hs_ncp_out, ds_nout, hs_stride, ts_domain, ts_points) and, for a tessellation plan,
  * nidx= / npts= (the totals of chain 1: agx_prerast_tess_chain2 runs before the plan is printed). */

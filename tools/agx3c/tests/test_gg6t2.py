@@ -29,8 +29,8 @@ def plan_tool():
         return PLAN
     if 'plan' not in T._cache:
         out = os.path.join(tempfile.mkdtemp(), 'prerast_plan')
-        r = subprocess.run(['cc', '-std=gnu11', '-O1', '-I' + os.path.join(ROOT, 'win', 'agxumd'), '-o', out, os.path.join(ROOT, 'tests', 'agxumd_host', 'tools', 'prerast_plan.c'),
-                            os.path.join(ROOT, 'win', 'agxumd', 'agxumd_prerast.c')], capture_output=True, text=True)
+        r = subprocess.run(['cc', '-std=gnu11', '-O1', '-I' + os.path.join(ROOT, 'win', 'gpu', 'agxumd'), '-o', out, os.path.join(ROOT, 'tests', 'agxumd_host', 'tools', 'prerast_plan.c'),
+                            os.path.join(ROOT, 'win', 'gpu', 'agxumd', 'agxumd_prerast.c')], capture_output=True, text=True)
         if r.returncode:
             pytest.skip('prerast_plan does not build: ' + r.stderr[-200:])
         T._cache['plan'] = out

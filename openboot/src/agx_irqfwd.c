@@ -19,7 +19,7 @@ static bool vector_allowed(u32 v)
      *  gfx-asc `interrupts` = 2798,2797,2800,2799 (ioreg:12325 via recon-el2-gpu.md:42): 2800 = outbox not empty (observation
      * ).
      * Never forwarded (design 8.2): 2448..2451 (sgx, not in the forwarded set), 2798/2799 (gfx-asc, not in the forwarded set),
-     * 2806 (invalid: interrupts-valid 0xdf clears idx 5, ioreg:12284 [PROVEN]), 2797 (storms, win/agxkmd/README.md:103 [PROVEN]). */
+     * 2806 (invalid: interrupts-valid 0xdf clears idx 5, ioreg:12284 [PROVEN]), 2797 (storms, win/gpu/agxkmd/README.md:103 [PROVEN]). */
 #ifdef AGX_GUEST_FW1_IRQ
     /* gfx1-asc `interrupts` = 2802,2801,2804,2803 (the role-1 mailbox; /arm-io/gfx1-asc of the T6050 ADT, INVENTORY 1b): task H gap 4, roles UNKNOWN */
     if (v >= AGX_FWD_FW1_VECTOR_FIRST && v < AGX_FWD_FW1_VECTOR_FIRST + AGX_FWD_FW1_ROWS)

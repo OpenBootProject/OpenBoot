@@ -12,7 +12,7 @@ import pytest
 from test_psuav import AGX3CC, DXC, DATA
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TSV = os.path.join(HERE, '..', '..', '..', 'win', 'agxumd', 'gg_bits.tsv')
+TSV = os.path.join(HERE, '..', '..', '..', 'win', 'gpu', 'agxumd', 'gg_bits.tsv')
 pytestmark = pytest.mark.skipif(not os.access(AGX3CC, os.X_OK) or not os.access(DXC, os.X_OK), reason='agx3cc (native compiler) or dxc not available')
 
 

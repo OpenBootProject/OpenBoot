@@ -77,7 +77,7 @@ class ParseTests(unittest.TestCase):
                 fh.write('#include <stdio.h>\n#include "agxumd_ledger.h"\nint main(void){char b[1900];g_agx_ul.on=1;agx_ul_add(AGX_ULE_RETWIDDLE,2000,4096);agx_ul_flush(0,"flush",5,2);'
                                  'agx_ul_ecl(100,40,20,10,5,3,7,2048,2,9);agx_ul_format(b,sizeof b,99,1000000);printf("agxumd: %s\\n",b);return 0;}\n')
             exe = os.path.join(d, 't')
-            u = os.path.join(REPO, 'win', 'agxumd')
+            u = os.path.join(REPO, 'win', 'gpu', 'agxumd')
             subprocess.run([cc, '-I' + u, '-o', exe, src, os.path.join(u, 'agxumd_skip.c')], check=True)
             out = subprocess.run([exe], check=True, capture_output=True, text=True).stdout
             s = pl.parse([out])['umd'][99][0]
@@ -103,7 +103,7 @@ class ParseTests(unittest.TestCase):
                                  'for(w=1;w<=3;w++){agx_pl_fmt_stages(p,w,b,sizeof b);printf("agxkmd: %s\\n",b);}'
                                  'agx_pl_fmt_hist(p,AGX_PLS_D3,b,sizeof b);printf("agxkmd: %s\\n",b);return 0;}\n')
             exe = os.path.join(d, 't')
-            k = os.path.join(REPO, 'win', 'agxkmd', 'core')
+            k = os.path.join(REPO, 'win', 'gpu', 'agxkmd', 'core')
             subprocess.run([cc, '-I' + k, '-o', exe, src, os.path.join(k, 'agx_perfledger.c')], check=True)
             out = subprocess.run([exe], check=True, capture_output=True, text=True).stdout
             s = pl.parse(out.splitlines())['kmd'][321][0]

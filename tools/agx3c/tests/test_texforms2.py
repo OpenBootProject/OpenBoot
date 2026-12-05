@@ -11,7 +11,7 @@ import pytest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, 'data', 'texforms2')
-TSV = os.path.join(HERE, '..', '..', '..', 'win', 'agxumd', 'gg_bits.tsv')
+TSV = os.path.join(HERE, '..', '..', '..', 'win', 'gpu', 'agxumd', 'gg_bits.tsv')
 AGX3CC = os.environ.get('AGX3CC', './scratch/agx-texforms2-build/native/agx3cc')
 DXC = os.environ.get('DXC', './scratch/agxdxil-build/dl-dxc/bin/dxc')
 pytestmark = pytest.mark.skipif(not os.access(AGX3CC, os.X_OK) or not os.access(DXC, os.X_OK), reason='agx3cc (native compiler) or dxc not available')

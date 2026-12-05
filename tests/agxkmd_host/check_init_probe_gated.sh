@@ -8,9 +8,9 @@
 #     consent, so there is no registry or launcher bypass to create). The normal binary never runs the init sequence.
 #  2. core/agx_bringup.c: the normal ladder agx_bringup_run never calls agx_bringup_init_probe; the only reference is the
 #     exported definition itself. A grep that cannot run (missing file) is a failure, never a pass.
-# AGXKMD_ROOT overrides the win/agxkmd directory for the self-test.
+# AGXKMD_ROOT overrides the win/gpu/agxkmd directory for the self-test.
 set -u
-root="${AGXKMD_ROOT:-$(cd "$(dirname "$0")/../../win/agxkmd" && pwd)}"
+root="${AGXKMD_ROOT:-$(cd "$(dirname "$0")/../../win/gpu/agxkmd" && pwd)}"
 w="$root/wddm/agx_wddm.c"
 c="$root/core/agx_bringup.c"
 rc=0

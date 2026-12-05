@@ -28,7 +28,7 @@ If this file and `RULES.md` disagree, `RULES.md` wins; report the conflict.
 | `openboot/` | Boot object: EL2 supervisor, UI, monitor, NVMe mediation. C, assembly, Rust. |
 | `efi/` | UEFI application, filesystem and USB readers, their host tests (`efi/tests`). |
 | `uefi/` | EDK II based firmware (`OpenBootPkg`); `uefi/edk2` is a submodule. |
-| `win/` | Windows driver packages, one directory each; test programs in `win/apps/`; see `win/README.md`. |
+| `win/` | Windows driver packages, grouped as `win/<group>/<driver>/`; test programs in `win/apps/`; see `win/README.md`. |
 | `devices/` | Device descriptors, one TOML per SoC and board, the quirks table, and the per-board fixture directory `devices/<soc>/<board>/`. |
 | `tests/` | Host tests, one directory per subsystem (`*_host`). |
 | `tools/` | Build, imaging, hardware-run, debug-link and documentation tools. |

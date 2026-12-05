@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
-/* ACIPC encoders and decoders of win/obbt/core against the bytes of runs wlan2-g3 and wlan2-i2 (the research notes Part 7, 9) and
+/* ACIPC encoders and decoders of win/network/obbt-n1/core against the bytes of runs wlan2-g3 and wlan2-i2 (the research notes Part 7, 9) and
  * the reference implementation openboot/src/wlan_up.c (bt_td, bt_open, cmd_fn's context info). */
 #include <string.h>
 #include "dbg_test.h"

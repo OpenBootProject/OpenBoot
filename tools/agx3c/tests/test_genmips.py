@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
-"""GENMIPS (AGX_GG_GENMIPS, win/agxumd/genmips/genmips_box_cs.hlsl): the box-filter kernel of the UMD's D3D11 GenerateMips.  It must compile with agx3c as an ordinary compute shader (t0 = texture
+"""GENMIPS (AGX_GG_GENMIPS, win/gpu/agxumd/genmips/genmips_box_cs.hlsl): the box-filter kernel of the UMD's D3D11 GenerateMips.  It must compile with agx3c as an ordinary compute shader (t0 = texture
 element 0, u0 = image element 1, b0 = slot 3, numthreads 8 8 1, texture + image descriptor pairs), the embedded header must be the dxc output of the source, and the tap arithmetic of the source
 (a bilinear tap at (x + 0.5) * src / dst - 0.5 on clamped Loads) must be the 2 x 2 box for a source of twice the size.  Needs AGX3CC and dxc (DXC); the arithmetic test needs neither."""
 import math
@@ -12,7 +12,7 @@ import tempfile
 import pytest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-UMD = os.path.join(HERE, '..', '..', '..', 'win', 'agxumd')
+UMD = os.path.join(HERE, '..', '..', '..', 'win', 'gpu', 'agxumd')
 SRC = os.path.join(UMD, 'genmips', 'genmips_box_cs.hlsl')
 HDR = os.path.join(UMD, 'agxumd_genmips_cs.h')
 AGX3CC = os.environ.get('AGX3CC', './scratch/agx-gg6t2-build/native/agx3cc')

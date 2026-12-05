@@ -79,6 +79,20 @@ chk lock-keep-drop $?
 chk version-icns-device $?
 grep -q '@OB_MIN_MACOS@' "$X/install.sh"; [ $? -ne 0 ] && grep -q "ob_min='26.0'" "$X/install.sh"
 chk min-macos-substituted $?
+# the tarball layout runs: src/ with slot/ beside it (gptread imports gptmodel from there), --help, and a dry-run preview on the fake system
+(cd "$X" && python3 -I -B src/main.py --help >"$T/help.out" 2>&1); rc=$?
+grep -q -- '--adopt' "$T/help.out"; chk tarball-main-help $((rc + $?)) "$(tail -3 "$T/help.out")"
+out=$(python3 -I -B "$ROOT/tests/installer_host/tarball_layout.py" "$X" 2>&1); chk tarball-bundled-layout-preview $? "$(echo "$out" | tail -5)"
+# the modules run directly from the tarball layout under python -I (no script directory on the path): local_source needs urlcache from its own
+# directory, and the trackpad extraction needs ui_mtp_mtfw.py at the tarball root (obfwextract/mtfw.py imports it from `..`)
+(cd "$X" && python3 -I -B src/local_source.py --help >"$T/ls.out" 2>&1); rc=$?
+chk tarball-local-source-direct-run $rc "$(tail -3 "$T/ls.out")"
+[ -f "$X/ui_mtp_mtfw.py" ]; chk tarball-has-ui-mtp-mtfw $?
+(cd "$X" && python3 -I -B -c 'import sys; sys.path.insert(0, "obfwextract"); import mtfw
+try:
+    mtfw.payload_to_blob(b"x")
+except mtfw.MtfwError:
+    pass' >"$T/mt.out" 2>&1); chk tarball-mtfw-extraction-imports $? "$(tail -3 "$T/mt.out")"
 # a source file edit changes the tarball (the build reads the tree, not a cache)
 build 1.0.1 "$T/c"; cmp -s "$T/a/obinstall-1.0.0.tar.gz" "$T/c/obinstall-1.0.1.tar.gz"; [ $? -ne 0 ]
 chk version-changes-output $?

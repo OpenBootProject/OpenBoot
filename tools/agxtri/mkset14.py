@@ -31,7 +31,7 @@ import mkset12 as M             # noqa: E402
 import exp3 as E3               # noqa: E402
 
 S3 = './scratch/agxcap-m5-2026-11-21/scenes3/'
-MAXSEG = 40                     # AGX_RPL_MAXSEG (win/agxkmd/core/agx_render.h)
+MAXSEG = 40                     # AGX_RPL_MAXSEG (win/gpu/agxkmd/core/agx_render.h)
 F_PREIMG, F_EXTRA = 1, 2        # AGXEXP02 descriptor flags @0x24 (agx_rplfile.h)
 DEPTH_FMTS = (250, 252, 253, 255, 260)
 # (set name, scene, property, gate[, 'same']); 'same' = the pass leaves every compared target byte-identical in macOS (a Load / DontCare

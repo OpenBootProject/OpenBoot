@@ -7,7 +7,7 @@ here=$(cd "$(dirname "$0")" && pwd); root=$(cd "$here/../.." && pwd); out=${1:?o
 W='C:\build\dxbcfe-edge'
 ssh build-vm "if exist $W rmdir /s /q $W & mkdir $W\\src & mkdir $W\\dxbc & mkdir $W\\out" >/dev/null
 scp -q "$here"/shaders/edge/*.hlsl "$here"/shaders/quad_ps.hlsl build-vm:C:/build/dxbcfe-edge/
-scp -q "$here"/dxbc2dxil_probe.c "$here"/build.cmd "$root"/win/agxumd/agxumd_dxbc.[ch] build-vm:C:/build/dxbcfe-edge/src/
+scp -q "$here"/dxbc2dxil_probe.c "$here"/build.cmd "$root"/win/gpu/agxumd/agxumd_dxbc.[ch] build-vm:C:/build/dxbcfe-edge/src/
 f="$out/edge-fxc.cmd"
 { echo '@echo off'; echo 'set FXC="E:\Program Files\Windows Kits\10\bin\10.0.28000.0\x64\fxc.exe"'
   for h in "$here"/shaders/edge/*.hlsl; do b=$(basename "$h" .hlsl)

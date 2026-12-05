@@ -33,6 +33,11 @@ class Env:
     predict: bool = True  # False is honoured only for a 512-byte disk image with OB_TEST_IMAGE=1 (derive models 4096-byte disks)
 
 
+def _allowed(opts):
+    """Container placement changes nothing in the table: only `window` passes (`apple-entries` refuses); gap placement allows both."""
+    return predict.STRICT if (opts or {}).get("placement") == "container" else predict.ALLOWED
+
+
 def _verdict_list(vs):
     return [[v.install, v.verdict, v.allowed] for v in vs]
 
@@ -56,9 +61,12 @@ def preview(env: Env, opts, out=print):
     slots = env.slots()
     pp = partition.plan(g, [s for _, s in slots], opts)
     sim = partition.simulate(g, pp)
-    pre = predict.run(sim, _all_slots(env, sim, pp), "before-write") if _use_predict(env, sim) else []
+    pre = predict.run(sim, _all_slots(env, sim, pp), "before-write", _allowed(opts)) if _use_predict(env, sim) else []
     for w in pp.warnings:
         out("warning: %s" % w)
+    if pp.container:
+        out("plan: container %s, free %d bytes, needs %d; no partition command, the GPT stays byte for byte as it is" %
+            (pp.container["ref"], pp.container["free"], pp.container["need"]))
     if pp.resize:
         out("plan: shrink the macOS container: last LBA %d -> %d (%d bytes)" %
             (pp.resize["old_last"], pp.resize["new_last"], int([s for s in pp.steps if s.kind == "resize"][0].cmd[-1][:-1])))
@@ -71,8 +79,98 @@ def preview(env: Env, opts, out=print):
     return pp, pre
 
 
+def _gpt_digests(g):
+    raw = gptread.encode(g)
+    return hashlib.sha256(raw).hexdigest(), hashlib.md5(raw).hexdigest()
+
+
+def run_container_placement(env: Env, state_path, opts, out=print) -> int:
+    """Container placement: no partition plan is applied and no command is run. The table is read, planned (`partition.plan` returns
+    a plan without steps), predicted (every verdict must be `window`), and recorded with `placement`, `container_ref` and
+    `container_store_guid`; the record is `complete` at once. A later run only compares the table with the recorded digest.
+    0 ok, 2 refused (nothing was written)."""
+    try:
+        st = state_mod.load(state_path)
+    except state_mod.StateError as e:
+        out("REFUSED: %s" % e)
+        return 2
+    rec = st.get("partition")
+    try:
+        if rec is not None:
+            bad = _container_record_problem(rec, opts)
+            if bad:
+                out("REFUSED: the state file's partition record: %s" % bad)
+                return 2
+            g = env.read_gpt()
+            if _gpt_digests(g)[0] != rec["gpt_sha256"]:
+                out("REFUSED: the GPT is not the one stage 1 recorded (it changed between runs); nothing was written. "
+                    "If the stub volumes exist, take them back with `obinstall remove --stub-only`")
+                return 2
+            out("stage 1 container placement already recorded; the GPT is unchanged")
+            return 0
+        g = env.read_gpt()
+        slots = env.slots()
+        pp = partition.plan(g, [s for _, s in slots], opts)
+        pre = predict.run(g, _all_slots(env, g, pp), "before-write", predict.STRICT) if _use_predict(env, g) else []
+        sha, md5 = _gpt_digests(g)
+        for w in pp.warnings:
+            out("warning: %s" % w)
+        for v in pre:
+            out("prediction: %s -> %s" % (v.install, v.verdict))
+        rec = {"plan": pp.to_dict(), "gpt_sha256": sha, "gpt_md5": md5, "verdicts": _verdict_list(pre), "created": {}, "done": [],
+               "status": "complete", "placement": "container", "container_ref": pp.container["ref"],
+               "container_store_guid": pp.container["store_guid"]}
+        state_mod.update(state_path, partition=rec)  # durable before the first volume is created
+        state_mod.mark(state_path, "partitioned")
+    except (partition.PlanRefused, predict.PredictRefused, gptread.GptError) as e:
+        out("REFUSED: %s" % e)
+        return 2
+    except Exception as e:  # reading the disk failed: nothing was written
+        out("REFUSED: %s" % e)
+        return 2
+    out("stage 1 container placement recorded in %s; no partition command is run" % rec["container_ref"])
+    return 0
+
+
+def _container_record_problem(rec, opts):
+    """Why a stored partition record is not the container-placement record of this run, or ""."""
+    if not isinstance(rec, dict) or rec.get("placement") != "container":
+        return "it is not a container-placement record (placement %r); not mixing placements" % (rec.get("placement") if isinstance(rec, dict) else None)
+    if rec.get("created") or rec.get("plan", {}).get("steps") or rec.get("plan", {}).get("parts"):
+        return "it carries partition steps or created partitions; a container-placement record never does"
+    if rec.get("status") != "complete" or not isinstance(rec.get("gpt_sha256"), str):
+        return "it is not complete"
+    want = (opts.get("container") or {}).get("ref")
+    if want and rec.get("container_ref") != want:
+        return "it was made for container %s, the running macOS's is %s" % (rec.get("container_ref"), want)
+    return ""
+
+
+def recheck_container(env: Env, state_path, opts, out=print) -> int:
+    """After the stage 1 hooks: the table must still be byte for byte the recorded one and the prediction unchanged.
+    0 ok, 4 stopped (the `remove --stub-only` hint is printed)."""
+    hint = "take the stub group back with `obinstall remove --stub-only`"
+    try:
+        rec = state_mod.load(state_path).get("partition")
+        g = env.read_gpt()
+        if not isinstance(rec, dict) or _gpt_digests(g)[0] != rec.get("gpt_sha256"):
+            out("STOPPED: the GPT changed during stage 1 (container placement must leave it as it was); %s" % hint)
+            return 4
+        pp = partition.PartPlan.from_dict(rec["plan"])
+        pre = [predict.Verdict(i, v, a) for i, v, a in rec["verdicts"]]
+        if _use_predict(env, g):
+            predict.recheck(pre, g, _all_slots(env, g, pp), predict.STRICT)
+    except (predict.PredictChanged, predict.PredictRefused, gptread.GptError, state_mod.StateError, KeyError, ValueError, OSError) as e:
+        out("STOPPED: %s; %s" % (e, hint))
+        return 4
+    out("GPT unchanged (sha256 %s); prediction after stage 1 matches" % rec["gpt_sha256"][:12])
+    return 0
+
+
 def run_partition(run, env: Env, state_path, opts, out=print) -> int:
     """0 ok, 2 refused before any write, 4 stopped or failed after a write (rollback hint printed), 6 interrupted."""
+    if opts.get("placement") == "container":
+        return run_container_placement(env, state_path, opts, out)
     try:
         st = state_mod.load(state_path)
     except state_mod.StateError as e:

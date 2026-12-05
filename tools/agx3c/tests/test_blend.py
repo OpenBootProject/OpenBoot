@@ -33,8 +33,8 @@ OPS = ['add', 'subtract', 'reverse_subtract', 'min', 'max']
 
 
 def gg_bit(name):
-    """the mask bit of a gg bit by NAME (win/agxumd/gg_bits.tsv: numbers are reused after a retirement, hazard 68)"""
-    for ln in open(os.path.join(ROOT, 'win/agxumd/gg_bits.tsv')):
+    """the mask bit of a gg bit by NAME (win/gpu/agxumd/gg_bits.tsv: numbers are reused after a retirement, hazard 68)"""
+    for ln in open(os.path.join(ROOT, 'win/gpu/agxumd/gg_bits.tsv')):
         f = ln.split('\t')
         if len(f) > 2 and f[1] == name and f[0].isdigit():
             return 1 << int(f[0])

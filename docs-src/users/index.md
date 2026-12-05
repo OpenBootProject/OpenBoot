@@ -29,12 +29,26 @@ seals the OpenBoot object into it, prepares the EFI system partition and stages 
 
 - `--local <dir>` (or `OB_RELEASE_DIR`): the verified release directory with `openboot.bin` and `manifest.json`.
 - `--bundle <dir>`: a macOS recovery bundle you already have; without it the installer fetches the pieces it needs.
+- `--adopt <group>` with `--placement container` and `--bundle <dir>`: the stub is added as a volume group inside the macOS
+  container that is running, not as a new partition. The installer creates no partition and changes no partition table entry, it
+  checks that the table is still byte for byte the one it recorded, and it asks for free space in that container (the stub's
+  share plus a 15 GiB reserve for macOS updates). The bundle is the member list that `tools/obinstall/src/local_source.py
+  --member-list` writes from the running system: digests of the files, not copies. Nothing is written into the shared boot or
+  recovery volumes from macOS; a kit on the stub volume does that from the recovery environment. That kit also copies your Mac's own `apticket.<board>.im4m` (the generic ticket of your macOS build, no serial number or nonce in it) from your Preboot into the stub's, because the security tool refuses to create the stub's boot policy without it. The copy stays on your machine; nothing is uploaded and no release carries it. No accept and no hand-off
+  step is needed. Without `--placement` the stub is a new partition, as before.
 - `--keyset <id>`: the Secure Boot key set, only when the manifest does not name one.
 - `--shrink-to <size>`: shrink the macOS container to exactly this size (for example `400GB`, or `min`). The installer reads the
   limits macOS reports, refuses a size below the minimum or one that does not shrink, and stores the plan before the first command.
 - `--no-backup`: skip the installer's own verified backup of the partition table, boot policies and settings. The installer asks you
   to type `I HAVE NO BACKUP` first. Without that backup nothing can show what changed, and the only way back from a mistake is a
   DFU revive or a restore, which erases the Mac. Keep your own copy of your data.
+- `--lab-console-user <name>`: for lab sessions only. A real install refuses unless an administrator is logged in at the Mac's own
+  screen and runs the installer from that account. Over ssh as root (nobody at the screen) this flag names an existing
+  administrator account other than root to stand in for the console user: the installer checks that the account is an
+  administrator, and it must be the one that runs the installer or root. The commands still run as the account that started the
+  installer. A stub built this way records that administrator as its owner. Do not use it on a Mac you use day to day.
+- An update that macOS has only downloaded (staged, not applied) does not stop the installer: it stays staged, and the installer
+  says so. An update that is applied and waits for a restart still stops it (`pending-macos-update`).
 
 `update`, `rollback`, firmware refresh and capture are not wired yet and refuse.
 

@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
-# Syntax check of win/obhid/kmdf and win/obhid/core against the NuGet WDK ARM64 headers (KMDF 1.15), and a grep of
+# Syntax check of win/input/obhid/kmdf and win/input/obhid/core against the NuGet WDK ARM64 headers (KMDF 1.15), and a grep of
 # the INF for the lines the install depends on. Needs the cache of tools/win/fetch-wdk.sh.
 set -euo pipefail
 
 top=$(cd "$(dirname "$0")/../.." && pwd)
-cd "$top/win/obhid"
+cd "$top/win/input/obhid"
 
 wdk=$(bash "$top/tools/win/fetch-wdk.sh" --check) || exit 1
 eval "$wdk"
 
-ls kmdf/*.c >/dev/null 2>&1 || { echo "check_kmdf: no sources in win/obhid/kmdf" >&2; exit 1; }
+ls kmdf/*.c >/dev/null 2>&1 || { echo "check_kmdf: no sources in win/input/obhid/kmdf" >&2; exit 1; }
 
 cc=(clang --target=aarch64-pc-windows-msvc -fms-extensions -fms-compatibility -Wall -Werror
     -D_ARM64_ -D_KERNEL_MODE

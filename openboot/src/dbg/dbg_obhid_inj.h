@@ -8,7 +8,7 @@
 #define DBG_OBHID_INJ_H
 
 #include "types.h"
-#include "../../../win/obhid/core/obhid_dbg_page.h"   /* the one page definition (docs/obhid-debug.md section 3) */
+#include "../../../win/input/obhid/core/obhid_dbg_page.h"   /* the one page definition (docs/obhid-debug.md section 3) */
 
 struct obhid_inj_mem {
     void *ctx;

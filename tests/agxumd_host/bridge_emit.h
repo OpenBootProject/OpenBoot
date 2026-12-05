@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Sasha Kot
 /* bridge_emit.h - writes the "bridge container": what the UMD would hand to the monitor so that a submission made on the host can be run on the M5.
  *
- * AGXRPL01 (win/agxkmd/core/agx_render_replay.h) extended as DESIGN-2 item 4: the segments are the UMD's allocations at their GPU VAs (plus the
+ * AGXRPL01 (win/gpu/agxkmd/core/agx_render_replay.h) extended as DESIGN-2 item 4: the segments are the UMD's allocations at their GPU VAs (plus the
  * application's render target as a zero segment), nrel = 0 (every address is already a GPU VA), rec = the user block of pass 0, and
  *   header flags (+0x0c) bit 0 = "submission", u32 abi_off at +0x2c, u32 abi_len at +0x30,
  *   the UNMODIFIED agx_submit blob (ABI v2) after the segment bodies, at abi_off.

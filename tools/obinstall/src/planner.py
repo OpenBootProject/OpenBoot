@@ -70,6 +70,11 @@ def partition_opts(choice: dict) -> dict:
     if ad and ad.get("area"):  # adopt (an unusable source is refused by preflight and planner.plan before this is used): the stub alone, in a free gap; the area and the log are the adopted install's and are not created
         o["stub_only"] = True
         o["adopt"] = {"area": tuple(ad["area"]), "log": tuple(ad["log"]) if ad.get("log") else None}
+    if choice.get("placement") == "container":  # the stub group goes inside the running macOS's container: no partition is made
+        o["placement"] = "container"
+        o["container"] = dict(choice["container"]) if isinstance(choice.get("container"), dict) else None
+        if choice.get("container_budget") is not None:
+            o["container_budget"] = int(choice["container_budget"])
     rz = choice.get("resize")
     if rz:  # the one shrink of the user's container (resize.request): exact bytes, partition.plan rounds to 1 MiB and checks it
         o["resize"] = {k: rz[k] for k in ("container_guid", "new_bytes", "min_bytes")}
@@ -113,11 +118,21 @@ def plan(si: SysInfo, disk_plist: bytes, apfs_plist: bytes, grps: List[osenum.Gr
     if any((g.coih or g.label == NEW_LABEL) and g.vgid.upper() != ad_vg for g in grps):
         raise Refused("an OpenBoot volume group already exists; give its VGID to update it, nothing is created")
 
+    container = choice.get("placement") == "container"
+    if container and not adopt:
+        raise Refused("--placement container needs --adopt: the stub takes over an installed object's window")
+    if container and (choice.get("resize") or choice.get("stub_only")):
+        raise Refused("--placement container creates no partition: it is not combined with --shrink-to or --stub-only")
     # Stage 1 partitioning is `partition.plan` + prediction gate + `partition.apply` (see stage1.py), never done here:
     # the layout is read from the raw GPT, not from diskutil's list.
     p.partition_opts = partition_opts(choice)
     if adopt:
         p.adopt = {"vgid": src.vgid, "area": tuple(adopt["area"]), "log": tuple(adopt["log"]) if adopt.get("log") else None}
+    if container:
+        p.warnings.append("adopt: the Windows area and log of group %s stay as they are; the stub is a volume group inside the running "
+                          "macOS's container, no partition is created and the GPT does not change" % src.vgid)
+        p.actions.append(Action(("ob:partition",), 1, True, "container placement: the table is read, predicted (must stay as it is) and recorded; no partition command"))
+    elif adopt:
         p.warnings.append("adopt: the Windows area and log of group %s stay as they are; only the stub container is created" % src.vgid)
         p.actions.append(Action(("ob:partition",), 1, True, "stub container only, in a free gap: planned from the raw GPT, predicted, recorded, applied"))
     else:
@@ -128,6 +143,10 @@ def plan(si: SysInfo, disk_plist: bytes, apfs_plist: bytes, grps: List[osenum.Gr
         Action(("ob:fill-slot",), 1, True, "seal per-install data into the measured slot"),
         Action(("ob:winprep",), 1, True, "ESP content (digest-named N1, install record) and NVRAM defaults"),
         Action(("ob:write-step2",), 1, True, "step 2 script with the object md5"),
+    ]
+    if container:
+        p.actions.append(Action(("ob:write-1tr-kit",), 1, True, "the 1TR fill kit on the stub System volume (Preboot and Recovery are filled from a 1TR)"))
+    p.actions += [
         Action(("bputil", "-n", "-k", "-v", "{vgid}") if adopt else ("bputil", "-nc", "-v", "{vgid}"), 2, True,
                "step 2 in 1TR: permissive policy for the new group"),
         Action(("kmutil", "configure-boot", "-c", "{object}", "-v", "{volume}"), 2, True, "step 2 in 1TR"),

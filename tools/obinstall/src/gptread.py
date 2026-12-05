@@ -14,7 +14,9 @@ import zlib
 from dataclasses import dataclass, replace
 from typing import List, Optional, Tuple
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "slot"))
+# tools/slot sits two levels up in the source tree and next to src/ in the release tarball: both are tried
+for _rel in (("..", "..", "slot"), ("..", "slot")):
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), *_rel))
 import gptmodel as G  # noqa: E402
 
 LBA = 4096

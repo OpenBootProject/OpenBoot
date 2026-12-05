@@ -5,7 +5,7 @@
 # mapping (seg_va) drops its own stale lines first. This guard lists the functions that touch seg_va / the segment pointers and fails when one is new, or when a known
 # reader lost its invalidate (KeInvalidateRangeAllCaches / agx_wddm_cmo) in its body. A new reader must invalidate its source and be added here on purpose.
 set -u
-d="$(cd "$(dirname "$0")/../../win/agxkmd/wddm" && pwd)"; rc=0
+d="$(cd "$(dirname "$0")/../../win/gpu/agxkmd/wddm" && pwd)"; rc=0
 fail() { echo "check_nps1_readers: $*"; rc=1; }
 # functions (name) whose body contains a segment-pointer use; wddm.c and wdisp.c
 users() { awk '/^[A-Za-z].*\)[ ]*\{?[ ]*$/ && !/;/ { fn=$0; sub(/\(.*/, "", fn); n=split(fn, w, /[ *]+/); fn=w[n] }

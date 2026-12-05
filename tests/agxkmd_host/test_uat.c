@@ -1090,11 +1090,11 @@ static char *fn_body(const char *src, const char *sig)
 }
 
 TEST(the_wddm_glue_sets_both_attach_hooks_between_uat_init_and_uat_program) {
-    char *src = slurp("../../win/agxkmd/wddm/agx_os_wdm.c");
-    char *hdr = slurp("../../win/agxkmd/wddm/agx_os_wdm.h");
-    char *core = slurp("../../win/agxkmd/core/agx_bringup.c");
-    char *gpu = slurp("../../win/agxkmd/core/agx_gpu.c");
-    char *light = slurp("../../win/agxkmd/core/agx_gpu_light.c");
+    char *src = slurp("../../win/gpu/agxkmd/wddm/agx_os_wdm.c");
+    char *hdr = slurp("../../win/gpu/agxkmd/wddm/agx_os_wdm.h");
+    char *core = slurp("../../win/gpu/agxkmd/core/agx_bringup.c");
+    char *gpu = slurp("../../win/gpu/agxkmd/core/agx_gpu.c");
+    char *light = slurp("../../win/gpu/agxkmd/core/agx_gpu_light.c");
     char *setup, *bring, *start;
     const char *init, *map, *unmap, *prog;
 

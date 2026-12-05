@@ -7,7 +7,7 @@
   gen_rgba.py --sets SCENEROOT... --out-dir DIR                    the replay sets: r2_t0 -> tri_t0, r2_t_2tri -> tri_2tri, r2_t_2pso_fs -> tri_2pso, r2_clrsz_64x64, r_clear
 
 The reference is the scene's rt-<texture>.bin (what the CPU read back after the pass: linear rows, RGBA8, the same data agxfb.py verify compares against). The file
-layout is documented in win/agxkmd/core/agx_fbc_view.h: 0x20-byte header (magic, version 1, w, h, format 0 = RGBA8, data offset 0x20, zlib crc32 of the pixels) then w*h*4 bytes.
+layout is documented in win/gpu/agxkmd/core/agx_fbc_view.h: 0x20-byte header (magic, version 1, w, h, format 0 = RGBA8, data offset 0x20, zlib crc32 of the pixels) then w*h*4 bytes.
 Only RGBA8 (fmt 70) targets are written. The files stay next to the captures (./scratch/...); agxreplay-stage.sh copies <name>.rgba beside the .rpl / .exp."""
 import argparse, os, re, struct, sys, zlib
 

@@ -6,7 +6,7 @@
 set -u
 top=$(cd "$(dirname "$0")/../.." && pwd)
 doc=$top/docs/obhid-debug.md
-drv=$top/win/obhid/kmdf/obhid_drv.c
+drv=$top/win/input/obhid/kmdf/obhid_drv.c
 rc=0
 bad() { echo "check_doc: FAIL: $*" >&2; rc=1; }
 

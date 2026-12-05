@@ -10,7 +10,7 @@
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 top=$(cd "$here/../.." && pwd)
-files="$top/win/agxkmd/core/agx_bringup.c $top/win/agxkmd/core/agx_bringup.h $top/win/agxkmd/core/agx_power.c $top/win/agxkmd/wddm/agx_wddm.c"
+files="$top/win/gpu/agxkmd/core/agx_bringup.c $top/win/gpu/agxkmd/core/agx_bringup.h $top/win/gpu/agxkmd/core/agx_power.c $top/win/gpu/agxkmd/wddm/agx_wddm.c"
 pat='0x488000000|0x48ae00000|48ae|set_surface|dcp_init|swap_|display_shutdown|pmgr_reset|dart_'
 rc=0
 out=$(grep -niE -e "$pat" $files 2>&1)
@@ -29,7 +29,7 @@ fi
 if [ "$rc" = 0 ]; then
     tmp=$(mktemp -d)
     trap 'rm -rf "$tmp"' EXIT
-    cp "$top/win/agxkmd/core/agx_bringup.c" "$tmp/agx_bringup.c"
+    cp "$top/win/gpu/agxkmd/core/agx_bringup.c" "$tmp/agx_bringup.c"
     printf '\n/* mutant: the disp0 base 0x488000000 must be refused */\n' >> "$tmp/agx_bringup.c"
     if ! grep -niE -e "$pat" "$tmp/agx_bringup.c" > /dev/null 2>&1; then
         echo "check_init6_display_guard: self-test mutant was accepted (no teeth)"

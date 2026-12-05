@@ -70,7 +70,7 @@ done < "$rows.n"
 if [ "$fail" -eq 0 ] && [ -z "${1:-}" ] && [ -z "${ABI_SELFTEST:-}" ]; then
     t=$(mktemp -d)
     mutant() { # what, sed expression, file
-        rm -rf "$t/r"; mkdir -p "$t/r/uefi/OpenBootPkg/Include" "$t/r/openboot/src" "$t/r/win/obhid/kmdf"
+        rm -rf "$t/r"; mkdir -p "$t/r/uefi/OpenBootPkg/Include" "$t/r/openboot/src" "$t/r/win/input/obhid/kmdf"
         cp "$root/uefi/OpenBootPkg/Include/"{OpenBootHandoff.h,ABI-NUMBERS.md} "$t/r/uefi/OpenBootPkg/Include/"
         cp "$root/openboot/src/"{edk2_handoff.h,el2_guest_cfg.h} "$t/r/openboot/src/"
         true

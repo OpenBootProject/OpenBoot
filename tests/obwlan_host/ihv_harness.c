@@ -9,7 +9,7 @@
 #include <wlanapi.h>
 #include <wlanihv.h>
 #include <stdio.h>
-#include "obwlan_ihv.h" /* -I win/obwlan/core */
+#include "obwlan_ihv.h" /* -I win/network/obwlan-n1/core */
 
 static DOT11EXT_IHV_HANDLERS H;
 static HANDLE evPre, evPost, evUi, evSecret;

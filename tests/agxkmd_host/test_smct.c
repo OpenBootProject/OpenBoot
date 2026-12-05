@@ -11,7 +11,7 @@
 #include "agx_smct.h"
 #include "agx_perfdata.h"
 
-#define GLUE "../../win/agxkmd/wddm/agx_wddm.c"
+#define GLUE "../../win/gpu/agxkmd/wddm/agx_wddm.c"
 #define WIN 0x1F001300000ull
 
 static void put16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }

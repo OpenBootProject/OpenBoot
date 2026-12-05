@@ -55,7 +55,7 @@ picks at run time from the `compatible` token (see
 | Debug-core SoC code | `openboot/src/dbg/soc/<soc>/` (reserved; the guards already scan it) |
 | UEFI SoC firmware code | `uefi/OpenBootPkg/Library/<Class>/<block>_<ver>/`, chosen at run time from the handoff; not created yet |
 | ACPI ids | the [ACPI id registry](../drivers/acpi-ids.md) |
-| Windows drivers | `win/README.md`: the same driver, a variant inside the driver's `core/`, or an own directory per chip or GPU generation |
+| Windows drivers | `win/<group>/<driver>/`, groups `network`, `gpu`, `input`, `usb`, `storage`, `debug` (see `win/README.md`): the same driver, a variant inside the driver's `core/`, or an own directory per chip or GPU generation |
 | Windows test and bench programs | `win/apps/` |
 | Host tests | `tests/<sub>_host`, one directory per subsystem |
 | Documentation | `docs-src/m<N>/` for the facts of one generation (device pages are generated), generic pages elsewhere |

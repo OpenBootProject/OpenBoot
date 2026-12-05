@@ -5,7 +5,7 @@
 # uncached (Device) mapping with RtlCopyMemory (alignment fault on ARM64: suspected cause of the agx-int-125 0x7E), (3) announce each step with a crumb flush.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
-f="${CHECK_AVD_START_FILE:-$here/../../win/agxkmd/wddm/agx_wavd.c}"
+f="${CHECK_AVD_START_FILE:-$here/../../win/gpu/agxkmd/wddm/agx_wavd.c}"
 [ -f "$f" ] || { echo "check_avd_start_path: FAIL (no $f)"; exit 1; }
 fail=0
 start=$(grep -n '^void agx_wavd_start' "$f" | head -1 | cut -d: -f1)

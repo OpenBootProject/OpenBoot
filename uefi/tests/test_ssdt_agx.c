@@ -42,7 +42,7 @@ static OPENBOOT_AGX_EXTENSION rec(void)
     return e;
 }
 
-/* the GUID memory image of b954166a-9211-4cdc-9067-cbfb6ba80248 (design 14 item 5; == agx_dsm_uuid in win/agxkmd/core/agx_dsm.c:14) */
+/* the GUID memory image of b954166a-9211-4cdc-9067-cbfb6ba80248 (design 14 item 5; == agx_dsm_uuid in win/gpu/agxkmd/core/agx_dsm.c:14) */
 static const UINT8 uuid_agx[16] = {0x6a, 0x16, 0x54, 0xb9, 0x11, 0x92, 0xdc, 0x4c, 0x90, 0x67, 0xcb, 0xfb, 0x6b, 0xa8, 0x02, 0x48};
 
 static const UINT8 *find(const UINT8 *t, UINTN length, const void *needle, UINTN size)

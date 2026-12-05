@@ -40,12 +40,21 @@ def bputil_d(run, vgid, timeout=BPUTIL_TIMEOUT):
         return SimpleNamespace(returncode=124, stdout=b"")
 
 
-def coih_words(text):
+def _hex_words(text, tag):
     out = []
     for ln in text.splitlines():
-        if "coih" in ln:
+        if tag in ln:
             out += [w.upper() for w in re.split(r"[^0-9A-Za-z]+", ln) if len(w) >= 8 and re.fullmatch(r"[0-9A-Fa-f]+", w)]
     return tuple(out)
+
+
+def coih_words(text):
+    return _hex_words(text, "coih")
+
+
+def nsih_words(text):
+    """Hex words on the `(nsih)` line of `bputil -d -v` (the next-stage image hash that boot/active must name)."""
+    return _hex_words(text, "nsih")
 
 
 def parse_bputil(text: str) -> dict:
@@ -53,7 +62,8 @@ def parse_bputil(text: str) -> dict:
     # the running one included (tests/installer_mac/FACTS.md, C1), so no decision may rest on it. Step 2 decides from `bputil -j`.
     return {
         "paired": bool(re.search(r"\bPaired\b", text)) and "Not Paired" not in text,
-        "coih": any("coih" in ln for ln in text.splitlines()),
+        # a group carries a custom object only when the coih line holds a hash: a normal macOS group prints `(coih): absent`
+        "coih": bool(coih_words(text)),
         "coih_words": coih_words(text),
         "permissive": "Permissive" in text,
     }

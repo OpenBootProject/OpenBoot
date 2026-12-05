@@ -1,5 +1,5 @@
 /** @file
-  The environment of the obans core (win/obans/core) inside the firmware: its types, its three memory calls and its barriers from EDK II, and the
+  The environment of the obans core (win/storage/obans/core) inside the firmware: its types, its three memory calls and its barriers from EDK II, and the
   switches of this build. The core is compiled as the native transport and read-only: no NVMe WRITE or FLUSH builder exists in the firmware image.
 
   SPDX-License-Identifier: BSD-2-Clause-Patent
@@ -39,6 +39,6 @@ typedef BOOLEAN  bool;
 #define OBANS_NATIVE   1
 #define NVME_NO_WRITE  1
 
-#include "../../../../win/obans/core/obans.h"
+#include "../../../../win/storage/obans/core/obans.h"
 
 #endif

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
-"""Parity of the C pack headers (win/agxumd/gen) with the Python packing of the same field values (agxgen's gen/*.py, imported read-only).
+"""Parity of the C pack headers (win/gpu/agxumd/gen) with the Python packing of the same field values (agxgen's gen/*.py, imported read-only).
 
 Called by test_pack.c:  pack_parity.py <agxgen dir> <c-output file> <python-output file>
   c-output file: lines "case hex" written by the C test (the bytes agx3_<x>_pack produced)

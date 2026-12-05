@@ -1,14 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
-# DCP address guard (plan T11): the never-send list as a source rule. Nothing under win/agxkmd, except core/agx_fb.h, may spell the display
+# DCP address guard (plan T11): the never-send list as a source rule. Nothing under win/gpu/agxkmd, except core/agx_fb.h, may spell the display
 # bases or a display-coprocessor operation. Build products (out/, obj/) are not source and are skipped.
 # This guard is a floor, not the rule (final-review L-7, README (b)): display_shutdown, pmgr_reset, set_power, AP_PWR_STATE and a leading-zero
 # spelling of the disp0 base are not tokens, and the exemption covers all of core/agx_fb.h. The never-send list in the README is the rule.
 # A grep that cannot run (missing root, unreadable file) is a failure, never a pass. CHECK_NO_DCP_ROOT overrides the root for the self-test.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
-root="${CHECK_NO_DCP_ROOT:-$here/../../win/agxkmd}"
+root="${CHECK_NO_DCP_ROOT:-$here/../../win/gpu/agxkmd}"
 pat='0x488000000|0x48ae00000|48ae|set_surface|dcp_init|swap_|dart_'
 if [ ! -d "$root" ]; then
     echo "check_no_dcp: FAIL (root is not a directory: $root)"

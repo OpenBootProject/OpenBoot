@@ -24,7 +24,7 @@ rc=0
 bad() { echo "check_init6_caps: FAIL: $*" >&2; rc=1; }
 
 # --- 1. offsets and bit from the 26100 headers, via two compiled probes
-root=${AGX_WDK26100_ROOT:-$top/win/agxkmd/out/wdk26100}
+root=${AGX_WDK26100_ROOT:-$top/win/gpu/agxkmd/out/wdk26100}
 w26100=$(echo "$root"/Microsoft.Windows.WDK.ARM64.*/c/Include/10.0.26100.0)
 s26100=$(echo "$root"/Microsoft.Windows.SDK.CPP.*/c/Include/10.0.26100.0)
 cf=$root/casefix
@@ -67,11 +67,11 @@ EOF2
     fi
     [ "$rc" = 0 ] && echo "check_init6_caps: 26100 headers give HybridDiscrete +$hbyb, MiscCaps +$moff, ComputeOnly bit $cbit, sizeof 0x$(printf %x "$csz")"
 else
-    echo "check_init6_caps: skipped (no fetched 26100 headers, clang or python3; tools/win/fetch-wdk26100.sh fills win/agxkmd/out/wdk26100), as check_init3_target / check_init4_ddi do"; exit 0
+    echo "check_init6_caps: skipped (no fetched 26100 headers, clang or python3; tools/win/fetch-wdk26100.sh fills win/gpu/agxkmd/out/wdk26100), as check_init3_target / check_init4_ddi do"; exit 0
 fi
 
 # --- 2. the built sys: HybridDiscrete = 1 stored, the ComputeOnly bit never set, the struct zeroed
-sys=$top/win/agxkmd/out/agxkmd-init.sys
+sys=$top/win/gpu/agxkmd/out/agxkmd-init.sys
 if [ "$rc" = 0 ] && [ -f "$sys" ] && command -v llvm-objdump > /dev/null; then
     dis=$probe/caps.asm
     llvm-objdump -d --no-show-raw-insn "$sys" > "$dis" 2>/dev/null
@@ -121,7 +121,7 @@ print('check_init6_caps: QueryDriverCaps stores HybridDiscrete=1 (+0x%x), Comput
       % (hbyb, cbit, moff))
 EOF
 else
-    [ "$rc" != 0 ] || { echo "check_init6_caps: skipped (no built $sys or llvm-objdump: win/agxkmd/out is a build product, not in the repository)"; exit 0; }
+    [ "$rc" != 0 ] || { echo "check_init6_caps: skipped (no built $sys or llvm-objdump: win/gpu/agxkmd/out is a build product, not in the repository)"; exit 0; }
 fi
 
 # --- 3. Version = 0x11007 and the 13 required DDI slots of the same binary (single authority)

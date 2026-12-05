@@ -15,7 +15,7 @@ AGX3CC = os.environ.get('AGX3CC', './scratch/psuav/native/agx3cc')
 DXC = os.environ.get('DXC', './scratch/agxdxil-build/dl-dxc/bin/dxc')
 DATA = os.path.join(HERE, 'data', 'csimgatom')
 ORACLE = 'UAVCS-DECODE-data/oracle_imgatom'
-TSV = os.path.join(HERE, '..', '..', '..', 'win', 'agxumd', 'gg_bits.tsv')
+TSV = os.path.join(HERE, '..', '..', '..', 'win', 'gpu', 'agxumd', 'gg_bits.tsv')
 pytestmark = pytest.mark.skipif(not os.access(AGX3CC, os.X_OK) or not os.access(DXC, os.X_OK), reason='agx3cc (native compiler) or dxc not available')
 BASE = 0x3f93d3d & ~(1 << 5)
 

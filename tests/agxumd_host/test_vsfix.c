@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "agx_test.h"
-#include "../../win/agxumd/agxumd_gen1.c"
+#include "../../win/gpu/agxumd/agxumd_gen1.c"
 
 TEST(a_record_site_resolves_into_the_donor_range_after_the_pixel_record_grew)
 {

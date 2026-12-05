@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
-# Build, package and test-sign win/obbt for ARM64 on the Windows build VM (ssh build-vm, EWDK in C:\tools\ewdk-env.cmd).
-# Copies the sources to C:\build\obbt, runs vmbuild.cmd there and fetches obj\ to win/obbt/out/ (gitignored) with SHA256SUMS.
+# Build, package and test-sign win/network/obbt-n1 for ARM64 on the Windows build VM (ssh build-vm, EWDK in C:\tools\ewdk-env.cmd).
+# Copies the sources to C:\build\obbt, runs vmbuild.cmd there and fetches obj\ to win/network/obbt-n1/out/ (gitignored) with SHA256SUMS.
 # The test certificate (obbt-test.pfx) stays on the VM so the thumbprint is stable between builds.
 set -euo pipefail
 here=$(cd "$(dirname "$0")/../.." && pwd)
-src=$here/win/obbt
+src=$here/win/network/obbt-n1
 out=$src/out
 host=${OBBT_VM:-build-vm}
 dst=${OBBT_DST:-C:/build/obbt-v1} # the build directory on the VM (another one for a parallel build)

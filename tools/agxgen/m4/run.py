@@ -7,7 +7,7 @@
 
 Per combination  gen_c_<name>.{rpl,crc,exp,txt}  (pack.write_set: the .exp is the CODEC-ENCODED refrast image: fbc.encode = solid / raw records)  plus
   .rgba           AGXRGB01 pixel image of colour target 0 in the monitor's RGBA8 view (`agxfw render 17` / `render 16`; formats other than rgba8 / srgb8 go through the
-                  monitor's own conversion agx_fbc_to_rgba8 (win/agxkmd/core/agx_fbc.c), reproduced here by `rgba_view`: the file is the view, so precision beyond 8 bits is lost)
+                  monitor's own conversion agx_fbc_to_rgba8 (win/gpu/agxkmd/core/agx_fbc.c), reproduced here by `rgba_view`: the file is the view, so precision beyond 8 bits is lost)
   .mask           AGXMSK01 confidence classes of that target (0 exact, 1 edge, 2 approx, 3 undefined)
   .json           the description
   .color<k>.bin / .depth.bin / .stencil.bin (+ .mask)   raw expected memory bytes (row major, no padding) and masks of the other targets, for a host-side compare

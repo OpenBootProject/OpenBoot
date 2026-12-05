@@ -6,7 +6,7 @@
 #include "fake_os.h"
 #include "agx_gpudiag.h"
 #include "agx_gpudiag_job.h"
-#include "../../win/agxumd/agx_submit_abi.h"
+#include "../../win/gpu/agxumd/agx_submit_abi.h"
 #include "agx_churn.h"
 #include "agx_crash.h"
 #include "agx_regs.h"

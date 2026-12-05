@@ -80,7 +80,7 @@ class T(unittest.TestCase):
     def test_osenum_groups_legacy_with_coih(self):
         run = Run()
         vg = vgroups.volume_groups(run, self.conts())
-        g = osenum.groups(self.conts(), {VG_LEG: "coih = x\nPermissive\n"}, vg)
+        g = osenum.groups(self.conts(), {VG_LEG: "coih = 55AD19C8D77F\nPermissive\n"}, vg)
         by = {x.vgid: x for x in g}
         self.assertEqual(set(by), {VG_MAC, VG_LEG})
         self.assertTrue(by[VG_LEG].legacy and by[VG_LEG].coih)

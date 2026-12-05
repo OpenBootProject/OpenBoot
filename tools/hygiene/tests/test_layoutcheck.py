@@ -13,7 +13,7 @@ HYG = os.path.dirname(HERE)
 CHECK = os.path.join(HYG, "layoutcheck.py")
 
 TOML = """[win]
-entries = ["README.md", "agxkmd"]
+entries = ["README.md", "apps", "gpu"]
 
 [openboot_src]
 dirs = ["soc", "hv"]
@@ -35,7 +35,7 @@ class LayoutCheck(unittest.TestCase):
         self.git("init", "-q")
         self.put("tools/hygiene/layout.toml", TOML)
         self.put("win/README.md", "x\n")
-        self.put("win/agxkmd/a.c", "x\n")
+        self.put("win/gpu/agxkmd/a.c", "x\n")
         self.put("openboot/src/hv/h.c", "x\n")
         self.put("openboot/src/soc/README.md", "x\n")
         self.put("openboot/src/old.c", "uses T6040 here\n")
@@ -70,6 +70,13 @@ class LayoutCheck(unittest.TestCase):
     def test_new_win_dir_fails(self):
         self.put("win/zzz/a", "x\n")
         self.assertFails("win/zzz")
+
+    def test_driver_in_group_passes_loose_file_fails(self):
+        self.put("win/gpu/other/a.c", "x\n")
+        rc, out = self.run_check()
+        self.assertEqual(rc, 0, out)
+        self.put("win/gpu/loose.c", "x\n")
+        self.assertFails("win/gpu/loose.c")
 
     def test_new_src_dir_fails(self):
         self.put("openboot/src/zzz/a.c", "x\n")

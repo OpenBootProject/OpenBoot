@@ -127,7 +127,7 @@ size_t dbg_hwprobe_format_agxmem(const void *adt, const struct agxmem_io *io, ch
 size_t dbg_hwprobe_format_agxstat(dbg_hwprobe_rd rd, void *ctx, char *buf, size_t cap);
 
 /* `hwprobe agxlog` (H2-INIT6 P-LOG, owner direction 2026-11-17): the bounded read-only answer of the KMD's
- * guest-RAM log mirror (win/agxkmd/core/agx_logbuf.h). The KMD formats every agx_log line into one fixed
+ * guest-RAM log mirror (win/gpu/agxkmd/core/agx_logbuf.h). The KMD formats every agx_log line into one fixed
  * record of a 16 KiB Windows-owned coherent page — 24-byte header (u64 magic 0x4147584c4f470001, u64 next_seq,
  * u32 count, u32 reserved) plus 80 fixed 192-byte records at +24 + i*192 (u32 seq, u16 len, u16 reserved,
  * 184-byte NUL-terminated text) — and publishes the page PA in the GFX handoff region at +0x10. This reader
@@ -167,7 +167,7 @@ struct agxlog_io {
 
 size_t dbg_hwprobe_format_agxlog(const void *adt, const struct agxlog_io *io, char *buf, size_t cap);
 
-/* `hwprobe gpu` (the hazard list 13, firmware-side hang diagnostics): the read-only GPU / ASC dump for a hung Windows guest, the EL2 half of the KMD's `agxlog -g` (win/agxkmd/core/agx_gpudiag.h; the text of the
+/* `hwprobe gpu` (the hazard list 13, firmware-side hang diagnostics): the read-only GPU / ASC dump for a hung Windows guest, the EL2 half of the KMD's `agxlog -g` (win/gpu/agxkmd/core/agx_gpudiag.h; the text of the
  * crash log and the ring tail is the same code, core/agx_diag_fmt.c). Command: `hwprobe gpu [crash <pa> [bytes]] [ring <hdr_pa> <data_pa> <slots> [n]] [rec <e730_pa>]`; the KMD prints the addresses
  * ready to paste in its report line `GPUDIAG monitor: hwprobe gpu crash .. ring .. rec ..`. Read only: every access is io->readable (EL2-readable, per 4 KiB page) and io->rd (one guarded load); no write, no select,
  * no ack, no power action. Lines:

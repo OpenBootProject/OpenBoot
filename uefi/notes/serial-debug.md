@@ -94,7 +94,7 @@ Samsung side only.
 
 ## 5. Windows-side status
 
-- `win/kdcom-samsung/` is an **untested skeleton**: `kdcom_samsung.c` with
+- `win/debug/kdcom-samsung/` is an **untested skeleton**: `kdcom_samsung.c` with
   the UFSTAT/UTXH/URXH polling core (TXFULL bit 9, 32-bit accesses),
   placeholder `sources` (WDK `build -cZ`) and a placeholder `.inf`. Nothing
   was compiled with a WDK; the transport prototypes must be synced from the

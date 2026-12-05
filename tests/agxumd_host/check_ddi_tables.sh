@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Sasha Kot
 # The D3D12 DDI tables: generated from the WDK header, every function pointer filled, real/stub list consistent.
 set -u
-cd "$(dirname "$0")/../../win/agxumd" || exit 2
+cd "$(dirname "$0")/../../win/gpu/agxumd" || exit 2
 fail=0
 gen=agxumd_ddi_gen.c
 hdr=agxumd_ddi_gen.h

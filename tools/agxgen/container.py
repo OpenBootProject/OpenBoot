@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Sasha Kot
 """Reader / writer for the render replay container (AGXRPL01), its expectation (AGXEXP02), the .crc sidecar, the .txt listing and the monitor's set table.
 
-Authoritative readers: win/agxkmd/core/agx_render_replay.{c,h} (container, relocation), openboot/src/agx_rplfile.{c,h} (expectation, sidecar, set table).
+Authoritative readers: win/gpu/agxkmd/core/agx_render_replay.{c,h} (container, relocation), openboot/src/agx_rplfile.{c,h} (expectation, sidecar, set table).
 Writers it reproduces byte for byte: tools/agxcap/gen_replay.py pack() (container), tools/agxtri/mkset14.py pack_exp() (expectation; mkset12/13 write the
 same bytes for flags 0), mkset12-14 (sidecar, listing header). See CONTAINER.md.  Python 3 standard library only.
 """

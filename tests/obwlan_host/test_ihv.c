@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
-/* obwlan's IHV extension, pure parts (win/obwlan/core/obwlan_ihv.h): the messages between the DLL and the driver round-trip and refuse what is malformed, the
+/* obwlan's IHV extension, pure parts (win/network/obwlan-n1/core/obwlan_ihv.h): the messages between the DLL and the driver round-trip and refuse what is malformed, the
  * typed key is classified, the profile fragment carries its blob and an untrusted fragment is refused, the BSS list walk finds the AKMs in both entry layouts. */
-#include "../../win/obwlan/core/obwlan_ihv.h"
+#include "../../win/network/obwlan-n1/core/obwlan_ihv.h"
 #include <assert.h>
 #include <stdio.h>
 

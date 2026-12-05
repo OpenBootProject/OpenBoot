@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
-# The guest command file of the GPU S1 H2-INIT2 run (hw-run guest-cmd --cmd win/agxkmd/hwrun/s1-h2-init2.cmd): the
+# The guest command file of the GPU S1 H2-INIT2 run (hw-run guest-cmd --cmd win/gpu/agxkmd/hwrun/s1-h2-init2.cmd): the
 # post-mortem of gpu-s1-h2-init (drvload rc=0 but no PnP start: the \_SB.GPU0/ACPI\OBG0001 devnode was never started,
 # DxgkDdiStartDevice never ran). This file keeps the nonpersistent drvload of the agxkmd-init package and adds the PnP
 # diagnosis: pnputil /enum-devices of the GPU0 instance before/after drvload, pnputil /enum-devices /problem before/after,
@@ -22,7 +22,7 @@
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 top=$(cd "$here/../.." && pwd)
-f=$top/win/agxkmd/hwrun/s1-h2-init2.cmd
+f=$top/win/gpu/agxkmd/hwrun/s1-h2-init2.cmd
 rc=0
 bad() { echo "check_hwrun_cmd2: FAIL: $*" >&2; rc=1; }
 

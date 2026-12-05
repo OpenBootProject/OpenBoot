@@ -28,6 +28,7 @@ import urlcache
 
 SUFFIX = " (stub)"
 GUID_RE = re.compile(r"^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$")
+GUID_PAT = r"[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}"
 USER_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._ -]{0,62}$")
 APP = "Finish Installation.app"
 CORE_SERVICES = "System/Library/CoreServices"
@@ -51,6 +52,7 @@ class Vol:
     dev: str
     group: str
     path: str
+    uuid: str = ""   # VolumeUUID; the container branch identifies and records every new volume by it
 
 
 @dataclass(frozen=True)
@@ -59,6 +61,8 @@ class Stub:
     system_dev: str
     data_dev: str
     preboot_dir: str
+    system_uuid: str = ""   # set by build_system (container placement)
+    data_uuid: str = ""
 
 
 def parse_admin_users(plist_bytes):
@@ -133,17 +137,38 @@ def _load_plist(bundle, rel, what):
     return d
 
 
+DEFAULT_RESTORE_DIR = "restore"
+PREBOOT_MOUNT = "/System/Volumes/Preboot"
+
+
 def restore_bundle_path(bootcaches):
-    """bless2.RestoreBundlePath of the bundle's bootcaches.plist: a relative path below Preboot/<VGID> and below the System volume."""
+    """The restore directory below Preboot/<VGID> (relative, safe). A running macOS 26 bootcaches.plist has a bless2 dict but no
+    RestoreBundlePath key, so the key is only a cross-check: when present it is validated and its directory name kept (a relative
+    path, or /System/Volumes/Preboot/<any VGID>/<dir>, the form the key takes in Apple's stub); when absent the answer is "restore",
+    the name Apple's own groups use."""
     b2 = bootcaches.get("bless2")
-    rbp = b2.get("RestoreBundlePath") if isinstance(b2, dict) else None
+    if not isinstance(b2, dict) or "RestoreBundlePath" not in b2:
+        return DEFAULT_RESTORE_DIR
+    rbp = b2["RestoreBundlePath"]
     if not isinstance(rbp, str) or not rbp:
-        raise StubError("bootcaches.plist has no bless2.RestoreBundlePath")
+        raise StubError("bootcaches.plist bless2.RestoreBundlePath is not a non-empty string")
+    m = re.match(re.escape(PREBOOT_MOUNT) + r"/" + GUID_PAT + r"/(.+)$", rbp)
+    rel = m.group(1) if m else rbp
     try:
-        urlcache.safe_member(rbp)
+        urlcache.safe_member(rel)
     except urlcache.ZipError:
-        raise StubError("bless2.RestoreBundlePath is not a safe relative path: %r" % rbp)
-    return rbp
+        raise StubError("bless2.RestoreBundlePath is not a safe path: %r" % rbp)
+    return rel
+
+
+def stub_bootcaches(bootcaches, vgid, rbp):
+    """The stub's own bootcaches.plist bytes: the bundle's dict with bless2.RestoreBundlePath = the absolute restore directory of
+    the STUB group (/System/Volumes/Preboot/<stub VGID>/<rbp>; dangling in 1TR, as in Asahi's stub)."""
+    out = dict(bootcaches)
+    b2 = dict(out["bless2"]) if isinstance(out.get("bless2"), dict) else {}
+    b2["RestoreBundlePath"] = "%s/%s/%s" % (PREBOOT_MOUNT, vgid.upper(), rbp)
+    out["bless2"] = b2
+    return _plist(out)
 
 
 def reduced_manifest(manifest, chip_id, board_id):
@@ -214,6 +239,47 @@ def platform_support_names(raw, wanted):
     return any(isinstance(w, str) and w.lower() in have for w in wanted)
 
 
+def _read_inputs(bundle, board_ids, chip_id, board_id, platform_support):
+    """Everything the System volume needs, read and checked before the first volume is created: the real SystemVersion, the bootcaches
+    dict, the RestoreBundlePath, the one-identity manifest and the PlatformSupport bytes. -> (sysver, bc, rbp, manifest, ps_bytes)."""
+    sysver = _load_plist(bundle, "SystemVersion.plist", "real SystemVersion")
+    for k in ("ProductUserVisibleVersion", "ProductVersion", "ProductBuildVersion"):
+        if not isinstance(sysver.get(k), str) or not sysver[k]:
+            raise StubError("the bundle's SystemVersion.plist has no %s" % k)
+    bc = _load_plist(bundle, BOOTCACHES, "bootcaches")
+    rbp = restore_bundle_path(bc)
+    for rel in ("RestoreVersion.plist",):
+        if not os.path.isfile(os.path.join(bundle, rel)):
+            raise StubError("bundle member missing: %s" % rel)
+    full_manifest = _load_plist(bundle, "BuildManifest.plist", "BuildManifest")
+    manifest = reduced_manifest(full_manifest, chip_id, board_id)
+    ids = list(board_ids) or board_ids_from_manifest(full_manifest, chip_id, board_id)
+    if platform_support is not None:
+        check_platform_support(platform_support)
+    if platform_support is not None and platform_support_names(platform_support, ids):
+        ps_bytes = platform_support
+    else:
+        if not ids:
+            raise StubError("no SupportedBoardIds for PlatformSupport.plist (the BuildManifest names no DeviceClass for this board)")
+        ps_bytes = _plist({"SupportedBoardIds": ids, "SupportedModelProperties": []})
+    return sysver, bc, rbp, manifest, ps_bytes
+
+
+def _write_system_content(system, ops, sysver, ps_bytes, bc_bytes, icon, finish_app):
+    """System volume: real SystemVersion (the suffix only in ProductUserVisibleVersion), bootcaches, marker with AppName, the app."""
+    shown = dict(sysver)
+    shown["ProductUserVisibleVersion"] = sysver["ProductUserVisibleVersion"] + SUFFIX
+    _put(system.path, CORE_SERVICES + "/SystemVersion.plist", _plist(shown))
+    _put(system.path, CORE_SERVICES + "/PlatformSupport.plist", ps_bytes)
+    _put(system.path, BOOTCACHES, bc_bytes)
+    if icon:
+        _put(system.path, ".VolumeIcon.icns", icon)
+    _put(system.path, ".IAPhysicalMedia", _plist(marker_plist(sysver)))
+    for rel, blob in sorted((finish_app or {}).items()):
+        _put(system.path, APP + "/" + rel, blob, 0o755 if rel.endswith(".sh") else 0o644)
+    ops.set_bootable(system.path)
+
+
 def build(container, bundle, admin, ops, out=print, legacy=False, name="OpenBoot", icon=b"", finish_app=None, board_ids=(),
           base_system=None, chip_id=None, board_id=None, platform_support=None):
     """Create D/S/B/R in `container` and fill them like the Asahi stub. -> Stub.
@@ -234,29 +300,7 @@ def build(container, bundle, admin, ops, out=print, legacy=False, name="OpenBoot
     if not os.path.isfile(base_src):
         raise StubError("bundle member missing: %s" % base)
     # everything the layout needs is read and checked before the first volume is created
-    sysver = _load_plist(bundle, "SystemVersion.plist", "real SystemVersion")
-    for k in ("ProductUserVisibleVersion", "ProductVersion", "ProductBuildVersion"):
-        if not isinstance(sysver.get(k), str) or not sysver[k]:
-            raise StubError("the bundle's SystemVersion.plist has no %s" % k)
-    bc_path = os.path.join(bundle, *BOOTCACHES.split("/"))
-    bc = _load_plist(bundle, BOOTCACHES, "bootcaches")
-    with open(bc_path, "rb") as f:
-        bc_bytes = f.read()
-    rbp = restore_bundle_path(bc)
-    for rel in ("RestoreVersion.plist",):
-        if not os.path.isfile(os.path.join(bundle, rel)):
-            raise StubError("bundle member missing: %s" % rel)
-    full_manifest = _load_plist(bundle, "BuildManifest.plist", "BuildManifest")
-    manifest = reduced_manifest(full_manifest, chip_id, board_id)
-    ids = list(board_ids) or board_ids_from_manifest(full_manifest, chip_id, board_id)
-    if platform_support is not None:
-        check_platform_support(platform_support)
-    if platform_support is not None and platform_support_names(platform_support, ids):
-        ps_bytes = platform_support
-    else:
-        if not ids:
-            raise StubError("no SupportedBoardIds for PlatformSupport.plist (the BuildManifest names no DeviceClass for this board)")
-        ps_bytes = _plist({"SupportedBoardIds": ids, "SupportedModelProperties": []})
+    sysver, bc, rbp, manifest, ps_bytes = _read_inputs(bundle, board_ids, chip_id, board_id, platform_support)
 
     data_volume = getattr(ops, "data_volume", None)
     data = data_volume(container, name + " - Data") if data_volume else ops.add_volume(container, name + " - Data", "D")
@@ -270,18 +314,7 @@ def build(container, bundle, admin, ops, out=print, legacy=False, name="OpenBoot
 
     os.makedirs(os.path.join(data.path, "private", "var", "db", "dslocal"), exist_ok=True)
 
-    # System volume: real SystemVersion (the suffix only in ProductUserVisibleVersion), bootcaches, marker with AppName
-    shown = dict(sysver)
-    shown["ProductUserVisibleVersion"] = sysver["ProductUserVisibleVersion"] + SUFFIX
-    _put(system.path, CORE_SERVICES + "/SystemVersion.plist", _plist(shown))
-    _put(system.path, CORE_SERVICES + "/PlatformSupport.plist", ps_bytes)
-    _put(system.path, BOOTCACHES, bc_bytes)
-    if icon:
-        _put(system.path, ".VolumeIcon.icns", icon)
-    _put(system.path, ".IAPhysicalMedia", _plist(marker_plist(sysver)))
-    for rel, blob in sorted((finish_app or {}).items()):
-        _put(system.path, APP + "/" + rel, blob, 0o755 if rel.endswith(".sh") else 0o644)
-    ops.set_bootable(system.path)
+    _write_system_content(system, ops, sysver, ps_bytes, stub_bootcaches(bc, vgid, rbp), icon, finish_app)
 
     # Preboot: the restore bundle at Preboot/<VGID>/<RestoreBundlePath>, the bundle record next to it
     pdir = os.path.join(preboot.path, vgid)
@@ -329,6 +362,75 @@ def build(container, bundle, admin, ops, out=print, legacy=False, name="OpenBoot
     shutil.copyfile(base_src, rdst)
 
     return Stub(vgid, system.dev, data.dev, pdir)
+
+
+PREBOOT_MACOS = "/System/Volumes/Preboot"   # where macOS (not the 1TR) sees the shared Preboot volume
+
+
+def _make_dslocal(ops, data):
+    """`private/var/db/dslocal` on the stub's Data volume (Asahi's stub has exactly this). The mount point is read again here: adding S with
+    -groupWith can remount D, and a path read when D was created may no longer be D's. The directory is checked after it is made; a Data
+    volume that stays empty is an error here (the lab found the first stub's Data volume empty)."""
+    cur = ops.volume(data.dev)
+    path = os.path.join(cur.path, "private", "var", "db", "dslocal")
+    try:
+        os.makedirs(path, exist_ok=True)
+    except OSError as e:
+        raise StubError("cannot create %s on the stub Data volume %s: %s" % (path, data.dev, e))
+    if not os.path.isdir(path):
+        raise StubError("%s is not there after it was made (the Data volume %s)" % (path, data.dev))
+
+
+def build_system(container, bundle, admin, ops, out=print, name="OpenBoot", icon=b"", finish_app=None, board_ids=(), chip_id=None,
+                 board_id=None, platform_support=None, forbid_groups=(), record=None):
+    """In-container stub group (placement container): create D, then S grouped with it, in the EXISTING `container`, and write the
+    System volume. -> Stub (with both VolumeUUIDs). Writes nothing under Preboot or Recovery: those are the shared volumes of the
+    running macOS, which macOS cannot write (SIP); the kit written next to step 2 fills `Preboot/<VGID>` and `Recovery/<VGID>` from a
+    1TR (`fillgen`, `step2/fill.sh.in`). The restore-bundle symlink on the System volume points at the macOS path of that directory and
+    dangles until the fill.
+
+    Only D and S are created, and only through `ops.add_volume`, which finds each new volume by the SET DIFFERENCE of the container's
+    VolumeUUIDs: never a Preboot/Recovery role, never an existing role-less volume. `record(event, **kw)` is called with
+    ("creating", name=...) before each command and ("created", role=, uuid=, dev=) right after it, so a crash between `addVolume` and the
+    state record can be recovered. Refused before anything is created: the admin gate, an incomplete bundle, a name already used in the
+    container. Refused after the group exists (the ids stay recorded): a group id equal to one in `forbid_groups` (the running macOS and
+    every other group). [SECURITY-CRITICAL: Opus review.]"""
+    if not name or "/" in name or "\0" in name:
+        raise StubError("bad volume name")
+    record = record or (lambda event, **kw: None)
+    check_admin(admin, out)
+    if not os.path.isfile(os.path.join(bundle, "stub-bundle.json")):
+        raise StubError("bundle has no stub-bundle.json (the local-source member list)")
+    sysver, bc, rbp, manifest, ps_bytes = _read_inputs(bundle, board_ids, chip_id, board_id, platform_support)
+    names = (name, name + " - Data")
+    clash = [v.get("Name") for v in ops.container_volumes(container) if v.get("Name") in names]
+    if clash:
+        raise StubError("the container %s already has a volume named %s: refusing (a leftover of an aborted run?)" % (container, ", ".join(clash)))
+
+    def add(vname, role, group_with=None):
+        record("creating", name=vname, role=role)
+        v = ops.add_volume(container, vname, role, group_with=group_with)
+        if not GUID_RE.match(v.uuid or ""):
+            raise StubError("the new %s volume has no VolumeUUID" % role_name(role))
+        record("created", role=role, uuid=v.uuid.upper(), dev=v.dev)
+        return v
+    data = add(names[1], "D")
+    system = add(names[0], "S", group_with=data.dev)
+    vgid = system.group
+    if not GUID_RE.match(vgid or ""):
+        raise StubError("the System volume has no volume group id")
+    vgid = vgid.upper()
+    if vgid in {str(g).upper() for g in forbid_groups}:
+        raise StubError("the new System volume reports group %s, which is an existing group; nothing is written (volumes %s, %s are recorded)" %
+                        (vgid, data.uuid, system.uuid))
+    _make_dslocal(ops, data)
+    _write_system_content(system, ops, sysver, ps_bytes, stub_bootcaches(bc, vgid, rbp), icon, finish_app)
+    link = os.path.join(system.path, *rbp.split("/"))
+    if os.path.lexists(link):
+        raise StubError("%s exists on the new System volume" % link)
+    os.makedirs(os.path.dirname(link), exist_ok=True)
+    os.symlink("/".join((PREBOOT_MACOS, vgid) + tuple(rbp.split("/"))), link)
+    return Stub(vgid, system.dev, data.dev, "", system.uuid.upper(), data.uuid.upper())
 
 
 def marker_plist(sysver):
@@ -417,7 +519,7 @@ class MacOps:
             mp = info.get("MountPoint", "")
         if not mp:
             raise StubError("%s did not mount" % dev)
-        return Vol(dev, info.get("APFSVolumeGroupID", ""), mp)
+        return Vol(dev, info.get("APFSVolumeGroupID", ""), mp, str(info.get("VolumeUUID") or info.get("DiskUUID") or "").upper())
 
     def data_volume(self, container, name):
         """The Data volume: the fresh empty role-less volume of the new container turned into it, else a new one."""
@@ -439,14 +541,33 @@ class MacOps:
         argv = ["diskutil", "apfs", "addVolume", container, "apfs", name, "-role", role]
         if group_with:
             argv += ["-groupWith", group_with]
+        before = {volume_uuid(v) for v in self.container_volumes(container)}
         r = self.run(argv, capture_output=True)
         out = (r.stdout or b"").decode("utf-8", "replace")
         if r.returncode != 0 and "Mounting APFS Volume" not in out:  # diskutil can fail spuriously after the volume was made
             raise StubError("addVolume %s failed: %s" % (role, ((r.stderr or b"") + (r.stdout or b"")).decode("utf-8", "replace").strip()[-300:]))
-        names = [v for v in self.container_volumes(container) if v.get("Name") == name and role_name(role) in (v.get("Roles") or [])]
+        after = self.container_volumes(container)
+        names = [v for v in after if v.get("Name") == name and role_name(role) in (v.get("Roles") or [])]
         if len(names) != 1:
             raise StubError("addVolume %s: the new volume is not in the container (%d found)" % (role, len(names)))
+        if all(volume_uuid(v) for v in after):   # the volume is the SET DIFFERENCE of the VolumeUUIDs, not whatever carries the name
+            new = [v for v in after if volume_uuid(v) not in before]
+            if len(new) != 1 or new[0] is not names[0]:
+                raise StubError("addVolume %s: %d new volumes in the container (exactly one, the named one, expected)" % (role, len(new)))
         return self.volume(names[0]["DeviceIdentifier"])
+
+    def role_volume_uuid(self, container, role):
+        """VolumeUUID of the one volume of `role` ("Preboot", "Recovery") in the container; StubError unless exactly one."""
+        hits = [v for v in self.container_volumes(container) if role in (v.get("Roles") or [])]
+        if len(hits) != 1:
+            raise StubError("container %s has %d %s volumes (exactly one expected)" % (container, len(hits), role))
+        u = volume_uuid(hits[0])
+        if not u:
+            info = self._plist(["diskutil", "info", "-plist", hits[0]["DeviceIdentifier"]])
+            u = str(info.get("VolumeUUID") or info.get("DiskUUID") or "").upper()
+        if not GUID_RE.match(u):
+            raise StubError("the %s volume of %s has no VolumeUUID" % (role, container))
+        return u
 
     def set_bootable(self, path):
         if self._fsctl is not None:
@@ -467,6 +588,11 @@ class MacOps:
         r = self.run(["chflags", "schg", path], capture_output=True)
         if r.returncode != 0:
             raise StubError("chflags schg failed")
+
+
+def volume_uuid(v):
+    """The VolumeUUID of one `diskutil apfs list -plist` volume entry (macOS 27: VolumeUUID; older: APFSVolumeUUID), upper case, or ''."""
+    return str(v.get("APFSVolumeUUID") or v.get("VolumeUUID") or "").upper()
 
 
 ROLE_NAMES = {"D": "Data", "S": "System", "B": "Preboot", "R": "Recovery"}

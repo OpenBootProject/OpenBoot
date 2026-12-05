@@ -687,7 +687,7 @@ TEST(a_slot_whose_buffers_overflowed_the_pool_is_carried_and_adopted_through_the
 }
 
 TEST(glue_makes_the_slot_block_before_the_descriptor_reads_the_pool_and_never_fails_the_start_on_a_parked_slot) {
-    char *life = slurp("../../win/agxkmd/wddm/agx_life.c");
+    char *life = slurp("../../win/gpu/agxkmd/wddm/agx_life.c");
     const char *det = at(life, "_Bool agx_life_detach(");
     const char *att = at(life, "agx_status agx_life_attach(");
 
@@ -717,7 +717,7 @@ TEST(glue_makes_the_slot_block_before_the_descriptor_reads_the_pool_and_never_fa
 /* ---- 3. the Windows glue, by its text ---- */
 
 TEST(glue_shares_one_slot_among_the_contexts_of_a_process_and_releases_it_with_the_last_one) {
-    char *src = slurp("../../win/agxkmd/wddm/agx_wddm.c");
+    char *src = slurp("../../win/gpu/agxkmd/wddm/agx_wddm.c");
     const char *slot = at(src, "static NTSTATUS agx_wddm_ctx_slot(");
     const char *cc = at(src, "static NTSTATUS AgxDdiCreateContext(");
     const char *dc = at(src, "static NTSTATUS AgxDdiDestroyContext(");
@@ -754,7 +754,7 @@ TEST(glue_shares_one_slot_among_the_contexts_of_a_process_and_releases_it_with_t
 }
 
 TEST(glue_never_leaves_a_slot_live_because_the_device_gate_was_taken) {
-    char *src = slurp("../../win/agxkmd/wddm/agx_wddm.c");
+    char *src = slurp("../../win/gpu/agxkmd/wddm/agx_wddm.c");
     const char *rel = at(src, "static void agx_wddm_slot_release(");
     const char *ge = at(src, "static BOOLEAN agx_wddm_gate_enter(AGX_ADAPTER *a)\n{");
     const char *gl = at(src, "static void agx_wddm_gate_leave(AGX_ADAPTER *a)\n{");
@@ -768,8 +768,8 @@ TEST(glue_never_leaves_a_slot_live_because_the_device_gate_was_taken) {
 }
 
 TEST(glue_parks_every_live_slot_before_the_detach_and_the_unmap_disarms_the_log_under_its_lock) {
-    char *life = slurp("../../win/agxkmd/wddm/agx_life.c");
-    char *os = slurp("../../win/agxkmd/wddm/agx_os_wdm.c");
+    char *life = slurp("../../win/gpu/agxkmd/wddm/agx_life.c");
+    char *os = slurp("../../win/gpu/agxkmd/wddm/agx_os_wdm.c");
     const char *det = at(life, "_Bool agx_life_detach(");
     const char *un = at(os, "void agx_os_wdm_persist_unmap(");
 
@@ -784,8 +784,8 @@ TEST(glue_parks_every_live_slot_before_the_detach_and_the_unmap_disarms_the_log_
 }
 
 TEST(glue_frees_the_crumb_ring_at_unload_and_the_registry_defaults_are_the_new_limit_and_the_tlbi_hook) {
-    char *cr = slurp("../../win/agxkmd/wddm/agx_crumb.c");
-    char *ax = slurp("../../win/agxkmd/wddm/agx_wddm_aux.c");
+    char *cr = slurp("../../win/gpu/agxkmd/wddm/agx_crumb.c");
+    char *ax = slurp("../../win/gpu/agxkmd/wddm/agx_wddm_aux.c");
     const char *fr = at(cr, "void agx_crumb_free(void)");
     const char *put = at(cr, "static void pcr_put(");
 
@@ -851,7 +851,7 @@ TEST(trim_frees_the_empty_leaf_and_pde_tables_of_a_user_context_and_keeps_every_
 TEST(two_hundred_process_cycles_leave_the_pool_flat_the_private_tables_are_freed_at_destroy_process) {
     static fake_os o;
     static struct agx_uat base, cu;
-    char *wd = slurp("../../win/agxkmd/wddm/agx_wddm.c");
+    char *wd = slurp("../../win/gpu/agxkmd/wddm/agx_wddm.c");
     const char *dp = at(wd, "static NTSTATUS AgxDdiDestroyProcess(");
     unsigned before_live, freed = 0;
     uint64_t pa;
@@ -882,8 +882,8 @@ TEST(two_hundred_process_cycles_leave_the_pool_flat_the_private_tables_are_freed
 }
 
 TEST(glue_pool_reuses_freed_blocks_and_overflow_blocks_are_kept_and_the_park_trims_the_tables) {
-    char *os = slurp("../../win/agxkmd/wddm/agx_os_wdm.c");
-    char *gr = slurp("../../win/agxkmd/core/agx_gpu_render.c");
+    char *os = slurp("../../win/gpu/agxkmd/wddm/agx_os_wdm.c");
+    char *gr = slurp("../../win/gpu/agxkmd/core/agx_gpu_render.c");
     const char *al = at(os, "static void *agx_os_wdm_alloc_coherent(");
     const char *fr = at(os, "static void agx_os_wdm_free_coherent(");
     const char *ds = at(gr, "agx_status agx_gpu_rctx_destroy(");

@@ -5,7 +5,7 @@
 # no power or DMA-translation name and calls only the three core entry points; build.cmd carries its ok line.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
-ob=$here/../../win/obusbc
+ob=$here/../../win/usb/obusbc
 inf=$ob/obusbc.inf
 fail() { echo "check_obusbc_inf: FAIL: $*"; exit 1; }
 

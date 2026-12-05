@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Sasha Kot
 """S6 interpreter: the per-thread stack model (op615 store, op14982 reload), the declared frame, strict-mode checks, raw pointer-table slots, long extra slots.
 
-The hardware-passed spill kernels (c2_spill_*, rp2x_spill_own) are replays of whole captures and are NOT entries of the kernel table (win/agxkmd/core/agx_ktab_data.h has no op615 /
+The hardware-passed spill kernels (c2_spill_*, rp2x_spill_own) are replays of whole captures and are NOT entries of the kernel table (win/gpu/agxkmd/core/agx_ktab_data.h has no op615 /
 op14982 at all: test_no_table_kernel_has_stack_ops pins that). The only kernel-table style spill kernels are the two of the ktabx branch (not yet run on hardware): their entries are read
 from the ktabx worktree's generated header when it is present (read-only; the bytes are the generator's output) and run here with the extended interpreter.
 """
@@ -15,7 +15,7 @@ from tools.agx3c.interp.errors import MemFault, Undefined
 from tools.agx3c.interp.machine import Machine, StackViolation
 from tools.agx3c.asm import blackbox as BB
 
-KX = "<repo>/win/agxkmd/core/agx_ktab_data.h"
+KX = "<repo>/win/gpu/agxkmd/core/agx_ktab_data.h"
 
 
 @pytest.fixture(autouse=True)

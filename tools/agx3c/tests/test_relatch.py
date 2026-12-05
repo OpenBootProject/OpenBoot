@@ -5,7 +5,7 @@ Before the fix agx3_isel.c split the vec3 into three ld32 (components 0..2); the
 the register ended with .x or .y (win/apps/cbraceprobe: 2912 of 8M words wrong, values exactly cb.x / cb.y; Diligent tutorial29_oit: ScreenSize.x became MaxOpacity, stores 4 GiB past the
 UAV, MMU fault, firmware self-stop, restart_latched).  Rule checked here on the listing: a device load's destination register is read before any other load writes it.
 KMDLATCH: on trunk the fix is the DEADLD bit (CSSORT4, in the default of package 210 since def210), not unconditional as on a development stream: the compile passes --gg with DEADLD (bit number
-read from win/agxumd/gg_bits.tsv, as test_uav2.py does), so the test checks the path the package ships.
+read from win/gpu/agxumd/gg_bits.tsv, as test_uav2.py does), so the test checks the path the package ships.
   AGX3CC=<agx3cc of this tree> pytest test_relatch.py"""
 import os
 import re
@@ -17,7 +17,7 @@ import pytest
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, 'data', 'relatch')
 AGX3CC = os.environ.get('AGX3CC', './scratch/agx-relatch-build/native/agx3cc')
-TSV = os.path.join(HERE, '..', '..', '..', 'win', 'agxumd', 'gg_bits.tsv')
+TSV = os.path.join(HERE, '..', '..', '..', 'win', 'gpu', 'agxumd', 'gg_bits.tsv')
 pytestmark = pytest.mark.skipif(not os.access(AGX3CC, os.X_OK), reason='agx3cc (native compiler) not available')
 LOADS = {'13555', '13519', '13564', '13573', '13582'}
 

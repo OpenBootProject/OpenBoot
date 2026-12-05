@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
 # The guest command file of the GPU S1 H2-INIT hardware gate (S1-PLAN section 6 item 4; hw-run guest-cmd --cmd
-# win/agxkmd/hwrun/s1-h2-init.cmd): nonpersistent WinPE drvload of ONLY the dedicated AGX_INIT_PROBE KMD, leaving the
+# win/gpu/agxkmd/hwrun/s1-h2-init.cmd): nonpersistent WinPE drvload of ONLY the dedicated AGX_INIT_PROBE KMD, leaving the
 # driver loaded for the run's --health-extra "hwprobe agxstat; hwprobe agxmem". hw-run does not scan a command file
 # (main's docs/hw-runs-standard.md, "Guest command files"), so this check is where its limits are pinned, the same
 # shape as tests/obhid_host/check_hwrun_cmd.sh:
@@ -18,7 +18,7 @@
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 top=$(cd "$here/../.." && pwd)
-f=$top/win/agxkmd/hwrun/s1-h2-init.cmd
+f=$top/win/gpu/agxkmd/hwrun/s1-h2-init.cmd
 rc=0
 bad() { echo "check_hwrun_cmd: FAIL: $*" >&2; rc=1; }
 

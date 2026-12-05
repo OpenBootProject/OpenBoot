@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Sasha Kot
 """ONE strict precedent database and checker (fix pass 1, finding A of the independent review).
 
-Source of the database: the kernels of the hardware kernel table (win/agxkmd/core/agx_ktab_data.h, our own data) whose verdict in tests/data/hw_verdicts.json is PASS or
+Source of the database: the kernels of the hardware kernel table (win/gpu/agxkmd/core/agx_ktab_data.h, our own data) whose verdict in tests/data/hw_verdicts.json is PASS or
 RETRY_PASS (never a kernel with only failing verdicts), disassembled by the BLACK BOX `dis` (asm/blackbox.py: bytes in, text out). Our own decoder (interp/decoder.py) is not used.
 Kernels that also have a failing verdict in the table history are marked `mixed` (the table was regenerated after FAIL / HANG runs, hardware fact: whether the PASS belongs to
 today's bytes is not known); they are in the database (the review used them too), and a precedent is reported with a non-mixed kernel when one exists.

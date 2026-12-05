@@ -221,6 +221,72 @@ class Refusals(Base):
         self.refused("not-admin-console", env={"SUDO_USER": "someone"}, runner=Runner(table({("id", "-un"): b"root\n"})), dry=False)
         self.assertIn("not-admin-console", preflight.run(SI, DEVICE, self.facts(invoker="other"), []).refusals)
 
+    # --lab-console-user: owner-run lab sessions over ssh as root; every other refusal stays
+    def lab_runner(self, groups=b"staff admin\n", me=b"root\n", console=b"root\n"):
+        return Runner(table({("id", "-Gn", "labadmin"): groups, ("id", "-un"): me, ("stat", "-f", "%Su", "/dev/console"): console}))
+
+    def test_lab_console_user_lets_root_over_ssh_through(self):
+        rc = self.run_main(["--dry-run", "--lab-console-user", "labadmin"], runner=self.lab_runner(), hooks=self.hooks(),
+                           ask=lambda _: self.fail("prompted"))
+        self.assertEqual(rc, 0, self.out)
+        self.assertTrue(any("lab-console-user" in x for x in self.out), self.out)
+        # a real run (no --dry-run) is allowed through the same gate, and the admin of the stub is the named account
+        f = self.facts(invoker="root")
+        import dataclasses
+        si = dataclasses.replace(SI, console_user="labadmin")
+        r = preflight.run(si, DEVICE, f, [], {"lab_console_user": "labadmin"})
+        self.assertNotIn("not-admin-console", r.refusals)
+        self.assertTrue(any(w.startswith("lab-console-user") for w in r.warnings))
+
+    def _captured_ctx(self, extra):
+        """Run with the real hook wiring replaced by the fakes, keeping the Ctx the entry built for the hooks."""
+        seen = []
+        real = obmain.entry.default_hooks
+
+        def spy(run, grps, disk, ctx=None, preboot_for=None):
+            seen.append(ctx)
+            return self.hooks()
+        obmain.entry.default_hooks = spy
+        self.addCleanup(setattr, obmain.entry, "default_hooks", real)
+        rc = self.run_main(["--dry-run"] + extra, runner=self.lab_runner(), ask=lambda _: self.fail("prompted"))
+        return rc, seen
+
+    def test_lab_console_user_reaches_the_hooks_context(self):
+        rc, seen = self._captured_ctx(["--lab-console-user", "labadmin"])
+        self.assertEqual(rc, 0, self.out)
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(seen[0].si.console_user, "labadmin")   # the hooks (admin_info, build-stub) see the replaced user
+
+    def test_without_the_flag_the_hooks_context_keeps_the_real_console_user(self):
+        rc, seen = self._captured_ctx([])
+        self.assertEqual(len(seen), 1) if rc == 0 else None
+        for c in seen:
+            self.assertEqual(c.si.console_user, "root")
+
+    def test_lab_console_user_must_be_an_administrator(self):
+        self.refused("not-admin-console", self.lab_runner(groups=b"staff\n"), extra=["--lab-console-user", "labadmin"], dry=False)
+
+    def test_lab_console_user_refuses_root_and_nobody_names(self):
+        for n in ("root", "nobody", "bad/name;x"):
+            self.out.clear()
+            rc = self.run_main(["--lab-console-user", n], runner=self.lab_runner(), hooks=self.hooks())
+            self.assertNotEqual(rc, 0)
+            self.assertTrue(any("--lab-console-user" in x for x in self.out), (n, self.out))
+        f = self.facts(invoker="root")
+        r = preflight.run(SI, DEVICE, f, [], {"lab_console_user": "root"})
+        self.assertIn("not-admin-console", r.refusals)
+
+    def test_lab_console_user_not_for_another_invoker(self):
+        import dataclasses
+        si = dataclasses.replace(SI, console_user="labadmin")
+        r = preflight.run(si, DEVICE, self.facts(invoker="someoneelse"), [], {"lab_console_user": "labadmin"})
+        self.assertIn("not-admin-console", r.refusals)
+        r = preflight.run(si, DEVICE, self.facts(invoker="labadmin"), [], {"lab_console_user": "labadmin"})
+        self.assertNotIn("not-admin-console", r.refusals)
+
+    def test_without_the_flag_root_over_ssh_still_refuses(self):
+        self.refused("not-admin-console", self.lab_runner(), dry=False)
+
     def test_sudo_by_the_console_user_is_fine(self):
         f = self.facts(invoker="user")
         self.assertTrue(preflight.run(SI, DEVICE, f, []).ok)

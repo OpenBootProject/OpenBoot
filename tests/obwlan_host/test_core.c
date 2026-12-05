@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
 /* obwlan core against the byte examples of WIFI-PROTOCOL-SPEC.md (2.6 the passive scan request, 1.2 the context info, 1.4 the open messages) */
-#include "../../win/obwlan/core/obwlan_core.h"
+#include "../../win/network/obwlan-n1/core/obwlan_core.h"
 #include <assert.h>
 #include <stdio.h>
 

@@ -496,7 +496,7 @@ class StubOnlyRealGate(unittest.TestCase):
         def runner(argv, **kw):
             if list(argv)[:2] == ["bputil", "-d"]:
                 calls.append(argv)
-                return SimpleNamespace(returncode=0, stdout=b"Paired\ncoih\n")
+                return SimpleNamespace(returncode=0, stdout=b"Paired\ncoih: 55AD19C8D77F\n")
             return inner(argv, **kw)
         c = created_install(s)
         path = os.path.join(tempfile.mkdtemp(), "state.json")

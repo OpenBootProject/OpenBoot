@@ -8,5 +8,5 @@ here=$(cd "$(dirname "$0")" && pwd); root=$(cd "$here/../../.." && pwd)
 . "$root/tools/agxpkg/buildhost.sh"; agx_begin
 w="$AGX_BROOT\\agx-dcsmoke"; wf="$AGX_BROOT_F/agx-dcsmoke"
 agx_ssh "(if exist $w rmdir /s /q $w) & mkdir $w"
-scp -q "$here/dcache_smoke.c" "$here/dcache_smoke.cmd" "$root/win/agxumd/agxumd_dcache.c" "$root/win/agxumd/agxumd_dcache.h" "$AGX_HOST:$wf/"
+scp -q "$here/dcache_smoke.c" "$here/dcache_smoke.cmd" "$root/win/gpu/agxumd/agxumd_dcache.c" "$root/win/gpu/agxumd/agxumd_dcache.h" "$AGX_HOST:$wf/"
 agx_ssh "$w\\dcache_smoke.cmd"

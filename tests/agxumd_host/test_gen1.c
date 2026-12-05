@@ -3963,7 +3963,7 @@ TEST(msstore2_three_target_store_only_pass_runs_apples_x3_sar_st_programs)
     agx_scene *sc = NULL, *sc0 = NULL;
     char why[400] = "";
     uint32_t a14 = 0, a84 = 0, a8c = 0, b14 = 0, b84 = 0, b8c = 0;
-    const char *pk = "../../win/agxumd/m2/packs/s5_g10_ms4_x3_sar_st.pack";
+    const char *pk = "../../win/gpu/agxumd/m2/packs/s5_g10_ms4_x3_sar_st.pack";
     int rc, rc0, na, nb;
 
     g3fb_nt = 3; g3fb_unresolved = 2; g3fb_packpath = pk;

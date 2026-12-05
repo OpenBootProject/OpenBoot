@@ -48,7 +48,7 @@ unsigned agx_rplf_set2_count(void); /* sets of the second segment (ids AGX_RPLF_
 #define AGX_RPLF_ID3 500u
 unsigned agx_rplf_set3_count(void);
 /* Bridge container (AGXRPL01 extended; the plain loader ignores flags, +0x2c.. and trailing bytes, so the same file runs as a plain replay): header flags (u32 @0xc) bit 0 =
- * "submission", u32 @0x2c abi_off, u32 @0x30 abi_len: the unmodified ABI v2 blob (win/agxumd/agx_submit_abi.h) after the segment bodies. 0 and *off / *alen set when the flag is
+ * "submission", u32 @0x2c abi_off, u32 @0x30 abi_len: the unmodified ABI v2 blob (win/gpu/agxumd/agx_submit_abi.h) after the segment bodies. 0 and *off / *alen set when the flag is
  * set and the blob lies inside the file (abi_off >= 0x40, abi_len 8..0x10000 and a multiple of 8); -1 otherwise (no flag, or bad bounds). */
 #define AGX_RPLF_FLAG_SUBMIT 1u
 int agx_rplf_abi(const void *buf, size_t len, uint32_t *off, uint32_t *alen);

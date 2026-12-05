@@ -5,4 +5,4 @@
   SPDX-FileCopyrightText: 2026 Sasha Kot
 **/
 #include "AnsCoreTypes.h"
-#include "../../../../win/obans/core/obans_prp.c"
+#include "../../../../win/storage/obans/core/obans_prp.c"

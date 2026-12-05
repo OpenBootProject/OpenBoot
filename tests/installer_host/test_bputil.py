@@ -17,8 +17,36 @@ import osenum  # noqa: E402
 
 VG = "AAAAAAAA-1111-4222-8333-444444444444"
 
+# real line shapes of `bputil -d -v` on macOS 27.3 (hashes anonymised)
+ABSENT = """Boot Policy Info:
+\tLocal Policy Version (love): 26.3.35.5.18,0
+\tNext Stage Image4 Hash (nsih): 19FAA0BA19FAA0BA19FAA0BA19FAA0BA19FAA0BA19FAA0BA19FAA0BA19FAA0BA
+\tCustomKC or fuOS Image4 Hash (coih): absent
+\tSecurity Mode: Full Security
+"""
+HEXVAL = ABSENT.replace("absent", "55AD19C8D77F55AD19C8D77F55AD19C8D77F55AD19C8D77F55AD19C8D77F55AD")
+NOLINE = "\n".join(ln for ln in ABSENT.splitlines() if "coih" not in ln) + "\n"
+
 
 class T(unittest.TestCase):
+    def test_coih_absent_is_not_an_openboot_group(self):
+        p = osenum.parse_bputil(ABSENT)
+        self.assertFalse(p["coih"])
+        self.assertEqual(p["coih_words"], ())
+
+    def test_coih_hex_value_counts(self):
+        p = osenum.parse_bputil(HEXVAL)
+        self.assertTrue(p["coih"])
+        self.assertEqual(p["coih_words"], ("55AD19C8D77F55AD19C8D77F55AD19C8D77F55AD19C8D77F55AD19C8D77F55AD",))
+
+    def test_no_coih_line(self):
+        self.assertFalse(osenum.parse_bputil(NOLINE)["coih"])
+        self.assertFalse(osenum.parse_bputil("")["coih"])
+
+    def test_nsih_words(self):
+        self.assertEqual(osenum.nsih_words(ABSENT), ("19FAA0BA" * 8,))
+        self.assertEqual(osenum.nsih_words(NOLINE.replace("nsih", "x")), ())
+
     def test_argv_stdin_and_timeout(self):
         seen = []
 

@@ -58,8 +58,8 @@ static __inline unsigned agx3_ctzll_msvc(unsigned long long x) { unsigned long i
 #define AGX3_MAX_NEST 3            /* deepest nest number a hardware-passed kernel shows (cf_nest3) */
 
 /* switches of the driver and of the tests (set by agx3c_main.c; defaults are the safe ones) */
-/* GLOBALGEN support bits of the key (the same values as AGX3C_GG_* of native/agx3c.h and AGX_GG_* of win/agxumd/agxumd_gg.h) */
-/* BEGIN GENERATED gg_bits.tsv (tools/agxpkg/gen_gg_bits.py; edit win/agxumd/gg_bits.tsv, not this block) */
+/* GLOBALGEN support bits of the key (the same values as AGX3C_GG_* of native/agx3c.h and AGX_GG_* of win/gpu/agxumd/agxumd_gg.h) */
+/* BEGIN GENERATED gg_bits.tsv (tools/agxpkg/gen_gg_bits.py; edit win/gpu/agxumd/gg_bits.tsv, not this block) */
 #define AGX3_GG_PSINARR (1ull << 2)   /* PSINARR: the compiler twin of AGX3C_GG_PSINARR (agx3c.h), generated from gg_bits.tsv */
 #define AGX3_GG_S1SAMPID (1ull << 3)   /* S1SAMPID: the compiler twin of AGX3C_GG_S1SAMPID (agx3c.h), generated from gg_bits.tsv */
 #define AGX3_GG_CSIMGATOM (1ull << 6)   /* CSIMGATOM: the compiler twin of AGX3C_GG_CSIMGATOM (agx3c.h), generated from gg_bits.tsv */

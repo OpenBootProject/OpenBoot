@@ -32,7 +32,7 @@ jobs:
       - name: Debug host suite
         run: make -C tests/dbg_host test
       - name: UI and link host suites
-        run: python3 -m pytest -q tests/ui_host tests/oblink_host
+        run: python3 -m pytest -q tests/ui_host tests/oblink_host tests/handoff_abi_host
 
   image:
     runs-on: ubuntu-24.04

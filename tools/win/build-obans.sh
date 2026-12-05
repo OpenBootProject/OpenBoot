@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
-# Build, package and test-sign win/obans for ARM64 on the Windows build VM (ssh build-vm, EWDK in C:\tools\ewdk-env.cmd), and build rdbench.exe beside it.
+# Build, package and test-sign win/storage/obans for ARM64 on the Windows build VM (ssh build-vm, EWDK in C:\tools\ewdk-env.cmd), and build rdbench.exe beside it.
 # Copies the sources to C:\build\obans, runs vmbuild.cmd there and fetches the result to ./scratch/obans/build-<short sha>/ (or $OBANS_OUT): obans.sys obans.inf
 # obans.cat obans-test.cer obans.pdb rdbench.exe rdbench.pdb vmbuild.log SHA256SUMS. The package is the read-only build (build.cmd pins /DNVME_NO_WRITE=1).
 # --write-gate <id> builds the write package instead: output ./scratch/obans/build-<sha>-WRITE-<id>/ (or an $OBANS_OUT whose name ends in -WRITE-<id>), the driver
@@ -26,7 +26,7 @@ case "${1:-}" in
     *) echo "usage: $0 [--write-gate <id> | --release]" >&2; exit 2 ;;
 esac
 here=$(cd "$(dirname "$0")/../.." && pwd)
-src=$here/win/obans
+src=$here/win/storage/obans
 sha=$(git -C "$here" rev-parse --short HEAD)
 if [ -n "$gate" ]; then suffix=-WRITE-$gate; vmargs="write $gate"; elif [ -n "$release" ]; then suffix=-RELEASE; vmargs=release; else suffix=; vmargs=; fi
 out=${OBANS_OUT:-./scratch/obans/build-$sha${native:+-NATIVE}$suffix}
@@ -36,7 +36,7 @@ else [[ $out != *WRITE* ]] || { echo "build-obans: a read-only build does not go
 host=${OBANS_VM:-build-vm}
 dst='C:/build/obans'
 
-[ -z "$(git -C "$here" status --porcelain --untracked-files=no -- win/obans tools/win include openboot/src)" ] || { echo "build-obans: tracked sources are modified; commit first" >&2; exit 1; }
+[ -z "$(git -C "$here" status --porcelain --untracked-files=no -- win/storage/obans tools/win include openboot/src)" ] || { echo "build-obans: tracked sources are modified; commit first" >&2; exit 1; }
 [ ! -e "$out" ] || { echo "build-obans: $out exists" >&2; exit 1; }
 
 stage=$(mktemp -d)

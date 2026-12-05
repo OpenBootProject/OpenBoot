@@ -37,7 +37,7 @@ grep '^prediction: ' "$GATE_OUT/install.txt" | grep -v '^prediction: new ' | gre
     && { gate_fail prediction-others "unexpected verdict"; rollback; } || gate_pass prediction-others
 # no ob-* variable may have been written by this step (another install is present)
 gate_nvram_snap "$GATE_OUT/after-install.nvram.txt"
-cmp -s "$GATE_OUT/before.nvram.txt" "$GATE_OUT/after-install.nvram.txt" && gate_pass no-nvram-writes || { gate_fail no-nvram-writes "nvram changed"; rollback; }
+gate_same "$GATE_OUT/before.nvram.txt" "$GATE_OUT/after-install.nvram.txt" && gate_pass no-nvram-writes || { gate_fail no-nvram-writes "nvram changed"; rollback; }
 printf 'accept\n' | $OBI accept-apple --vgid "$VG" > "$GATE_OUT/accept.txt" 2>&1 && gate_pass accept-apple || { gate_fail accept-apple "rc $?"; rollback; }
 gate_say "next, by hand: READ-ONLY boot check of the legacy install (window opens, Windows writes). If it fails: obinstall remove --stub-only"
 gate_finish g4c1-evening

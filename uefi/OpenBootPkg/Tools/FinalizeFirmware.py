@@ -9,6 +9,8 @@ import re
 import struct
 from pathlib import Path
 
+import handoff_abi
+
 
 def u32(data, offset):
     return struct.unpack_from("<I", data, offset)[0]
@@ -70,6 +72,8 @@ def main():
         "fv_size": fv_size,
         "handoff_size": 296,
         "handoff_version": 1,
+        # the record sizes/versions the validator in this FD accepts (handoff_abi.py check refuses an EL2 object built from a different header)
+        "ext_abi": handoff_abi.table(handoff_abi.read_header(handoff_abi.HEADER)),
     }
     args.output.write_text(json.dumps(manifest, indent=2) + "\n")
     print(f"OpenBoot SEC entry: {entry:#x} (FD+{branch_offset:#x})")

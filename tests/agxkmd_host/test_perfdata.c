@@ -7,7 +7,7 @@
 #include "agx_test.h"
 #include "agx_perfdata.h"
 
-#define GLUE "../../win/agxkmd/wddm/agx_wddm.c"
+#define GLUE "../../win/gpu/agxkmd/wddm/agx_wddm.c"
 
 static const uint32_t run13[13] = {338, 450, 560, 796, 888, 988, 1084, 1180, 1280, 1374, 1450, 1540, 1620}; /* state 1..13 at [0..12] */
 static const uint32_t with0[14] = {0, 338, 450, 560, 796, 888, 988, 1084, 1180, 1280, 1374, 1450, 1540, 1620};

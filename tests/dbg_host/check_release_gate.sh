@@ -36,11 +36,11 @@ bad() { echo "check_release_gate: FAIL: $*"; fail=1; }
 # copy_tree DEST: the parts of the tree the four units compile against, without any build output
 copy_tree() {
     local d=$1
-    mkdir -p "$d/uefi/OpenBootPkg" "$d/win/obhid"
+    mkdir -p "$d/uefi/OpenBootPkg" "$d/win/input/obhid"
     ( cd "$root" && tar -c --exclude='openboot/build' --exclude='openboot/rust/target' --exclude='openboot/tests' \
         openboot include devices tools/devgen/devgen.py ) | tar -x -C "$d" || return 1
     cp -R "$root/uefi/OpenBootPkg/Include" "$d/uefi/OpenBootPkg/" || return 1
-    cp -R "$root/win/obhid/core" "$d/win/obhid/" || return 1
+    cp -R "$root/win/input/obhid/core" "$d/win/input/obhid/" || return 1
 }
 
 # build_objs TREE TAG [make args..]: compile the four units; the objects are left in TREE/openboot/build, copied to TREE/obj-TAG

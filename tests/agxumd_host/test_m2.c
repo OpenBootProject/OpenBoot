@@ -235,7 +235,7 @@ TEST(m2_sequence_draws_through_generator_v1_with_the_pack)
 {
     const char *pp = getenv("AGXUMD_M2_PACK") ? getenv("AGXUMD_M2_PACK") : "./scratch/agxgen/s3/packs/s2_r6_both_own.pack";
     size_t pl = 0, vl = 0, sl = 0;
-    uint8_t *pack = slurp(pp, &pl), *vs = slurp("../../win/agxumd/m2/m2_vs.dxil", &vl), *ps = slurp("../../win/agxumd/m2/m2_ps.dxil", &sl);
+    uint8_t *pack = slurp(pp, &pl), *vs = slurp("../../win/gpu/agxumd/m2/m2_vs.dxil", &vl), *ps = slurp("../../win/gpu/agxumd/m2/m2_ps.dxil", &sl);
     agx_kmt *k;
     agx_front_config cfg;
     agx_front_pack fp;

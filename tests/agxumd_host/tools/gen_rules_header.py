@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
-"""Generate win/agxumd/gen/agx3_rules_gen.h: the constant tables of tools/agxgen/rules.py (and formats.py) that the C pass generator needs.
+"""Generate win/gpu/agxumd/gen/agx3_rules_gen.h: the constant tables of tools/agxgen/rules.py (and formats.py) that the C pass generator needs.
 
 The agxgen worktree is imported READ-ONLY (no bytecode is written there).  Every key of a field table is checked against the generated
 struct it belongs to (field exists, enum name exists, value is of the field's kind), so a rename on the Python side fails here.  Every

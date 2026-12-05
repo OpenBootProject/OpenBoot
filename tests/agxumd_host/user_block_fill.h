@@ -7,8 +7,8 @@
 #ifndef USER_BLOCK_FILL_H
 #define USER_BLOCK_FILL_H
 #include <string.h>
-#include "../../win/agxumd/agx_submit_abi.h"
-#include "../../win/agxumd/agx_user_seen.h"
+#include "../../win/gpu/agxumd/agx_submit_abi.h"
+#include "../../win/gpu/agxumd/agx_user_seen.h"
 
 static inline void ub_fill_seen_ref(uint8_t *u)
 {

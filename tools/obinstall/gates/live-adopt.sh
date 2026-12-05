@@ -116,8 +116,8 @@ print(hashlib.md5(im4p.payload(d) if im4p.is_der(d) else d).hexdigest())' "$here
     fi
 
     gate_snap after
-    cmp -s "$GATE_OUT/before.diskutil.plist" "$GATE_OUT/after.diskutil.plist" && gate_pass diskutil-unchanged || gate_fail diskutil-unchanged
-    cmp -s "$GATE_OUT/before.nvram.txt" "$GATE_OUT/after.nvram.txt" && gate_pass nvram-unchanged || gate_fail nvram-unchanged
+    gate_same "$GATE_OUT/before.diskutil.plist" "$GATE_OUT/after.diskutil.plist" && gate_pass diskutil-unchanged || gate_fail diskutil-unchanged
+    gate_same "$GATE_OUT/before.nvram.txt" "$GATE_OUT/after.nvram.txt" && gate_pass nvram-unchanged || gate_fail nvram-unchanged
     gate_finish live-adopt-precheck
     ;;
 s8|rollback)

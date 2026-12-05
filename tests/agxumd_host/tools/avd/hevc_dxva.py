@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Sasha Kot
 """hevc_dxva.py <stream.hevc> <out.frames> [--frames N]
 
-The host oracle of the HEVC translator (win/agxumd/agxumd_avd_hevc.[ch]): decodes an Annex-B HEVC stream with hevc_fp.Seq (POC, RPS, DPB, slots) and writes, per picture in decoding
+The host oracle of the HEVC translator (win/gpu/agxumd/agxumd_avd_hevc.[ch]): decodes an Annex-B HEVC stream with hevc_fp.Seq (POC, RPS, DPB, slots) and writes, per picture in decoding
 order, what a D3D11 / D3D12 HEVC caller (Chromium, ffmpeg dxva2) hands the video DDI, plus what hevc_fp.build_pic makes of that picture. hevc_fp.py is used unchanged; everything
 DXVA-specific is wrapped here.
 

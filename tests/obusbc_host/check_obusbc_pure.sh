@@ -8,7 +8,7 @@
 # Usage: check_obusbc_pure.sh   (LLVM_NM and LLVM_OBJDUMP name the tools)
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-core=$here/../../win/obusbc/core
+core=$here/../../win/usb/obusbc/core
 nm=${LLVM_NM:-llvm-nm}
 objdump=${LLVM_OBJDUMP:-llvm-objdump}
 tmp=$(mktemp -d)

@@ -15,7 +15,7 @@
 #include "agx_user_block.h"
 #include "data/capimpl3_cap.h"
 
-#define TREE_PACK "../../win/agxumd/m2/packs/s4_g4_psuav_noatt.pack"
+#define TREE_PACK "../../win/gpu/agxumd/m2/packs/s4_g4_psuav_noatt.pack"
 #define PSUAV_ON (AGX_GG_DEFAULT)
 
 static uint8_t *slurp(const char *path, size_t *len)

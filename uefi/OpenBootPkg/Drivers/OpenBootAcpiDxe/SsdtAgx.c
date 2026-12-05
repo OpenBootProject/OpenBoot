@@ -49,7 +49,7 @@
 #define AGX_DSM_REGION_BYTES  (OPENBOOT_AGX_REGIONS * 2U * sizeof (UINT64))   // 144
 
 // the GUID memory image of b954166a-9211-4cdc-9067-cbfb6ba80248, the bytes ToUUID produces (design 14 item 5; same bytes as
-// agx_dsm_uuid in win/agxkmd/core/agx_dsm.c)
+// agx_dsm_uuid in win/gpu/agxkmd/core/agx_dsm.c)
 STATIC CONST UINT8  mAgxDsmUuid[16] = {
   0x6A, 0x16, 0x54, 0xB9, 0x11, 0x92, 0xDC, 0x4C, 0x90, 0x67, 0xCB, 0xFB, 0x6B, 0xA8, 0x02, 0x48
 };

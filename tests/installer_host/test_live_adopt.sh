@@ -13,7 +13,7 @@ chk() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "rc $3, want $2"; fi; }
 has() { grep -q -- "$2" "$3" 2>/dev/null && ok "$1" || bad "$1" "no '$2' in $3"; }
 
 mkdir -p "$T/bin"
-for t in sh bash cat grep sed tr cut awk wc dirname head ls dd mkdir cmp tee rm md5sum python3 uname; do ln -s "$(command -v "$t")" "$T/bin/$t"; done
+for t in sh bash cat grep sed tr cut awk wc dirname head ls dd mkdir tee rm md5sum python3 uname; do ln -s "$(command -v "$t")" "$T/bin/$t"; done
 printf '#!/bin/sh\n[ "$1" = "-q" ] && shift\nexec md5sum "$1" | cut -d" " -f1\n' > "$T/bin/md5"
 cat > "$T/bin/diskutil" <<'X'
 #!/bin/sh

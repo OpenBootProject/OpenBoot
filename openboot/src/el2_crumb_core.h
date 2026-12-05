@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* SPDX-FileCopyrightText: 2026 Sasha Kot */
-/* The pure side of the crumb follower (CRUMB_FOLLOW=1, M1 hang hunt): walks the agxkmd breadcrumb page (win/agxkmd/core/agx_logbuf.h: 24-byte header = u64 magic,
+/* The pure side of the crumb follower (CRUMB_FOLLOW=1, M1 hang hunt): walks the agxkmd breadcrumb page (win/gpu/agxkmd/core/agx_logbuf.h: 24-byte header = u64 magic,
  * u64 next_seq, u32 count, u32 reserved; 80 records of 192 bytes = u32 seq, u16 len, u16 pad, text) and hands out, one call at a time, the next record whose
  * sequence number is above the last one printed, as one console line. The page is guest-written and read while the guest runs: every length and the NUL are
  * checked, nothing is trusted. el2_crumb_follow.c does the timing, the lock and the read of the real page. */

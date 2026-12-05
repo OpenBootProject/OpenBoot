@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* SPDX-FileCopyrightText: 2026 Sasha Kot */
-/* See agx_fwboot.h. Every hardware fact used here is the core's (win/agxkmd/core, each constant with its source there); this file adds
+/* See agx_fwboot.h. Every hardware fact used here is the core's (win/gpu/agxkmd/core, each constant with its source there); this file adds
  * the EL2 inputs, the outcome report and the read-only state block. */
 #include "agx_fwboot.h"
 #include "agx_asc_mbox.h"
@@ -2493,7 +2493,7 @@ int agx_fwboot_nop(struct agx_fwboot *s, uint32_t ms, uint32_t kind)
 
 /* AGX_RENDER_OFF (openboot/Makefile AGX_RENDER=0): a compute image links no render code (agx_render*.c, the replay containers and sets, the image-verdict decoder) */
 #ifndef AGX_RENDER_OFF
-/* ---- gate 10: render jobs (win/agxkmd/core/agx_render.[ch]); `agxfw render`, see agx_fwboot.h ---- */
+/* ---- gate 10: render jobs (win/gpu/agxkmd/core/agx_render.[ch]); `agxfw render`, see agx_fwboot.h ---- */
 static _Bool rnd_done(struct agx_fwboot *s)
 {
     return agx_rnd_done(&s->g.ksm, &s->g.rnd, s->rnd_which);
@@ -2519,7 +2519,7 @@ static void rnd_log_knobs(struct agx_fwboot *s, _Bool all)
     LOG(s, "agxfw render: %u of %u knob ids listed (%s)\n", n, (unsigned)AGX_RK_COUNT, all ? "all" : "set ones only");
 }
 
-/* ---- the heap-growth service as the DEFAULT of every render path. The policy is agx_rnd_grow_plan / _apply (win/agxkmd/core/agx_render.c, pure); this is its
+/* ---- the heap-growth service as the DEFAULT of every render path. The policy is agx_rnd_grow_plan / _apply (win/gpu/agxkmd/core/agx_render.c, pure); this is its
  * glue: the pool free now, the instance, the lines. Before the heap is allocated (`render 3`, a multi instance's setup) it chooses PM_BLOCKS (the maximum the pool holds), at every job
  * start it is applied again (a knob the operator set meanwhile takes the whole group of four from the policy). `agxfw render 25 0` (or an image built with AGX_RND_GROW=0) is the old
  * behaviour: no gate, no reply, 4 blocks, partial renders and the recovery. */

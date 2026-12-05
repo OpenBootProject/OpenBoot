@@ -13,7 +13,7 @@ from test_s6_common import agx3c_bin, compile_k  # noqa: F401
 from tools.agx3c.asm import blackbox as BB
 from tools.agx3c.interp import decoder, ktab
 
-KX = "<repo>/win/agxkmd/core/agx_ktab_data.h"
+KX = "<repo>/win/gpu/agxkmd/core/agx_ktab_data.h"
 IDS = {615, 14982, 606}
 
 

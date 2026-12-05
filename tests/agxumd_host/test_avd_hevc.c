@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
-/* Host tests of the HEVC fp translator (win/agxumd/agxumd_avd_hevc.[ch]): DXVA_PicParams_HEVC + DXVA_Slice_HEVC_Short + the bitstream buffer (written by tools/avd/hevc_dxva.py the way a
+/* Host tests of the HEVC fp translator (win/gpu/agxumd/agxumd_avd_hevc.[ch]): DXVA_PicParams_HEVC + DXVA_Slice_HEVC_Short + the bitstream buffer (written by tools/avd/hevc_dxva.py the way a
  * D3D11 HEVC caller fills them from hevc_fp.Seq's parse) through avd_hevc_facts_from_dxva / pic_from_dxva / find_nal / parse_slice / build_fp, compared byte for byte with hevc_fp.build_pic's
  * fp head, work units and patch list, and (after avd_hevc_resolve with fake addresses) with hevc_fp.apply_patch's result. Data: `make hevcdata` (build/hevc, AGXUMD_HEVC_DIR overrides);
  * the test SKIPs when it is absent. */

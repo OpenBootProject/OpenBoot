@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
-"""Generate win/agxkmd/core/agx_store_mirror.h from the macOS store-kernel capture (cap-store/d000).
+"""Generate win/gpu/agxkmd/core/agx_store_mirror.h from the macOS store-kernel capture (cap-store/d000).
 Usage: gen_store_mirror.py CAPTURE_D000 OUT.h
 Mirrors the macOS user-VA resources the replayed store state block can reach (the analysis notes, M3C-18)."""
 import sys

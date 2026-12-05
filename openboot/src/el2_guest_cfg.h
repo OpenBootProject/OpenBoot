@@ -381,7 +381,7 @@ u64 el2_timer_run_mask(u32 lines);
 #define EL2_HVC_FID_OBHID_TEST  0xC6000003U /* a debug obhid.sys registers its test-input page (el2_obhid.h, docs/obhid-debug.md 2); ABI-NUMBERS.md hvc row */
 #define EL2_BOOT_FAIL_FID 0xC6000004U /* x1 = failure code (3: the firmware started nothing), x0 = 0 back; OPENBOOT_HVC_FID_BOOT_FAIL in OpenBootHandoff.h; spelled without HVC_FID so the ABI registry check does not see two defines of one id */
 #define EL2_HVC_FID_WLAN_FW 0xC6000005U /* WLAN_BOOT: x1 = guest address of the N1 firmware blob, x2 = its length; x0 = WLAN_BOOT_* back (wlan_boot.h); the firmware takes the id from the OPENBOOT_EXT_WLAN record; ABI-NUMBERS.md hvc row */
-#define EL2_HVC_FID_GPU_TLBI 0xC6000006U /* agxkmd: the GPU TLB invalidate of a user GPU context in the EL2&0 regime (el2_gpu_tlbi_decode); ABI-NUMBERS.md hvc row; win/agxkmd TLB.md */
+#define EL2_HVC_FID_GPU_TLBI 0xC6000006U /* agxkmd: the GPU TLB invalidate of a user GPU context in the EL2&0 regime (el2_gpu_tlbi_decode); ABI-NUMBERS.md hvc row; win/gpu/agxkmd TLB.md */
 
 /* EL2_HVC_OB_OBHID_TEST is returned only by a build without RELEASE (docs/obhid-debug.md section 6): a release EL2 classifies the FID as
  * UNKNOWN and answers NOT_SUPPORTED (-1), so obhid stops asking. The value exists in every build, so the enum never changes with it. */

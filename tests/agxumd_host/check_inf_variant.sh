@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Sasha Kot
 # agxkmd.inf (M1, no UMD) must stay free of user-mode registration; agxkmd-umd.inf (M2) must carry it.
 set -euo pipefail
-d=$(cd "$(dirname "$0")/../../win/agxkmd" && pwd)
+d=$(cd "$(dirname "$0")/../../win/gpu/agxkmd" && pwd)
 if grep -qiE '^[^;]*(UserModeDriverName|InstalledDisplayDrivers|agxumd)' "$d/agxkmd.inf"; then echo "agxkmd.inf has UMD registration"; exit 1; fi
 grep -qxF 'HKR,,UserModeDriverName,%REG_MULTI_SZ%,"<>",%13%\agxumd.dll,"<>",%13%\agxumd.dll' "$d/agxkmd-umd.inf"   # D3D11-PATH DWM: DX10 = the FL 10_1 probe adapter, DX11 "<>" = D3D11On12
 grep -qE '^HKR,,InstalledDisplayDrivers,%REG_MULTI_SZ%,agxumd' "$d/agxkmd-umd.inf"

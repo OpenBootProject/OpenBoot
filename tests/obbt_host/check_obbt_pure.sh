@@ -8,7 +8,7 @@
 # Usage: check_obbt_pure.sh   (LLVM_NM and LLVM_OBJDUMP name the tools)
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-core=$here/../../win/obbt/core
+core=$here/../../win/network/obbt-n1/core
 nm=${LLVM_NM:-llvm-nm}
 objdump=${LLVM_OBJDUMP:-llvm-objdump}
 tmp=$(mktemp -d)

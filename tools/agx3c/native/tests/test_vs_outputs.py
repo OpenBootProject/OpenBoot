@@ -13,7 +13,7 @@ import unittest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', '..'))
 AGX3CC = os.environ.get('AGX3CC', '')
-GB = os.path.join(ROOT, 'win', 'agxumd', 'tools', 'gb_shaders.h')
+GB = os.path.join(ROOT, 'win', 'gpu', 'agxumd', 'tools', 'gb_shaders.h')
 
 
 def shader(name):

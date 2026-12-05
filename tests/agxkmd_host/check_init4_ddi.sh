@@ -26,7 +26,7 @@ rc=0
 bad() { echo "check_init4_ddi: FAIL: $*" >&2; rc=1; }
 
 # --- 1. layout pin: compile static-assert probes against the fetched 26100 header tree
-root=${AGX_WDK26100_ROOT:-$top/win/agxkmd/out/wdk26100}
+root=${AGX_WDK26100_ROOT:-$top/win/gpu/agxkmd/out/wdk26100}
 w26100=$(echo "$root"/Microsoft.Windows.WDK.ARM64.*/c/Include/10.0.26100.0)
 s26100=$(echo "$root"/Microsoft.Windows.SDK.CPP.*/c/Include/10.0.26100.0)
 cf=$root/casefix
@@ -66,7 +66,7 @@ else
 fi
 
 # --- 2. built binary pin: DriverEntry must store a non-NULL pointer at every required offset
-sys=$top/win/agxkmd/out/agxkmd-init.sys
+sys=$top/win/gpu/agxkmd/out/agxkmd-init.sys
 if [ -f "$sys" ] && command -v llvm-objdump > /dev/null && command -v python3 > /dev/null; then
     dis=$probe/init.asm
     llvm-objdump -d --no-show-raw-insn "$sys" > "$dis" 2>/dev/null

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
-/* Static guards of the dxgkrnl required-DDI fills (S1-H2-INIT4) in win/agxkmd/wddm/agx_wddm.c.
+/* Static guards of the dxgkrnl required-DDI fills (S1-H2-INIT4) in win/gpu/agxkmd/wddm/agx_wddm.c.
  * The glue is WDK-only and has no host build (same approach as test_glue.c): these checks pin the
  * text of each callback and each DriverEntry assignment. The contracts they pin, and why:
  *  - dxgkrnl's render-adapter validator vendor function returns 0xC0000059 for any NULL required
@@ -19,10 +19,10 @@
 #include <string.h>
 #include "agx_test.h"
 
-#define GLUE "../../win/agxkmd/wddm/agx_wddm.c"
-#define WDISP_SRC "../../win/agxkmd/wddm/agx_wdisp.c"
-#define DOD_SRC "../../win/agxkmd/dod/agx_dod.c"
-#define WDOD_SRC "../../win/agxkmd/wddm/agx_wdod.c"
+#define GLUE "../../win/gpu/agxkmd/wddm/agx_wddm.c"
+#define WDISP_SRC "../../win/gpu/agxkmd/wddm/agx_wdisp.c"
+#define DOD_SRC "../../win/gpu/agxkmd/dod/agx_dod.c"
+#define WDOD_SRC "../../win/gpu/agxkmd/wddm/agx_wdod.c"
 
 static char *slurp(const char *path)
 {
@@ -267,7 +267,7 @@ TEST(disp_update_monitor_link_info_success_zero_caps_display_only) {
  * the vsync thread neither copies nor decodes (only the copy thread does, below normal priority and paced), no DDI writes the POST buffer, CRTC_VSYNC is raised
  * at DIRQL inside DxgkCbSynchronizeExecution with the DPC queued from there, and the DPC does not drain (and log) a mailbox that a StartMode 0 start never set up. */
 TEST(disp_048_copy_off_the_vsync_thread_and_no_buffer_writes_in_ddis) {
-    char *w = slurp("../../win/agxkmd/wddm/agx_wdisp.c");
+    char *w = slurp("../../win/gpu/agxkmd/wddm/agx_wdisp.c");
     char *g = slurp(GLUE);
     char *vs = w ? body_of(w, "static VOID agx_wdisp_thread(PVOID ctx)") : NULL;
     char *cp = w ? body_of(w, "static VOID agx_wdisp_copy_thread(PVOID ctx)") : NULL;
@@ -323,8 +323,8 @@ static void check_path_support(const char *body, const char *fn)
 }
 
 TEST(disp_050_path_support_reports_identity_and_offset0) {
-    char *w = slurp("../../win/agxkmd/wddm/agx_wdisp.c");
-    char *o = slurp("../../win/agxkmd/dod/agx_dod.c");
+    char *w = slurp("../../win/gpu/agxkmd/wddm/agx_wdisp.c");
+    char *o = slurp("../../win/gpu/agxkmd/dod/agx_dod.c");
     char *ws = w ? body_of(w, "static NTSTATUS agx_wdisp_path_support(") : NULL;
     char *os = o ? body_of(o, "static NTSTATUS agxdod_path_support(") : NULL;
     char *ec = w ? body_of(w, "NTSTATUS agx_wdisp_enum_cofunc(") : NULL;
@@ -685,7 +685,7 @@ TEST(ddi_no_new_code_waits_or_touches_hardware) {
 TEST(init6_caps_set_hybrid_discrete_and_keep_compute_only_zero) {
     char *src = slurp(GLUE);
     char *b = body_of(src, "static NTSTATUS agx_wddm_query_drivercaps");
-    char *p = slurp("../../win/agxkmd/wddm/agx_wddm_aux.c");
+    char *p = slurp("../../win/gpu/agxkmd/wddm/agx_wddm_aux.c");
 
     CHECK(b != NULL);
     CHECK(p != NULL);
@@ -723,7 +723,7 @@ TEST(init6_start_device_keeps_zero_sources_and_children) {
 }
 
 TEST(init6_inf_stays_display_class_without_umd_keys) {
-    char *inf = slurp("../../win/agxkmd/agxkmd.inf");
+    char *inf = slurp("../../win/gpu/agxkmd/agxkmd.inf");
 
     CHECK(inf != NULL);
     if (!inf)
@@ -753,8 +753,8 @@ TEST(init6_inf_stays_display_class_without_umd_keys) {
  * ControlInterrupt + GetScanLine; the present hands a frame to the worker only with a live worker, and the worker unlocks the MDL and reports the progress; a buffer still
  * mapped by the monitor is never freed; every stop path and the bugcheck screen put the boot framebuffer back first; the present flushes the crumb file only at the first 5
  * presents and on failures (owner, 062 fullscreen video froze). */
-#define AUX_SRC "../../win/agxkmd/wddm/agx_wddm_aux.c"
-#define WFLIP_SRC "../../win/agxkmd/wddm/agx_wflip.c"
+#define AUX_SRC "../../win/gpu/agxkmd/wddm/agx_wddm_aux.c"
+#define WFLIP_SRC "../../win/gpu/agxkmd/wddm/agx_wflip.c"
 TEST(disp_068_dod_flips_only_in_display_mode_2) {
     char *src = slurp(DOD_SRC), *glue = slurp(GLUE), *aux = slurp(AUX_SRC), *wf = slurp(WFLIP_SRC);
     char *de = src ? body_of(src, "NTSTATUS DriverEntry(") : NULL;
@@ -1086,7 +1086,7 @@ TEST(disp_080_dod_flip_buffer_stores_visible_before_the_post) {
  * (MAP needs PASSIVE): SetVidPnSourceAddress latches, takes the fence mark and queues the wake DPC, nothing else; the stop puts the panel on the boot framebuffer and unmaps before
  * segment 1 can go, and a segment whose primary the monitor still maps is never freed; the fence counters move on every outcome; a 3 without StartMode 1 is the DOD's 2. */
 TEST(disp_084_full_path_2b_flips_only_from_the_flip_thread) {
-    char *glue = slurp(GLUE), *wd = slurp(WDISP_SRC), *aux = slurp("../../win/agxkmd/wddm/agx_wddm_aux.c");
+    char *glue = slurp(GLUE), *wd = slurp(WDISP_SRC), *aux = slurp("../../win/gpu/agxkmd/wddm/agx_wddm_aux.c");
     char *ssa = wd ? body_of(wd, "NTSTATUS agx_wdisp_set_source_address(AGX_WDISP *d, const DXGKARG_SETVIDPNSOURCEADDRESS *a)") : NULL;
     char *lat = wd ? body_of(wd, "static void agx_wdisp_latch(AGX_WDISP *d, HANDLE h, UINT seg, LONGLONG addr, UINT flags, UINT64 pid)") : NULL;
     char *mp3 = wd ? body_of(wd, "NTSTATUS agx_wdisp_set_source_address_mpo3(AGX_WDISP *d, DXGKARG_SETVIDPNSOURCEADDRESSWITHMULTIPLANEOVERLAY3 *a)") : NULL;
@@ -1281,7 +1281,7 @@ TEST(disp_140b_present_reads_the_list_with_the_context_layout)
  * them and then offers no overlay), the vsync takes the MPO2 form once a flip came through MPO3, and DestroyAllocation leaves a crumb in DisplayMode 3 */
 TEST(disp_mpo3_slot_filled_in_displaymode_3_without_mpo_caps)
 {
-    char *glue = slurp(GLUE), *wd = slurp(WDISP_SRC), *aux = slurp("../../win/agxkmd/wddm/agx_wddm_aux.c");
+    char *glue = slurp(GLUE), *wd = slurp(WDISP_SRC), *aux = slurp("../../win/gpu/agxkmd/wddm/agx_wddm_aux.c");
     char *de = glue ? body_of(glue, "NTSTATUS DriverEntry(PDRIVER_OBJECT DriverObject, PUNICODE_STRING RegistryPath)") : NULL;
     char *vs = wd ? body_of(wd, "static BOOLEAN agx_wdisp_vsync_thunk(PVOID ctx)") : NULL;
     char *da = glue ? body_of(glue, "static NTSTATUS AgxDdiDestroyAllocation(IN_CONST_HANDLE hAdapter, IN_CONST_PDXGKARG_DESTROYALLOCATION pDestroyAllocation)") : NULL;

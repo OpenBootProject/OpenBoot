@@ -51,7 +51,7 @@ done
 [ $n -gt 0 ] || gate_fail prediction "no prediction line in the dry runs"
 
 if [ -n "$GPT" ] && [ -n "$EXPECT" ]; then
-    cmp -s "$GPT" "$EXPECT" && gate_pass gpt-raw-equals-fixture || gate_fail gpt-raw-equals-fixture "differs"
+    gate_same "$GPT" "$EXPECT" && gate_pass gpt-raw-equals-fixture || gate_fail gpt-raw-equals-fixture "differs"
 else
     gate_say "gpt comparison: skipped"
 fi
@@ -64,6 +64,6 @@ if [ -n "$LDEV" ]; then
 fi
 
 gate_snap after
-cmp -s "$GATE_OUT/before.diskutil.plist" "$GATE_OUT/after.diskutil.plist" && gate_pass diskutil-unchanged || gate_fail diskutil-unchanged
-cmp -s "$GATE_OUT/before.nvram.txt" "$GATE_OUT/after.nvram.txt" && gate_pass nvram-unchanged || gate_fail nvram-unchanged
+gate_same "$GATE_OUT/before.diskutil.plist" "$GATE_OUT/after.diskutil.plist" && gate_pass diskutil-unchanged || gate_fail diskutil-unchanged
+gate_same "$GATE_OUT/before.nvram.txt" "$GATE_OUT/after.nvram.txt" && gate_pass nvram-unchanged || gate_fail nvram-unchanged
 gate_finish g4a

@@ -32,7 +32,7 @@ import mkset12 as M             # noqa: E402
 
 S1, S2, DECODED = M.S1, M.S2, M.DECODED
 FIRST_ID = 37
-MAXSEG = 40                     # AGX_RPL_MAXSEG (win/agxkmd/core/agx_render.h)
+MAXSEG = 40                     # AGX_RPL_MAXSEG (win/gpu/agxkmd/core/agx_render.h)
 # (set name, scene dir, property, gate); order = monitor ids 37.. (agx_rplfile.c sets[] b2_* must match)
 SETS = [
     # gate 16: render-target formats and sizes

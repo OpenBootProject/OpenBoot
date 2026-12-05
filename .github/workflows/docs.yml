@@ -1,5 +1,5 @@
 # Documentation site: builds docs-src/ with the public builder, runs the gates, and (on main only) deploys to GitHub Pages.
-# Pull requests and manual runs build and gate without deploying. Draft pages build with a visible draft banner
+# The site is rebuilt and deployed only when docs sources or the docs tooling change (not on every push to main); pull requests and manual runs build and gate without deploying. Draft pages build with a visible draft banner
 # (a dev build); the refusal of drafts applies only to release builds (`build.py --release vX.Y.Z`). All links in the
 # site are relative, so it works under https://openbootproject.github.io/openboot/. The workflow uses no secrets and no
 # signing keys. Pages must be enabled for the repository (Settings, Pages, source: GitHub Actions) once it is public.
@@ -7,6 +7,14 @@ name: docs
 on:
   push:
     branches: [main]
+    paths:
+      - 'docs-src/**'
+      - 'tools/docs/**'
+      - 'tools/obinstall/README.md'
+      - 'devices/**'
+      - 'win/**/driver.toml'
+      - 'drivers/**'
+      - '.github/workflows/docs.yml'
   pull_request:
   workflow_dispatch:
 

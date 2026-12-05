@@ -12,7 +12,7 @@ end links them.
 
 ## What the driver is
 
-`win/obhid` is a lower filter in the HID stack for the ACPI device
+`win/input/obhid` is a lower filter in the HID stack for the ACPI device
 `ACPI\OBHD0001`, below the inbox `mshidkmdf` function driver. It makes the
 built-in keyboard and trackpad appear to Windows as ordinary HID devices.
 The firmware's ACPI tables publish the device (see [Drivers](index.md#how-the-pieces-fit)).

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* SPDX-FileCopyrightText: 2026 Sasha Kot */
-/* The EL2 host of the AGX driver core (win/agxkmd/core): an agx_os over five callbacks, so the armed bring-up ladder the Windows
+/* The EL2 host of the AGX driver core (win/gpu/agxkmd/core): an agx_os over five callbacks, so the armed bring-up ladder the Windows
  * driver runs can run from the OpenBoot monitor before any guest (AGX_FWBOOT=1, `agxfw`; design
  *  Pure: no MMIO, no globals, no libc beyond memset; the hardware
  * glue is agx_fwboot_hw.c, the host tests supply their own callbacks (tests/agx_el2_host/test_fwboot.c).

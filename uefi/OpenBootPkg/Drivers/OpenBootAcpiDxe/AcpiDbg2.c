@@ -14,7 +14,7 @@
   0xE501 is assigned by OpenBoot in the private/experimental range. It is not
   a Microsoft-allocated subtype and must not be claimed as one; Windows
   kdcom-class dispatch for it is a separate, unresolved decision
-  (uefi/notes/serial-debug.md, win/kdcom-samsung/README.md). The dockchannel
+  (uefi/notes/serial-debug.md, win/debug/kdcom-samsung/README.md). The dockchannel
   console never produces DBG2 here: its register model is not characterized.
 
   GAS per the AppleSamsungSerial reference notes: AddressSpaceId SystemMemory

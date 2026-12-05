@@ -26,7 +26,7 @@ WHAT = {
     'rb_dpre_b_1080p': 'shading pass: the same 2048 triangles, depth Load / compare Equal / no write / store DontCare, 32-sample fragment shader, rgba8 1920x1080; the pre-pass runs first as a separate command buffer, not part of the timed or captured pass',
 }
 CONST_SOURCES = ('openboot/src/agx_rplfile.h (AGX_RPLF_MAX, AGX_EXP_MAX, AGX_EXP3_MAX, the AGXEXP03 layout), openboot/src/agx_fwboot.c (rnd_load, rnd_read_exp, rnd_bench), '
-                 'win/agxkmd/core/agx_render.h (AGX_RPL_MAXSEG, AGX_RPL_ARENA_WINS), win/agxkmd/core/agx_render.c (agx_rnd_replay: the stage buffer), openboot/Makefile (AGX_POOL_EXTRA_MB), '
+                 'win/gpu/agxkmd/core/agx_render.h (AGX_RPL_MAXSEG, AGX_RPL_ARENA_WINS), win/gpu/agxkmd/core/agx_render.c (agx_rnd_replay: the stage buffer), openboot/Makefile (AGX_POOL_EXTRA_MB), '
                  'and the a parallel work stream task-B / task-C hand-overs')
 
 

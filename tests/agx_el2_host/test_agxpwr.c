@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Sasha Kot
 /* Host tests of dbg_agxpwr (the AGX_PWRPROBE=1 monitor step, task A9-PWR) against a fake PMGR island and a fake GPU window: the write
  * order and the waits, a domain that does not come on stops the step, nothing is read from the GPU window while ps_gfx is not on,
- * the row table equals win/agxkmd/core/agx_probe.c agx_probe_reads[], and no write lands outside the three named PS words. */
+ * the row table equals win/gpu/agxkmd/core/agx_probe.c agx_probe_reads[], and no write lands outside the three named PS words. */
 #include "agx_test.h"
 #include "dbg/dbg_agxpwr.h"
 #include "agx_probe_table.h"

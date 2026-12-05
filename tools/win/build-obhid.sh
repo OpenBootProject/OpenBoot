@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
-# Build win/obhid on Linux: clang compiles, lld-link links obhid.sys against the NuGet WDK libs, osslsigncode signs it
+# Build win/input/obhid on Linux: clang compiles, lld-link links obhid.sys against the NuGet WDK libs, osslsigncode signs it
 # with a self-made code-signing certificate (testsigning). Usage: build-obhid.sh debug|release <outdir>.
 # Output: obhid.sys (signed), obhid.map, obhid.inf, obhid-test.cer; obhid.cat only when a catalog route exists.
 # debug defines OBHID_TEST_INPUT. OBHID_TOOLS=<dir> is the dpkg -x root that holds osslsigncode (usr/bin).
@@ -39,7 +39,7 @@ fi
 mkdir -p "$out"
 obj=$(mktemp -d)
 trap 'rm -rf "$obj"' EXIT
-cd "$top/win/obhid"
+cd "$top/win/input/obhid"
 
 objs=()
 for src in kmdf/*.c core/*.c; do

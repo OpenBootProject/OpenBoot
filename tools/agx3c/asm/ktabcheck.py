@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
-"""(c) The black box against bytes that ran on hardware: the 223 kernels of win/agxkmd/core/agx_ktab_data.h.
+"""(c) The black box against bytes that ran on hardware: the 223 kernels of win/gpu/agxkmd/core/agx_ktab_data.h.
 
 For every instruction of every kernel (instruction boundaries and ids from the interpreter's decoder, which is checked against the project's own record of the kernels):
   exemplar : the interpreter's exemplar operand text of the REAL bytes -> `opNNNNN tokens` -> black box -> bytes; equal to the real bytes or not

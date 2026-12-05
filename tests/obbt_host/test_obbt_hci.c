@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
-/* HCI framing, BthX buffer rules and the ACL router of win/obbt/core. */
+/* HCI framing, BthX buffer rules and the ACL router of win/network/obbt-n1/core. */
 #include <string.h>
 #include "dbg_test.h"
 #include "obbt_core.h"

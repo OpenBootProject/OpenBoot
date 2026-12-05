@@ -18,7 +18,7 @@ compatible that the generic accept list does not contain; the
 
 ## How the code reaches it
 
-`win/obusbc` replugs the port on device start (`D0Entry`) through its core:
+`win/usb/obusbc` replugs the port on device start (`D0Entry`) through its core:
 
 1. tear the port down, then
 2. run the USB2 PHY and pipe-handler sequence of the ATC block,

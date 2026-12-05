@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
-/* agx3_binding.h: the binding contract between the AGX3 shader back end (tools/agx3c/be) and the D3D12 UMD (a development stream, win/agxumd).
+/* agx3_binding.h: the binding contract between the AGX3 shader back end (tools/agx3c/be) and the D3D12 UMD (a development stream, win/gpu/agxumd).
  *
  * The UMD includes this header (add tools/agx3c/be to its include path, or copy it verbatim) and
  *   - fills a `struct agx3_pipeline_key` before it calls `agx3_compile_shader_key` (be/agx3_ir.h),

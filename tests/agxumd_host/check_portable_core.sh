@@ -4,7 +4,7 @@
 # The portable core must stay portable: no Windows/WDK headers, compiles pedantic C11, and the files shared with
 # the kernel driver (agx_submit_abi.[ch]) need no libc symbol at all.
 set -u
-cd "$(dirname "$0")/../../win/agxumd" || exit 2
+cd "$(dirname "$0")/../../win/gpu/agxumd" || exit 2
 fail=0
 portable="agx_submit_abi.h agx_user_block.h agx_user_seen.h agx_submit_abi.c agxumd_cmd.h agxumd_cmd.c agxumd_shader.h agxumd_shader.c agxumd_kmt.h agxumd_kmt_fake.h agxumd_kmt_fake.c agxumd_gen.h agxumd_gen.c agxumd_front.h agxumd_dxbc.h agxumd_front.c agxumd_cs.c agxumd_cs.h agxumd_cfront.c agxumd_cfront.h agxumd_cdisp.c agxumd_cdisp.h agxumd_d3d11.h agxumd_d3d11.c agxumd_d3d11dev.h agxumd_d3d11dev.c agxumd_video.h agxumd_video.c agxumd_avd_h264.h agxumd_avd_h264.c agxumd_avd_hevc.h agxumd_avd_hevc.c agxumd_vdec.h agxumd_vdec.c agxumd_vdec11.h agxumd_vdec11.c agxumd_dxva.h agxumd_avd_job.h agxumd_fmt.h agxumd_fmt.c agxumd_layout.h agxumd_layout.c agxumd_fmt_hw.h agxumd_fmt_hw.c agxumd_texdesc.h agxumd_texdesc.c agxumd_rtview.h agxumd_smpdesc.h agxumd_smpdesc.c agxumd_gg.h agxumd_gg.c agxumd_skip.h agxumd_skip.c agxumd_msaa.h agxumd_msaa.c agxumd_scene.h agxumd_scene.c agxumd_bind.h agxumd_bind.c agxumd_rtc.h agxumd_d11res.h agxumd_d11res.c agxumd_d11ctx.h agxumd_d11ctx.c agxumd_d11dxgi.c agxumd_d11dxgi.h agxumd_d11state.h agxumd_d11state.c agxumd_prerast.h agxumd_prerast.c"
 for f in $portable; do

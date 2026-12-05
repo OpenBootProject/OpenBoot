@@ -65,7 +65,7 @@ static void logcb(void *u, const char *line)
 }
 static void on_err(void *u, int e) { (void)u; (void)e; }
 
-#define M2DIR "../../win/agxumd/m2/"
+#define M2DIR "../../win/gpu/agxumd/m2/"
 static const char *ref_dir(void) { return getenv("AGX3C_REF_DIR") ? getenv("AGX3C_REF_DIR") : "./scratch/h-artifacts/m2/agxumd-m2c-001/ref"; }
 static const char *pack_path(void) { return getenv("AGXUMD_M2_PACK") ? getenv("AGXUMD_M2_PACK") : "./scratch/agxgen/s3/packs/s2_r6_both_own.pack"; }
 
@@ -1403,7 +1403,7 @@ TEST(root_srv_buffers_are_served_per_register_and_root_uavs_are_not)
 TEST(a_vertex_shader_that_pulls_from_a_root_srv_reads_it_at_pointer_slot_zero)
 {
     size_t nvs;
-    uint8_t *vsb = slurp("../../win/agxumd/tools/gb/dxil/vs_vtx.dxil", &nvs);
+    uint8_t *vsb = slurp("../../win/gpu/agxumd/tools/gb/dxil/vs_vtx.dxil", &nvs);
     agx_rtc_key kv;
     agx_rtc_ps_slot sl[4] = { { 1, 1, 0 }, { 2, 1, 1 }, { 3, 1, 2 }, { 4, 1, 3 } };
     char why[300];
@@ -1653,7 +1653,7 @@ TEST(draws_with_an_undrawable_pipeline_are_skipped_without_a_list_error)
  * program for the same shader (oracle on the M1: W = cf0, rcp, uv = f32interp #1 / #2), the load of params (vec4 5 of CBV b0 through U4/8) that sets the trip count */
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wcomment"
-#include "../../win/agxumd/tools/gb_shaders.h"
+#include "../../win/gpu/agxumd/tools/gb_shaders.h"
 #pragma GCC diagnostic pop
 #if AGXUMD_VENDOR_DATA /* captured or vendor-compiled bytes: not in the public tree */
 TEST(gpubench_alu_pixel_program_is_pinned)

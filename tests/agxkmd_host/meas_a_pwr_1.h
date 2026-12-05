@@ -4,7 +4,7 @@
  * read and wrote on the M5 Pro (T6050) in hardware run a-pwr-1, copied from its raw reply
  * (sha256 a9f1b3b74bbb5b89... identical to hw-run-a-pwr-1.md section 3, lines 52-97;
  * hw-queue.md section 'Answers 2026-11-12 (stream A, run a-pwr-1)'). Every value is one reading of one boot: PROVEN as a reading (the
- * probe-1.txt line is named), not a constant of the driver and not a promise for another boot. No file of win/agxkmd or openboot includes
+ * probe-1.txt line is named), not a constant of the driver and not a promise for another boot. No file of win/gpu/agxkmd or openboot includes
  * this header; tests/agxkmd_host/test_meas.c and tests/agx_el2_host/test_agxpwr_meas.c do.
  *
  * What the run did NOT print, and the fixtures therefore do not claim: the value of the read right after each PS write (only that its bits 7:4

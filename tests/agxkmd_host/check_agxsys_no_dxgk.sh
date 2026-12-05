@@ -4,7 +4,7 @@
 # agxsys (M2) is a plain WDM driver: its source and INF must not mention dxgkrnl / the display class in any form.
 set -euo pipefail
 here=$(cd "$(dirname "$0")/../.." && pwd)
-a=$here/win/agxkmd
+a=$here/win/gpu/agxkmd
 rc=0
 for f in "$a"/sys/agx_sys.c "$a"/sys/agxsys.inf; do
   [ -f "$f" ] || { echo "check_agxsys_no_dxgk: $f missing"; rc=1; continue; }

@@ -63,7 +63,7 @@ static int build_noatt_in(uint64_t gg, int viewport, const agx_pipe_in *in, agx_
     snprintf(path, sizeof path, "%s/packs/s4_g4_psuav_noatt.pack", d && *d ? d : BATCH_DEFAULT);
     packb = slurp(path, &pl);
     if (!packb)                                 /* CAPIMPL4: the pack is in the tree */
-        packb = slurp("../../win/agxumd/m2/packs/s4_g4_psuav_noatt.pack", &pl);
+        packb = slurp("../../win/gpu/agxumd/m2/packs/s4_g4_psuav_noatt.pack", &pl);
     if (!packb)
         return 99;
     memset(&fc, 0, sizeof fc);

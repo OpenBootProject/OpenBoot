@@ -43,7 +43,7 @@ openssl pkcs12 -export -inkey "$sign_dir/obhid-test.key" -in "$sign_dir/obhid-te
 openssl x509 -in "$sign_dir/obhid-test.pem" -outform der -out "$tmp/obhid-test.cer"
 
 ssh "$host" "mkdir $vm\\cert $vm\\in\\$mode 2>nul & rd /s /q $vm\\src 2>nul & mkdir $vm\\src" >/dev/null 2>&1 || true
-scp -q -r "$top/win/obhid/kmdf" "$top/win/obhid/core" "$top/win/obhid/obhid.inf" "$host:$vmu/src/"
+scp -q -r "$top/win/input/obhid/kmdf" "$top/win/input/obhid/core" "$top/win/input/obhid/obhid.inf" "$host:$vmu/src/"
 scp -q "$top"/tools/win/vm/obhid-build.cmd "$top"/tools/win/vm/obhid-pkg.cmd "$top"/tools/win/vm/obhid-sign.ps1 "$host:$vmu/"
 scp -q "$tmp/obhid-test.pfx" "$tmp/obhid-test.cer" "$host:$vmu/cert/"
 

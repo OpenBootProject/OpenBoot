@@ -6,7 +6,7 @@ Source: https://github.com/OpenBootProject/openboot
 # Later stanzas override earlier ones. Source files carry their own SPDX tags.
 
 # Own documents, data and build metadata without an in-file header.
-Files: *.md *.txt *.toml *.json *.tsv *.example *.rules *.plist *.gitkeep Makefile */Makefile .gitignore */.gitignore .gitmodules .clang-format .editorconfig win/kdcom-samsung/sources tools/vdm
+Files: *.md *.txt *.toml *.json *.tsv *.example *.rules *.plist *.gitkeep Makefile */Makefile .gitignore */.gitignore .gitmodules .clang-format .editorconfig win/debug/kdcom-samsung/sources tools/vdm
 Copyright: 2026 Sasha Kot
 License: GPL-2.0-or-later
 
@@ -109,7 +109,7 @@ License: OFL-1.1
 
 # Round 3: own shaders, scripts, fixtures and metadata without an in-file header (own work; the generated binaries are compiler
 # output of the own sources in the same tree or recordings of the own drivers).
-Files: *.hlsl *.fxh *.csh *.cmd *.ps1 *.asm *.def *.sha256 *.xml *.agx3s *.frag *.comp *.vert *.cl *.metal *.msl *.m *.mm *.list *.service *.timer *.build *.asl *.dxil *.dxbc *.cso *.spv *.nir *.blob *.ext *.hevc *.rle *.plane *.stencil *.log *.out *.gz *.ico tools/docs/templates/page.html .gitattributes tools/agxload/agxgen-load.patch tools/hw-run/hw-run tools/install/media-root/install tools/install/media-root/rollback tools/macos/obnvram win/agxkmd/sources tests/hwrun_host/fixtures/sideload-ref/tools/obpack.py
+Files: *.hlsl *.fxh *.csh *.cmd *.ps1 *.asm *.def *.sha256 *.xml *.agx3s *.frag *.comp *.vert *.cl *.metal *.msl *.m *.mm *.list *.service *.timer *.build *.asl *.dxil *.dxbc *.cso *.spv *.nir *.blob *.ext *.hevc *.rle *.plane *.stencil *.log *.out *.gz *.ico tools/docs/templates/page.html .gitattributes tools/agxload/agxgen-load.patch tools/hw-run/hw-run tools/install/media-root/install tools/install/media-root/rollback tools/macos/obnvram win/gpu/agxkmd/sources tests/hwrun_host/fixtures/sideload-ref/tools/obpack.py
 Copyright: 2026 Sasha Kot
 License: GPL-2.0-or-later
 
@@ -119,7 +119,7 @@ Copyright: Microsoft Corporation
 License: MIT
 Comment: the MIT notice is in the file head; see NOTICE.
 
-Files: tools/agx3c/native/NOTICE win/agxumd/NOTICE
+Files: tools/agx3c/native/NOTICE win/gpu/agxumd/NOTICE
 Copyright: 2015 Intel Corporation
  2019, 2025 Collabora Ltd.
  2021-2023 Alyssa Rosenzweig

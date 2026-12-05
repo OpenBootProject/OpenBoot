@@ -53,7 +53,7 @@ class Native(unittest.TestCase):
     def test_triangle_from_native_bytes(self):
         from tools.agx3c.interp import fp, textasm, ops  # noqa: F401
         from tools.agx3c.interp import vert as VI
-        code = self.compile('m2_vs', './scratch/agxumd-m2-wt/win/agxumd/m2/m2_vs.dxil', ['--vout', '1=0'])
+        code = self.compile('m2_vs', './scratch/agxumd-m2-wt/win/gpu/agxumd/m2/m2_vs.dxil', ['--vout', '1=0'])
         lines = lines_of(code)
         want = [[-0.4, -0.4, 0.5, 1.0], [0.4, -0.4, 0.5, 1.0], [0.0, 0.4, 0.5, 1.0]]
         for first in (0, 5):

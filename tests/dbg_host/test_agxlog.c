@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
 /* dbg_hwprobe.c: `hwprobe agxlog` (H2-INIT6 P-LOG), the read-only bounded reader of the KMD's guest-RAM log
- * mirror (win/agxkmd/core/agx_logbuf.h). The fixture is a memory-backed rd over a fake log page and a fake
+ * mirror (win/gpu/agxkmd/core/agx_logbuf.h). The fixture is a memory-backed rd over a fake log page and a fake
  * gfx-handoff page, plus a minimal /arm-io/sgx ADT blob in the raw layout adt_shim.c walks. Every test counts
  * the reads so a stop's "no later reads" is proven, not just the text. */
 #include "dbg_test.h"

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
-# Build, package and test-sign win/obusbc for ARM64 on the Windows build VM (ssh build-vm, EWDK in C:\tools\ewdk-env.cmd).
-# Copies the sources to C:\build\obusbc, runs vmbuild.cmd there and fetches obj\ to win/obusbc/out/ (gitignored) with SHA256SUMS.
+# Build, package and test-sign win/usb/obusbc for ARM64 on the Windows build VM (ssh build-vm, EWDK in C:\tools\ewdk-env.cmd).
+# Copies the sources to C:\build\obusbc, runs vmbuild.cmd there and fetches obj\ to win/usb/obusbc/out/ (gitignored) with SHA256SUMS.
 # The test certificate (obusbc-test.pfx) stays on the VM so the thumbprint is stable between builds.
 set -euo pipefail
 here=$(cd "$(dirname "$0")/../.." && pwd)
-src=$here/win/obusbc
+src=$here/win/usb/obusbc
 out=$src/out
 host=${OBUSBC_VM:-build-vm}
 dst='C:/build/obusbc'

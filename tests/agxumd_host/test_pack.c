@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
-/* The generated C pack headers (win/agxumd/gen) against the Python packing of the same field values (tools/pack_parity.py drives agxgen's gen modules read-only).
+/* The generated C pack headers (win/gpu/agxumd/gen) against the Python packing of the same field values (tools/pack_parity.py drives agxgen's gen modules read-only).
  * Also compiles agx3_rules_gen.h and uses its tables: the user block / attachment set / sampler of the rules are packed from the C macros here and from the
  * Python tables there.  SKIPs, visibly, when the agxgen worktree (AGXGEN_DIR, default ~/the generator tree) is absent. */
 #include <stdio.h>

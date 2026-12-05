@@ -60,7 +60,7 @@ static int before(const char *t, const char *a, const char *b)
     return pa && pb && pa < pb;
 }
 
-#define KMD "../../win/agxkmd/"
+#define KMD "../../win/gpu/agxkmd/"
 
 /* ---- F4: the TLB invalidate fails closed ---- */
 

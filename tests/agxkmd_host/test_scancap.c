@@ -8,7 +8,7 @@
 #include "agx_test.h"
 #include "agx_scancap.h"
 #include "agx_fbc.h"
-#include "../../win/agxumd/agx_submit_abi.h"
+#include "../../win/gpu/agxumd/agx_submit_abi.h"
 
 typedef uint32_t ULONG;
 typedef int32_t LONG;
@@ -19,7 +19,7 @@ typedef uint64_t ULONGLONG;
 #define METHOD_OUT_DIRECT 2
 #define FILE_READ_ACCESS 1
 #define FILE_WRITE_ACCESS 2
-#include "../../win/agxkmd/sys/agxsys_ioctl.h"
+#include "../../win/gpu/agxkmd/sys/agxsys_ioctl.h"
 
 _Static_assert(sizeof(struct agxsys_scanout_hdr) == 80, "the header is 80 bytes (scanout2png.py HDR)");
 _Static_assert(sizeof(struct agxsys_scanout_in) == 8, "input");

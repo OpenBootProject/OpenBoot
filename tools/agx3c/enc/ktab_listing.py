@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: 2026 Sasha Kot
-"""Helpers shared by the tests and the status script: the hardware kernel table (win/agxkmd/core/agx_ktab_data.h) as listings.
+"""Helpers shared by the tests and the status script: the hardware kernel table (win/gpu/agxkmd/core/agx_ktab_data.h) as listings.
 
 Two sources of operand text for the same bytes:
   * `interp`: the exemplar operands of the interpreter's learned decoder (generator text aligned with the bytes; may hold `?` for operands it could not fit);

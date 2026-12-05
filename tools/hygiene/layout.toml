@@ -5,7 +5,7 @@
 # accepts an addition.
 
 [win]
-entries = ["README.md", "agxkmd", "agxumd", "apps", "kdcom-samsung", "obans", "obbt", "obhid", "obusbc", "obwlan"]
+entries = ["README.md", "apps", "debug", "gpu", "input", "network", "storage", "usb"]
 
 [openboot_src]
 dirs = ["agxcore", "chickens", "dbg", "dcp", "dlmalloc", "hv", "libfdt", "math", "minilzlib", "soc", "tinf"]

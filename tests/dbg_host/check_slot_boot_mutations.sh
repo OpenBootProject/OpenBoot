@@ -12,7 +12,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 cd "$here" || exit 2
 root=$here/../..
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-cflags=(-DDBG_HOST -DOBLINK -std=gnu11 -O1 -w -I"$tmp/openboot/src" -I"$here/build" -I"$root/win/agxkmd/core" -I"$root/include" -I"$root/uefi/OpenBootPkg/Include" -I"$here")
+cflags=(-DDBG_HOST -DOBLINK -std=gnu11 -O1 -w -I"$tmp/openboot/src" -I"$here/build" -I"$root/win/gpu/agxkmd/core" -I"$root/include" -I"$root/uefi/OpenBootPkg/Include" -I"$here")
 csrcs=(apple_accept.c obslot_boot.c nvme_wlatch.c fdpkg.c lifeline_gpt.c nvme_derive.c obslot.c sha256.c nvme_med_guard.c nvme_gpt.c dbg/dbg_util.c)
 fix=("$here/fake_mem.c" "$here/gpt_fixture.c")
 n=0; bad=0

@@ -9,7 +9,7 @@
 # Usage: check_obans_inf.sh
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
-ob=$here/../../win/obans
+ob=$here/../../win/storage/obans
 inf=$ob/obans.inf
 glue=$ob/storport/obans_storport.c
 gate=$ob/storport/obans_gate.h

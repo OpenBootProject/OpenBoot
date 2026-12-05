@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
 // scenes_def.h - the scene table of d3d12scenes.exe (Scene, Draw, the blend families, build_scenes(), the compute scene tables), shared with the host scene gate
-// (win/agxumd/tools/umd_scenes.cpp: every scene through the UMD DDI, front end, compiler and generator before a package goes to hardware).  Include after <d3d12.h>,
+// (win/gpu/agxumd/tools/umd_scenes.cpp: every scene through the UMD DDI, front end, compiler and generator before a package goes to hardware).  Include after <d3d12.h>,
 // <vector>, <string.h>, <stdint.h>.
 #pragma once
 

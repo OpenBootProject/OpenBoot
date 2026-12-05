@@ -27,7 +27,7 @@
 #include "agxumd_rtc.h"
 #include "agx_render_replay.h"
 
-#define M2DIR "../../win/agxumd/m2/"
+#define M2DIR "../../win/gpu/agxumd/m2/"
 #define USC_BASE AGX_UMD_USC_EXEC_BASE
 
 static uint8_t *slurp(const char *path, size_t *len)

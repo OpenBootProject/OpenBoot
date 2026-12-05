@@ -151,6 +151,6 @@ mkpkg "$tmp/pkgcp" obhid obhid-test.cer
 printf 'CopyFiles=@mshidkmdf.sys\n' >> "$tmp/pkgcp/obhid.inf"
 if bash "$tool" "$tmp/pkgcp" "$tmp/outcp" 2>/dev/null; then echo "CopyFiles=@mshidkmdf.sys INF accepted"; exit 1; fi
 # the real INF passes the shared check
-[ -z "$(obhid_inf_problems "$root/win/obhid/obhid.inf")" ] || { echo "real obhid.inf fails the INF check"; exit 1; }
+[ -z "$(obhid_inf_problems "$root/win/input/obhid/obhid.inf")" ] || { echo "real obhid.inf fails the INF check"; exit 1; }
 if bash "$tool" "$tmp/pkg" /dev/null 2>/dev/null; then echo "block/char device accepted"; exit 1; fi
 echo "test_stick: PASS"

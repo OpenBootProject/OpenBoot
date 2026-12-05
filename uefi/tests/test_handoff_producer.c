@@ -1516,6 +1516,43 @@ int main(void)
         assert(OpenBootHandoffFindExtension(handoff, OPENBOOT_EXT_NVME) != NULL);
         layout = saved;
     }
+    /* wlan_record_v2_size_matches_validator (EDK2_HANDOFF_WLAN images): the EL2 sender and the FD's validator must agree on the record size and
+     * version. An FD built before the v2 record (72 bytes, version 1) refuses the whole handoff of an EL2 that sends 104 bytes (2026-12-05 G4b review F1):
+     * the numbers are written out here on purpose, so changing the record forces a deliberate edit of this test AND a rebuild of the FD. */
+    {
+        OPENBOOT_WLAN_EXTENSION *wlan;
+        static const UINT8 esp[16] = {0x22, 0xE8, 0xFB, 0xA7, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+        static const UINT8 pin[8] = {1, 2, 3, 4, 5, 6, 7, 8};
+        EDK2_HANDOFF_LAYOUT saved = layout;
+
+        assert(sizeof(OPENBOOT_WLAN_EXTENSION) == 104 && OPENBOOT_WLAN_VERSION == 2U);
+        layout_init(&layout, runtime, &pair);
+        layout.Flags = EDK2_HANDOFF_LAYOUT_EL2 | EDK2_HANDOFF_LAYOUT_WLAN;
+        layout.El2Flags = OPENBOOT_EL2_GUEST_CNTP_FIQ;
+        layout.WlanEcamBase = 0x1F002000000ULL;
+        layout.WlanBarBase = 0x1F002100000ULL;
+        layout.WlanBarSize = 0x100000ULL;
+        layout.WlanHvcFid = 0xC6000005U;
+        layout.WlanN1Size = 31139056U;
+        memcpy(layout.WlanN1Pin, pin, sizeof(pin));
+        memcpy(layout.WlanEspGuid, esp, sizeof(esp));
+        layout.WlanPinRequired = 1;
+        assert(edk2_handoff_build(adt, adt_size, &layout, handoff, 0x10000) == 0);
+        assert(OpenBootHandoffValidate(handoff) == EFI_SUCCESS);
+        wlan = (VOID *)OpenBootHandoffFindExtension(handoff, OPENBOOT_EXT_WLAN);
+        assert(wlan != NULL && wlan->Header.Size == 104 && wlan->Version == 2 && (wlan->Flags & OPENBOOT_WLAN_PIN_REQUIRED));
+        assert(wlan->N1Size == 31139056U && memcmp(wlan->N1Pin, pin, sizeof(pin)) == 0);
+        layout.WlanN1Size = 0; /* no pin: the record is still the 104-byte v2 one */
+        layout.WlanPinRequired = 0;
+        assert(edk2_handoff_build(adt, adt_size, &layout, handoff, 0x10000) == 0);
+        assert(OpenBootHandoffValidate(handoff) == EFI_SUCCESS);
+        wlan = (VOID *)OpenBootHandoffFindExtension(handoff, OPENBOOT_EXT_WLAN);
+        assert(wlan != NULL && wlan->Header.Size == 104 && wlan->Version == 2 && wlan->N1Size == 0);
+        layout.WlanN1Size = 31139056U; /* a pin without its ESP is refused by the sender */
+        memset(layout.WlanEspGuid, 0, sizeof(layout.WlanEspGuid));
+        assert(edk2_handoff_build(adt, adt_size, &layout, handoff, 0x10000) != 0);
+        layout = saved;
+    }
     /* bootpolicy: an EL2 layout with the BOOTPOLICY flag, the vANS window and target INTERNAL writes one type-17 record, the size of the extension, with the ESP GUID of the
      * layout (the chosen entry's); the validator accepts the handoff; without the flag there is no record */
     {

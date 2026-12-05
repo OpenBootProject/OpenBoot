@@ -1,0 +1,88 @@
+; SPDX-License-Identifier: GPL-2.0-or-later
+; SPDX-FileCopyrightText: 2026 Sasha Kot
+;; agxkmd.inf
+;;
+;; Display-class, RENDER-ONLY WDDM miniport for the Apple AGX G17X (M5 Pro), milestone M1. Built and catalogued by win/gpu/agxkmd/build-agxkmd-m1.cmd (EWDK ARM64) UNSIGNED, signed later through the CKS path
+;; stampinf stamps DriverVer (-d * -v 1.1.0.0), so the value below is a placeholder.
+;;
+;; Hardware id: ACPI\OBG0001, the node agxsys.inf binds too (OpenBoot's SSDT GPU node). The two packages are ALTERNATIVES: install one. Same FeatureScore (F9), so PnP ranks them by DriverDate, then DriverVer;
+;; agxkmd is stamped 1.1.0.0 against agxsys 1.0.x, which wins only while the dates are equal or agxkmd's is later. Do not rely on it: the install loop removes the other package explicitly (M1-PREP.md).
+;;
+;; No user-mode driver is registered: this package carries none of the user-mode registration values of a display INF (the UMD name, its Wow64 and OpenGL counterparts, the installed-display-drivers list). dxgkrnl then has nothing to load into dwm.exe or any other process
+;; for this adapter (the Microsoft Basic Display adapter keeps the screen), so a missing or broken UMD cannot break a process. agxumd.dll is NOT part of M1.
+;; No co-installers (no registration of one), no extension, no files other than agxkmd.sys.
+;;
+;; The control device of agxlog.exe is created by the driver itself (IoCreateDeviceSecure, SDDL SYSTEM + Administrators): no Security value is needed here.
+
+[Version]
+Signature   = "$Windows NT$"
+Class       = Display
+ClassGuid   = {4d36e968-e325-11ce-bfc1-08002be10318}
+Provider    = %Provider%
+DriverVer   = 11/23/2026,1.1.0.0   ;; placeholder: the build runs stampinf -d * -v 1.1.0.0 on the copy in obj\pkg
+CatalogFile = agxkmd.cat
+PnpLockdown = 1
+
+[DestinationDirs]
+agxkmd.Files = 13                  ; DIRID 13: run from the driver store (RW K14)
+
+[SourceDisksNames]
+1 = %DiskName%
+
+[SourceDisksFiles]
+agxkmd.sys = 1
+
+[Manufacturer]
+%Manufacturer% = agxkmd,NTarm64.10.0...16299   ;; DIRID 13 needs 10.0.16299 (infverif 1199)
+
+[agxkmd.NTarm64.10.0...16299]
+%DeviceName% = agxkmd_Install, ACPI\OBG0001       ;; OpenBoot GPU node (Ruling D-2), see header
+
+[agxkmd_Install]
+FeatureScore = F9          ;; the same as agxsys.inf; see the header
+CopyFiles    = agxkmd.Files
+
+[agxkmd_Install.Services]
+AddService = agxkmd,0x00000002,agxkmd_Service     ;; SPSVCINST_ASSOCSERVICE
+
+[agxkmd_Service]
+ServiceType   = 1          ;; SERVICE_KERNEL_DRIVER
+StartType     = 3          ;; SERVICE_DEMAND_START: PnP-started, never boot start
+ErrorControl  = 0
+ServiceBinary = %13%\agxkmd.sys
+AddReg        = agxkmd_Params
+
+;; The driver's parameters (wddm/agx_wddm_aux.h). Defaults only (0x10003 = REG_DWORD, do not overwrite an existing value); a run changes them with
+;; `reg add HKLM\SYSTEM\CurrentControlSet\Services\agxkmd\Parameters /v <name> /t REG_DWORD /d <n> /f` and a remove + scan (DdiVersion / CtlDevice: with the driver unloaded and loaded again).
+;; StartMode 1 = full start, 0 = stub start (GPU untouched), 2 = full start without jobs. DdiVersion 0xE003 = WDDM2_9 (default since 009: dxgmms2 28000 refuses CpuVisible allocations of a WDDM3_0 claim, M2-PREP 28), 0xF003 = WDDM3_0.
+[agxkmd_Params]
+HKR,Parameters,StartMode,0x00010003,1
+HKR,Parameters,DisplayMode,0x00010003,0   ;; DISPLAY.md: 0 = render-only (Basic Display keeps the panel); 1 = agxkmd drives the panel (POST framebuffer, copy flips). NOCLOBBER: set it with reg add -f, then remove-device + scan or reboot
+HKR,Parameters,DdiVersion,0x00010003,0xE003
+HKR,Parameters,HybridDiscrete,0x00010003,0
+HKR,Parameters,ComputeOnly,0x00010003,0
+HKR,Parameters,PagingSegmentId,0x00010003,0
+HKR,Parameters,SegmentCount,0x00010003,1
+HKR,Parameters,CtlDevice,0x00010003,1
+HKR,Parameters,MemModel,0x00010003,0
+HKR,Parameters,MemSegMiB,0x00010003,256
+HKR,Parameters,PtUpdateMode,0x00010003,2
+HKR,Parameters,PtePfn,0x00010003,1
+HKR,Parameters,QaiMode,0x00010003,1
+HKR,Parameters,CtxMode,0x00010003,0
+HKR,Parameters,CapsMode,0x00010003,0
+HKR,Parameters,TlbiMode,0x00010003,0
+HKR,Parameters,MaxRenderCtx,0x00010003,31   ;; CONTEXTS.md section 9: render slots (one per process, 31 = all); only 2 ran on hardware before, set 2 for the old limit
+HKR,Parameters,PoolOverflow,0x00010003,1   ;; CONTEXTS.md section 9: 1 = slot buffers from Windows RAM once the reserved pool is short; 0 = reserved pool only
+HKR,Parameters,RenderJob,0x00010003,0
+HKR,Parameters,RenderMs,0x00010003,10000
+HKR,Parameters,RenderBase,0x00000002,"\??\C:\agx\render\ub_tri0"
+
+[agxkmd.Files]
+agxkmd.sys
+
+[Strings]
+Provider     = "OpenBoot"
+Manufacturer = "OpenBoot"
+DeviceName   = "Apple AGX G17X (OpenBoot agxkmd, render-only)"
+DiskName     = "agxkmd installation media"

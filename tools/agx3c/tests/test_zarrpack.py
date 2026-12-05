@@ -10,7 +10,7 @@ import pytest
 
 from test_texops import compile_ps, BASE, pytestmark  # noqa: F401  (the same tools, the same SKIP)
 
-TSV = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'win', 'agxumd', 'gg_bits.tsv')
+TSV = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'win', 'gpu', 'agxumd', 'gg_bits.tsv')
 
 
 def bit(name):

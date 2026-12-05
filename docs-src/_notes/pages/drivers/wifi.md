@@ -12,7 +12,7 @@ links them.
 
 ## What the driver is
 
-`win/obwlan` is a WiFiCx client driver (KMDF with NetAdapterCx and WiFiCx)
+`win/network/obwlan-n1` is a WiFiCx client driver (KMDF with NetAdapterCx and WiFiCx)
 for the built-in wireless module's Wi-Fi function, bound by the PCI
 id of that function (given on the generation pages). The function is passed through to the guest as a PCI
 device with one message interrupt; the driver talks to the module's firmware

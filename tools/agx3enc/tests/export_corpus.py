@@ -4,7 +4,7 @@
 """Export the instruction corpora to flat TSVs for the C host tests (not committed: bulk data stays in ./scratch/agx3enc-corpus).
 
   capture.tsv   : group  source  id  hex  operands      -- every instruction of every captured (Apple-compiled) shader of the gpudb (insns table)
-  ktab.tsv      : group  source  id  hex  operands      -- the 223 hardware-run kernels of win/agxkmd/core/agx_ktab_data.h, per instruction
+  ktab.tsv      : group  source  id  hex  operands      -- the 223 hardware-run kernels of win/gpu/agxkmd/core/agx_ktab_data.h, per instruction
   compiler.tsv  : group  source  id  hex  text          -- what the compiler + black box emitted: per-instruction (text, bytes) of the black-box bytes.json files and
                                                            of the s1 / s2 shader products (rec.bin ranges). source = byte source (blackbox / template / capture-verbatim ...)
 Columns: group, source, id, hex, text (operand text; for capture.tsv the gpudb's own decoding).

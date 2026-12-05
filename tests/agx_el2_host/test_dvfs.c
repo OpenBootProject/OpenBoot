@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
-/* Host tests of win/agxkmd/core/agx_dvfs.h: the state clamp, the config caps of step bit 2048, the kick guard that refuses the
+/* Host tests of win/gpu/agxkmd/core/agx_dvfs.h: the state clamp, the config caps of step bit 2048, the kick guard that refuses the
  * hwq4-7c combination (quantum set, perf cap 0), the lowest cap, the init floor and the run-time cap of `agxfw dvfs 1 p`. */
 #include <stdint.h>
 #include <string.h>

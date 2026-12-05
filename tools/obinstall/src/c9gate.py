@@ -22,7 +22,8 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-sys.path.insert(0, os.path.join(HERE, "..", "..", "slot"))
+for _rel in (("..", "..", "slot"), ("..", "slot")):  # source tree / release tarball layout
+    sys.path.insert(0, os.path.join(HERE, *_rel))
 import devmap  # noqa: E402
 import gptread  # noqa: E402
 import partition  # noqa: E402

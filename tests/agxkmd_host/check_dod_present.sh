@@ -4,7 +4,7 @@
 # Static guard for AgxDodPresentDisplayOnly (T12-fix1): the source surface is only read through a locked system mapping, and
 # MoveRects are blits from the source, not in-place moves. Runs on the function body only. Fails on the pre-fix code.
 set -euo pipefail
-f=${1:-$(cd "$(dirname "$0")/../.." && pwd)/win/agxkmd/dod/agx_dod.c}
+f=${1:-$(cd "$(dirname "$0")/../.." && pwd)/win/gpu/agxkmd/dod/agx_dod.c}
 body=$(awk '/^static NTSTATUS AgxDodPresentDisplayOnly\(/{on=1} on{print} on&&/^}/{exit}' "$f")
 [ -n "$body" ] || { echo "check_dod_present: function not found"; exit 1; }
 bad=0

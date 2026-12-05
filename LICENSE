@@ -26,7 +26,7 @@ Exceptions, by SPDX tag in each file or by directory (the tag in each file gover
     directory default does not
   libfdt (incl. m1n1 src/adt.c, adt.h) ........ GPL-2.0-or-later OR BSD-2-Clause
   Mesa-derived GPU compiler and layout code
-    (tools/agx3c, win/agxumd/agxumd_layout.*) .. MIT (Rosenzweig, Valve, Intel, Collabora,
+    (tools/agx3c, win/gpu/agxumd/agxumd_layout.*) .. MIT (Rosenzweig, Valve, Intel, Collabora,
                                                  Microsoft), tag in each file
   tests/winetests/patches (a diff of one Wine
     test file) ................................. LGPL-2.1-or-later (the Wine project)

@@ -1,9 +1,9 @@
 # Host tests of the agxumd portable core. One binary per group, build/test_<group> from test_<group>.c,
 # the runner and SRC_<group>. `make -C tests/agxumd_host test`
-U := ../../win/agxumd
+U := ../../win/gpu/agxumd
 CC ?= cc
 SAN ?= -fsanitize=address,undefined -fno-sanitize-recover=undefined
-K := ../../win/agxkmd/core
+K := ../../win/gpu/agxkmd/core
 CFLAGS := -pthread -std=gnu11 -O1 -g -Wall -Wextra -Werror -Wno-unused-parameter -Wshadow $(SAN) -I$(U) -I$(U)/third_party/agx3c -I$(U)/gen -I$(K) -I.
 
 # every test_<group>.c is a group (a new round adds its file, nothing else to edit here); the two files below need the compiler library (rtc_lib / bridge_v2 targets)

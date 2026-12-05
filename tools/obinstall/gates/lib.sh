@@ -48,6 +48,8 @@ gate_finish() { # gate id
 }
 
 # gate_md5 <file>: md5 of a file (macOS `md5 -q`; the host fallback is md5sum). 1TR has md5 only, so md5 is the format of record.
+# gate_same <a> <b>: both files exist and have the same md5 (no cmp: the 1TR shell has none, and md5 is the format of record)
+gate_same() { [ -f "$1" ] && [ -f "$2" ] && [ -n "$(gate_md5 "$1")" ] && [ "$(gate_md5 "$1")" = "$(gate_md5 "$2")" ]; }
 gate_md5() { md5 -q "$1" 2>/dev/null || md5sum "$1" | cut -d' ' -f1; }
 
 # gate_gpt_dump <disk> <prefix>: read-only raw dump of the GPT blocks to <prefix>.info.plist, <prefix>.head and <prefix>.tail

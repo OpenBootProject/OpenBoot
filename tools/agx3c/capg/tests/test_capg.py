@@ -86,7 +86,7 @@ class Capg(unittest.TestCase):
         self.assertTrue({13588, 13534, 13570, 13552, 13525, 14433, 14434, 17758, 1021, 574} <= s, t)
 
     def test_texture_sample_variants(self):                        # E9: the sample bytes equal the vendor's (reference bytes not supplied in the public tree)
-        self.skipTest('vendor reference bytes not supplied (see win/agxkmd/README.md, held-back vendor data)')
+        self.skipTest('vendor reference bytes not supplied (see win/gpu/agxkmd/README.md, held-back vendor data)')
 
     def test_if_with_store_inside_loop(self):                      # E3: g_k_cfloop shape, if scopes inside a loop carry the immediate 1
         s, t = ids('hlsl_ifloop_cs.hlsl', 'cs_6_0')

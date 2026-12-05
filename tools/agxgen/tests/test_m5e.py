@@ -303,7 +303,7 @@ def test_monitor_c_code_gives_the_same_verdicts(tmp_path):
     """tools/agxgen/tests/m5e_harness.c: the monitor's own pure functions (agx_exp2_open, agx_fbc_layout / decode / to_rgba8, agx_rgba_open, agx_msk_open, agx_fbv_compare_mask) called in the
     order of agx_fbc_pixel_verdict, one pool for all names (as the monitor keeps s->fbc.buf)"""
     exe = str(tmp_path / 'h')
-    S, D = HW + '/openboot/src', HW + '/win/agxkmd/core'
+    S, D = HW + '/openboot/src', HW + '/win/gpu/agxkmd/core'
     r = subprocess.run([GCC, '-O1', '-I' + S, '-I' + D, '-o', exe, os.path.join(os.path.dirname(__file__), 'm5e_harness.c'), D + '/agx_fbc.c', D + '/agx_fbc_view.c', S + '/agx_rplfile.c'],
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stderr[-800:]
@@ -329,7 +329,7 @@ def test_monitor_c_code_gives_the_same_verdicts(tmp_path):
 
 def build_harness(tmp_path):
     exe = str(tmp_path / 'h')
-    S, D = HW + '/openboot/src', HW + '/win/agxkmd/core'
+    S, D = HW + '/openboot/src', HW + '/win/gpu/agxkmd/core'
     r = subprocess.run([GCC, '-O1', '-I' + S, '-I' + D, '-o', exe, os.path.join(os.path.dirname(__file__), 'm5e_harness.c'), D + '/agx_fbc.c', D + '/agx_fbc_view.c', S + '/agx_rplfile.c'],
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stderr[-800:]

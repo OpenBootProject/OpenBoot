@@ -125,6 +125,11 @@ has remount_called "^mount -u -w $SYS clean" "$LOGF"
 has pairing_from_json "pairing (bputil -j): properly_paired=true os_paired_to_current=false" "$T/out"
 [ ! -e "$SYS/.IAPhysicalMedia" ] && [ -e "$SYS/IAPhysicalMedia-disabled.plist" ] && ok iaphysicalmedia_renamed || bad iaphysicalmedia_renamed
 [ ! -e "$SYS/System/Library/CoreServices/SystemVersion-disabled.plist" ] && grep -q "<string>$STUBV</string>" "$SYS/System/Library/CoreServices/SystemVersion.plist" && ok systemversion_restored || bad systemversion_restored
+# step2=done in the in-container stub's state file (ob1tr refuses a rerun after it), and only when that kit dir exists
+[ ! -e "$SYS/OpenBoot/1tr" ] && ok no_1tr_dir_no_marker || bad no_1tr_dir_no_marker
+env_new; mkdir -p "$SYS/OpenBoot/1tr"; echo "fill=ok" > "$SYS/OpenBoot/1tr/state.txt"; run "" "" ""; chk done_marker_run 0 $?
+[ "$(tail -1 "$SYS/OpenBoot/1tr/state.txt")" = "step2=done" ] && ok step2_done_marker || bad step2_done_marker
+env_new; run "" "" ""
 # result_file_written
 for k in "vgid=$VG" "branch=plain" "kmutil_rc=0" "bputil_n=done" "status=ok" "object_md5=$(md5sum "$T/new" | cut -d' ' -f1)" "coih=.*0123456789ABCDEF"; do has "result:$k" "$k" "$(RES)"; done
 
