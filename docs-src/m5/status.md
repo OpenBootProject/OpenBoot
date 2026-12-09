@@ -57,16 +57,16 @@ Each row is a hardware block or function. A footnote number follows the status w
 | Feature | Mac17,8 (J716s) | T6051 on J716s (unverified) |
 |---|---|---|
 | [USB-C ports](drivers/usb-c.md) | experimental [15] | - |
-| [USB4 and Thunderbolt](drivers/usb-c.md) | not started | - |
+| [USB4 and Thunderbolt](drivers/usb-c.md) | experimental [16] | - |
 | [Wi-Fi](drivers/wifi.md) | experimental | - |
 | [Bluetooth](drivers/bluetooth.md) | experimental | - |
-| [GPU (Windows display driver and Direct3D)](drivers/gpu.md) | experimental [16] | - |
+| [GPU (Windows display driver and Direct3D)](drivers/gpu.md) | experimental [17] | - |
 
 ### Debug and tooling
 
 | Feature | Mac17,8 (J716s) | T6051 on J716s (unverified) |
 |---|---|---|
-| [OBLink debug link over plain USB](../oblink/overview.md) | works [17] | - |
+| [OBLink debug link over plain USB](../oblink/overview.md) | works [18] | - |
 
 ## Notes
 
@@ -84,6 +84,7 @@ Each row is a hardware block or function. A footnote number follows the status w
 12. [Hardware results, area "Built-in keyboard"](hardware-results.md#built-in-keyboard). Keyboard reports on raw EL2, and the keyboard types in Windows Setup.
 13. The only evidence is raw EL2 (touch reports and pointer events). There is no result for the trackpad in Windows: the Windows driver's default Collections value (0x1) switches on the keyboard only. The trackpad needs firmware taken from the machine's own macOS.
 14. Read-only by default. Single read-only runs are recorded in the hardware results, area "Internal storage"; the write path has no published result.
-15. The Windows driver has never been loaded on hardware.
-16. Direct3D 11 only. The largest and least finished driver stream; one conformance figure is in the hardware results, area "GPU".
-17. [Hardware results, area "Debug link (OBLink)"](hardware-results.md#debug-link-oblink). Host ping, info and reading the hold log work; the throughput target is not met.
+15. The obusbc driver has no published hardware result; USB devices work through passed-through xHCI nodes (basic, unstable).
+16. Opt-in EL2 service and Windows drivers in the tree, not in the default release image. Only display output over a tunnelled DisplayPort link through a dock was seen; USB4 data, PCIe tunnelling, hot-plug and power delivery are not verified.
+17. Direct3D 11 only. The largest and least finished driver stream; one conformance figure is in the hardware results, area "GPU".
+18. [Hardware results, area "Debug link (OBLink)"](hardware-results.md#debug-link-oblink). Host ping, info and reading the hold log work; the throughput target is not met.

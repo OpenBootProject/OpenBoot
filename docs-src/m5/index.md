@@ -18,7 +18,7 @@ This is the entry page of everything that is specific to the M5 Series. Generic 
 
 ## State in one line
 
-- Mac17,8 (J716s): 7 works, 11 experimental, 1 not started (19 features). Details on the [status page](status.md).
+- Mac17,8 (J716s): 7 works, 12 experimental (19 features). Details on the [status page](status.md).
 - T6051 on J716s (unverified): 19 nothing known (-) (19 features). Details on the [status page](status.md).
 
 ## Pages of this generation

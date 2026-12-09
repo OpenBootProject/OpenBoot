@@ -159,7 +159,7 @@ group = "io"
 name = "USB-C ports"
 page = "{gen}/drivers/usb-c.md"
 [feature.status]
-"t6050/j716s" = { state = "experimental", note = "The Windows driver has never been loaded on hardware." }
+"t6050/j716s" = { state = "experimental", note = "The obusbc driver has no published hardware result; USB devices work through passed-through xHCI nodes (basic, unstable)." }
 "t6051/j716s" = { state = "-" }
 
 [[feature]]
@@ -168,7 +168,7 @@ group = "io"
 name = "USB4 and Thunderbolt"
 page = "{gen}/drivers/usb-c.md"
 [feature.status]
-"t6050/j716s" = { state = "not started" }
+"t6050/j716s" = { state = "experimental", note = "Opt-in EL2 service and Windows drivers in the tree, not in the default release image. Only display output over a tunnelled DisplayPort link through a dock was seen; USB4 data, PCIe tunnelling, hot-plug and power delivery are not verified." }
 "t6051/j716s" = { state = "-" }
 
 [[feature]]

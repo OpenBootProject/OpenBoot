@@ -39,7 +39,7 @@ each generation, reached from [Supported hardware](../hardware/index.md).
 | [Display](display.md) | panel output | firmware framebuffer, `win/gpu/agxkmd/dod` |
 | [Secure Boot](secure-boot.md) | firmware trust set | `uefi/OpenBootPkg/Drivers/OpenBootSecureBootDxe` |
 
-USB4 and Thunderbolt: not working; no support is built, so there is no switch to turn on.
+USB4 and Thunderbolt: experimental. An opt-in EL2 service and the drivers `win/usb/obtb` and `win/usb/obatc` are in the tree, outside the default release image; the only hardware observation is display output through a dock. See [USB-C](usb-c.md).
 
 ## Per-device values
 

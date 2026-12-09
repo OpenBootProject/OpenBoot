@@ -43,8 +43,8 @@ Device Mac17,8 (J716s) (descriptor tier supported):
 
 | Feature | State | Evidence and notes |
 |---|---|---|
-| USB-C ports | experimental | The Windows driver has never been loaded on hardware. |
-| USB4 and Thunderbolt | not started | - |
+| USB-C ports | experimental | The obusbc driver has no published hardware result; USB devices work through passed-through xHCI nodes (basic, unstable). |
+| USB4 and Thunderbolt | experimental | Opt-in EL2 service and Windows drivers in the tree, not in the default release image. Only display output over a tunnelled DisplayPort link through a dock was seen; USB4 data, PCIe tunnelling, hot-plug and power delivery are not verified. |
 
 Device T6051 on J716s (unverified) (descriptor tier experimental):
 
@@ -68,8 +68,15 @@ behaviour in Windows.
 
 ## Not verified or unknown
 
-- No published hardware result for `obusbc`; it has never been loaded on
-  hardware.
+- No published hardware result for `obusbc`; no result records that it was
+  loaded on hardware.
 - Port stability, hot-plug, power management and IOMMU handling are not
   addressed.
-- USB4 and Thunderbolt: not working; no support is built.
+- USB4 and Thunderbolt: an EL2 Thunderbolt service (`TB_SVC_PWR=1`), the
+  firmware nodes `OBTB0001` and `OBAC0001` (`OPENBOOT_ACPI_TB=1`) and the
+  drivers `obtb` and `obatc` are in the tree; none is in the default release
+  image. The one observation is display output through a Thunderbolt 5 dock
+  (see [External displays](display-external.md)).
+- Not verified: USB4 data tunnels, PCIe tunnelling, Thunderbolt hot-plug,
+  power delivery, a monitor on a Type-C port without a dock, the second host
+  port, and whether `obtb` and `obatc` were loaded in the display run.

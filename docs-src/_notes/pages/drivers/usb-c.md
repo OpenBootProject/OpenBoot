@@ -1,17 +1,20 @@
 +++
 title = "USB-C driver"
-summary = "The Windows glue driver for the USB-C ports as the operating system sees it: binding, layering, build and host tests, and the state of USB4 and Thunderbolt."
+summary = "The Windows glue driver for the USB-C ports as the operating system sees it: binding, layering, build and host tests, and how the Thunderbolt and USB4 drivers relate to it."
 status = "draft"
 facts_source = "own-code"
 last_verified = "not verified"
 +++
 
-Maturity: **experimental, never loaded on hardware**. The hardware, the way
-the code reaches it and the results are on the page of each generation; the
-table at the end links them.
+Maturity: **experimental**. `obusbc` itself has no published hardware result.
+The hardware, the way the code reaches it and the results are on the page of
+each generation; the table at the end links them.
 
-USB4 and Thunderbolt: not working; no support is built, so there is no switch
-to turn on.
+USB4 and Thunderbolt: **experimental**. The tree carries a Thunderbolt
+service in the EL2 boot object and Windows driver skeletons for it (see
+[Thunderbolt and USB4](#thunderbolt-and-usb4) below). The only hardware
+observation is display output over a tunnelled DisplayPort link; USB4 data
+tunnels, PCIe tunnelling and the rest are not verified.
 
 ## What the driver is
 
@@ -21,8 +24,8 @@ implement USB. The intended design leaves the xHCI registers to Windows'
 own `USBXHCI` driver and has `obusbc` handle the platform-specific glue
 around them; nothing in this tree wires the two together yet.
 
-The firmware in this tree does not create the ACPI nodes it binds to, so it
-cannot attach as shipped. The core never writes the xHCI register range,
+The firmware in this tree does not create the ACPI nodes `obusbc` binds to, so
+it cannot attach as shipped. The core never writes the xHCI register range,
 never touches power management or the IOMMU, and bounds every wait. The
 Windows layer drops any register access outside the mapped windows and
 remembers that it happened. The core is covered by host tests only.
@@ -30,9 +33,42 @@ remembers that it happened. The core is covered by host tests only.
 The INF installs a demand-start service in the System class and requires
 KMDF 1.33.
 
+## Thunderbolt and USB4
+
+Thunderbolt and USB4 are not handled by `obusbc`. They have their own pieces,
+all opt-in and none in the default release image:
+
+- **EL2 Thunderbolt service.** `openboot/src/tbcore` and the per-SoC
+  register maps under `openboot/src/soc` hold the power and connection logic. The
+  service that the Windows drivers call is built with `TB_SVC_PWR=1`, which
+  the makefile refuses in a release image. It reports the Thunderbolt
+  hardware to the guest in a hand-off record of type 23. The monitor command
+  `tbsvc` reads its state (`docs/debug-channel.md`).
+- **Firmware tables.** A firmware built with `OPENBOOT_ACPI_TB=1` (which needs
+  `OPENBOOT_ACPI_MADT=1`) emits the ACPI nodes `OBTB0001` (host interface)
+  and `OBAC0001` (USB-C PHY of a Thunderbolt port), and only when the type-23
+  record is present. See [ACPI ids](acpi-ids.md).
+- **Windows drivers.** `win/usb/obtb` (host interface, with the connection
+  manager core), `win/usb/obatc` (PHY of a port) and `win/usb/obhpm` (Type-C
+  connector model; a skeleton that no firmware table emits yet). The packages
+  are built by `tools/win/build-tbdrivers.sh`.
+- **Display.** DisplayPort tunnelled through a Thunderbolt 5 dock reaches two
+  external displays on the supported machine; that stream is described on
+  [External displays](display-external.md) and is the only hardware
+  observation for this area.
+- **Host tests.** `tests/tb_host` covers the service, the connection manager
+  and the drivers' pure logic. A host test is not a hardware result.
+
+Not verified: USB4 or Thunderbolt data tunnels (storage, networking), PCIe
+tunnelling, Thunderbolt hot-plug, power delivery, a monitor connected
+straight to a Type-C port (designed in `docs/tb5-dp-alt-design.md`, not run on
+a monitor), and the second host port. No published result records which of
+`obtb`, `obatc` or `obusbc` were loaded in the display run.
+
 ## Build and host tests
 
-- **Host tests:** `make -C tests/obusbc_host test`.
+- **Host tests:** `make -C tests/obusbc_host test` for `obusbc`;
+  `tests/tb_host` (see its `run.sh`) for the Thunderbolt pieces.
 - **Windows package:** `tools/win/build-obusbc.sh`, following the
   [overview](index.md#build-sign-and-load). It was not re-run for this
   page; its default build host belongs to the original build machine.
