@@ -71,7 +71,7 @@ def test_rgba8_uint_load_is_one_word_and_four_extracts():
 
 
 # ---- part B (OITB-DECODE): the atomic with a used result beside buffer pairs, the late frame fed by the z varying, the compute dynamic local ----
-DEFAULT = 0x4e00072abdecdc      # the package-218 default (OITCHAIN not in it)
+DEFAULT = 0x8ef00072abdecdc      # the package-219 default (OITCHAIN not in it)
 FMTR = ['--typed-fmt', '19=42', '--typed-fmt', '20=42']
 
 

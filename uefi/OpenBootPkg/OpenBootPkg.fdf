@@ -91,6 +91,9 @@ READ_LOCK_STATUS   = TRUE
   INF MdeModulePkg/Universal/SecurityStubDxe/SecurityStubDxe.inf
   INF MdeModulePkg/Universal/Acpi/AcpiTableDxe/AcpiTableDxe.inf
   INF OpenBootPkg/Drivers/OpenBootAcpiDxe/OpenBootAcpiDxe.inf
+!if $(OPENBOOT_ACPI_TB) == TRUE
+  INF OpenBootPkg/Drivers/OpenBootTbAcpiDxe/OpenBootTbAcpiDxe.inf
+!endif
   INF MdeModulePkg/Universal/SmbiosDxe/SmbiosDxe.inf
   INF OpenBootPkg/Drivers/OpenBootSmbiosDxe/OpenBootSmbiosDxe.inf
   INF OpenBootPkg/Drivers/OpenBootRuntimeDxe/OpenBootRuntimeDxe.inf

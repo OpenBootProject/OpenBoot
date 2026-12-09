@@ -12,6 +12,7 @@
 #include "agx_os_wdm.h"
 #include "agx_crumb.h"
 #include "agx_wflip.h"
+#include "agx_wext.h"
 #include "../../agxumd/agx_submit_abi.h"
 
 #define AGX_WDISP_TAG 'dxgA'
@@ -822,6 +823,8 @@ void agx_wdisp_stop(AGX_WDISP *d, const char *via)
     BOOLEAN was = d->on || d->fb != NULL;
 
     d->on = FALSE; /* first: the DDIs answer render-only from here, nothing new is latched */
+    if (d->ext)
+        agx_wext_stop(d); /* W3 B4: the external displays first: SHOW home, UNMAP, threads */
     if (d->mode3 && InterlockedExchange(&d->guard_on, 0))
         (void)KeSetEvent(&d->guard_ev, IO_NO_INCREMENT, FALSE); /* DISPLAY.md 19: a waiting guard returns; ff_stop below puts the boot framebuffer on the panel anyway */
     if (d->thread != NULL || d->copy_thread != NULL) {
@@ -956,6 +959,8 @@ NTSTATUS agx_wdisp_start(AGX_WDISP *d, const DXGKRNL_INTERFACE *dxgk, agx_os *lo
     }
     InterlockedExchange64(&d->t_vsync_us, (LONG64)agx_wdisp_now_us());
     d->on = TRUE;
+    if (ff && cfg2b->ext)
+        d->ext = agx_wext_start(d, cfg2b->ext_copy, cfg2b->ext_hz_max); /* W3 B4: DisplayExt 1 */
     agx_log(log, "agxkmd: display: ON: POST %lux%lu pitch %lu fmt %lu pa 0x%llx mapped, %lu Hz simulated vsync (timer %lu ms), copies at most %u Hz (DisplayCopyHz %u), EDID %s, staging %s; "
                  "one source, one integrated child\n",
             (unsigned long)m.width, (unsigned long)m.height, (unsigned long)m.pitch, (unsigned long)m.fmt, (unsigned long long)m.pa, (unsigned long)d->tim.hz,
@@ -978,6 +983,8 @@ NTSTATUS agx_wdisp_query_child_relations(AGX_WDISP *d, PDXGK_CHILD_DESCRIPTOR c,
     c->ChildCapabilities.HpdAwareness = HpdAwarenessAlwaysConnected;
     c->AcpiUid = 0;
     c->ChildUid = AGX_WDISP_TARGET;
+    if (d->ext)
+        return agx_wext_query_child_relations(d, c, size); /* W3 B4: children 1..4 */
     return STATUS_SUCCESS;
 }
 
@@ -985,6 +992,8 @@ NTSTATUS agx_wdisp_query_child_status(AGX_WDISP *d, PDXGK_CHILD_STATUS s)
 {
     if (!d->on)
         return STATUS_NOT_IMPLEMENTED;
+    if (d->ext && s != NULL && s->ChildUid != AGX_WDISP_TARGET)
+        return agx_wext_query_child_status(d, s); /* W3 B4 */
     if (s == NULL || s->ChildUid != AGX_WDISP_TARGET)
         return STATUS_INVALID_PARAMETER;
     switch (s->Type) {
@@ -1006,6 +1015,8 @@ NTSTATUS agx_wdisp_query_device_descriptor(AGX_WDISP *d, ULONG child, PDXGK_DEVI
 
     if (!d->on)
         return STATUS_NOT_IMPLEMENTED;
+    if (d->ext && child != AGX_WDISP_TARGET)
+        return agx_wext_query_device_descriptor(d, child, desc); /* W3 B4 */
     if (desc == NULL || child != AGX_WDISP_TARGET)
         return STATUS_INVALID_PARAMETER;
     if (!d->edid_ok)
@@ -1470,6 +1481,8 @@ NTSTATUS agx_wdisp_is_supported_vidpn(AGX_WDISP *d, DXGKARG_ISSUPPORTEDVIDPN *a)
     }
     if (!d->on)
         return STATUS_SUCCESS;
+    if (d->ext)
+        return agx_wext_is_supported_vidpn(d, a); /* W3 B4: paths s -> s, s in 0..4 */
     st = agx_wdisp_vidpn(d, a->hDesiredVidPn, &vif);
     if (!NT_SUCCESS(st))
         return st;
@@ -1597,6 +1610,8 @@ NTSTATUS agx_wdisp_enum_cofunc(AGX_WDISP *d, const DXGKARG_ENUMVIDPNCOFUNCMODALI
 
     if (!d->on)
         return STATUS_GRAPHICS_INVALID_VIDPN;
+    if (d->ext)
+        return agx_wext_enum_cofunc(d, a); /* W3 B4 */
     st = agx_wdisp_vidpn(d, h, &vif);
     if (!NT_SUCCESS(st))
         return st;
@@ -1625,6 +1640,12 @@ NTSTATUS agx_wdisp_enum_cofunc(AGX_WDISP *d, const DXGKARG_ENUMVIDPNCOFUNCMODALI
 /* visibility: bookkeeping; the copy thread fills the buffer black when the source goes dark and copies the shown frame again when it comes back */
 NTSTATUS agx_wdisp_set_visibility(AGX_WDISP *d, const DXGKARG_SETVIDPNSOURCEVISIBILITY *a)
 {
+    if (d->ext && a->VidPnSourceId != AGX_WDISP_SOURCE) { /* W3 B4: sources 1..4; ID_ALL goes on to source 0 below */
+        NTSTATUS xst = agx_wext_set_visibility(d, a);
+
+        if (a->VidPnSourceId != D3DDDI_ID_ALL)
+            return xst;
+    }
     if (a->VidPnSourceId != AGX_WDISP_SOURCE && a->VidPnSourceId != D3DDDI_ID_ALL)
         return STATUS_GRAPHICS_INVALID_VIDEO_PRESENT_SOURCE;
     if (!d->on)
@@ -1653,6 +1674,8 @@ NTSTATUS agx_wdisp_commit_vidpn(AGX_WDISP *d, const DXGKARG_COMMITVIDPN *a)
 
     if (!d->on)
         return STATUS_GRAPHICS_INVALID_VIDPN;
+    if (d->ext)
+        return agx_wext_commit_vidpn(d, a); /* W3 B4 */
     if (a->AffectedVidPnSourceId != AGX_WDISP_SOURCE && a->AffectedVidPnSourceId != D3DDDI_ID_ALL)
         return STATUS_GRAPHICS_INVALID_VIDPN;
     st = agx_wdisp_vidpn(d, a->hFunctionalVidPn, &vif);
@@ -1689,6 +1712,8 @@ NTSTATUS agx_wdisp_commit_vidpn(AGX_WDISP *d, const DXGKARG_COMMITVIDPN *a)
 
 NTSTATUS agx_wdisp_update_path(AGX_WDISP *d, const DXGKARG_UPDATEACTIVEVIDPNPRESENTPATH *a)
 {
+    if (d->ext)
+        return agx_wext_update_path(d, a); /* W3 B4 */
     UNREFERENCED_PARAMETER(d);
     return agx_wdisp_path_ok(&a->VidPnPresentPathInfo) ? STATUS_SUCCESS : STATUS_NOT_SUPPORTED;
 }
@@ -1700,6 +1725,8 @@ NTSTATUS agx_wdisp_recommend_monitor_modes(AGX_WDISP *d, const DXGKARG_RECOMMEND
     D3DKMDT_MONITOR_SOURCE_MODE *m = NULL;
     NTSTATUS st;
 
+    if (d->ext && a->VideoPresentTargetId != AGX_WDISP_TARGET)
+        return agx_wext_recommend_monitor_modes(d, a); /* W3 B4 */
     if (!d->on || a->VideoPresentTargetId != AGX_WDISP_TARGET || mif == NULL)
         return STATUS_SUCCESS;
     st = mif->pfnCreateNewModeInfo(a->hMonitorSourceModeSet, &m);
@@ -1729,6 +1756,8 @@ NTSTATUS agx_wdisp_recommend_monitor_modes(AGX_WDISP *d, const DXGKARG_RECOMMEND
 NTSTATUS agx_wdisp_hw_capability(AGX_WDISP *d, DXGKARG_QUERYVIDPNHWCAPABILITY *a)
 {
     UNREFERENCED_PARAMETER(d);
+    if (d->ext && a->SourceId != AGX_WDISP_SOURCE)
+        return agx_wext_hw_capability(d, a); /* W3 B4 */
     if (a->SourceId != AGX_WDISP_SOURCE || a->TargetId != AGX_WDISP_TARGET)
         return STATUS_INVALID_PARAMETER;
     RtlZeroMemory(&a->VidPnHWCaps, sizeof(a->VidPnHWCaps)); /* no rotation, scaling, cloning or colour conversion */
@@ -1774,6 +1803,8 @@ static void agx_wdisp_latch(AGX_WDISP *d, HANDLE h, UINT seg, LONGLONG addr, UIN
 
 NTSTATUS agx_wdisp_set_source_address(AGX_WDISP *d, const DXGKARG_SETVIDPNSOURCEADDRESS *a)
 {
+    if (d->ext && a->VidPnSourceId != AGX_WDISP_SOURCE)
+        return agx_wext_set_source_address(d, a); /* W3 B4 */
     if (a->VidPnSourceId != AGX_WDISP_SOURCE)
         return STATUS_INVALID_PARAMETER;
     if (!d->on)
@@ -1793,6 +1824,8 @@ NTSTATUS agx_wdisp_set_source_address_mpo3(AGX_WDISP *d, DXGKARG_SETVIDPNSOURCEA
     const char *why = "";
     UINT n;
 
+    if (d->ext && a != NULL && a->VidPnSourceId != AGX_WDISP_SOURCE)
+        return agx_wext_set_source_address_mpo3(d, a); /* W3 B4 */
     if (a == NULL || a->VidPnSourceId != AGX_WDISP_SOURCE)
         return STATUS_INVALID_PARAMETER;
     if (!d->on)
@@ -1852,6 +1885,8 @@ NTSTATUS agx_wdisp_set_source_address_mpo3(AGX_WDISP *d, DXGKARG_SETVIDPNSOURCEA
 
 BOOLEAN agx_wdisp_scan_active(const AGX_WDISP *d)
 {
+    if (d->ext && agx_wext_scan_active(d))
+        return TRUE; /* W3 B4 */
     return d->mode3 && d->guard_on && (d->win.n != 0 || d->pend_valid) ? TRUE : FALSE;
 }
 
@@ -1878,6 +1913,8 @@ static BOOLEAN agx_wdisp_guard(AGX_WDISP *d, int kind, HANDLE h, UINT64 pa, UINT
         }
         KeReleaseSpinLock(&d->snap_lock, sirql);
     }
+    if (d->ext)
+        (void)agx_wext_guard(d, kind, h, pa, bytes, why, destroy); /* W3 B4: the external displays leave it first */
     if (!d->mode3 || !d->guard_on)
         return FALSE;
     InterlockedIncrement64(&d->n_guard);
@@ -1980,6 +2017,8 @@ NTSTATUS agx_wdisp_get_scanline(AGX_WDISP *d, DXGKARG_GETSCANLINE *a)
     uint32_t line = 0;
     _Bool vb = 0;
 
+    if (d->ext && a->VidPnTargetId != AGX_WDISP_TARGET)
+        return agx_wext_get_scanline(d, a); /* W3 B4 */
     if (!d->on || a->VidPnTargetId != AGX_WDISP_TARGET)
         return STATUS_INVALID_PARAMETER;
     agx_disp_scanline(agx_wdisp_now_us(), (uint64_t)d->t_vsync_us, &d->tim, &line, &vb);

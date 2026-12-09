@@ -30,6 +30,19 @@
 #include "tz_map.h"
 #endif
 #include "dbg/dbg_config.h"
+#ifdef TB_SVC_PWR
+#include "tbsvc/tbsvc_pwr_el2.h"
+#include "tbsvc/tbsvc_hpm_el2.h"
+#include "tbsvc/tbsvc_irq_el2.h"
+#include "tbsvc/tbsvc_dart_el2.h"
+#include "tbsvc/tbsvc_rc_el2.h"
+#endif
+#ifdef TB_DP_VIDEO
+#include "dcpx/dcpx.h"
+#endif
+#ifdef OB_DCPX
+#include "dcpx/dcpx_el2.h"
+#endif
 #include "cpuperf_hooks.h" /* every image: the NVME_MED S1-dead loop calls cpuperf_park_hook (an empty inline without CPUPERF_GUARD) */
 #if defined(SMC_INIT_PROBE)
 #include "cpuperf_boot.h"
@@ -127,8 +140,17 @@ _Static_assert(CPPC_HANDOFF_MAX_IDX_M == EL2_CPPC_MAX_IDX_M && CPPC_HANDOFF_MAX_
 #ifdef WLAN_BOOT
 #include "el2_guest_cfg.h"
 #include "wlan_boot.h"
-_Static_assert(WLAN_BOOT_MSI_SPI_BASE == OPENBOOT_WLAN_MSI_SPI_BASE && WLAN_BOOT_MSI_SPI_COUNT == OPENBOOT_WLAN_MSI_SPI_COUNT &&
+_Static_assert(WLAN_BOOT_MSI_SPI_BASE == OPENBOOT_WLAN_MSI_SPI_BASE &&
+#ifdef TB_SVC_PWR
+                   WLAN_BOOT_MSI_SPI_COUNT == OPENBOOT_MSI_FRAME_SPI_COUNT(1) &&
+#else
+                   WLAN_BOOT_MSI_SPI_COUNT == OPENBOOT_MSI_FRAME_SPI_COUNT(0) &&
+#endif
                    WLAN_BOOT_MSI_FRAME_IPA == WLAN_BOOT_ECAM_IPA + OPENBOOT_WLAN_ECAM_SIZE, "the MSI frame the firmware publishes is the one EL2 serves");
+#include "wlan_msi.h"
+/* the frame travels in the record (MsiSpiCount) and comes back in the firmware hand-over's x3 (wlan_boot_fw refuses a different one) */
+_Static_assert(WLAN_MSI_FRAME_TAG == OPENBOOT_WLAN_FW_FRAME_TAG && WLAN_BOOT_MSI_SPI_BASE + WLAN_BOOT_MSI_SPI_COUNT <= OPENBOOT_WLAN_MSI_SPI_END,
+               "the hand-over's frame report and the record's frame bound are the firmware's");
 #endif
 #ifdef DCP_ZC
 #include "dcp_zc.h"
@@ -684,6 +706,13 @@ int uefi_prepare(u64 fd_base, u64 fd_size, u64 entry, u64 fv_base, u64 fv_size, 
 {
     int rc;
 
+#ifdef TB_DP_VIDEO
+    /* launch latch (plan tb5-dp 2.6): dcpext0 keeps DMA into a heap pool and the framebuffer once `tb dpx attach` mapped them */
+    if (dcpx_attached()) {
+        printf("uefi: launch refused: dcpext session attached, reset first\n");
+        return -1;
+    }
+#endif
     if (g_preparing)
         return -1;
     g_preparing = true;
@@ -815,6 +844,13 @@ static int uefi_prepare_once(u64 fd_base, u64 fd_size, u64 entry, u64 fv_base, u
         rc = el2_guest_s2_pool_reserve(fd_base, g_win);
         if (rc)
             return rc;
+#ifdef OB_DCPX
+        /* The four dcpext attach pools (4 MiB each) are heap too: reserved here, before the window check and the heap snapshot below, and
+         * before the attach (R-D5). */
+        rc = dcpx_el2_reserve(fd_base, g_win);
+        if (rc)
+            return rc;
+#endif
 #ifdef OB_PROF
         /* the profiler's ring (el2_prof.h), heap below the window like the pool: reserved before the window check */
         rc = el2_prof_reserve(fd_base);
@@ -879,11 +915,12 @@ static int uefi_prepare_once(u64 fd_base, u64 fd_size, u64 entry, u64 fv_base, u
                 layout.WlanBarSize = WLAN_BOOT_WIN_SIZE;
                 layout.WlanDmaOffset = WLAN_BOOT_DMA_OFFSET;
                 layout.WlanHvcFid = EL2_HVC_FID_WLAN_FW;
+                layout.WlanMsiSpiCount = WLAN_BOOT_MSI_SPI_COUNT; /* the frame wlan_boot.c serves; the MADT publishes this count */
                 layout.WlanHasBdAddr = wlan_boot_bdaddr(layout.WlanBdAddr);
                 /* the N1 firmware file is named by the measured slot (installer plan 5.2), whether or not the window opens; EL2 checks the digest of the bytes it gets */
                 obslot_boot_hw_init();
                 {
-                    const struct obslot_view *sv = obslot_boot_get();
+                    const struct obslot_view *sv = obslot_boot_n1_view(); /* obslot_boot_get() unless OB_SIDELOAD_OWN_PIN (obslot_boot.h) */
 
                     if (sv && sv->version >= 2 && sv->n1_size) {
                         layout.WlanN1Size = sv->n1_size;
@@ -988,6 +1025,18 @@ static int uefi_prepare_once(u64 fd_base, u64 fd_size, u64 entry, u64 fv_base, u
         g_zc_pool_size = dcp_zc_state()->pool_size;
     }
 #endif
+#ifdef OB_DCPX
+    /* The dcpext sessions (dcpx_el2.h): per dcpext a read-only gate, then the attach with the pool reserved above. After the zero-copy swap and
+     * before the guest exists; once per boot (a re-prepare finds them attached). Only under OpenBoot's EL2. */
+    if (mode == UEFI_MODE_EL1)
+        dcpx_el2_attach_all();
+#ifdef OB_DCPX_LAB_GOP
+    /* W3 A5 (lab only): the zero-copy GOP is the home of display 1. Its stride is the one edk2_zc_swap gave the swap (width * 4). Only when the panel scans it
+     * (path zero-copy: g_zc_fb is set); else the lab path has no geometry and refuses nothing, it never runs. */
+    if (mode == UEFI_MODE_EL1 && g_zc_fb)
+        dcpx_el2_lab_gop_set(g_zc_fb, video->width, video->height, video->width * 4);
+#endif
+#endif
 
     /* Publish the iBoot framebuffer, or the BGRX buffer that replaces it (the shadow, or the DCP's), so SEC/DXE can
      * draw from the first line. */
@@ -1064,6 +1113,10 @@ static int uefi_prepare_once(u64 fd_base, u64 fd_size, u64 entry, u64 fv_base, u
         psci_set_cpu_on_supported(guest > 1);
     }
 
+#ifdef TB_SVC_PWR
+    /* the Thunderbolt INTID blocks (type 23): the TB SSDT is patched from it, tbsvc_irq_el2_init adds the forwarder rows of the same plan. Needs an FD that knows type 23. */
+    layout.Flags |= EDK2_HANDOFF_LAYOUT_TB;
+#endif
 #ifdef AGX_EXT
     /* The GPU device surface (S1-A): the AGX record rides the handoff, so the reservations are planned here, against everything
      * EL2 and UEFI own (the window first). A named overlap/misalignment refuses the launch rather than publishing a record whose
@@ -1562,15 +1615,60 @@ static int give_dbg_core(void)
     return 0;
 }
 
+#ifdef OB_DCPX
+/* The hide plan of this launch: forbidden to hide are the guest's window and everything EL2 runs from or keeps (el2_owned_ranges); the heap itself is
+ * not on that list, the pools and the DART table pages lie in it. */
+static int dcpx_launch_hide(u64 fd_base, bool verbose)
+{
+    struct usbpt_range own[OWNED_MAX];
+    const char *names[OWNED_MAX];
+    struct dcpx_range forbid[OWNED_MAX + 1];
+    u32 nf = 0;
+    int n = el2_owned_ranges_named(own, names, OWNED_MAX);
+
+    if (n < 0) {
+        printf("dcpx: hide refused: EL2 owned ranges do not fit\n");
+        return -1;
+    }
+    forbid[nf++] = (struct dcpx_range){fd_base, g_win};
+    for (int i = 0; i < n; i++)
+        if (strncmp(names[i], "the heap", 8))
+            forbid[nf++] = (struct dcpx_range){own[i].base, own[i].size};
+    return dcpx_el2_hide_prepare(forbid, nf, verbose);
+}
+#endif
+
 int uefi_launch(u64 fd_base, u64 fd_size, u64 entry, u64 fv_base, u64 fv_size, int mode_word)
 {
     int mode = mode_word & UEFI_MODE_MASK;
+#ifdef TB_DP_VIDEO
+    if (dcpx_attached()) { /* launch latch (plan tb5-dp 2.6), before the debug core is given away */
+        printf("uefi: launch refused: dcpext session attached, reset first\n");
+        return -1;
+    }
+#endif
     int prepared = give_dbg_core();
 
     if (prepared < 0)
         return prepared;
     memdvfs_boot(); /* MEMDVFS=1: the PMC voter enables and the CLPC floor, once, before any guest code (memdvfs.h) */
     prepared = uefi_prepare(fd_base, fd_size, entry, fv_base, fv_size, mode_word);
+#ifdef OB_DCPX
+    /* D1: in this image the latch is the hide. The plan (the pools, every table page of the latched sessions' DARTs, their register pages) is built now, so
+     * that a session that cannot be hidden refuses before anything is given away; it is built again right before the launch, after the last prepare. A session
+     * latched without a complete plan refuses (R-D4). */
+    if (prepared >= 0 && mode != UEFI_MODE_EL1 && dcpx_el2_latched_mask()) { /* no stage 2 on the legacy jump: nothing can be hidden */
+        printf("uefi: launch refused: dcpext session latched, the legacy jump has no stage 2 to hide it (mask 0x%x)\n", dcpx_el2_latched_mask());
+        return -1;
+    }
+    if (prepared >= 0 && mode == UEFI_MODE_EL1 && dcpx_launch_hide(fd_base, false) < 0) {
+        printf("uefi: launch refused: dcpext session latched, its hide plan is not complete (mask 0x%x)\n", dcpx_el2_latched_mask());
+        return -1;
+    }
+#endif
+#ifdef OB_DCPX
+    struct el2_guest_hide hide = {0};
+#endif
     struct el2_guest_zc zc = {0};
     EDK2_ZC_S2 s2;
     bool zc_s2;
@@ -1830,6 +1928,15 @@ int uefi_launch(u64 fd_base, u64 fd_size, u64 entry, u64 fv_base, u64 fv_size, i
         boot_window_once(&g_window_done, window_prepare_raw, NULL);
 #endif
 
+#ifdef OB_DCPX
+    /* The final plan (it prints in verbose mode and writes the plan state), built here: after this point the hand-over has started and nothing may print or
+     * refuse any more. The pools and the DART tables do not change after attach_all; the apply re-checks the latched mask (R-D4). */
+    if (mode == UEFI_MODE_EL1 && dcpx_launch_hide(fd_base, true) < 0) {
+        printf("uefi: launch refused: dcpext session latched, its hide plan is not complete (mask 0x%x)\n", dcpx_el2_latched_mask());
+        return -1;
+    }
+#endif
+
     /* Snapshot the log onto the SSD before the jump. */
     lifeline_disk_sync(0);
 #ifdef ANS_NATIVE
@@ -1843,6 +1950,13 @@ int uefi_launch(u64 fd_base, u64 fd_size, u64 entry, u64 fv_base, u64 fv_size, i
     uefi_ans_service();
 
     hpm_arm_leave_hold(); /* a port configuration the role fix changed for a forced re-attach goes back before the OS owns the port */
+#ifdef TB_SVC_PWR
+    tbsvc_irq_el2_init(g_handoff); /* the TB forwarder rows of the type-23 plan (masked until the guest enables their SPI) and the HPM event path */
+    tbsvc_hpm_el2_init(); /* TB_HPM_GET: pre-launch read of the data-status word of ports 2 and 3 (reads only) */
+    tbsvc_dart_el2_init(); /* TB_DART: binds dart-apciec1 / dart-apciec2 to usbpt's identity table; the guest may INSTALL only once the launch isolated the DART (P2c step 4) */
+    tbsvc_rc_el2_init(); /* TB_RC (the PCIe gate and the MSI side of apciec1 / apciec2) and the page-0 traps; after TB_DART's init, which supplies the bound SIDs */
+    tbsvc_pwr_el2_init(); /* TB_PWR tables after the last pre-launch PMGR change (el2_usbpt_install, usbpt_probe_run); prints, so before the stage below */
+#endif
 
     /* Before the MMU goes off: the mailbox is write-back memory. */
     dbg_main_set_stage(DBG_STAGE_IN_UEFI);
@@ -1859,11 +1973,19 @@ int uefi_launch(u64 fd_base, u64 fd_size, u64 entry, u64 fv_base, u64 fv_size, i
     dc_civac_range((void *)LIFELINE_REGION_BASE, LIFELINE_REGION_SIZE);
     asm volatile("dsb sy" ::: "memory");
 
+#ifdef OB_DCPX
+    if (mode == UEFI_MODE_EL1)
+        hide.plan = dcpx_el2_hide_get(); /* built above, before the hand-over; only the pointer is passed now */
+#endif
     g_launched = true;
     /* OpenBoot's EL2 stays resident: the MMU stays on, SEC starts at EL1 with its own off. */
     if (mode == UEFI_MODE_EL1)
         el2_guest_launch_uefi(entry, (u64)(uintptr_t)g_handoff, fd_base + UEFI_STACK_OFF + UEFI_STACK_SIZE,
-                              wb_base, wb_size, zc_s2 ? &zc : NULL);
+                              wb_base, wb_size, zc_s2 ? &zc : NULL
+#ifdef OB_DCPX
+                              , &hide
+#endif
+                              );
 
     /*
      * EDK II SEC expects to start with the MMU off (the standard raw

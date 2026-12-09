@@ -72,6 +72,8 @@ SRC_dflip := $(D)/agx_dflip.c $(D)/agx_fb.c
 SRC_dcur := $(D)/agx_dcur.c $(D)/agx_dflip.c $(D)/agx_fb.c
 # fflip (DISPLAY.md 12, 084): the full-path flip machine (DisplayMode 3) against a fake EL2 flip service and a fake dxgkrnl flip queue
 SRC_fflip := $(D)/agx_fflip.c $(D)/agx_dflip.c $(D)/agx_fb.c
+# xdisp (W3 B2): the external displays of the full display path (connect / mode filter / SET_MODE rules / EDID / slot plan / VidPN path), pure
+SRC_xdisp := $(D)/agx_xdisp.c $(D)/agx_dflip.c $(D)/agx_fb.c
 # dmiss (DISPLAY.md 17, 119): the DisplayMode 2 miss counters (empty ticks, count slips, coalesced frames by reason, the gone cadence) and the source row band
 SRC_dmiss := $(D)/agx_dmiss.c $(D)/agx_dflip.c $(D)/agx_fb.c
 SRC_perfdata := $(D)/agx_perfdata.c
@@ -97,6 +99,8 @@ all: $(addprefix build/test_,$(GROUPS))
 test: all
 	@set -e; for g in $(GROUPS); do build/test_$$g; done
 	@bash ./check_avd_start_path.sh
+	@bash ./check_dflip_abi.sh
+	@bash ./check_wext_gated.sh
 	@bash ./check_no_dcp.sh
 	@bash ./check_no_dcp_selftest.sh
 	@bash ./check_no_fw_payload.sh

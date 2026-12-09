@@ -25,6 +25,11 @@ int spmi_ext_write(spmi_dev_t *dev, u8 addr, u8 reg, const u8 *bfr, size_t len);
 int spmi_ext_read_long(spmi_dev_t *dev, u8 addr, u16 reg, u8 *bfr, size_t len);
 int spmi_ext_write_long(spmi_dev_t *dev, u8 addr, u16 reg, const u8 *bfr, size_t len);
 
+/* TB_SVC_PWR images only. Split transfer (spmi.c): begin writes the command, poll reports 1 while the reply is not in, 0 when it is (data read), a negative code on failure; no wait, no print.
+ * kind 0 = select (ZERO_WRITE reg), 1 = read len bytes at reg, 2 = write len bytes at reg, 3 = WAKEUP. The caller owns the controller from begin to the poll that ends it. */
+int spmi_async_begin(spmi_dev_t *dev, u8 addr, unsigned kind, u8 reg, const u8 *bfr, size_t len);
+int spmi_async_poll(spmi_dev_t *dev, u8 addr, unsigned kind, u8 reg, u8 *bfr, size_t len);
+
 int spmi_send_reset(spmi_dev_t *dev, u8 addr);
 int spmi_send_sleep(spmi_dev_t *dev, u8 addr);
 int spmi_send_shutdown(spmi_dev_t *dev, u8 addr);

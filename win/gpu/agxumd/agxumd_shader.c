@@ -144,7 +144,8 @@ int agx_shader_classify(const void *bytes, size_t len, agx_shader_info *info)
     if (len >= 24 && rd32(p + 8) == DXIL_PROGRAM_MAGIC && ((rd32(p) >> 4) & 0xF) >= 6) {
         uint32_t total = rd32(p + 4) * 4, off = rd32(p + 16), sz = rd32(p + 20);
 
-        if (total < 24 || total > len || (uint64_t)off + sz + 8 > total || memcmp(p + 8 + off, "BC\xC0\xDE", 4) != 0)
+        /* sz >= 4: the magic compared below is 4 bytes at the start of the bitcode part */
+        if (total < 24 || total > len || sz < 4 || (uint64_t)off + sz + 8 > total || memcmp(p + 8 + off, "BC\xC0\xDE", 4) != 0)
             return -1;
         info->kind = AGX_SHADER_DXIL_RAW;
         info->declared_size = total;

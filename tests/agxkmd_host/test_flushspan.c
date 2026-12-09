@@ -119,7 +119,7 @@ TEST(glue_wiring_text_guards)
     CHECK(p != NULL && strstr(p, "agx_flush_span(blk_va, blk_bytes, va, bytes, 1,") != NULL);
     CHECK(strstr(os, "KeFlushIoBuffers((PMDL)mdl, FALSE, TRUE)") > p); /* the whole-block flush stays below it, reached with the knob clear */
     CHECK(strstr(aux, "L\"FlushExact\"") != NULL);
-    CHECK(strstr(aux, "p->flush_exact = 0;") != NULL);
+    CHECK(strstr(aux, "p->flush_exact = 1;") != NULL);
     CHECK(strstr(w, "t.flush_exact = &a->os.flush_exact;") != NULL);
     CHECK(strstr(w, "a->os.flush_exact = (uint32_t)a->prm.flush_exact;") != NULL);
     CHECK(strstr(w, "case AGX_KNOB_FLUSH_EXACT: a->prm.flush_exact = io->value; break;") != NULL);

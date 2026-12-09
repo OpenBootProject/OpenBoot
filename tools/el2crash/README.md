@@ -6,6 +6,7 @@ Windows on the M5 never writes a crash dump (the hazard list 51), but after a bu
 | --- | --- | --- |
 | `fbmb.py` | M1 (copied to `/tmp/fbmb.py` by el2crash.py) | batch transport: ONE native-KIS ch-0 session, one monitor command per stdin line, reply then a `\x01END` line. 20 s timeout per command, a late reply is drained. About 2-6 ms per `rd64` (a 4 KB page in 0.7 s). Needs `/tmp/hwrun_m1.py` like fbm.py. One KIS reader at a time. |
 | `el2crash.py` | host | `regs`, `va2pa <va>`, `rdva <va> <n>`, `modules`, `sym <va>`, `ctx <p3>`, `stack <sp> [n]`, `crash [--out dir]`, `dram` |
+| `bsod-check.sh` | host | is the guest bugchecked? `el2crash.py bugcheck` (KiBugCheckData: code + 4 params, exit 2) plus the symbols of p4 and the frozen pc. Run it as soon as ssh to the guest stops answering. |
 | `validate.py` | host | read-only check on the live guest (see EL2CRASH.md) |
 
 ## What it does
@@ -21,6 +22,7 @@ Windows on the M5 never writes a crash dump (the hazard list 51), but after a bu
 python3 el2crash.py regs
 python3 el2crash.py va2pa 0xfffff801e767c7e8
 python3 el2crash.py modules
+python3 el2crash.py bugcheck        # BUGCHECK code p1..p4, exit 2; exit 0 when none is recorded
 python3 el2crash.py ctx 0xfffffc80632c4050
 python3 el2crash.py crash --out ./scratch/h-artifacts/m2/el2crash/repro1
 ```

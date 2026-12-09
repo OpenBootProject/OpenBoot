@@ -116,8 +116,8 @@
 // _CPC advertises Highest = Nominal = that state. Only in an image whose EL2 serves the window (el2_cppc.c); an FD built with
 // OPENBOOT_ACPI_CPPC publishes the _CPC objects, one built without ignores the flag.
 #define EDK2_HANDOFF_LAYOUT_CPPC  (1U << 10)
-// Layout->Flags bit 11 (WLAN_BOOT): the OPENBOOT_EXT_WLAN record is produced from WlanEcamBase, WlanBarBase, WlanBarSize, WlanDmaOffset, WlanHvcFid and
-// WlanBdAddr (when WlanHasBdAddr). Only honoured together with EDK2_HANDOFF_LAYOUT_EL2 and the HVC conduit; a window the validator would refuse is a
+// Layout->Flags bit 11 (WLAN_BOOT): the OPENBOOT_EXT_WLAN record is produced from WlanEcamBase, WlanBarBase, WlanBarSize, WlanDmaOffset, WlanHvcFid,
+// WlanMsiSpiCount and WlanBdAddr (when WlanHasBdAddr). Only honoured together with EDK2_HANDOFF_LAYOUT_EL2 and the HVC conduit; a window the validator would refuse is a
 // build failure.
 #define EDK2_HANDOFF_LAYOUT_WLAN  (1U << 11)
 // Layout->Flags bit 12 (a development stream): emit OPENBOOT_EXT_SECBOOT with Request = REQ_ON for this boot only. Set by
@@ -147,6 +147,10 @@
 // answered by EL2). An FD that knows type 30 publishes \_TZ thermal zones over it (OPENBOOT_ACPI_SMCTELEM) and GPU0 `_DSM` function 3; an older FD refuses the unknown
 // type, so the bit only rides SMC_TELEM images whose FD is built from the same tree. The window equals smc_telem.h SMCT_WIN_BASE / SMCT_WIN_SIZE (uefi_launch.c asserts it).
 #define EDK2_HANDOFF_LAYOUT_SMCTELEM  (1U << 18)
+// Layout->Flags bit 20 (TB_SVC_PWR images): the OPENBOOT_EXT_THUNDERBOLT record (type 23), the guest INTID block of each Thunderbolt port that EL2 forwards
+// (tbsvc/tbsvc_irq.h). Produced from the ADT alone by produce_tb, compiled only with EDK2_HANDOFF_TB (the Makefile's TB_SVC_PWR block); an FD that knows
+// type 23 patches and installs the TB SSDT from it, an older FD refuses the unknown type, so the bit only rides TB_SVC_PWR images with such an FD.
+#define EDK2_HANDOFF_LAYOUT_TB  (1U << 20)
 #define SMCT_HANDOFF_WIN_BASE  0x1F001300000ULL
 #define SMCT_HANDOFF_WIN_SIZE  0x1000ULL
 // The window and the Highest states of that record;// The window and the Highest states of that record; equal to cppc_model.h CPPC_WIN_BASE / CPPC_WIN_SIZE and el2_cppc.h EL2_CPPC_MAX_IDX_*
@@ -208,6 +212,7 @@ typedef struct {
     UINT32 WlanHvcFid;
     UINT32 WlanHasBdAddr;                 // 1: WlanBdAddr holds the ADT's address
     UINT8 WlanBdAddr[6];
+    UINT16 WlanMsiSpiCount;               // the SPI count of the MSI frame EL2 serves (the record's MsiSpiCount); 0 or OPENBOOT_WLAN_MSI_SPI_COUNT = the 32-SPI frame (fills the padding after WlanBdAddr: the layout's size and offsets stay)
     UINT32 WlanN1Size;                    // the slot's pinned N1 file length, 0 = none (OpenBootHandoff.h OPENBOOT_WLAN_VERSION 2)
     UINT8 WlanN1Pin[8];                   // sha256[0..7] of it
     UINT8 WlanEspGuid[16];                // the ESP that holds it (GPT order)
@@ -240,6 +245,10 @@ CONST OPENBOOT_RTC_EXTENSION *edk2_handoff_rtc(CONST VOID *Handoff);
 CONST OPENBOOT_AGX_EXTENSION *edk2_handoff_agx(CONST VOID *Handoff);
 CONST OPENBOOT_AGX_GUEST_EXTENSION *edk2_handoff_agx_guest(CONST VOID *Handoff);
 CONST OPENBOOT_SMCTELEM_EXTENSION *edk2_handoff_smctelem(CONST VOID *Handoff);
+// The type-23 record of a built handoff, else NULL (EL2 compares its own plan against it before it adds the forwarder rows).
+CONST OPENBOOT_TB_EXTENSION *edk2_handoff_tb(CONST VOID *Handoff);
+struct tbirq_plan;
+void edk2_handoff_tb_fill(CONST struct tbirq_plan *plan, OPENBOOT_TB_EXTENSION *record);
 
 // Where the GOP shadow sits: the 2 MiB-aligned top of the UEFI window, size
 // round_up(Width * 4 * Height, 4 KiB). 0 when Width or Height is 0, the shadow would take more

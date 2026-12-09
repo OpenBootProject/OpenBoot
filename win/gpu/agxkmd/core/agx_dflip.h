@@ -6,7 +6,7 @@
  *
  * The service in one line per op (x1 = op, x2.. = arguments; x0 = 0 or a negative code; results in x1..x6):
  *   0 PROBE  -> caps, slots, INTID, width | height << 32, boot-framebuffer stride, version | refresh Hz << 16
- *   1 MAP    slot, PA, bytes (16 KiB aligned guest RAM, at most 32 MiB) -> the slot's IOVA
+ *   1 MAP    slot, PA, bytes (16 KiB aligned guest RAM, at most 64 MiB) -> the slot's IOVA
  *   2 UNMAP  slot (refused while the slot is on screen or in the flip in flight)
  *   3 SHOW   slot or 0xff (the boot framebuffer), width | height << 16 | format << 32, stride, 0, 0 (v1: the whole panel, linear BGRA8) -> sequence number
  *   4 STATUS bits to clear -> submitted seq, finished seq, state | error << 8, finish time (us, EL2 clock), slot on screen, events before the clear
@@ -24,7 +24,7 @@
 #define AGX_DFLIP_SLOT_BOOT 0xffu /* the boot framebuffer (GOP), where the copy path draws */
 #define AGX_DFLIP_FMT_BGRA 2u    /* B, G, R, A in memory: D3DDDIFMT_A8R8G8B8 / X8R8G8B8 */
 #define AGX_DFLIP_PAGE 0x4000ull
-#define AGX_DFLIP_MAX_BYTES (2048ull * AGX_DFLIP_PAGE) /* one leaf table per slot and DART */
+#define AGX_DFLIP_MAX_BYTES (4096ull * AGX_DFLIP_PAGE) /* two leaf tables per slot and DART (64 MiB: 5120x2880) */
 
 enum {
     AGX_DFLIP_OP_PROBE = 0,
@@ -43,6 +43,7 @@ enum {
 #define AGX_DFLIP_E_BUSY (-4)
 #define AGX_DFLIP_E_NO_SESSION (-5)
 #define AGX_DFLIP_E_DART (-6)
+#define AGX_DFLIP_E_NO_PIPE (-7) /* W3 (display >= 1): no attached, unbound, live session; MODES before the lists were read */
 
 #define AGX_DFLIP_CAP_SHOW 0x1u
 #define AGX_DFLIP_CAP_VSYNC 0x2u
@@ -79,7 +80,7 @@ uint32_t agx_dflip_refresh(const struct agx_dflip_probe *p, uint32_t reg_hz);
 void agx_dflip_show_args(uint8_t slot, uint32_t w, uint32_t h, uint32_t stride, uint64_t a[5]);
 /* x2..x4 of MAP */
 void agx_dflip_map_args(uint8_t slot, uint64_t pa, uint64_t bytes, uint64_t a[5]);
-/* The mapped size of a w x h surface of this stride: stride x h rounded up to 16 KiB; 0 when the stride is not 64-aligned, is below w x 4 or the size is above 32 MiB. */
+/* The mapped size of a w x h surface of this stride: stride x h rounded up to 16 KiB; 0 when the stride is not 64-aligned, is below w x 4 or the size is above 64 MiB. */
 uint64_t agx_dflip_surface_bytes(uint32_t w, uint32_t h, uint32_t stride);
 /* align(w x 4, 64) */
 uint32_t agx_dflip_stride(uint32_t w);
@@ -277,5 +278,102 @@ void agx_dflip_drift_add(struct agx_dflip_drift *d, int64_t t_ns, uint32_t hz);
 int64_t agx_dflip_drift_ns_per_s(const struct agx_dflip_drift *d);
 /* counter ticks d at frequency f in ns, without overflow at any uptime (0 for f 0) */
 int64_t agx_dflip_ticks_ns(int64_t d, uint64_t f);
+
+/* ---- W3 (v2): displays 1..4 = the external displays (dcpext0..3) and the display events (WIN-DP-IMPL.md "W3 plan v2", ABI table) ------------------------------------------
+ * x1 = op | display << 16 (display 0 = the internal panel: every call above is byte-identical to v1). The numbers are fixed by openboot/src/dcpx/dcpx_svc_core.h and dcp_flip.h
+ * (tests/agxkmd_host/check_dflip_abi.sh compares them). On a display d >= 1: PROBE / MAP / UNMAP / SHOW / STATUS / GATE as for display 0 (SHOW 0xff = the home slot 7, MAP of slot 7
+ * takes the stride in x5), IRQ and TIMES answer INVALID, plus MODES and SET_MODE; DISPLAY_EV is display 0's. MAP and UNMAP may answer BUSY (a tick job at EL2): call again with the
+ * same arguments. */
+#define AGX_DFLIP_DISP_SHIFT 16
+#define AGX_DFLIP_DISP_EXT_FIRST 1u
+#define AGX_DFLIP_DISP_EXT_N 4u /* displays 1..4 */
+#define AGX_DFLIP_HOME_SLOT 7u  /* the guest's own surface of an external display: SHOW 0xff there is this slot */
+#define AGX_DFLIP_CAP_DISPLAYS 0x400u /* PROBE(0) x1: the display index in x1 is understood, ops 12..14 exist */
+#define AGX_DFLIP_OP_MODES 12u        /* d >= 1: x2 index -> x1 w | h << 32, x2 refresh 16.16 | valid << 32, x3 raw words 4 | 5 << 32, x4 count */
+#define AGX_DFLIP_OP_SET_MODE 13u     /* d >= 1: x2 w | h << 16 | hz << 32 -> x1 0 already set, 1 started */
+#define AGX_DFLIP_OP_EDID_CHUNK 15u   /* d >= 1, read only: x2 chunk index -> x1 1 | total << 16, x2..x6 = bytes [40 * i, +40) as five LE u64; x1 0 = no EDID kept (an EL2 without the lab switch answers INVALID) */
+#define AGX_DFLIP_EDID_CHUNK_BYTES 40u
+#define AGX_DFLIP_OP_DISPLAY_EV 14u   /* display 0: x2 bit 0 = arm the SPI 148 pulse -> x1 the changed mask (bit d), x2 armed; the mask is taken and cleared */
+
+/* PROBE(d >= 1) x1 */
+#define AGX_DFLIP_XP_ATTACHED 0x01u
+#define AGX_DFLIP_XP_LINKED 0x02u
+#define AGX_DFLIP_XP_MODESET 0x04u
+#define AGX_DFLIP_XP_DEAD 0x08u
+#define AGX_DFLIP_XP_BOUND 0x10u
+#define AGX_DFLIP_XP_FLIP 0x20u /* MAP / SHOW usable */
+#define AGX_DFLIP_XP_HOME 0x40u /* slot 7 is mapped */
+#define AGX_DFLIP_XP_STAGE_SHIFT 8 /* bits 8..11: the link stage */
+enum { /* PROBE(d) x2 bits 0..7: the session state (enum dcpx_svc state) */
+    AGX_DFLIP_XS_ABSENT = 0,
+    AGX_DFLIP_XS_ATTACHING,
+    AGX_DFLIP_XS_ATTACHED,
+    AGX_DFLIP_XS_LINKED,
+    AGX_DFLIP_XS_MODESET,
+    AGX_DFLIP_XS_DEAD,
+};
+enum { /* the link stage (enum dcpx_link_stage) */
+    AGX_DFLIP_LK_IDLE = 0,
+    AGX_DFLIP_LK_VALIDATE,
+    AGX_DFLIP_LK_CONNECT,
+    AGX_DFLIP_LK_REQUEST,
+    AGX_DFLIP_LK_LINKING,
+    AGX_DFLIP_LK_LINKED,
+    AGX_DFLIP_LK_RELEASING,
+    AGX_DFLIP_LK_FAILED,
+};
+enum { /* the mode machine's stage (enum dcpx_mm_stage) */
+    AGX_DFLIP_MM_IDLE = 0,
+    AGX_DFLIP_MM_HPD,
+    AGX_DFLIP_MM_TIMING,
+    AGX_DFLIP_MM_COLOR,
+    AGX_DFLIP_MM_POWER,
+    AGX_DFLIP_MM_MODE,
+    AGX_DFLIP_MM_SET,
+    AGX_DFLIP_MM_FAILED,
+};
+
+/* x1 of a call: op on display (0 = the internal panel) */
+uint32_t agx_dflip_x1(uint32_t op, uint32_t display);
+/* the op of an x1 and its display */
+uint32_t agx_dflip_x1_op(uint32_t x1);
+uint32_t agx_dflip_x1_display(uint32_t x1);
+
+struct agx_dflip_xprobe {
+    _Bool attached, linked, modeset, dead, bound, flip, home;
+    uint32_t link_stage;          /* x1 bits 8..11 */
+    uint32_t state, step, sess, pipes, hz; /* x2: state | step << 8 | sess << 16 | pipes << 24 | hz << 32 */
+    uint32_t w, h;                /* x3: the SET mode (0 before) */
+    uint32_t mm_stage, mm_why, mm_picked, n_timings, n_colors; /* x4: stage | why << 8 | (u8)rc << 16 | picked << 24 | n_timings << 32 | n_colors << 48 */
+    int32_t mm_rc;                /* the (u8) rc sign-extended */
+    uint32_t nslots, home_slot, mode_gen; /* x5 */
+};
+/* AGX_OK when x0 is 0 (every field filled), else AGX_EINVAL (*p zeroed; x0 NO_PIPE / INVALID / NOT_SUPPORTED are the caller's to name with agx_dflip_err_name). NULL args: AGX_EINVAL. */
+agx_status agx_dflip_xprobe_decode(int64_t x0, const uint64_t r[6], struct agx_dflip_xprobe *p);
+/* PROBE(0) x1 carries CAP_DISPLAYS: the service knows displays 1..4 */
+_Bool agx_dflip_probe_has_displays(const struct agx_dflip_probe *p);
+
+/* x2 of MODES */
+void agx_dflip_modes_args(uint32_t index, uint64_t a[5]);
+struct agx_dflip_mode_entry {
+    uint32_t w, h;
+    uint32_t hz_q16;      /* refresh, 16.16 */
+    _Bool valid;
+    uint32_t raw4, raw5;  /* the entry's words 4 and 5 (meaning UNKNOWN) */
+    uint32_t count;       /* entries in the list */
+};
+agx_status agx_dflip_modes_decode(int64_t x0, const uint64_t r[6], struct agx_dflip_mode_entry *e);
+/* x2 of SET_MODE: w | h << 16 | hz << 32 (hz an integer; the EL2 side refuses a 0 and the reserved bits) */
+void agx_dflip_set_mode_args(uint32_t w, uint32_t h, uint32_t hz, uint64_t a[5]);
+/* x1 of the answer: 0 = already set (nothing posted), 1 = started. AGX_EINVAL when x0 != 0 or x1 is neither. */
+agx_status agx_dflip_set_mode_decode(int64_t x0, const uint64_t r[6], _Bool *started);
+/* EDID_CHUNK: the arguments of chunk idx; the decode of one answer into buf (cap bytes) at its place. AGX_OK with *total = the EDID length the EL2 states; AGX_EINVAL when the
+ * answer is not OK, the length is 0 / above 1024 / not a multiple of 128, idx is past it, or the chunk does not fit buf. *total 0 with AGX_OK = "none" (x1 0). */
+void agx_dflip_edid_chunk_args(uint32_t idx, uint64_t a[5]);
+agx_status agx_dflip_edid_chunk_decode(int64_t x0, const uint64_t r[6], uint32_t idx, uint8_t *buf, uint32_t cap, uint32_t *total);
+/* x2 of DISPLAY_EV */
+void agx_dflip_ev_args(_Bool arm, uint64_t a[5]);
+/* the mask (bit d, d 1..4) and the armed flag; AGX_EINVAL when x0 != 0 */
+agx_status agx_dflip_ev_decode(int64_t x0, const uint64_t r[6], uint32_t *mask, _Bool *armed);
 
 #endif

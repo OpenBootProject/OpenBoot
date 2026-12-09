@@ -382,6 +382,7 @@ u64 el2_timer_run_mask(u32 lines);
 #define EL2_BOOT_FAIL_FID 0xC6000004U /* x1 = failure code (3: the firmware started nothing), x0 = 0 back; OPENBOOT_HVC_FID_BOOT_FAIL in OpenBootHandoff.h; spelled without HVC_FID so the ABI registry check does not see two defines of one id */
 #define EL2_HVC_FID_WLAN_FW 0xC6000005U /* WLAN_BOOT: x1 = guest address of the N1 firmware blob, x2 = its length; x0 = WLAN_BOOT_* back (wlan_boot.h); the firmware takes the id from the OPENBOOT_EXT_WLAN record; ABI-NUMBERS.md hvc row */
 #define EL2_HVC_FID_GPU_TLBI 0xC6000006U /* agxkmd: the GPU TLB invalidate of a user GPU context in the EL2&0 regime (el2_gpu_tlbi_decode); ABI-NUMBERS.md hvc row; win/gpu/agxkmd TLB.md */
+#define EL2_HVC_FID_DCP_FLIP 0xC6000007U /* display flip service (OB_DCP_FLIP / OB_DCPX images): x1 bits 0..15 op, bits 16..23 display index (v2); only the number is defined here; ABI-NUMBERS.md hvc row */
 
 /* EL2_HVC_OB_OBHID_TEST is returned only by a build without RELEASE (docs/obhid-debug.md section 6): a release EL2 classifies the FID as
  * UNKNOWN and answers NOT_SUPPORTED (-1), so obhid stops asking. The value exists in every build, so the enum never changes with it. */
@@ -395,6 +396,9 @@ enum el2_hvc_class {
     EL2_HVC_OB_BOOT_FAIL,
     EL2_HVC_OB_WLAN_FW, /* answered only by a WLAN_BOOT image (el2_guest.c); NOT_SUPPORTED otherwise */
     EL2_HVC_OB_GPU_TLBI,
+#ifdef OB_DCP_FLIP /* the class exists only in an OB_DCP_FLIP image: other images classify the FID as unknown and keep their code */
+    EL2_HVC_OB_DCP_FLIP,
+#endif
     EL2_HVC_UNKNOWN
 };
 

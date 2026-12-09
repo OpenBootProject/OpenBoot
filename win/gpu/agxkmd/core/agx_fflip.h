@@ -22,6 +22,7 @@
 
 #define AGX_FFLIP_SLOTS 8u           /* the flip service's slots; all of them serve primaries on this path */
 #define AGX_FFLIP_FENCE_MAX_US 100000u /* a flip whose fence has not come in this long is posted anyway (counted fence_late) */
+#define AGX_FFLIP_MAP_BUSY_MAX_US 2000000u /* W3: a MAP answered BUSY (EL2 writes the leaves in its tick) is asked again; this long without an end it counts as refused (a failure bound, not a delay) */
 #define AGX_FFLIP_BOOT_TRIES 20u     /* after the end of 2B: SHOW boot framebuffer retries while the panel is not confirmed there */
 
 struct agx_fflip_ops {
@@ -57,6 +58,7 @@ enum agx_fflip_route { AGX_FFLIP_ROUTE_NONE = 0, AGX_FFLIP_ROUTE_SLOT = 1, AGX_F
 
 struct agx_fflip {
     struct agx_fflip_ops ops;
+    uint32_t disp;           /* W3: 0 = the internal panel (v1), 1..4 = an external display: x1 = op | disp << 16 in every call */
     uint32_t w, h, hz, caps;
     _Bool live;              /* 2B is on for this start */
     _Bool el2_latch, gone;   /* EL2 gates the swap itself (CAP_LATCH: seq_done = displayed); with gone the DCP's queue decides */
@@ -93,6 +95,13 @@ struct agx_fflip {
     int64_t off_x0;
     uint32_t off_err;
     /* counters */
+    /* W3: a MAP answered BUSY (display >= 1: a tick job at EL2) is asked again with the same arguments; nothing else is sent meanwhile except STATUS */
+    _Bool map_wait;
+    uint8_t mw_slot;
+    uint64_t mw_pa, mw_bytes, mw_us;
+    uint64_t n_map_busy, n_map_timeout;
+    uint8_t hs_pending; /* show_home asked, not yet accepted by EL2 */
+    uint64_t hs_t0, n_hs_fail;
     uint64_t n_frames, n_flips, n_done, n_boot, n_copy, n_maps, n_unmaps, n_evict, n_map_refused, n_coalesced, n_busy, n_fence_wait, n_fence_late, n_status;
     /* DISPLAY.md 19 (132): the scan-out guard. The panel leaves every primary of ours (SHOW of the boot framebuffer) when dxgkrnl unsets the source (a NULL flip) or when the
      * memory a slot scans is moved, evicted, destroyed or given to another allocation. Slots over that memory are stale: never reused, unmapped once off the panel. */
@@ -112,6 +121,11 @@ struct agx_fflip {
  * gone (CAP_GONE) when gone_reg, else EL2's latch one period from the commit (CAP_LATCH), else the KMD waits one period after done. AGX_OK = 2B live; else *why and 2A only. */
 agx_status agx_fflip_init(struct agx_fflip *m, const struct agx_fflip_ops *ops, uint32_t w, uint32_t h, uint32_t reg_hz, _Bool gone_reg, _Bool fence_on, _Bool clean_each,
                           const char **why);
+/* W3: the same for external display disp (1..4; 0 = agx_fflip_init). PROBE(disp) must show LINKED, the mode SET to w x h, FLIP and HOME (the home surface MAPped as slot 7 before any
+ * SHOW): else AGX_EINVAL with *why. Slots 0..6 serve primaries; the boot route is the home slot (SHOW 0xff = EL2's home), where the copy thread draws. IRQ is not called (INVALID on a
+ * dcpext), GATE is the latch gate at the mode's refresh (no GONE on a dcpext). ops->call receives x1 already encoded (op | disp << 16); the glue puts it in x1 as it is. */
+agx_status agx_fflip_init_disp(struct agx_fflip *m, const struct agx_fflip_ops *ops, uint32_t disp, uint32_t w, uint32_t h, uint32_t reg_hz, _Bool gone_reg, _Bool fence_on,
+                               _Bool clean_each, const char **why);
 /* a newly latched flip (the newest wins: a pending one it replaces is counted coalesced). Returns its route. */
 enum agx_fflip_route agx_fflip_frame_in(struct agx_fflip *m, const struct agx_fflip_frame *f, uint64_t now_us);
 
@@ -133,6 +147,9 @@ void agx_fflip_run(struct agx_fflip *m, uint64_t now_us, uint64_t fence_done, st
 void agx_fflip_reported(struct agx_fflip *m, uint64_t now_us);
 /* Visibility off, release, stop, bugcheck: ask for the boot framebuffer now (a SHOW 0xff if nothing is in flight, else at the next run). Returns the x0 of a SHOW made. */
 int64_t agx_fflip_to_boot(struct agx_fflip *m, uint64_t now_us);
+/* An external display after its start: one SHOW of the home (boot) slot even though the start assumes the panel scans it. EL2 sets the mode but does not swap, so a display that never
+ * gets a primary through the slot route (DisplayExtCopy 1: every frame is copied into the home buffer) would otherwise never show it. The SHOW is retried at every tick while EL2 answers BUSY or NO_SESSION (its flip core opens at the tick after the home map) and given up after 5 s (n_hs_fail). Nothing when 2B is off. */
+int64_t agx_fflip_show_home(struct agx_fflip *m, uint64_t now_us);
 /* Stop: UNMAP every slot (the panel must be on the boot framebuffer: call agx_fflip_to_boot and wait first). Returns the slots that stay mapped (UNMAP refused): their memory
  * must not be freed. */
 uint32_t agx_fflip_unmap_all(struct agx_fflip *m);

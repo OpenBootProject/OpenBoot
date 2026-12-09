@@ -207,10 +207,39 @@ static void sync_dma(struct openboot_xhci *xhci, const void *address, size_t len
     cache_clean(address, length);
 }
 
+/* Reset hook wait. openboot_xhci_init() calls reset_dwc3() right after it writes USBCMD.HCRST. drd1 runs without crumbs, so its hook
+ * accessed the registers at once, and every read-modify-write left only its own bits: GCTL 0x00001000, GUSB2PHYCFG 0x00000040,
+ * GUSB3PIPECTL 0x00020000, while the writes to +0xcd38..+0xcd40 did not stay (+0xcd38 / +0xcd3c read 0). Its USB3 port, over the USB4
+ * tunnel, then never left Polling. drd2's hook runs after a crumb line (3 ms) and keeps the values; drd2's six words copied to drd1 brought
+ * the tunnel port to U0 at once (hardware run tb5-ud-2). So the hook first waits for the reset to end: HCRST and CNR clear and GCTL reading
+ * back the host role that the GCTL step wrote before the reset. The ceiling is that of the xHCI init's own waits (100 ms); past it the hook
+ * goes on as before. Hardware runs usbrhw-on / usbrhw-off (2026-12-06) confirmed it on drd1 and drd2. */
+static int hook_wait_reset(struct openboot_xhci *xhci, u32 *us)
+{
+    struct usb_host *h = xhci->context;
+    u64 start = get_ticks();
+
+    for (;;) {
+        u32 cmd = xhci->operational[0], sts = xhci->operational[1], gctl = read32(GLOBAL(h, DWC3_GCTL));
+        u64 t = ticks_to_usecs(get_ticks() - start);
+
+        if (!(cmd & 0x2) && !(sts & 0x800) && (gctl & 0x3000) == 0x1000) {
+            *us = (u32)t;
+            return 1;
+        }
+        if (t >= 100000) {
+            *us = (u32)t;
+            return 0;
+        }
+    }
+}
+
 static void reset_dwc3(struct openboot_xhci *xhci)
 {
     struct usb_host *h = xhci->context;
     CRUMB(h, "DWC3 reset hook: 0xcd38..0xcd40, GCTL, PHY config");
+    u32 gctl_first = read32(GLOBAL(h, DWC3_GCTL)), waited_us = 0;
+    int over = hook_wait_reset(xhci, &waited_us);
     rmw(GLOBAL(h, 0xcd38), 0xffff0000, 0x0f800000);
     rmw(GLOBAL(h, 0xcd38), 0x0000ffff, 0x00000f80);
     rmw(GLOBAL(h, 0xcd3c), 0xffff0000, 0x0fc00000);
@@ -233,6 +262,11 @@ static void reset_dwc3(struct openboot_xhci *xhci)
         rmw(PIPE(h) + 0x20, 0, 0x8000);
     }
     CRUMB(h, "DWC3 reset hook done, the xHCI init goes on (HCRST wait, rings, run)");
+    printf("usb-drd%u: reset hook: xHCI reset %s after %u us (GCTL read %08x before the wait); GCTL %08x GUSB2PHYCFG %08x "
+           "GUSB3PIPECTL %08x +cd38 %08x +cd3c %08x +cd40 %08x\n",
+           h->port->drd, over ? "over" : "NOT over at the ceiling", waited_us, gctl_first, read32(GLOBAL(h, DWC3_GCTL)),
+           read32(GLOBAL(h, DWC3_GUSB2PHYCFG(0))), read32(GLOBAL(h, DWC3_GUSB3PIPECTL(0))), read32(GLOBAL(h, 0xcd38)),
+           read32(GLOBAL(h, 0xcd3c)), read32(GLOBAL(h, 0xcd40)));
 }
 
 static void host_tunables(struct usb_host *h)

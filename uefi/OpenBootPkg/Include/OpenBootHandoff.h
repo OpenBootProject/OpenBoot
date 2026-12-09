@@ -194,6 +194,7 @@ STATIC_ASSERT (sizeof (OPENBOOT_UEFI_HANDOFF) == OPENBOOT_HANDOFF_HEADER_SIZE, "
 #define OPENBOOT_EXT_SECBOOT   28U
 #define OPENBOOT_EXT_SMCTELEM  30U  // a development stream (SMC_TELEM images only): the EL2-served SMC telemetry window, see OPENBOOT_SMCTELEM_EXTENSION
 #define OPENBOOT_EXT_AGX_GUEST 29U  // task H (AGX_GUEST images only): what the guest's GPU0 node adds to the type-18 record, see OPENBOOT_AGX_GUEST_EXTENSION
+#define OPENBOOT_EXT_THUNDERBOLT 23U  // TB_SVC_PWR images: the guest INTIDs EL2 forwards per Thunderbolt port, see OPENBOOT_TB_EXTENSION
 
 #define OPENBOOT_ANS_ENDPOINT_UNKNOWN  0xFFFFFFFFU
 
@@ -503,6 +504,19 @@ STATIC_ASSERT (sizeof (OPENBOOT_VXHCI_EXTENSION) == 40, "OpenBoot vxhci extensio
 #define OPENBOOT_WLAN_HAS_MSI_FRAME BIT1
 #define OPENBOOT_WLAN_MSI_SPI_BASE  160U
 #define OPENBOOT_WLAN_MSI_SPI_COUNT 32U
+// With the Thunderbolt stack (TB_SVC_PWR EL2) the one frame also carries the TB roots' devices: a device's MSI data is its SPI and indexes the root's
+// 256-entry table, so the frame ends at SPI 255 (160 + 96); each TB root maps all of it onto a block of its own AIC lines (tbrc_msi_plan).
+#define OPENBOOT_TB_MSI_SPI_COUNT   96U
+// the SPI count of the frame EL2 serves: one function for every consumer of the frame (EL2's static assert in uefi_launch.c)
+#define OPENBOOT_MSI_FRAME_SPI_COUNT(Tb)  ((Tb) ? OPENBOOT_TB_MSI_SPI_COUNT : OPENBOOT_WLAN_MSI_SPI_COUNT)
+// MsiSpiCount: the SPI count of the frame EL2 serves, 0 = OPENBOOT_WLAN_MSI_SPI_COUNT (an EL2 that predates the field writes 0 there). The MADT frame
+// publishes this count, not a firmware build switch, so the two cannot differ. Base + count stays at or below OPENBOOT_WLAN_MSI_SPI_END (a TB root's MSI
+// table has 256 entries indexed by the SPI); a count above that is refused (no frame).
+#define OPENBOOT_WLAN_MSI_SPI_END   256U
+// The firmware hand-over hypercall's x3 reports the frame the MADT published: OPENBOOT_WLAN_FW_FRAME_TAG | SPI base << 16 | SPI count (count 0: no
+// frame was published). EL2 refuses the hand-over when it differs from the frame it serves (Wi-Fi/Bluetooth stay off, with a console line), and takes
+// a hand-over without the tag (older firmware) unchecked.
+#define OPENBOOT_WLAN_FW_FRAME_TAG  0x4D53494600000000ULL   // 'MSIF' in bits 63..32
 
 typedef struct {
   OPENBOOT_EXTENSION_HEADER  Header;
@@ -517,7 +531,7 @@ typedef struct {
   UINT8                      BdAddr[6];
   UINT8                      Reserved[2];
   UINT32                     N1Size;     // the pinned firmware file's length, 0 = none
-  UINT32                     Reserved2;  // 0
+  UINT32                     MsiSpiCount; // the MSI frame's SPI count EL2 serves, 0 = OPENBOOT_WLAN_MSI_SPI_COUNT (was Reserved2, always 0)
   UINT8                      N1Pin[8];   // sha256[0..7] of that file
   EFI_GUID                   EspGuid;    // the ESP that holds it; all zero when N1Size is 0
 } OPENBOOT_WLAN_EXTENSION;
@@ -723,11 +737,14 @@ STATIC_ASSERT (OFFSET_OF (OPENBOOT_AGX_EXTENSION, Region) == 56, "OpenBoot agx e
 // record only rides AGX_GUEST images whose FD knows type 29.
 //   Gfx1SharedRo: /arm-io/sgx `gfx1-data-shared-ro-base/size` (0x10002670000 + 0x8000 on the M5 Pro ADT; inside region-id-25), 16 KiB aligned.
 //   Fw1Intid: the vGIC INTIDs of the gfx1-asc lines AIC 2801..2804 (144..147), level, roles UNKNOWN.
+//   FlipIntid: with OPENBOOT_AGX_GUEST_F_DCP_FLIP (OB_DCP_FLIP images, display stage 2B, DISPLAY.md 7): the vGIC SPI EL2 pulses at the end of a
+//   flip (148, edge, no AIC line behind it); GPU0's `_CRS` gets it as one Edge Interrupt descriptor AFTER every other one. 0 without the flag.
 #define OPENBOOT_AGX_GUEST_VERSION   1U
 #define OPENBOOT_AGX_GUEST_F_GFX1_RO BIT0
 #define OPENBOOT_AGX_GUEST_F_FW1_IRQ BIT1
+#define OPENBOOT_AGX_GUEST_F_DCP_FLIP BIT2
 #define OPENBOOT_AGX_GUEST_FW1_MAX   4U
-#define OPENBOOT_AGX_GUEST_FLAGS_KNOWN (OPENBOOT_AGX_GUEST_F_GFX1_RO | OPENBOOT_AGX_GUEST_F_FW1_IRQ)
+#define OPENBOOT_AGX_GUEST_FLAGS_KNOWN (OPENBOOT_AGX_GUEST_F_GFX1_RO | OPENBOOT_AGX_GUEST_F_FW1_IRQ | OPENBOOT_AGX_GUEST_F_DCP_FLIP)
 
 typedef struct {
   OPENBOOT_EXTENSION_HEADER  Header;           // Type OPENBOOT_EXT_AGX_GUEST, Size = sizeof
@@ -737,7 +754,7 @@ typedef struct {
   UINT64                     Gfx1SharedRoSize;
   UINT32                     Fw1IntidCount;    // 0, or OPENBOOT_AGX_GUEST_FW1_MAX with OPENBOOT_AGX_GUEST_F_FW1_IRQ
   UINT32                     Fw1Intid[OPENBOOT_AGX_GUEST_FW1_MAX];
-  UINT32                     Reserved;
+  UINT32                     FlipIntid;        // 148 with OPENBOOT_AGX_GUEST_F_DCP_FLIP, else 0 (was Reserved, always 0)
 } OPENBOOT_AGX_GUEST_EXTENSION;
 
 STATIC_ASSERT (sizeof (OPENBOOT_AGX_GUEST_EXTENSION) == 64, "OpenBoot agx guest extension ABI size");
@@ -762,6 +779,45 @@ typedef struct {
 
 STATIC_ASSERT (sizeof (OPENBOOT_SMCTELEM_EXTENSION) == 40, "OpenBoot smctelem extension ABI size");
 STATIC_ASSERT (OFFSET_OF (OPENBOOT_SMCTELEM_EXTENSION, Base) == 24, "OpenBoot smctelem extension ABI offset");
+
+// OPENBOOT_EXT_THUNDERBOLT (type 23, TB_SVC_PWR images): per Thunderbolt port, the guest INTID block EL2 forwards the port's AIC lines into
+// (openboot/src/tbsvc/tbsvc_irq.h: IntidBase + 0..24 acio, + 25..28 acio-cpu, + 29 dart-acio, HpmIntid = IntidBase + 30 the EL2-raised HPM event line).
+// Port[i] is port i + 1; port 1 (the debug link) is PRESENT and never ENABLED (IntidBase 0). OpenBootTbAcpiDxe patches the TbAcpi.asl sentinels from it
+// and installs the TB SSDT only with a valid record (no record, no table). EL2 builds its rows from the same plan and refuses them when they differ.
+#define OPENBOOT_TB_VERSION     1U
+#define OPENBOOT_TB_PORTS       3U
+#define OPENBOOT_TB_P_PRESENT   BIT0  // the ADT has the acio node
+#define OPENBOOT_TB_P_ENABLED   BIT1  // policy: the guest may drive the port (port 1: never)
+#define OPENBOOT_TB_P_NHI_FWD   BIT2  // EL2 forwards the 30 lines at IntidBase + 0..29
+#define OPENBOOT_TB_P_HPM_EV    BIT3  // EL2 can raise HpmIntid for live HPM events (TB_HPM_ACK ENABLE may still refuse at run time)
+#define OPENBOOT_TB_P_PCIE      BIT4  // EL2 serves TB_RC / TB_DART / page 0 for the port's root complex
+#define OPENBOOT_TB_P_DP_EV     BIT5  // EL2 can raise DpIntid for forwarded DP port calls (OB_DCPX; never port 1)
+
+typedef struct {
+  UINT8     Port;          // 1..3
+  UINT8     Flags;         // OPENBOOT_TB_P_*
+  UINT8     AcioLines;     // 25 with NHI_FWD
+  UINT8     CpuLines;      // 4 with NHI_FWD
+  UINT8     DartLines;     // 1 with NHI_FWD
+  UINT8     Reserved0[3];
+  UINT32    IntidBase;     // 0 without NHI_FWD, else 512 + 64 * (Port - 1)
+  UINT32    HpmIntid;      // 0 without NHI_FWD, else IntidBase + 30
+  UINT32    DpIntid;       // 0 without DP_EV, else IntidBase + 40
+  UINT32    Reserved1;
+} OPENBOOT_TB_PORT;
+
+typedef struct {
+  OPENBOOT_EXTENSION_HEADER  Header;       // Type 23, Size 104
+  UINT32                     Version;      // OPENBOOT_TB_VERSION
+  UINT32                     Flags;        // 0
+  UINT32                     PortCount;    // OPENBOOT_TB_PORTS
+  UINT32                     Reserved;
+  OPENBOOT_TB_PORT           Port[OPENBOOT_TB_PORTS];
+} OPENBOOT_TB_EXTENSION;
+
+STATIC_ASSERT (sizeof (OPENBOOT_TB_PORT) == 24, "OpenBoot tb port ABI size");
+STATIC_ASSERT (sizeof (OPENBOOT_TB_EXTENSION) == 104, "OpenBoot tb extension ABI size");
+STATIC_ASSERT (OFFSET_OF (OPENBOOT_TB_EXTENSION, Port) == 32, "OpenBoot tb extension ABI offset");
 
 #define OPENBOOT_EXTENSION_SIZE(Type)  ((UINT32)sizeof (Type))
 

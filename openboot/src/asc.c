@@ -31,7 +31,15 @@ struct asc_dev {
     int iop_node;
 };
 
+asc_dev_t *asc_init_at(const char *path, uintptr_t mbox_off);
+
 asc_dev_t *asc_init(const char *path)
+{
+    return asc_init_at(path, 0x8000);
+}
+
+/* mbox_off: offset of the mailbox registers from reg[0] (0x8000 for the usual ASC; 0 for the ACIO M3, whose mailbox is reg[0] itself) */
+asc_dev_t *asc_init_at(const char *path, uintptr_t mbox_off)
 {
     int asc_path[8];
     int node = adt_path_offset_trace(adt, path, asc_path);
@@ -52,7 +60,7 @@ asc_dev_t *asc_init(const char *path)
 
     asc->iop_node = adt_first_child_offset(adt, node);
     asc->cpu_base = base;
-    asc->base = base + 0x8000;
+    asc->base = base + mbox_off;
 
     // clear32(base + ASC_CPU_CONTROL, ASC_CPU_CONTROL_START);
     return asc;

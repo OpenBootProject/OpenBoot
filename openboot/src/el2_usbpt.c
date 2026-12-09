@@ -296,6 +296,15 @@ void el2_usbpt_drop(u32 drd)
         el2_usbpt_stat.base[drd] = 0; /* `monitor usbpt` lists the passed ports by their base */
 }
 
+bool el2_usbpt_table_built(u64 *pa, u64 *used)
+{
+    if (!g_built || !g_tbl)
+        return false;
+    *pa = (u64)(uintptr_t)g_tbl;
+    *used = g_tbl_used;
+    return true;
+}
+
 bool el2_usbpt_unmap_table(struct el2_s2 *s)
 {
     return g_tbl && el2_s2_unmap(s, (u64)(uintptr_t)g_tbl, g_tbl_bytes);

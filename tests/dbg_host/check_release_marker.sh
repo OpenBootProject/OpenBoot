@@ -7,6 +7,8 @@
 #   (1) the Makefile links ob_profile.o only with OB_PROFILE=release (make -n), and refuses NVME_WRITE_GATE, NVME_NO_WRITE=0 outside the release profile and an unknown profile;
 #   (2) --release-elf <file>: the marker exactly once; --gate-elf <file>: zero times (a gate image: NVME_NO_WRITE=1, the string `nvme: build NO_WRITE=1`);
 #   (2b) the release image carries `ob-lab-hold: 0` once and never `ob-lab-hold: 1` (no unauthenticated USB hold in a published object)
+#   (1c, 2c) OB_SIDELOAD_OWN_PIN=1 (owner decision 2026-12-06): the Makefile refuses it outside a release lab object (OB_PROFILE=release OB_LAB_HOLD=1 OB_HOLD=1) and with the shipping flags
+#        (OB_HOLD=0, RELEASE=1); the release image never carries `ob-sideload-own-pin: 1`
 #   (3) --selftest: the detector itself, on synthetic files (twice, none, mixed-case text).
 # Usage: check_release_marker.sh [--release-elf <file>] [--gate-elf <file>] [--selftest]
 set -u
@@ -42,11 +44,20 @@ grep -q "OB_LAB_HOLD=1" <<<"$(mk OB_PROFILE=release OB_HOLD=1)" || bad "OB_PROFI
 grep -q "OB_HOLD=1 OB_STANDALONE" <<<"$(mk OB_PROFILE=release)" && bad "the release profile defaults to OB_HOLD=1"
 grep -q "OB_HOLD=0 OB_STANDALONE" <<<"$(mk OB_PROFILE=release)" || bad "the release profile does not default to OB_HOLD=0"
 grep -q "OB_HOLD=1 OB_STANDALONE" <<<"$(mk OB_PROFILE=release OB_HOLD=1 OB_LAB_HOLD=1)" || bad "a lab object (OB_LAB_HOLD=1) does not build with the hold"
+# (1c) the own N1 pin of a sideloaded development image stays out of every shipping build
+grep -q "OB_SIDELOAD_OWN_PIN must be 0 or 1" <<<"$(mk OB_SIDELOAD_OWN_PIN=2)" || bad "OB_SIDELOAD_OWN_PIN=2 is not refused"
+grep -q "it needs OB_PROFILE=release" <<<"$(mk OB_SIDELOAD_OWN_PIN=1)" || bad "OB_SIDELOAD_OWN_PIN=1 in a gate build is not refused"
+grep -q "is a lab object, never sealed or published" <<<"$(mk OB_PROFILE=release OB_SIDELOAD_OWN_PIN=1)" || bad "OB_SIDELOAD_OWN_PIN=1 without the lab hold (build_release_image.sh's flags) is not refused"
+grep -q "is a lab object, never sealed or published" <<<"$(mk OB_PROFILE=release OB_HOLD=0 OB_SIDELOAD_OWN_PIN=1)" || bad "OB_SIDELOAD_OWN_PIN=1 with OB_HOLD=0 (ci-build.sh's flags) is not refused"
+grep -q "is a lab object, never sealed or published" <<<"$(mk OB_PROFILE=release OB_LAB_HOLD=1 OB_HOLD=0 OB_SIDELOAD_OWN_PIN=1)" || bad "OB_SIDELOAD_OWN_PIN=1 with OB_HOLD=0 is not refused"
+grep -q "not allowed in a RELEASE image" <<<"$(mk OB_PROFILE=release OB_LAB_HOLD=1 RELEASE=1 OB_SIDELOAD_OWN_PIN=1)" || bad "OB_SIDELOAD_OWN_PIN=1 with RELEASE=1 is not refused"
+grep -q '\*\*\*' <<<"$(mk OB_PROFILE=release OB_LAB_HOLD=1 OB_SIDELOAD_OWN_PIN=1)" && bad "a release lab object with OB_SIDELOAD_OWN_PIN=1 does not build"
 # (2) the images
 if [ -n "$rel" ]; then
     n=$(count "$rel"); [ "$n" = 1 ] || bad "the release image holds the marker $n times, expected 1 ($rel)"
     n=$(hold_count "$rel" 0); [ "$n" = 1 ] || bad "the release image holds 'ob-lab-hold: 0' $n times, expected 1 ($rel)"
     n=$(hold_count "$rel" 1); [ "$n" = 0 ] || bad "the release image carries the USB hold ('ob-lab-hold: 1'): a lab object is not publishable ($rel)"
+    n=$(grep -a -o -F "ob-sideload-own-pin: 1" "$rel" | wc -l); [ "$n" = 0 ] || bad "the release image carries the own-pin marker ('ob-sideload-own-pin: 1'): a development image is not publishable ($rel)"
 fi
 if [ -n "$gate" ]; then
     n=$(count "$gate"); [ "$n" = 0 ] || bad "the gate image holds the marker $n times, expected 0 ($gate)"
@@ -67,6 +78,8 @@ if [ $self = 1 ]; then
     [ "$(hold_count "$t/pub" 1)" = 0 ] && [ "$(hold_count "$t/pub" 0)" = 1 ] || bad "selftest: a published object is misjudged"
     bash "$here/check_release_marker.sh" --release-elf "$t/lab" >/dev/null 2>&1 && bad "selftest: a lab-hold release image passes the check (a release build with the hold must fail CI)"
     bash "$here/check_release_marker.sh" --release-elf "$t/pub" >/dev/null 2>&1 || bad "selftest: a published-shaped release image fails the check"
+    printf '%s\0ob-lab-hold: 0\0ob-sideload-own-pin: 1\0' "$marker" > "$t/ownpin"
+    bash "$here/check_release_marker.sh" --release-elf "$t/ownpin" >/dev/null 2>&1 && bad "selftest: a release image with the own-pin marker passes the check"
     [ "$(count "$t/upper")" = 0 ] || bad "selftest: a different-case text counts as the marker"
 fi
 [ $fail = 0 ] && echo "check_release_marker: PASS"

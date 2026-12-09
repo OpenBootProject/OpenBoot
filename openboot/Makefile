@@ -195,6 +195,76 @@ DCP_ZC_MODE120 ?= 0
 ifeq ($(DCP_ZC_MODE120),1)
 DBG_CFG += DCP_ZC_MODE120
 endif
+# 079: after an accepted 120 Hz set_mode, pin the ProMotion panel at 120 Hz: setProperty APTFixedRR (0x6b) = 2 subframes, then
+# read it back (getProperty 0x6b). Console: "dcp_zc: fixed_rr set ..." and "dcp_zc: fixed_rr read back ... value 2: panel pinned
+# at 120 Hz". Needs DCP_ZC_MODE120=1 to do anything. DISPLAY.md 10.18.
+# 079: while a swap latches, EL2 asks the DCP (op 0x13 dcp_swap_wait_set, poll form) whether its id is still queued; console line
+# "dcp_flip: dcp queue (079) ...". The guest may gate on it (op 6 x3 bit 1). DISPLAY.md 10.18.
+DCP_FLIP_WAIT ?= 0
+ifeq ($(DCP_FLIP_WAIT),1)
+DBG_CFG += DCP_FLIP_WAIT
+endif
+DCP_ZC_FIXED_RR ?= 0
+ifeq ($(DCP_ZC_FIXED_RR),1)
+DBG_CFG += DCP_ZC_FIXED_RR
+endif
+# 080: every pipelined swap carries a non-zero present timestamp: op 0x11 dcp_swap_timestamp_set (ts1 = DCPF_TS1_VALUE, a time
+# in the DCP's past) between swap_begin and swap_set_layer. With ts1 = 0 and APTFixedRR = 0 the pipe's push_frame
+# caps the frame at 4 subframes (60 Hz) on panels other than id 0x1d (DISPLAY.md 16). Console once per second while swaps go on:
+# "dcp_flip: swap ts (080) ...", with the gone-to-gone histogram of the op 0x13 polls (needs DCP_FLIP_WAIT=1 for that half).
+# Only pipelined swaps (OB_DCP_FLIP_FAST=1) carry it; chained and recovery swaps are counted as untimed.
+DCP_SWAP_TS ?= 0
+ifneq ($(filter $(DCP_SWAP_TS),0 1),$(DCP_SWAP_TS))
+$(error DCP_SWAP_TS must be 0 or 1)
+endif
+ifeq ($(DCP_SWAP_TS),1)
+DBG_CFG += DCP_SWAP_TS
+endif
+endif
+# Display stage 2B (src/dcp_flip.h, DISPLAY.md section 7): the hypercall EL2_HVC_FID_DCP_FLIP
+# that lets agxkmd map its primaries into both display DARTs and swap the panel to them through the endpoint-0x23 session dcp_zc
+# opened, the reply poll in every vCPU tick, and the flip-event edge on vGIC SPI 148. Off by default: without it the FID answers
+# NOT_SUPPORTED and the image is unchanged. Needs DCP_ZC=1. Nothing runs until the guest's first call of the FID.
+OB_DCP_FLIP ?= 0
+# The fast path (DISPLAY.md 10.8, 7.4 variants 2B.2 + 2B.3): a swap posts swap_begin, set_layer and swap_end back to back, and the
+# DCP's mailbox interrupt (AIC 1046, consumed by EL2) runs the reply poll instead of the next tick. A refusal inside a pipelined
+# swap recovers as in 7.5 and turns pipelining off for the boot. The interrupt part needs USBPT=1 WLAN_BOOT=1 AGX_GUEST=1 (the
+# production shape, src/dcp_zc.h DCPF_IRQ_PATH); other builds pipeline and poll from the tick. Implies OB_DCP_FLIP=1.
+OB_DCP_FLIP_FAST ?= 0
+ifneq ($(filter $(OB_DCP_FLIP_FAST),0 1),$(OB_DCP_FLIP_FAST))
+$(error OB_DCP_FLIP_FAST must be 0 or 1)
+endif
+# Probe V1 (DISPLAY.md 10.8): 250 ms of read-only AIC HW_STATE sampling of disp0's and the DCP's vectors right after the boot swap,
+# one console line per vector ("dcp_v1: ..."): the vector that toggles at the refresh rate is the vblank line. Needs OB_DCP_FLIP=1.
+OB_DCP_VBLANK_PROBE ?= 0
+ifneq ($(filter $(OB_DCP_VBLANK_PROBE),0 1),$(OB_DCP_VBLANK_PROBE))
+$(error OB_DCP_VBLANK_PROBE must be 0 or 1)
+endif
+ifeq ($(OB_DCP_FLIP_FAST),1)
+ifneq ($(OB_DCP_FLIP),1)
+ifeq ($(origin OB_DCP_FLIP),command line)
+$(error OB_DCP_FLIP_FAST=1 implies OB_DCP_FLIP=1, the command line says OB_DCP_FLIP=$(OB_DCP_FLIP))
+endif
+OB_DCP_FLIP := 1
+endif
+DBG_CFG += OB_DCP_FLIP_FAST
+endif
+ifeq ($(OB_DCP_VBLANK_PROBE),1)
+ifneq ($(OB_DCP_FLIP),1)
+$(error OB_DCP_VBLANK_PROBE=1 needs OB_DCP_FLIP=1 (its pure half is in dcp_flip_core.c))
+endif
+DBG_CFG += OB_DCP_VBLANK_PROBE
+endif
+ifneq ($(filter $(OB_DCP_FLIP),0 1),$(OB_DCP_FLIP))
+$(error OB_DCP_FLIP must be 0 or 1)
+endif
+ifeq ($(OB_DCP_FLIP),1)
+ifneq ($(DCP_ZC),1)
+$(error OB_DCP_FLIP=1 needs DCP_ZC=1: the flips run on the endpoint-0x23 session of the zero-copy GOP)
+endif
+DBG_CFG += OB_DCP_FLIP
+# the type-29 record carries the flip SPI to GPU0's _CRS (OPENBOOT_AGX_GUEST_F_DCP_FLIP); edk2_handoff.c does not include dbg_cfg.h
+build/edk2_handoff.o build/agx_ext.o: CFLAGS += -DEDK2_HANDOFF_DCP_FLIP
 endif
 
 # Compile out every write and flush path to the internal disk (src/nvme.c nvme_write/nvme_flush, the lifeline disk log and
@@ -290,6 +360,27 @@ endif
 endif
 OB_HOLD ?= 1
 build/ob_profile.o build/obslot_boot.o: CFLAGS += -DOB_LAB_HOLD_VAL=$(OB_HOLD)
+# OB_SIDELOAD_OWN_PIN=1 (owner decision 2026-12-06; default 0; src/obslot_boot.h): a SIDELOADED release lab image whose parent's slot pins no N1 file takes the N1 pin (n1_size,
+# n1_sha256, esp_guid, nothing else) from its own package slot, when that slot parses and names the same install and volume group; EL2 still checks the blob against the pin.
+# For development boots of the internal Windows only (hw-run --shadow-slot with --write-image-owner-ok). A lab object: needs OB_PROFILE=release OB_LAB_HOLD=1 OB_HOLD=1, so the
+# shipping builds (tools/release/ci-build.sh and tools/install/build-install-object.sh pass OB_HOLD=0, tools/build_release_image.sh has no lab hold) cannot carry it; the image
+# then carries `ob-sideload-own-pin: 1` (src/obslot_boot.c), which mkmanifest.py, seal.py, check_release_marker.sh and those scripts refuse. Unset: dbg_cfg.h and the image are unchanged.
+OB_SIDELOAD_OWN_PIN ?= 0
+ifeq ($(filter $(OB_SIDELOAD_OWN_PIN),0 1),)
+$(error OB_SIDELOAD_OWN_PIN must be 0 or 1)
+endif
+ifeq ($(OB_SIDELOAD_OWN_PIN),1)
+ifneq ($(OB_PROFILE),release)
+$(error OB_SIDELOAD_OWN_PIN=1 is for a sideloaded release lab image: it needs OB_PROFILE=release)
+endif
+ifneq ($(OB_LAB_HOLD)$(OB_HOLD),11)
+$(error OB_SIDELOAD_OWN_PIN=1 is a lab object, never sealed or published: it needs OB_LAB_HOLD=1 and OB_HOLD=1)
+endif
+ifeq ($(RELEASE),1)
+$(error OB_SIDELOAD_OWN_PIN=1 is not allowed in a RELEASE image)
+endif
+DBG_CFG_VAL += OB_SIDELOAD_OWN_PIN=1
+endif
 # OB_KEYSET (release profile): the Secure Boot key-set id the object prints as `sb: keyset <name>` at boot (src/ob_profile.c). It is the same text as secureboot_keyset in
 # seal.json, so `hw-run --expect-keyset` compare equal text. Characters [A-Za-z0-9._=: -] only; default `unset`.
 OB_KEYSET ?= unset
@@ -1340,6 +1431,270 @@ ifneq ($(wildcard src/ui_mtfw_blob.c),)
 $(warning src/ui_mtfw_blob.c is ignored: the blob is generated into build/)
 endif
 
+# TB_DP_VIDEO=1 (default off; implies TB_MON_WRITE; never RELEASE): the DP video verbs of the monitor `tb dpx <port> state|attach|link|mode`,
+# `tb tmu <port> read|on` and the dpx step of `tb off` (src/soc/t6050/tbmon_dp.c, src/dcpx/), behind their own allow table
+# (src/soc/t6050/tbdp_allow_t6050.c), and the launch latch (no guest after `tb dpx attach` in the same boot). Volatile writes only.
+# Placed before the TB_SVC_PWR block so that the implied TB_MON_WRITE is seen by its check. Unset: nothing is compiled or linked.
+ifeq ($(TB_DP_VIDEO),1)
+ifeq ($(RELEASE),1)
+$(error TB_DP_VIDEO=1 is not allowed in a RELEASE image)
+endif
+ifeq ($(TB_SVC_PWR),1)
+$(error TB_DP_VIDEO=1 and TB_SVC_PWR=1 exclude each other: one owner of the TB PMGR table)
+endif
+ifeq ($(TB_SVC),1)
+$(error TB_DP_VIDEO=1 and TB_SVC=1 exclude each other: one writer of dpin / dpxbar, and the allow objects would link twice)
+endif
+override TB_MON_WRITE := 1
+DBG_CFG += TB_DP_VIDEO
+endif
+
+# TB_SVC_PWR=1 (src/tbsvc/tbsvc_pwr.h; default off; implies TB_SVC=1): the TB_PWR handler (0xC6000100) for the Windows obtb / obatc drivers:
+# the ACIO PS domains of port 2 / 3 through a non-blocking settle engine, the CIO reconfig edge and the LSTX pin, on the calling vCPU only
+# (no core, timer or poll of its own; <= 20 us of EL2 time per call, then PENDING). Volatile writes only. Refused with RELEASE=1, with
+# TB_MON_WRITE=1 (one owner of the TB PMGR table per image; TB_MON read-only stays allowed) and with USBPT_PHY_KICK=1 (the kick could
+# replay USB2 PHY stores into a PHY the driver runs in CIO mode; way out: the kick skips a drd whose ACIO is not off, then lift this).
+# Unset: nothing below is compiled or linked and the image is byte-identical (tests/dbg_host/check_tbsvc_pwr.sh).
+ifeq ($(TB_SVC_PWR),1)
+ifeq ($(RELEASE),1)
+$(error TB_SVC_PWR=1 is not allowed in a RELEASE image: it joins the default only after a run on hardware has confirmed it)
+endif
+ifeq ($(TB_MON_WRITE),1)
+$(error TB_SVC_PWR=1 and TB_MON_WRITE=1 exclude each other: one owner of the TB PMGR table per image (TB_MON=1 read-only is allowed))
+endif
+ifeq ($(USBPT_PHY_KICK),1)
+$(error TB_SVC_PWR=1 needs USBPT_PHY_KICK=0: the USB2 PHY kick could replay stores into a PHY in CIO mode)
+endif
+override TB_SVC := 1
+DBG_CFG += TB_SVC_PWR
+TBSVC_PWR_OBJECTS := tbsvc/tbsvc_irq.o tbsvc/tbsvc_irq_el2.o tbcore/hpm_mediator.o tbcore/hpm_decode.o tbsvc/tbsvc_pwr.o tbsvc/tbsvc_pwr_el2.o tbsvc/tbsvc_hpm.o tbsvc/tbsvc_hpm_job.o tbsvc/tbsvc_hpm_el2.o tbsvc/tbsvc_dart.o tbsvc/tbsvc_dart_el2.o tbsvc/tbsvc_rc.o tbsvc/tbsvc_rc_el2.o tbsvc/tbsvc_pcie_p0.o soc/t6050/tb_pwr_table.o soc/t6050/tb_pwr_engine.o soc/t6050/tb_acio_gates.o
+# the OPENBOOT_EXT_THUNDERBOLT producer (edk2_handoff.c produce_tb): only here, so the default image's edk2_handoff.o is unchanged
+build/edk2_handoff.o: CFLAGS += -DEDK2_HANDOFF_TB
+endif
+# TB_EDGE_P3=1 (needs TB_SVC_PWR=1; default off): TB_PWR serves port 3's CIO reconfig edge (write 0x10, busy 0x20: INFERRED from the 2n rule of
+# cio_reconfig, port 2's 0x4 / 0x8 is PROVEN; no port-3 capture yet) and offers TBPWR_CAP_EDGE_P3. Without it port 3's EDGE answers E_NOSYS and obtb
+# cannot bring port 3 up. Way out: it joins TB_SVC_PWR once a run with a device on port 3 has confirmed the bits.
+ifeq ($(TB_EDGE_P3),1)
+ifneq ($(TB_SVC_PWR),1)
+$(error TB_EDGE_P3=1 needs TB_SVC_PWR=1)
+endif
+DBG_CFG += TB_EDGE_P3
+endif
+# Outside the switch: tbsvc_pwr.h takes the per-port table and engine headers from the SoC directory. The hook sites include it when
+# build/dbg_cfg.h defines TB_SVC_PWR, and the source checks (check_nvme_nowrite.sh, check_mtp_quiet.sh) compile them with the default
+# command in a tree whose dbg_cfg.h may come from a TB_SVC_PWR build. Appended last, so it changes no lookup of the default build.
+build/el2_guest.o build/psci_plat.o build/uefi_launch.o build/dbg/dbg_mon.o build/tbsvc/tbsvc_pwr.o build/tbsvc/tbsvc_pwr_el2.o build/tbsvc/tbsvc_hpm_el2.o build/tbsvc/tbsvc_dart_el2.o build/tbsvc/tbsvc_rc.o build/tbsvc/tbsvc_rc_el2.o build/tbsvc/tbsvc_dpclk.o build/tbsvc/tbsvc_dpclk_el2.o: CFLAGS += -Isrc/soc/t6050
+
+# TB_SVC=1 (src/tbsvc/tbsvc.h; default off): the EL2 Thunderbolt service dispatcher, answering the HVC block 0xC6000100..0xC6000106
+# (reserved in uefi/OpenBootPkg/Include/ABI-NUMBERS.md). It is event driven (runs only on the guest's HVC: no timer, no poll) and
+# refuses port 1 (the debug link) before any handler. With TB_SVC unset nothing below is compiled or linked, build_cfg/dbg_cfg are
+# unchanged and the image is byte-identical to a build without these files. Refused with RELEASE=1: it joins the default only after
+# a run on hardware has confirmed it.
+ifeq ($(TB_SVC),1)
+ifeq ($(RELEASE),1)
+$(error TB_SVC=1 is not allowed in a RELEASE image yet: it joins the default only after a run on hardware has confirmed it)
+endif
+DBG_CFG += TB_SVC
+TBSVC_OBJECTS := tbsvc/tbsvc.o tbsvc/tbsvc_allow.o soc/t6050/tbsvc_allow_t6050.o tbsvc/tbsvc_el2.o
+TBSVC_OBJECTS += $(TBSVC_PWR_OBJECTS)
+endif
+
+# TB_MON=1 (src/tbsvc/tbmon.h; default off): the read-only bring-up monitor command `tb` (`tb hpm <port> <reg> [len]`, `tb ps`), served by the main core. It
+# reads the HPM registers of port 2 or 3 over SPMI (never port 1, the debug link) and PMGR words; the only HPM write is the select register of the read protocol.
+# TB_MON_WRITE=1 (implies TB_MON; default off): adds `tb h3|h4a <port>` and `tb off <port>`: volatile register writes only (the ATC PHY power-up on R39 and the PMGR
+# power words of the port's ACIO domains; nothing is written to disk, NVRAM, NOR or a PMU non-volatile store), with `tb off` as the way back. Both are refused with
+# RELEASE=1; with both unset nothing below is compiled or linked, build_cfg/dbg_cfg are unchanged and the image is byte-identical to a build without these files.
+ifeq ($(TB_MON_WRITE),1)
+override TB_MON := 1
+endif
+# TB_USB_MON=1 (implies TB_MON; default off): adds `tb usb <port 2|3>` (src/tbsvc/tbusb.c): the read-only state of the direct-USB path of a Type-C port (HPM words, PMGR PS words,
+# atc-phy USB2 block, pipe handler, dwc3 / xHCI). No write of any kind besides the HPM select register of a read. Refused with RELEASE=1; unset: nothing is compiled or linked.
+ifeq ($(TB_USB_MON),1)
+override TB_MON := 1
+endif
+ifeq ($(TB_MON),1)
+ifeq ($(RELEASE),1)
+$(error TB_MON=1 / TB_MON_WRITE=1 is not allowed in a RELEASE image: a bring-up monitor for hardware runs only)
+endif
+DBG_CFG += TB_MON
+TBMON_OBJECTS := tbsvc/tbmon.o tbsvc/tbmon_glue.o tbcore/hpm_decode.o tbcore/hpm_mediator.o
+ifeq ($(TB_USB_MON),1)
+DBG_CFG += TB_USB_MON
+TBMON_OBJECTS += tbsvc/tbusb.o
+endif
+ifeq ($(TB_MON_WRITE),1)
+DBG_CFG += TB_MON_WRITE
+TBMON_OBJECTS += tbsvc/tbsvc_dart.o tbsvc/tbsvc_rc.o tbsvc/tbsvc_pcie_p0.o $(if $(filter 1,$(USBPT) $(WLAN_BOOT)),,usbpt_dart.o) soc/t6050/tbmon_w.o soc/t6050/tb_phy_cio_seq.o soc/t6050/tb_pmgr_ps.o soc/t6050/tb_acio_gates.o soc/t6050/tb_nhi_layout.o tbcore/obcm_pkt.o tbcore/obcm_enum.o tbcore/cable_word.o tbcore/obcm_tunnel.o \
+                 tbcore/obcm_policy.o
+ifeq ($(USB_SS_DIRECT),1)
+TBMON_OBJECTS += soc/t6050/usb_ss_pipe.o
+endif
+endif
+endif
+ifeq ($(TB_DP_VIDEO),1)
+TBDP_OBJECTS := soc/t6050/tbmon_dp.o soc/t6050/tbdp_allow_t6050.o tbsvc/tbsvc_allow.o soc/t6050/tbsvc_allow_t6050.o \
+                tbcore/dp_seq.o tbcore/dp_phyclk.o dcpx/dcpx.o dcpx/dcpx_sess.o dcpx/dcpx_txq.o dcpx/dcpx_proto.o dcpx/dcpx_leaf.o
+TBDP_OBJECTS += $(filter-out $(if $(filter 1,$(DCP_ZC)),dcp_zc_proto.o dcp_zc_dart.o),dcp_zc_proto.o dcp_zc_dart.o)
+endif
+# OB_DCPX=1 (src/dcpx/dcpx_el2.h; default off; never RELEASE): the dcpext0..3 sessions under Windows (W1 of the tb5-dp plan). Before the launch the
+# main core attaches each usable dcpext after a read-only gate; the vCPU tick then serves them in no-wait mode, and the display index of
+# EL2_HVC_FID_DCP_FLIP (x1 bits 16..23) answers PROBE / STATUS for them. Every register access goes through src/soc/t6050/dcpx_allow_t6050.c.
+# Needs DCP_ZC=1 and OB_DCP_FLIP=1. Refused with RELEASE=1, with TB_DP_VIDEO=1 (one owner of the dcpext sessions: the monitor's `tb dpx` owns
+# session 0 there), with DCP_FLIP_WAIT=1 and with OB_DCP_FLIP_FAST=1 (R-D7: the tick drain takes no flip lock and the flip lock holds stay short). Builds
+# with and without TB_SVC_PWR=1. A latched session keeps the launch latch until the hide of a later commit replaces it. Unset: nothing is compiled or
+# linked and the image is byte-identical (tests/dbg_host/check_ob_dcpx.sh).
+OB_DCPX ?= 0
+ifneq ($(filter $(OB_DCPX),0 1),$(OB_DCPX))
+$(error OB_DCPX must be 0 or 1)
+endif
+ifeq ($(OB_DCPX),1)
+ifeq ($(RELEASE),1)
+$(error OB_DCPX=1 is not allowed in a RELEASE image: it joins the default only after a run on hardware has confirmed it)
+endif
+ifeq ($(TB_DP_VIDEO),1)
+$(error OB_DCPX=1 and TB_DP_VIDEO=1 exclude each other: one owner of the dcpext sessions)
+endif
+ifneq ($(DCP_ZC),1)
+$(error OB_DCPX=1 needs DCP_ZC=1: the sessions are attached after the zero-copy swap)
+endif
+ifneq ($(OB_DCP_FLIP),1)
+$(error OB_DCPX=1 needs OB_DCP_FLIP=1: the display index rides on EL2_HVC_FID_DCP_FLIP)
+endif
+ifeq ($(DCP_FLIP_WAIT),1)
+$(error OB_DCPX=1 and DCP_FLIP_WAIT=1 exclude each other: the flip lock holds must stay short (R-D7))
+endif
+ifeq ($(OB_DCP_FLIP_FAST),1)
+$(error OB_DCPX=1 and OB_DCP_FLIP_FAST=1 exclude each other (R-D7))
+endif
+DBG_CFG += OB_DCPX
+DCPX_OBJECTS := dcpx/dcpx.o dcpx/dcpx_sess.o dcpx/dcpx_txq.o dcpx/dcpx_proto.o dcpx/dcpx_leaf.o dcpx/dcpx_svc_core.o dcpx/dcpx_hide.o dcpx/dcpx_el2.o soc/t6050/dcpx_allow_t6050.o \
+                tbsvc/tbsvc_allow.o soc/t6050/tbsvc_allow_t6050.o tbcore/dp_seq.o
+# the type-23 record carries the DP event line (DpIntid, flag DP_EV) of ports 2 and 3: edk2_handoff.c does not include dbg_cfg.h, so it gets the switch here
+# (tbirq_dp_policy in src/tbsvc/tbsvc_irq.h); only an image with the record (TB_SVC_PWR) has the object's TB part at all
+build/edk2_handoff.o: CFLAGS += -DOB_DCPX
+# the DP_CLK call (TB_SVC call 7, src/tbsvc/tbsvc_dpclk.h): only with TB_SVC_PWR=1 too (the TB_PWR init registers it and its port state gates it)
+ifeq ($(TB_SVC_PWR),1)
+DCPX_OBJECTS += tbsvc/tbsvc_dpclk.o tbsvc/tbsvc_dpclk_el2.o soc/t6050/dpclk_allow_t6050.o tbcore/dp_phyclk.o
+endif
+DCPX_OBJECTS := $(filter-out $(TBSVC_OBJECTS),$(DCPX_OBJECTS))
+# dcpx_el2.c takes the SoC's allow table by its file name (no SoC id in common code)
+build/dcpx/dcpx_el2.o: CFLAGS += -Isrc/soc/t6050
+endif
+# OB_DCPX_AUTOMODE=1 (W2c, default 0; needs OB_DCPX=1; never RELEASE): the dcpext tick starts the mode machine (GET_HPD, GET_TIMING, GET_COLOR, SET_POWER,
+# SET_MODE of 1920x1080@60 on the iBoot interface, dcpx_svc_core.h section 2c) once per LINKED edge of a bound link, with no guest call. Unset: no start exists in
+# the image, the machine never runs (tests/dbg_host/check_ob_dcpx.sh).
+OB_DCPX_AUTOMODE ?= 0
+ifneq ($(filter $(OB_DCPX_AUTOMODE),0 1),$(OB_DCPX_AUTOMODE))
+$(error OB_DCPX_AUTOMODE must be 0 or 1)
+endif
+ifeq ($(OB_DCPX_AUTOMODE),1)
+ifneq ($(OB_DCPX),1)
+$(error OB_DCPX_AUTOMODE=1 needs OB_DCPX=1)
+endif
+ifeq ($(RELEASE),1)
+$(error OB_DCPX_AUTOMODE=1 is not allowed in a RELEASE image: it joins the default only after a run on hardware has confirmed it)
+endif
+DBG_CFG += OB_DCPX_AUTOMODE
+endif
+# OB_DCPX_DISP_XDR2=1 (W5, default 0; needs OB_DCPX=1; never RELEASE): the display numbers of the guest ABI are 1 = dcpext0, 2 = dcpext2, 3 = dcpext1, 4 = dcpext3, so
+# the second XDR (macOS: atc1-dpin1 -> dcpext2, ufp 2) is the guest's source / child / target 2 and the guest's source == target ids stay in order. Unset: display d is
+# dcpext(d - 1), as before.
+OB_DCPX_DISP_XDR2 ?= 0
+ifneq ($(filter $(OB_DCPX_DISP_XDR2),0 1),$(OB_DCPX_DISP_XDR2))
+$(error OB_DCPX_DISP_XDR2 must be 0 or 1)
+endif
+ifeq ($(OB_DCPX_DISP_XDR2),1)
+ifneq ($(OB_DCPX),1)
+$(error OB_DCPX_DISP_XDR2=1 needs OB_DCPX=1)
+endif
+ifeq ($(RELEASE),1)
+$(error OB_DCPX_DISP_XDR2=1 is not allowed in a RELEASE image: it joins the default only after a run on hardware has confirmed it)
+endif
+CFLAGS += -DOB_DCPX_DISP_XDR2 # a command-line define: the map macro is used by dcpx_svc_core.[ch] too, which do not include the generated config header
+endif
+# OB_DCPX_LAB_GOP=1 (W3 A5, default 0; needs OB_DCPX_AUTOMODE=1; never RELEASE; LAB ONLY): once the 1920x1080 mode of external display 1 is SET, EL2 itself maps the
+# internal panel's zero-copy boot framebuffer (guest RAM, drawn live by the guest) as the home slot 7 through the same checked MAP path the guest's MAP uses
+# (guest-RAM / hide-plan / stage 2 checks, no bypass) and shows its top-left 1920x1080. Unset: no lab code exists in the image (tests/dbg_host/check_ob_dcpx.sh).
+OB_DCPX_LAB_GOP ?= 0
+ifneq ($(filter $(OB_DCPX_LAB_GOP),0 1),$(OB_DCPX_LAB_GOP))
+$(error OB_DCPX_LAB_GOP must be 0 or 1)
+endif
+ifeq ($(OB_DCPX_LAB_GOP),1)
+ifneq ($(OB_DCPX_AUTOMODE),1)
+$(error OB_DCPX_LAB_GOP=1 needs OB_DCPX_AUTOMODE=1)
+endif
+ifeq ($(RELEASE),1)
+$(error OB_DCPX_LAB_GOP=1 is not allowed in a RELEASE image: it is a lab switch)
+endif
+DBG_CFG += OB_DCPX_LAB_GOP
+endif
+# OB_DCPX_LAB_NOUNMAP=1 (W3, default 0; needs OB_DCPX=1; never RELEASE; LAB ONLY, a diagnostic): the guest's UNMAP of an external display answers OK without touching
+# the DART or the slot (the slot stays mapped: a leak, no way out but a reboot). It tests whether the DCP crash at boot comes from unmapping a surface the DCP still
+# reads (W2-LOG, 2026-12-08). Unset: no lab code exists in the image.
+OB_DCPX_LAB_NOUNMAP ?= 0
+ifneq ($(filter $(OB_DCPX_LAB_NOUNMAP),0 1),$(OB_DCPX_LAB_NOUNMAP))
+$(error OB_DCPX_LAB_NOUNMAP must be 0 or 1)
+endif
+ifeq ($(OB_DCPX_LAB_NOUNMAP),1)
+ifneq ($(OB_DCPX),1)
+$(error OB_DCPX_LAB_NOUNMAP=1 needs OB_DCPX=1)
+endif
+ifeq ($(RELEASE),1)
+$(error OB_DCPX_LAB_NOUNMAP=1 is not allowed in a RELEASE image: it is a lab switch)
+endif
+DBG_CFG += OB_DCPX_LAB_NOUNMAP
+endif
+# OB_DCPX_LAB_KEEP_PA=<hex PA> (W3, default empty; needs OB_DCPX=1; never RELEASE; LAB ONLY): the one carve-out entry above the top of normal RAM that holds this PA
+# stays in EL2's map instead of leaving it (mcc.c, EL2 deny), so the monitor can read the DCP crashlog page the stage 1 check refuses today (W2-LOG 2026-12-08:
+# pa 0x10bcfc80000, PAR_EL1 translation fault). Every other entry leaves as before. Unset: no lab code exists in the image.
+OB_DCPX_LAB_KEEP_PA ?=
+ifneq ($(OB_DCPX_LAB_KEEP_PA),)
+ifneq ($(OB_DCPX),1)
+$(error OB_DCPX_LAB_KEEP_PA needs OB_DCPX=1)
+endif
+ifeq ($(RELEASE),1)
+$(error OB_DCPX_LAB_KEEP_PA is not allowed in a RELEASE image: it is a lab switch)
+endif
+CFLAGS += -DOB_DCPX_LAB_KEEP_PA=$(OB_DCPX_LAB_KEEP_PA)
+endif
+# OB_DCPX_EDID (W3, default 1; only with OB_DCPX=1; 0 switches it off; never RELEASE, as OB_DCPX itself): each dcpext session also starts endpoint 0x2a (NEP 4), matches the announce
+# `dispextN:dcpav-service-epic:0`, opens it, and once at the LINKED stage posts ONE CopyEDID (cmd 7) request (one bounded retry on the next visit). The reply is checked
+# (EDID header, block sums), kept in the session and served to the guest through DCPX_OP_EDID_CHUNK. Confirmed on hardware (CopyEDID, 2026-12). Without OB_DCPX=1 the value is
+# irrelevant. OB_DCPX_EDID=0: no EDID code and no string of it exists in the image.
+OB_DCPX_EDID ?= 1
+ifneq ($(filter $(OB_DCPX_EDID),0 1),$(OB_DCPX_EDID))
+$(error OB_DCPX_EDID must be 0 or 1)
+endif
+ifeq ($(OB_DCPX)$(OB_DCPX_EDID),11)
+CFLAGS += -DOB_DCPX_EDID
+endif
+# OB_DCPX_LAB_E1=1 (W3, default 0; needs OB_DCPX=1; never RELEASE; LAB ONLY, a diagnostic, READ ONLY): experiment E1 of the display crash analysis. dcpx.c records the 24 MHz counter in a
+# small ring per session at every TLB_CMD write, map / unmap job stage change, swap post and swap completion, and at a DCP crash prints the last 32 entries with deltas to the crash NMI
+# time (or the counter at the crash when the crashlog time cannot be read), plus the dart-dispext words +0x0..+0xc, the exception bitmap, the SID 0 / SID 16 error blocks and TLB_CMD (also
+# once ~1 s after the flip core opens on a healthy boot). No register write, no behaviour change. Unset: no E1 code exists in the image.
+OB_DCPX_LAB_E1 ?= 0
+ifneq ($(filter $(OB_DCPX_LAB_E1),0 1),$(OB_DCPX_LAB_E1))
+$(error OB_DCPX_LAB_E1 must be 0 or 1)
+endif
+ifeq ($(OB_DCPX_LAB_E1),1)
+ifneq ($(OB_DCPX),1)
+$(error OB_DCPX_LAB_E1=1 needs OB_DCPX=1)
+endif
+ifeq ($(RELEASE),1)
+$(error OB_DCPX_LAB_E1=1 is not allowed in a RELEASE image: it is a lab switch)
+endif
+CFLAGS += -DOB_DCPX_LAB_E1
+endif
+# USB_SS_DIRECT=1 (default off; never RELEASE): the direct-port USB3 SuperSpeed path of ports 2 and 3. usb.c parks their USB3 PIPE on this SoC's
+# dummy encoding (0x42, NON_SELECTED NPD 2 | NATIVE_RESET) instead of the Asahi 0x22 / 0x9332 (the debug link keeps those), and with TB_MON_WRITE=1 the
+# monitor gets `tb ss <port 2|3> [flags]`: the ATC PHY in USB3 mode (mode 4) and the pipehandler dummy -> USB3 (0x10). Volatile register writes only.
+# Unset: nothing is compiled, dbg_cfg is unchanged and the image is byte-identical to a build without this switch.
+ifeq ($(USB_SS_DIRECT),1)
+ifeq ($(RELEASE),1)
+$(error USB_SS_DIRECT=1 is not allowed in a RELEASE image: it joins the default only after a run on hardware has confirmed it)
+endif
+DBG_CFG += USB_SS_DIRECT
+endif
 OBJECTS := \
 	adt.o \
 	afk.o \
@@ -1368,7 +1723,7 @@ OBJECTS := \
 	$(if $(filter 1,$(DBG_INLINE)),dbg/dbg_inline.o) \
 	dcp.o \
 	$(if $(filter 1,$(DCP_PROBE)),dcp_probe.o) \
-	$(if $(filter 1,$(DCP_ZC)),dcp_zc.o dcp_zc_proto.o dcp_zc_dart.o) \
+	$(if $(filter 1,$(DCP_ZC)),dcp_zc.o dcp_zc_proto.o dcp_zc_dart.o) $(if $(filter 1,$(OB_DCP_FLIP)),dcp_flip_core.o) \
 	$(if $(or $(filter 1,$(GUEST_RESET_HOLD)),$(filter 1,$(NVME_MED)),$(filter 1,$(AGX_GUEST))),guest_reset.o) \
 	dcp_iboot.o \
 	devicetree.o \
@@ -1488,6 +1843,7 @@ OBJECTS := \
 	wdt.o \
 	$(CHICKENS_OBJECTS) \
 	$(DCP_OBJECTS) \
+	$(TBSVC_OBJECTS) $(filter-out $(TBSVC_OBJECTS),$(TBMON_OBJECTS)) $(TBDP_OBJECTS) $(DCPX_OBJECTS) \
 	$(MINILZLIB_OBJECTS) $(TINF_OBJECTS) $(DLMALLOC_OBJECTS) $(LIBFDT_OBJECTS)
 
 FP_OBJECTS := \

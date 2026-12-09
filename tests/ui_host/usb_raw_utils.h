@@ -12,6 +12,8 @@ u32 read32(u64 addr);
 void write32(u64 addr, u32 data);
 void usb_test_log(const char *fmt, ...);
 void usb_test_delay(u32 ms);
+u64 get_ticks(void);
+u64 ticks_to_usecs(u64 ticks);
 
 #define printf(...) usb_test_log(__VA_ARGS__)
 #define mdelay(m) usb_test_delay(m)

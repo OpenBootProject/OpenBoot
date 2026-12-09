@@ -65,3 +65,26 @@ refused without the owner flag.
 the new image no install slot. It can only remove authority. It needs an installed OpenBoot built
 from the change that added the `noslot` word; an older one refuses the unknown word and nothing is
 handed over.
+
+## The own wireless firmware pin of a sideloaded lab image
+
+A sideloaded image takes its install slot only from the installed OpenBoot (the parent). When the
+parent's slot is version 1, it pins no wireless firmware file, and a release image then loads no Wi-Fi firmware.
+On 2026-12-06 the owner decided to allow one development exception, behind a build switch that is
+off by default:
+
+| Switch | What it does | Where it is refused |
+|---|---|---|
+| `OB_SIDELOAD_OWN_PIN=1` (owner decision 2026-12-06; default 0) | A sideloaded release lab image whose parent's slot pins no wireless firmware file takes the wireless firmware pin (`n1_size`, `n1_sha256`, `esp_guid`, nothing else) from its own package slot. The own slot must parse (magic, version, size, trailer sha256, field rules), be version 2 with a pin, and name the same install id and volume group as the parent's. In every other case nothing changes. The window, the slot id, the mode and everything else still come from the parent, and EL2 still checks the blob against the pin. The boot prints `obslot: n1 pin src=own-slot ...` or `obslot: n1 pin own-slot not used: <reason>`, and EL2 prints `wlan: fw ok src=esp pin=own-slot` (not the installed-object gate line). | The Makefile requires `OB_PROFILE=release OB_LAB_HOLD=1 OB_HOLD=1` and refuses `RELEASE=1`, so the `OB_HOLD=0` shipping builds (`ci-build.sh`, `build-install-object.sh`) and `build_release_image.sh` cannot carry it. The image then carries `ob-sideload-own-pin: 1` (`src/obslot_boot.c`), which `mkmanifest.py`, `seal.py`, `check_release_marker.sh` and those three scripts refuse. |
+
+In hw-run the switch goes into `--flags` with `OB_LAB_HOLD=1`, in a release window run
+(`--write-image-owner-ok`). The own slot is given with `--shadow-slot <slot.bin>`, which must be a
+version 2 slot with a wireless firmware pin. The run records the pin in `result.json` under `sideload_own_pin`.
+Without the switch, a release write run refuses `--shadow-slot`.
+
+Such an image is never sealed or published: `seal.py` and the build scripts are the barrier.
+The 1TR install step (`tools/install/install-object.sh`) does not check the marker, but an
+installed object is not sideloaded, so the switch has no effect there. With the switch, hw-run
+also needs the hold (`OB_HOLD=1`, the default). The run class is the parent's window. A run that
+is otherwise OK ends as EXPECT when the console has no `obslot: n1 pin src=own-slot` line, or
+when EL2 refused the firmware.

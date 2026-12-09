@@ -151,3 +151,26 @@ int dcpzc_map_range(const struct dcpzc_pt_ops *o, u64 l0pa, u64 iova, u64 pa, u3
         *tables_allocated = need;
     return 0;
 }
+
+int dcpzc_unmap_range(const struct dcpzc_pt_ops *o, u64 l0pa, u64 iova, u64 pa, u32 pages, bool uncachable)
+{
+    u64 slot;
+    u32 miss;
+
+    if (!pages || ((iova | pa) & (PG_SZ - 1)) || !range_fits(iova, pages, IOVA_LIM) || !range_fits(pa, pages, PA_LIM))
+        return -1;
+    /* 1: every leaf is ours, before any write */
+    for (u32 i = 0; i < pages; i++) {
+        u64 v = iova + (u64)i * PG_SZ;
+
+        if (walk(o, l0pa, v, &slot, &miss) || o->rd(o->ctx, slot) != dcpzc_leaf(pa + (u64)i * PG_SZ, uncachable))
+            return -1;
+    }
+    /* 2: clear them */
+    for (u32 i = 0; i < pages; i++) {
+        if (walk(o, l0pa, iova + (u64)i * PG_SZ, &slot, &miss))
+            return -1; /* cannot happen: step 1 walked the same tables */
+        o->wr(o->ctx, slot, 0);
+    }
+    return 0;
+}

@@ -39,6 +39,9 @@
 #include "soc/t6050/pmp_m5b_main.h"
 #include "soc/t6050/pmp_m5c.h"
 #include "wlan_up.h"
+#ifdef TB_MON
+#include "tbsvc/tbmon_glue.h"
+#endif
 
 #if defined(PMP_M5B) && !defined(RELEASE)
 /* the IO seams of pmp_m5b_main_run (pmp_m5b_main.h): raw main-core reads and the witness wait */
@@ -908,6 +911,12 @@ void dbg_mbox_service(void)
             rc = pmu_errcount_show(mon_text, sizeof mon_text);
             dbg_mbox_answer(dbg_mbox(), r.seq, rc, 0, 0, mon_text);
             break;
+#ifdef TB_MON
+        case DBG_CMD_TB:
+            rc = tbmon_glue_run(r.text, mon_text, sizeof mon_text);
+            dbg_mbox_answer(dbg_mbox(), r.seq, rc, 0, 0, mon_text);
+            break;
+#endif
         case DBG_CMD_HPM_VDM:
             rc = hpm_arm_vdm(mon_text, sizeof mon_text);
             dbg_mbox_answer(dbg_mbox(), r.seq, rc, 0, 0, mon_text);
@@ -1103,6 +1112,9 @@ void dbg_main_loop(void)
 #endif
 #ifdef DBG_INLINE
         dbg_poll_once(dbg_now());
+#endif
+#ifdef TB_DP_VIDEO
+        tbmon_glue_idle(); /* an attached dcpext0 session (tb dpx) is served between commands: syslog / ioreport acks, AFK rings, port calls */
 #endif
         /* the debug hold is up (dbg_prepare started the debug core: a dark boot leaves it stopped) and the loop has been through once. Not at entry: an
          * object that dies in its first pass must still reach iBoot's recovery fallback (pmu_errcount.h) */

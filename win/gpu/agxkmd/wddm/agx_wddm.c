@@ -60,10 +60,12 @@
 #include "agx_smct.h"
 #include "agx_regs.h"
 #include "agx_rtkit.h"
+#include "agx_xdisp.h"
 #include "agx_submit.h"
 #include "agx_uat.h"
 #include "agx_wddm_aux.h"
 #include "agx_wdisp.h"
+#include "agx_wext.h"
 #include "agx_wflip.h" /* DISPLAY.md 10 (068): the flip service, DisplayFlipTest */
 #include "agx_wavd.h"  /* AVD-WDDM.md B1: node 1 = the AVD video decoder (glue in agx_wavd.c, core in avd/) */
 /* AVD-WDDM.md B1 part 2: the mirror's memory services (defined next to the cache hook) */
@@ -1916,8 +1918,8 @@ static void agx_wddm_disp_settle(void *ctx);
 /* the source / child counts of a successful start: 1 / 1 with the display on, 0 / 0 render-only */
 static void agx_wddm_disp_counts(const AGX_ADAPTER *a, PULONG sources, PULONG children)
 {
-    *sources = a->disp.on ? 1u : 0u;
-    *children = a->disp.on ? 1u : 0u;
+    *sources = a->disp.on ? 1u + agx_wext_extra(&a->disp) : 0u;   /* W3 B4: + 4 with DisplayExt 1 */
+    *children = a->disp.on ? 1u + agx_wext_extra(&a->disp) : 0u;
 }
 
 static NTSTATUS AgxDdiStartDevice(IN_CONST_PVOID MiniportDeviceContext, IN_PDXGK_START_INFO DxgkStartInfo,
@@ -2039,7 +2041,7 @@ static NTSTATUS AgxDdiStartDevice(IN_CONST_PVOID MiniportDeviceContext, IN_PDXGK
     if (g_disp_registered && a->prm.display_mode) {
         const struct agx_wdisp_ops dops = {a, agx_wddm_disp_seg_ptr, agx_wddm_disp_alloc_desc, agx_wddm_disp_seg_pa, agx_wddm_disp_pa_va, agx_wddm_disp_render_fence, agx_wddm_disp_settle};
         const struct agx_wdisp_2b cfg2b = {(unsigned)a->prm.display_hz, (unsigned)a->prm.display_full_fence, (unsigned)a->prm.display_full_clean,
-                                           (unsigned)a->prm.display_direct_flip, g_mpo3_registered, (unsigned)a->prm.display_mpo3_vsync}; /* DISPLAY.md 12 (084); PRIMARYLOSS.md; MPO3.md */
+                                           (unsigned)a->prm.display_direct_flip, g_mpo3_registered, (unsigned)a->prm.display_mpo3_vsync, (unsigned)a->prm.display_ext, (unsigned)a->prm.display_ext_copy, (unsigned)a->prm.display_ext_hz_max}; /* DISPLAY.md 12 (084); PRIMARYLOSS.md; MPO3.md */
 
         agx_wddm_disp_umd_check(info.PhysicalDeviceObject); /* DISPLAY.md 8 (058) */
         status = agx_wdisp_start(&a->disp, &a->dxgk, &a->os.os, &dops, (unsigned)a->prm.display_copy_hz, (unsigned)a->prm.display_test_pattern, (unsigned)a->prm.display_fb_clean,
@@ -2425,10 +2427,13 @@ static BOOLEAN AgxDdiInterruptRoutine(IN_CONST_PVOID MiniportDeviceContext, IN_U
     AGX_ADAPTER *a = (AGX_ADAPTER *)MiniportDeviceContext;
     const BOOLEAN avd = agx_wavd_isr(a->avd);
     const BOOLEAN gpu = agx_wddm_isr_gpu(MiniportDeviceContext, MessageNumber);
+    const BOOLEAN ext = agx_wext_isr(&a->disp); /* W3 B4: a display event of the flip service (taken once armed; FALSE without DisplayExt) */
 
-    if (!avd && !gpu)
+    if (ext)
+        a->dxgk.DxgkCbQueueDpc(a->dxgk.DeviceHandle);
+    if (!avd && !gpu && !ext)
         agx_wavd_isr_unclaimed(a->avd);
-    return avd || gpu;
+    return avd || gpu || ext;
 }
 
 /* DISPATCH_LEVEL. The ring the ISR filled is consumed here, not in the ISR: agx_rtkit_handle answers buffer
@@ -2475,6 +2480,7 @@ static VOID AgxDdiDpcRoutine(IN_CONST_PVOID MiniportDeviceContext)
         agx_kicklat_dpc(&a->g.kl, (uint64_t)KeQueryPerformanceCounter(NULL).QuadPart);
     agx_wake_signal(&a->os.os); /* CompletionMode 1: wake the submission thread that sleeps in agx_gpu_wait (a latched event: a signal nobody waits for costs one early re-read) */
     agx_wavd_dpc(a->avd); /* AVD-WDDM.md B1: wakes node 1's worker in its reply wait */
+    agx_wext_dpc(&a->disp); /* W3 B4: wakes the display event worker (no-op without DisplayExt) */
     a->dxgk.DxgkCbNotifyDpc(a->dxgk.DeviceHandle);
     {
         const LONG64 dt = (LONG64)(KeQueryInterruptTimePrecise(&qpc_dpc) - t_dpc0);
@@ -3425,10 +3431,11 @@ static AGX_CONTEXT *agx_wddm_ctx_detach_next(AGX_ADAPTER *a, AGX_DEVICE *d, AGX_
         if ((d != NULL && c->dev == d) || (p != NULL && c->proc == p))
             break;
     if (c != NULL) {
+        /* clear every link that matched: clearing only one left a context that matched by the other link matching forever (the caller loops until none is left) and dropped twice */
         *procp = c->proc;
-        if (d != NULL)
+        if (d != NULL && c->dev == d)
             c->dev = NULL;
-        else
+        if (p != NULL && c->proc == p)
             c->proc = NULL;
     }
     KeReleaseSpinLock(&a->ctx_lock, irql);
@@ -3994,6 +4001,12 @@ static NTSTATUS AgxDdiDescribeAllocation(IN_CONST_HANDLE hAdapter, INOUT_PDXGKAR
         /* the research notes Q3 (140): the committed source mode's refresh (DXGDEVICE::SetDisplayMode line 0x1bf7 refuses Denominator 0), single-sampled, attribute 0 as the mode's (line 0x1be2);
          * Rotation stays as dxgkrnl passed it (line 0x1bd6 accepts it untouched). The source mode is fixed (the POST geometry at tim.hz), so the commit's mode is d->tim. */
         agx_disp_describe_target(&o, &al->d, a->disp.on, a->disp.tim.hz);
+        if (a->disp.on && (al->d.width != a->disp.mode.width || al->d.height != a->disp.mode.height)) {
+            const uint32_t xhz = agx_wext_mode_hz(&a->disp, al->d.width, al->d.height);
+
+            if (xhz != 0)
+                o.rr_num = xhz; /* W3: an external source's surface is that display's mode (its own refresh), not the internal panel's 120 Hz */
+        }
         pDescribeAllocation->Width = o.width;
         pDescribeAllocation->Height = o.height;
         pDescribeAllocation->Format = (D3DDDIFORMAT)o.fmt;
@@ -4159,7 +4172,7 @@ NTKERNELAPI NTSTATUS NTAPI SeLocateProcessImageName(_In_ PEPROCESS Process, _Out
 static void agx_wddm_proc_fill_name(AGX_ADAPTER *a, AGX_PROCESS *p, unsigned char src)
 {
     PUNICODE_STRING u = NULL;
-    char nm[AGX_CHURN_NAME];
+    char nm[AGX_CHURN_NAME] = {0}; /* all of it is copied into p->img: nothing behind the NUL may be stack garbage */
 
     if (p == NULL || p->system || p->img_src == 1 || KeGetCurrentIrql() != PASSIVE_LEVEL)
         return;
@@ -5084,7 +5097,7 @@ static void agx_wddm_avd_mm_lock(void *ctx) { agx_wddm_mm_lock((AGX_ADAPTER *)ct
 static void agx_wddm_avd_mm_unlock(void *ctx) { agx_wddm_mm_unlock((AGX_ADAPTER *)ctx); }
 static void agx_wddm_avd_cmo(void *ctx, uint64_t pa, uint64_t bytes)
 {
-    struct agx_vmap_ext e;
+    struct agx_vmap_ext e = {0}; /* nocpu must be 0: agx_wddm_cache_cb defers a nocpu extent (LazyInval bit 0), and this one is never deferred */
 
     e.va = 0;
     e.pa = pa;

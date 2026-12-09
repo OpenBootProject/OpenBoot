@@ -32,6 +32,12 @@ int agx_ext_fill(OPENBOOT_AGX_EXTENSION *e, const u64 base[9], const u64 size[9]
  */
 #define AGX_EXT_FW1_INTID_FIRST 144U /* AIC 2801..2804 -> 144..147 (agx_irqfwd.h AGX_FWD_FW1_INTID_FIRST) */
 #define AGX_GUEST_EXT_NOTHING (-3)
+#ifdef EDK2_HANDOFF_DCP_FLIP
+/* OB_DCP_FLIP images (openboot/Makefile): flip_intid != 0 adds OPENBOOT_AGX_GUEST_F_DCP_FLIP and FlipIntid, the flip service's vGIC SPI (dcp_flip.h DCPF_INTID); it alone also makes a record.
+ * Other images keep the five-argument form, so their code does not change. */
+int agx_guest_ext_fill(OPENBOOT_AGX_GUEST_EXTENSION *e, bool have_ro, u64 base, u64 size, bool fw1, u32 flip_intid);
+#else
 int agx_guest_ext_fill(OPENBOOT_AGX_GUEST_EXTENSION *e, bool have_ro, u64 base, u64 size, bool fw1);
+#endif
 
 #endif

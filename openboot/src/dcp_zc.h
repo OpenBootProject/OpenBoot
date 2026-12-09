@@ -15,6 +15,7 @@
 #define DCP_ZC_H
 
 #include "types.h"
+#include "dbg/dbg_config.h" /* OB_DCP_FLIP, OB_DCP_FLIP_FAST, USBPT, WLAN_BOOT, AGX_GUEST: build/dbg_cfg.h */
 
 struct dcpzc_result {
     bool swapped;    /* swap_end was accepted with retcode 0: the panel scans out fb_iova */
@@ -59,5 +60,31 @@ int dcp_zc_run(u64 fb_pa, u32 width, u32 height, u32 stride, struct dcpzc_result
 
 /* The first run's result, NULL before it */
 const struct dcpzc_result *dcp_zc_state(void);
+
+#ifdef OB_DCP_FLIP
+/* Display stage 2B (dcp_flip.h): the hypercall EL2_HVC_FID_DCP_FLIP. op = x1, a = x2..x6; returns x0 (DCPF_OK or DCPF_E_*), out =
+ * x1..x6 (all 0 on an error). guest_ram(pa, size): the whole range is RAM the guest's stage 2 maps (MAP refuses anything else).
+ * *raise: the caller raises one edge on DCPF_INTID after the return. Any vCPU; waits only for another vCPU inside the service. */
+s64 dcp_flip_hvc(u64 op, const u64 a[5], u64 out[6], bool (*guest_ram)(u64 pa, u64 size), bool *raise);
+/* Every vCPU's CNTHP tick: one try-locked, non-blocking poll once the guest opened the service; true: raise DCPF_INTID. */
+bool dcp_flip_tick(void);
+#ifdef OB_DCPX
+/* R-D7: the longest time a vCPU held the flip lock (ns, EL2 counter), for the monitor's `dcpx` */
+u64 dcp_flip_lock_hold_max_ns(void);
+#endif
+#endif
+
+/* OB_DCP_FLIP_FAST (DISPLAY.md 10.8): the DCP mailbox interrupt (AIC 1046, dcp_flip.h DCPF_I2A_IRQ_INDEX) is consumed by EL2 only
+ * where the one AIC reader of the image offers foreign events to it: el2_usbpt_irq_take of a USBPT build, in both of its branches
+ * (passed port or none; the no-port branch exists for WLAN_BOOT + AGX_GUEST). Every other build pipelines the swap and polls from
+ * the tick, and never unmasks the vector (an unmasked level line nobody takes is a storm). */
+#if defined(OB_DCP_FLIP_FAST) && defined(USBPT) && defined(WLAN_BOOT) && defined(AGX_GUEST)
+#define DCPF_IRQ_PATH 1
+/* the interrupt is armed (the guest opened the service and the vector is unmasked) */
+bool dcp_flip_irq_armed(void);
+/* An AIC event read by the image's AIC reader (the read acked it and masked the vector). false: not the DCP's line, offer it on.
+ * true: taken; the reply poll ran (or a busy service left the vector masked for the next poll), *raise: pulse DCPF_INTID. */
+bool dcp_flip_irq_event(u32 event, bool *raise);
+#endif
 
 #endif

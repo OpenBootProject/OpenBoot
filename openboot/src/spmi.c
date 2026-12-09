@@ -5,6 +5,7 @@
 #include "spmi.h"
 #include "adt.h"
 #include "malloc.h"
+#include "dbg/dbg_config.h" /* TB_SVC_PWR */
 
 #define SPMI_OPC_RESET    0x10
 #define SPMI_OPC_SLEEP    0x11
@@ -204,6 +205,106 @@ static int raw_command(spmi_dev_t *dev, u8 addr, u8 opc, u16 extra, const u8 *da
         return -SPMI_ERR_BUS_IO;
     return 0;
 }
+
+#ifdef TB_SVC_PWR
+/* TB_SVC_PWR images only (the default image is byte-identical): raw_command split in two halves for the EL2 tick path (spmi_async_begin / spmi_async_poll: the
+ * caller never waits). Same transfers and error codes as raw_command; quiet: no console line (the tick path prints nothing). */
+static int raw_begin(spmi_dev_t *dev, u8 addr, u8 opc, u16 extra, const u8 *data_in, size_t len_in, size_t len_out, bool quiet)
+{
+    if (addr != (addr & MASK(4))) {
+        if (!quiet)
+            printf("spmi: Invalid slave address %u\n", addr);
+        return -SPMI_ERR_INVALID_PARAM;
+    }
+    if (len_out > 16) {
+        if (!quiet)
+            printf("spmi: Invalid out size %lu\n", len_out);
+        return -SPMI_ERR_INVALID_PARAM;
+    }
+
+    // ensure FIFOs are in the correct state
+    if (!(read32(dev->base + dev->regs->status_offset) & dev->regs->status_tx_empty_mask)) {
+        if (!quiet)
+            printf("spmi: TX FIFO has unsent commands\n");
+        return -SPMI_ERR_UNKNOWN;
+    }
+
+    while (!(read32(dev->base + dev->regs->status_offset) & dev->regs->status_rx_empty_mask)) {
+        u32 left = read32(dev->base + dev->regs->reply_offset);
+
+        if (!quiet)
+            printf("spmi: Leftover RX data: 0x%x\n", left);
+    }
+
+    // write command
+    write32(dev->base + dev->regs->cmd_offset, FIELD_PREP(dev->regs->cmd_extra_mask, extra) |
+                                                   dev->regs->cmd_active_mask |
+                                                   FIELD_PREP(dev->regs->cmd_addr_mask, addr) |
+                                                   FIELD_PREP(dev->regs->cmd_opcode_mask, opc));
+
+    for (size_t i = 0; i < len_in;) {
+        u32 data = 0;
+        for (size_t j = 0; (j < 4) && (i < len_in);)
+            data |= data_in[i++] << (j++ * 8);
+        write32(dev->base + dev->regs->cmd_offset, data);
+    }
+    return 0;
+}
+
+/* the reply of a command begun by raw_begin; the RX FIFO is known to hold it */
+static int raw_finish(spmi_dev_t *dev, u8 addr, u8 opc, u8 *data_out, size_t len_out, bool quiet)
+{
+    u32 reply = read32(dev->base + dev->regs->reply_offset);
+
+    if (FIELD_GET(dev->regs->reply_opcode_mask, reply) != opc ||
+        FIELD_GET(dev->regs->reply_addr_mask, reply) != addr) {
+        if (!quiet)
+            printf("spmi: Unexpected SPMI response 0x%x, leftover RX data?\n", reply);
+        return -SPMI_ERR_UNKNOWN;
+    }
+
+    for (size_t i = 0; i < len_out;) {
+        if (read32(dev->base + dev->regs->status_offset) & dev->regs->status_rx_empty_mask) {
+            if (!quiet)
+                printf("spmi: Reply was shorter than expected\n");
+            return -SPMI_ERR_UNKNOWN;
+        }
+        u32 data = read32(dev->base + dev->regs->reply_offset);
+        for (size_t j = 0; (j < 4) && (i < len_out);)
+            data_out[i++] = data >> (j++ * 8);
+    }
+
+    if (FIELD_GET(dev->regs->reply_frame_parity_mask, reply) != MASK(len_out))
+        return -SPMI_ERR_BUS_IO;
+    if (!len_out && !(reply & dev->regs->reply_ack_mask))
+        return -SPMI_ERR_BUS_IO;
+    return 0;
+}
+
+/* Split transfers for the EL2 tick path (the guest's HPM ops): begin writes the command and returns; poll looks at the RX FIFO once. Neither waits nor prints.
+ * kind: 0 = ZERO_WRITE of `reg` (select), 1 = EXT_READ of len bytes at `reg`, 2 = EXT_WRITE of len bytes at `reg`, 3 = WAKEUP. The caller owns the controller between
+ * begin and the poll that reports the end (nothing else may use it). */
+static u8 async_opc(unsigned kind, u8 reg, size_t len)
+{
+    return kind == 0 ? (u8)(SPMI_OPC_ZERO_WRITE | reg) : kind == 1 ? (u8)(SPMI_OPC_EXT_READ | (len - 1)) : kind == 2 ? (u8)(SPMI_OPC_EXT_WRITE | (len - 1)) : (u8)SPMI_OPC_WAKEUP;
+}
+
+int spmi_async_begin(spmi_dev_t *dev, u8 addr, unsigned kind, u8 reg, const u8 *bfr, size_t len)
+{
+    if (kind > 3 || (kind == 1 && (len < 1 || len > 16)) || (kind == 2 && (len < 1 || len > 16)) || (!kind && (reg != (reg & MASK(7)))))
+        return -SPMI_ERR_INVALID_PARAM;
+    return raw_begin(dev, addr, async_opc(kind, reg, len), kind == 0 ? (u16)(reg << 8) : kind == 3 ? 0 : reg, kind == 2 ? bfr : NULL, kind == 2 ? len : 0,
+                     kind == 1 ? len : 0, true);
+}
+
+int spmi_async_poll(spmi_dev_t *dev, u8 addr, unsigned kind, u8 reg, u8 *bfr, size_t len)
+{
+    if (read32(dev->base + dev->regs->status_offset) & dev->regs->status_rx_empty_mask)
+        return 1; /* the reply is not in yet */
+    return raw_finish(dev, addr, async_opc(kind, reg, len), kind == 1 ? bfr : NULL, kind == 1 ? len : 0, true);
+}
+
+#endif
 
 int spmi_send_reset(spmi_dev_t *dev, u8 addr)
 {

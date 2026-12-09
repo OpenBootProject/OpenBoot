@@ -323,3 +323,29 @@ TEST(pick_mode_reports_a_missing_or_short_list)
     /* a count that states more entries than the bytes hold is cut to the bytes: the entry is cut off, no match */
     CHECK_EQ(dcpzc_pick_mode(tm, tl - 1, cm, cl, 3456, 2234, 0x780001, body), DCPZC_PICK_NO_TIMING);
 }
+
+/* the RX ring of endpoint 0x23 (bufsz 0x1e80 on the M5 Pro, probe 2c; DISPLAY.md 10.12) */
+#define RXSZ 0x1e80u
+
+TEST(rx_next_steps_64_or_128_and_wraps_at_the_ring_end)
+{
+    CHECK_EQ(dcpzc_rx_next(0x30, 0x80, RXSZ, false, true), 0x80);   /* the IOP put the next entry at 128 */
+    CHECK_EQ(dcpzc_rx_next(0x30, 0x40, RXSZ, false, false), 0x40);  /* 64: the writer's own pointer */
+    CHECK_EQ(dcpzc_rx_next(0x30, 0x200, RXSZ, true, false), 0x40);  /* 64: an entry is there */
+    CHECK_EQ(dcpzc_rx_next(0x48, 0x200, RXSZ, false, true), 0x80);  /* one step: c64 == c128 */
+    /* s6: a small entry in the last 128-byte line, the IOP's next at 0: the old rule stepped to bufsz - 64 and stopped the ring */
+    CHECK_EQ(dcpzc_rx_next(RXSZ - 0x80 + 0x30, 0x100, RXSZ, false, false), 0);
+    CHECK_EQ(dcpzc_rx_next(RXSZ - 0x80 + 0x30, 0, RXSZ, false, false), 0);
+    CHECK_EQ(dcpzc_rx_next(RXSZ - 0x80 + 0x30, 0x100, RXSZ, true, false), RXSZ - 0x40); /* a 64-aligned writer's marker */
+    CHECK_EQ(dcpzc_rx_next(RXSZ - 0x10, 0x100, RXSZ, false, false), 0);
+}
+
+TEST(rx_wraps_when_header_and_body_do_not_fit)
+{
+    CHECK(!dcpzc_rx_wraps(0, 0x38, RXSZ));
+    CHECK(!dcpzc_rx_wraps(RXSZ - 0x80, 0x70, RXSZ)); /* 16 + 0x70 fills the line exactly */
+    CHECK(dcpzc_rx_wraps(RXSZ - 0x80, 0x71, RXSZ));
+    CHECK(dcpzc_rx_wraps(RXSZ - 0x40, 0x38, RXSZ));  /* afk.c's rptr + size test reads this marker as an entry */
+    CHECK(dcpzc_rx_wraps(RXSZ - 0x40, 0x100, RXSZ));
+    CHECK(dcpzc_rx_wraps(RXSZ, 0, RXSZ));
+}

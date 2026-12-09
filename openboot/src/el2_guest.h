@@ -151,8 +151,21 @@ bool el2_guest_vcpus_range(u64 *base, u64 *size);
 bool el2_guest_vcpus_cover(u32 cpus, u32 boot);
 void el2_guest_s2_pool_print(void);
 
+#ifdef OB_DCPX
+/* OB_DCPX=1: what stage 2 takes from the guest because a dcpext session's DMA or registers reach it (dcpx_el2_hide_prepare: pools, every table
+ * page of the sessions' DARTs, their register pages). A launch without a plan that holds every latched session does not run: the core parks. */
+struct dcpx_hide_plan;
+struct el2_guest_hide {
+    const struct dcpx_hide_plan *plan;
+};
+#endif
+
 void __attribute__((noreturn)) el2_guest_launch_uefi(u64 entry, u64 handoff, u64 stack_top, u64 wb_base,
-                                                     u64 wb_size, const struct el2_guest_zc *zc);
+                                                     u64 wb_size, const struct el2_guest_zc *zc
+#ifdef OB_DCPX
+                                                     , const struct el2_guest_hide *hide
+#endif
+                                                     );
 
 /* Abandons the EL2 stack and returns ret from the el2_guest_run that entered the guest. */
 void __attribute__((noreturn)) el2_guest_return(u64 ret);

@@ -20,6 +20,8 @@ const char *agx_dflip_err_name(int64_t x0)
         return "no session (or the service is dead)";
     case AGX_DFLIP_E_DART:
         return "IOMMU map failed";
+    case AGX_DFLIP_E_NO_PIPE:
+        return "no live external display session";
     default:
         return "unknown";
     }
@@ -124,6 +126,144 @@ void agx_dflip_status_decode(const uint64_t r[6], struct agx_dflip_status *s)
     s->shown = (uint32_t)r[4];
     s->committed = (uint32_t)(r[4] >> 32);
     s->events = (uint32_t)r[5];
+}
+
+/* ---- W3 (v2): displays 1..4 and the display events ---- */
+
+uint32_t agx_dflip_x1(uint32_t op, uint32_t display)
+{
+    return (op & 0xffffu) | ((display & 0xffu) << AGX_DFLIP_DISP_SHIFT);
+}
+
+uint32_t agx_dflip_x1_op(uint32_t x1)
+{
+    return x1 & 0xffffu;
+}
+
+uint32_t agx_dflip_x1_display(uint32_t x1)
+{
+    return (x1 >> AGX_DFLIP_DISP_SHIFT) & 0xffu;
+}
+
+agx_status agx_dflip_xprobe_decode(int64_t x0, const uint64_t r[6], struct agx_dflip_xprobe *p)
+{
+    if (!p)
+        return AGX_EINVAL;
+    *p = (struct agx_dflip_xprobe){0};
+    if (!r || x0 != 0)
+        return AGX_EINVAL;
+    p->attached = (r[0] & AGX_DFLIP_XP_ATTACHED) != 0;
+    p->linked = (r[0] & AGX_DFLIP_XP_LINKED) != 0;
+    p->modeset = (r[0] & AGX_DFLIP_XP_MODESET) != 0;
+    p->dead = (r[0] & AGX_DFLIP_XP_DEAD) != 0;
+    p->bound = (r[0] & AGX_DFLIP_XP_BOUND) != 0;
+    p->flip = (r[0] & AGX_DFLIP_XP_FLIP) != 0;
+    p->home = (r[0] & AGX_DFLIP_XP_HOME) != 0;
+    p->link_stage = (uint32_t)((r[0] >> AGX_DFLIP_XP_STAGE_SHIFT) & 0xfu);
+    p->state = (uint32_t)(r[1] & 0xffu);
+    p->step = (uint32_t)((r[1] >> 8) & 0xffu);
+    p->sess = (uint32_t)((r[1] >> 16) & 0xffu);
+    p->pipes = (uint32_t)((r[1] >> 24) & 0xffu);
+    p->hz = (uint32_t)(r[1] >> 32);
+    p->w = (uint32_t)r[2];
+    p->h = (uint32_t)(r[2] >> 32);
+    p->mm_stage = (uint32_t)(r[3] & 0xffu);
+    p->mm_why = (uint32_t)((r[3] >> 8) & 0xffu);
+    p->mm_rc = (int32_t)(int8_t)((r[3] >> 16) & 0xffu);
+    p->mm_picked = (uint32_t)((r[3] >> 24) & 0xffu);
+    p->n_timings = (uint32_t)((r[3] >> 32) & 0xffffu);
+    p->n_colors = (uint32_t)((r[3] >> 48) & 0xffffu);
+    p->nslots = (uint32_t)(r[4] & 0xffu);
+    p->home_slot = (uint32_t)((r[4] >> 8) & 0xffu);
+    p->mode_gen = (uint32_t)(r[4] >> 32);
+    return AGX_OK;
+}
+
+_Bool agx_dflip_probe_has_displays(const struct agx_dflip_probe *p)
+{
+    return p && (p->caps & AGX_DFLIP_CAP_DISPLAYS) ? 1 : 0;
+}
+
+void agx_dflip_modes_args(uint32_t index, uint64_t a[5])
+{
+    a[0] = index;
+    a[1] = a[2] = a[3] = a[4] = 0;
+}
+
+agx_status agx_dflip_modes_decode(int64_t x0, const uint64_t r[6], struct agx_dflip_mode_entry *e)
+{
+    if (!e)
+        return AGX_EINVAL;
+    *e = (struct agx_dflip_mode_entry){0};
+    if (!r || x0 != 0)
+        return AGX_EINVAL;
+    e->w = (uint32_t)r[0];
+    e->h = (uint32_t)(r[0] >> 32);
+    e->hz_q16 = (uint32_t)r[1];
+    e->valid = (uint32_t)(r[1] >> 32) != 0;
+    e->raw4 = (uint32_t)r[2];
+    e->raw5 = (uint32_t)(r[2] >> 32);
+    e->count = (uint32_t)r[3];
+    return AGX_OK;
+}
+
+void agx_dflip_set_mode_args(uint32_t w, uint32_t h, uint32_t hz, uint64_t a[5])
+{
+    a[0] = (uint64_t)(w & 0xffffu) | ((uint64_t)(h & 0xffffu) << 16) | ((uint64_t)(hz & 0xffffu) << 32);
+    a[1] = a[2] = a[3] = a[4] = 0;
+}
+
+agx_status agx_dflip_set_mode_decode(int64_t x0, const uint64_t r[6], _Bool *started)
+{
+    if (!started || !r || x0 != 0 || r[0] > 1u)
+        return AGX_EINVAL;
+    *started = r[0] == 1u;
+    return AGX_OK;
+}
+
+void agx_dflip_edid_chunk_args(uint32_t idx, uint64_t a[5])
+{
+    a[0] = idx;
+    a[1] = a[2] = a[3] = a[4] = 0;
+}
+
+agx_status agx_dflip_edid_chunk_decode(int64_t x0, const uint64_t r[6], uint32_t idx, uint8_t *buf, uint32_t cap, uint32_t *total)
+{
+    uint32_t len, off, n, i;
+
+    if (!r || !total || x0 != 0)
+        return AGX_EINVAL;
+    *total = 0;
+    if ((r[0] & 0xffffu) == 0 && (r[0] >> 16) == 0)
+        return AGX_OK; /* none */
+    if ((r[0] & 0xffffu) != 1u || (r[0] >> 32))
+        return AGX_EINVAL;
+    len = (uint32_t)(r[0] >> 16);
+    if (!buf || len == 0 || len > 1024u || len % 128u || idx >= (len + AGX_DFLIP_EDID_CHUNK_BYTES - 1u) / AGX_DFLIP_EDID_CHUNK_BYTES)
+        return AGX_EINVAL;
+    off = idx * AGX_DFLIP_EDID_CHUNK_BYTES;
+    n = len - off < AGX_DFLIP_EDID_CHUNK_BYTES ? len - off : AGX_DFLIP_EDID_CHUNK_BYTES;
+    if (off + n > cap)
+        return AGX_EINVAL;
+    for (i = 0; i < n; i++)
+        buf[off + i] = (uint8_t)(r[1 + i / 8u] >> (8u * (i % 8u)));
+    *total = len;
+    return AGX_OK;
+}
+
+void agx_dflip_ev_args(_Bool arm, uint64_t a[5])
+{
+    a[0] = arm ? 1u : 0u;
+    a[1] = a[2] = a[3] = a[4] = 0;
+}
+
+agx_status agx_dflip_ev_decode(int64_t x0, const uint64_t r[6], uint32_t *mask, _Bool *armed)
+{
+    if (!mask || !armed || !r || x0 != 0)
+        return AGX_EINVAL;
+    *mask = (uint32_t)r[0];
+    *armed = (r[1] & 1u) != 0;
+    return AGX_OK;
 }
 
 /* ---- flip buffers (075) ---- */

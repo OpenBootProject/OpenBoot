@@ -468,6 +468,10 @@ int agx_rtc_vs_key_ex(const void *dxil, size_t len, const agx_rtc_vs_elem *lay, 
                 bv = 1;
                 has_uv = 1;
             }
+            if (out->nvout == AGX_RTC_MAX_MAP) {
+                why_set(why, whycap, "more than %u vertex outputs", AGX_RTC_MAX_MAP);
+                return -1;
+            }
             out->vout[out->nvout][0] = o[i].index;
             out->vout[out->nvout][1] = bv;
             out->nvout++;
@@ -485,6 +489,10 @@ int agx_rtc_vs_key_ex(const void *dxil, size_t len, const agx_rtc_vs_elem *lay, 
             has_uv = 1;
         } else {
             why_set(why, whycap, "vertex output semantic %s has no varying in the base capture (COLOR, TEXCOORD)", o[i].name);
+            return -1;
+        }
+        if (out->nvout == AGX_RTC_MAX_MAP) {
+            why_set(why, whycap, "more than %u vertex outputs", AGX_RTC_MAX_MAP);
             return -1;
         }
         out->vout[out->nvout][0] = o[i].reg;
@@ -702,11 +710,11 @@ int agx_rtc_vs_key_slots(const void *dxil, size_t len, const agx_rtc_attr_elem *
                 why_set(why, whycap, "vertex input %s%u: DXGI format %u has no fetch form (32-bit words, unorm8 / snorm8 / uint8 / sint8 x4, unorm16 / snorm16 / uint16 / sint16 x2 and x4, half, R10G10B10A2_UNORM, R16_UINT / SINT, R8G8_UINT; Metal has no R10G10B10A2_UINT)", in[i].name, in[i].index, lay[k].dxgi_format);
                 return -1;
             }
+            if (out->nattr == AGX_RTC_MAX_ATTR) {
+                why_set(why, whycap, "more than %u vertex attributes", AGX_RTC_MAX_ATTR);
+                return -1;
+            }
             out->attr[out->nattr].fmt = (uint32_t)vf;
-        }
-        if (out->nattr == AGX_RTC_MAX_ATTR) {
-            why_set(why, whycap, "more than %u vertex attributes", AGX_RTC_MAX_ATTR);
-            return -1;
         }
         out->attr_slot[out->nattr] = lay[k].slot;
         if (lay[k].slot != 0 || slot_step[0] != 0 || (slot_stride && slot_stride[0] == AGX_RTC_STRIDE_ZERO))

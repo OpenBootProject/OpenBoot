@@ -18,6 +18,9 @@
 #include "el2_crumb_follow.h"
 #endif
 #include "el2_lat.h"
+#if defined(TB_SVC_PWR) && !defined(DBG_HOST)
+#include "tbsvc/tbsvc_hpm_el2.h"
+#endif
 #ifndef DBG_HOST
 #include "dbg/dbg_config.h" /* MEMDVFS */
 #endif
@@ -60,6 +63,9 @@ static void work_body(u64 now_us)
 #endif
 #if EL2_WORK_TICK_HOSTED
     wdt_tick_check(now_us / 1000);
+#endif
+#if defined(TB_SVC_PWR) && !defined(DBG_HOST)
+    tbsvc_hpm_el2_work(); /* 9. TB_SVC_PWR=1: the visits of the HPM jobs (SPMI transfers of ENABLE / DISABLE / SERVICE, a few register accesses each; tbsvc_hpm_el2.c) */
 #endif
     memdvfs_tick(now_us / 1000); /* 7. MEMDVFS=1: the load-following CLPC floor (memdvfs.h); nothing without the flag */
 #if defined(WLAN_BOOT) && !defined(DBG_HOST)

@@ -31,14 +31,22 @@ int agx_ext_fill(OPENBOOT_AGX_EXTENSION *e, const u64 base[9], const u64 size[9]
     return 0;
 }
 
+#ifdef EDK2_HANDOFF_DCP_FLIP
+int agx_guest_ext_fill(OPENBOOT_AGX_GUEST_EXTENSION *e, bool have_ro, u64 base, u64 size, bool fw1, u32 flip_intid)
+#else
 int agx_guest_ext_fill(OPENBOOT_AGX_GUEST_EXTENSION *e, bool have_ro, u64 base, u64 size, bool fw1)
+#endif
 {
     if (!e)
         return -1;
     memset(e, 0, sizeof(*e));
     if (have_ro && (!size || (base & (AGX_EXT_PAGE - 1)) || (size & (AGX_EXT_PAGE - 1)) || base + size < base))
         return -2;
+#ifdef EDK2_HANDOFF_DCP_FLIP
+    if (!have_ro && !fw1 && !flip_intid)
+#else
     if (!have_ro && !fw1)
+#endif
         return AGX_GUEST_EXT_NOTHING;
     e->Header.Type = OPENBOOT_EXT_AGX_GUEST;
     e->Header.Size = sizeof(*e);
@@ -54,5 +62,11 @@ int agx_guest_ext_fill(OPENBOOT_AGX_GUEST_EXTENSION *e, bool have_ro, u64 base, 
         for (unsigned i = 0; i < OPENBOOT_AGX_GUEST_FW1_MAX; i++)
             e->Fw1Intid[i] = AGX_EXT_FW1_INTID_FIRST + i;
     }
+#ifdef EDK2_HANDOFF_DCP_FLIP
+    if (flip_intid) {
+        e->Flags |= OPENBOOT_AGX_GUEST_F_DCP_FLIP;
+        e->FlipIntid = flip_intid;
+    }
+#endif
     return 0;
 }

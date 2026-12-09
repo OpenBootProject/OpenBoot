@@ -15,7 +15,8 @@
                        0, GpuBase, GpuBase + GpuSize - 1, 0, GpuSize)       // the one sgx window (Ruling D-4)
           Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { IntidOutbox }  // AIC 2800 gfx-asc outbox (Ruling D-7: 140)
           Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { IntidMcw }     // AIC 2463 (141)
-          Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { IntidSapt } }) // AIC 2465 (142)
+          Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive) { IntidSapt }    // AIC 2465 (142)
+          [type-29 Fw1Intid: 4 more Level lines; type-29 F_DCP_FLIP: last, Interrupt (ResourceConsumer, Edge, ActiveHigh, Exclusive) { FlipIntid } (148)] })
         Method (_DSM, 4) {                              // hand-written AML (AmlLib has no If/LEqual), PkgLengths computed
           If (LEqual (Arg0, ToUUID ("b954166a-9211-4cdc-9067-cbfb6ba80248"))) {
             If (LEqual (Arg2, 0)) { Return (Buffer (1) {0x03}) }                     // functions 0 and 1
@@ -394,6 +395,18 @@ AgxGuestValid (
       if (Guest->Fw1Intid[Other] == Guest->Fw1Intid[Index]) return FALSE;
     }
   }
+  // OB_DCP_FLIP images (display stage 2B): one more SPI, the flip events EL2 pulses (148); distinct from every other line of the node
+  if ((Guest->Flags & OPENBOOT_AGX_GUEST_F_DCP_FLIP) != 0) {
+    if (!AgxIsSpi (Guest->FlipIntid)) return FALSE;
+    if ((Guest->FlipIntid == Ext->IntidOutbox) || (Guest->FlipIntid == Ext->IntidMcw) || (Guest->FlipIntid == Ext->IntidSapt)) {
+      return FALSE;
+    }
+    for (Index = 0; Index < Guest->Fw1IntidCount; Index++) {
+      if (Guest->Fw1Intid[Index] == Guest->FlipIntid) return FALSE;
+    }
+  } else if (Guest->FlipIntid != 0) {
+    return FALSE;
+  }
   return TRUE;
 }
 
@@ -476,6 +489,24 @@ AgxGpu0 (
                FALSE,                 // ActiveHigh
                FALSE,                 // Exclusive
                &Intid[Index],
+               1,
+               Crs,
+               NULL
+               );
+    if (EFI_ERROR (Status)) return Status;
+  }
+  // OPENBOOT_AGX_GUEST_F_DCP_FLIP: the flip-event SPI LAST and EDGE (EL2 pulses it once per finished flip, el2_vgic_spi_pulse_now; no AIC line, no level to
+  // hold), so the order of every line above does not move (DISPLAY.md 7.2)
+  if ((Guest != NULL) && ((Guest->Flags & OPENBOOT_AGX_GUEST_F_DCP_FLIP) != 0)) {
+    UINT32  FlipIntid;
+
+    FlipIntid = Guest->FlipIntid;
+    Status = AmlCodeGenRdInterrupt (
+               TRUE,                  // ResourceConsumer
+               TRUE,                  // Edge
+               FALSE,                 // ActiveHigh
+               FALSE,                 // Exclusive
+               &FlipIntid,
                1,
                Crs,
                NULL

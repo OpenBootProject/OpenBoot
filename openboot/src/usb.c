@@ -59,6 +59,12 @@ static bool usb_is_initialized = false;
 #define USB2PHY_MISCTUNE_REFCLK_GATE_OFF BIT(30)
 
 #define PIPEHANDLER_MUX_CTRL             0x0c
+#ifdef USB_SS_DIRECT
+/* this SoC: PIPE_MODE [1:0], PIPE_CLK_EN [6:4] (macOS setUSB3Mode); the values below are the Asahi layout of the older SoCs */
+#define PIPEHANDLER_MUX_SS_USB3        0x10
+#define PIPEHANDLER_MUX_SS_USB4_TUNNEL 0x21
+#define PIPEHANDLER_MUX_SS_DUMMY       0x42
+#endif
 #define PIPEHANDLER_MUX_CTRL_USB3        0x08
 #define PIPEHANDLER_MUX_CTRL_USB4_TUNNEL 0x11
 #define PIPEHANDLER_MUX_CTRL_DUMMY       0x22
@@ -146,6 +152,17 @@ int usb_phy_bringup(u32 idx)
     /* the USB2 PHY steps are usb_phy2_sequence, shared with the EL2 PHY kick (CTL reads back as written: 3, 2, 0) */
     usb_phy2_sequence(usb_phy2_mmio_wr, (void *)usb_regs.atc);
 
+#ifdef USB_SS_DIRECT
+    /* USB_SS_DIRECT: the ports other than the debug link park the USB3 PIPE on this SoC's dummy (mode 2, clock 4) with the macOS
+     * NON_SELECTED value (NPD 2, NATIVE_RESET), so `tb ss` can switch it to the ATC PHY. The debug link keeps the values below. */
+    if (idx != DBG_PORT_DEFAULT) {
+        write32(usb_regs.drd_regs_unk3 + PIPEHANDLER_MUX_CTRL, PIPEHANDLER_MUX_SS_DUMMY);
+        write32(usb_regs.drd_regs_unk3 + PIPEHANDLER_AON_GEN, PIPEHANDLER_AON_GEN_DWC3_RESET_N);
+        mask32(usb_regs.drd_regs_unk3 + PIPEHANDLER_NONSELECTED_OVERRIDE, PIPEHANDLER_NATIVE_RESET | PIPEHANDLER_NATIVE_POWER_DOWN,
+               PIPEHANDLER_NATIVE_RESET | 2);
+        return 0;
+    }
+#endif
     write32(usb_regs.drd_regs_unk3 + PIPEHANDLER_MUX_CTRL, PIPEHANDLER_MUX_CTRL_DUMMY);
     write32(usb_regs.drd_regs_unk3 + PIPEHANDLER_AON_GEN, PIPEHANDLER_AON_GEN_DWC3_RESET_N);
     write32(usb_regs.drd_regs_unk3 + PIPEHANDLER_NONSELECTED_OVERRIDE, 0x9332);

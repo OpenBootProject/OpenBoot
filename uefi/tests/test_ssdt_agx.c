@@ -663,6 +663,61 @@ static void guest_fw1_adds_four_level_interrupts_after_the_three(void)
     free(h);
 }
 
+/* OB_DCP_FLIP (display stage 2B): the flip SPI comes LAST, as one Edge descriptor; nothing before it moves */
+static void guest_dcp_flip_adds_one_edge_interrupt_last(void)
+{
+    OPENBOOT_AGX_EXTENSION e = rec();
+    OPENBOOT_AGX_GUEST_EXTENSION g = grec(1, 1);
+    EFI_ACPI_DESCRIPTION_HEADER *base, *h;
+    const UINT8 *t, *q, *irq;
+    struct span gpu, dsp;
+    EFI_ACPI_DESCRIPTION_HEADER *r = (EFI_ACPI_DESCRIPTION_HEADER *)(UINTN)0x1;
+
+    base = build_ex(&e, &g);
+    g.Flags |= OPENBOOT_AGX_GUEST_F_DCP_FLIP;
+    g.FlipIntid = 148;
+    h = build_ex(&e, &g);
+    t = (const UINT8 *)h;
+    devices(t, h->Length, &gpu, &dsp);
+    q = HAS_IN(gpu.start, (UINTN)(gpu.end - gpu.start), 0x8A, 0x2B, 0x00, 0x00);
+    assert(q != NULL);
+    irq = q + 46;
+    for (unsigned i = 0; i < 7; i++) {
+        UINT8 want = (UINT8)(i < 3 ? 140 + i : 144 + (i - 3));
+
+        assert(!memcmp(irq + 9 * i, (const UINT8[]){0x89, 0x06, 0x00, 0x01, 0x01, want, 0x00, 0x00, 0x00}, 9));
+    }
+    /* consumer + edge (flags 0x03), active high, exclusive, one INTID 148 */
+    assert(!memcmp(irq + 63, (const UINT8[]){0x89, 0x06, 0x00, 0x03, 0x01, 148, 0x00, 0x00, 0x00}, 9));
+    assert(irq[72] == 0x79);
+    assert(count(t, h->Length, (const UINT8[]){0x89, 0x06, 0x00}, 3) == 8);
+    assert(h->Length == base->Length + 9);
+    free(base);
+    free(h);
+    /* the flag alone (no FW1 lines): 148 right after the three */
+    g = grec(0, 0);
+    g.Flags = OPENBOOT_AGX_GUEST_F_DCP_FLIP;
+    g.FlipIntid = 148;
+    h = build_ex(&e, &g);
+    t = (const UINT8 *)h;
+    devices(t, h->Length, &gpu, &dsp);
+    q = HAS_IN(gpu.start, (UINTN)(gpu.end - gpu.start), 0x8A, 0x2B, 0x00, 0x00);
+    assert(q && !memcmp(q + 46 + 27, (const UINT8[]){0x89, 0x06, 0x00, 0x03, 0x01, 148, 0x00, 0x00, 0x00}, 9));
+    free(h);
+    /* refusals: not an SPI, equal to another line, a FlipIntid without the flag */
+    g.FlipIntid = 31;
+    assert(SsdtAgxBuildEx(&e, &g, &r) == EFI_INVALID_PARAMETER && r == NULL);
+    g.FlipIntid = 141;
+    assert(SsdtAgxBuildEx(&e, &g, &r) == EFI_INVALID_PARAMETER);
+    g = grec(0, 1);
+    g.Flags |= OPENBOOT_AGX_GUEST_F_DCP_FLIP;
+    g.FlipIntid = 146;
+    assert(SsdtAgxBuildEx(&e, &g, &r) == EFI_INVALID_PARAMETER);
+    g = grec(0, 1);
+    g.FlipIntid = 148;
+    assert(SsdtAgxBuildEx(&e, &g, &r) == EFI_INVALID_PARAMETER);
+}
+
 static void guest_record_refusals(void)
 {
     OPENBOOT_AGX_EXTENSION e = rec();
@@ -795,6 +850,7 @@ int main(void)
     guest_record_absent_or_empty_builds_todays_node_byte_for_byte();
     guest_gfx1_ro_adds_dsm_function_2_and_function_1_does_not_move();
     guest_fw1_adds_four_level_interrupts_after_the_three();
+    guest_dcp_flip_adds_one_edge_interrupt_last();
     guest_record_refusals();
     telem_adds_dsm_function_3_and_functions_1_and_2_do_not_move();
     telem_record_refusals();

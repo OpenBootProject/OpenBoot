@@ -256,9 +256,57 @@ TEST(primary_rgba_or_fp16_or_small_is_no_scanout_and_not_primary)
     p.rotation = 3;
     expect_no_scanout(&x, mk_res(&x, 640, 480, 87, AGX_D11_BIND_PRESENT | 0x20u), &p);          /* rotated */
     p = pin(640, 480, 87);
-    p.vidpn_source = 1;
+    p.vidpn_source = 5;                 /* not an external source (1..4) */
     expect_no_scanout(&x, mk_res(&x, 640, 480, 87, AGX_D11_BIND_PRESENT | 0x20u), &p);
     CHECK(strstr(g_log, "NO_SCANOUT") != NULL);
+    fx_close(&x);
+}
+
+TEST(primary_external_source_1920x1080_is_scanout)
+{
+    fx x;
+    agx_d11_primary_in p;
+    agx_d11_res *r;
+    uint32_t df = 0xffu;
+
+    fx_open(&x);
+    p = pin(1920, 1080, 87);
+    p.panel_w = 3456; p.panel_h = 2234;
+    p.vidpn_source = 1;                 /* W3 DisplayExt: an external source's mode is its own, not the panel's */
+    r = mk_res(&x, 1920, 1080, 87, AGX_D11_BIND_PRESENT | 0x20u);
+    CHECK_EQ(agx_d11_primary_create(&x.d11, r, &p, &df), 0);
+    CHECK_EQ(df, 0);
+    CHECK_EQ(r->is_primary, 1);
+    CHECK_EQ(agx_kmt_fake_last_req()->vidpn_source, 1);   /* the allocation request carries the source: dxgkrnl checks the primary against that source's committed mode */
+    agx_d11_res_destroy(&x.d11, r);
+    free(r);
+    fx_close(&x);
+}
+
+TEST(primary_external_source_native_5k_is_scanout)
+{
+    fx x;
+    agx_d11_primary_in p;
+    agx_d11_res *r;
+    uint32_t df = 0xffu;
+
+    fx_open(&x);
+    p = pin(5120, 2880, 87);
+    p.panel_w = 3456; p.panel_h = 2234;
+    p.vidpn_source = 1;                 /* the monitor's native mode: no size is hard-wired in the UMD */
+    r = mk_res(&x, 5120, 2880, 87, AGX_D11_BIND_PRESENT | 0x20u);
+    CHECK_EQ(agx_d11_primary_create(&x.d11, r, &p, &df), 0);
+    CHECK_EQ(df, 0);
+    CHECK_EQ(r->is_primary, 1);
+    CHECK_EQ(agx_kmt_fake_last_req()->vidpn_source, 1);
+    agx_d11_res_destroy(&x.d11, r);
+    free(r);
+    /* the same size on the internal source is still not the panel */
+    p.vidpn_source = 0;
+    r = mk_res(&x, 5120, 2880, 87, AGX_D11_BIND_PRESENT | 0x20u);
+    CHECK_EQ(agx_d11_primary_create(&x.d11, r, &p, &df) != 0 || df != 0, 1);
+    agx_d11_res_destroy(&x.d11, r);
+    free(r);
     fx_close(&x);
 }
 
@@ -951,7 +999,7 @@ TEST(vidgpu_nv12_to_rgb_is_one_pass_with_two_planes_and_two_pixel_constant_buffe
     const uint64_t was = agx_gg_bits();
     uint32_t i, nsrv = 0, ncbv = 0;
 
-    agx_gg_set(AGX_GG_DEFAULT);
+    agx_gg_set(AGX_GG_DEFAULT & ~AGX_GG_VIDGPU);   /* DEF219: VIDGPU is in the default; the bit-clear case drops it */
     fx_open(&x);
     agx_front_video_pso_test_set(x.front, 87, VID_PSO);
     memset(&c, 0, sizeof c);

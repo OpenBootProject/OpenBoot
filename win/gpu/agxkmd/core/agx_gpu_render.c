@@ -1457,6 +1457,7 @@ agx_status agx_gpu_rctx_pool_acquire(struct agx_gpu *g, struct agx_gpu_rctx_pool
 
     if (res == NULL)
         res = &local;
+    *res = (struct agx_gpu_rctx_res){0};   /* the refusal returns below leave the steps unset: the caller logs them */
     *out = NULL;
     if (agx_gpu_rctx_pool_dying(p) != 0)
         (void)agx_gpu_rctx_pool_reap(g, p);

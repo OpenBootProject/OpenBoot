@@ -27,6 +27,9 @@
 #include "utils.h"
 #include "vsprintf.h"
 #include "xnuboot.h"
+#if defined(TB_DP_VIDEO) || defined(OB_DCPX)
+#include "dcpx/dcpx.h"
+#endif
 
 extern u8 _stack_top[]; /* the guard page below the main stack: unmapped (memory.c) */
 
@@ -327,6 +330,10 @@ int sideload_image_stage(const struct dbg_mbox_req *r, char *msg, u32 max)
     struct sl_image_plan pl;
     const char *why;
 
+#if defined(TB_DP_VIDEO) || defined(OB_DCPX)
+    if (dcpx_attached()) /* launch latch (plan tb5-dp 2.6): dcpext0 still DMAs into this image's heap and reads its framebuffer */
+        return refuse(msg, max, "sideload image", "dcpext session attached: reset first");
+#endif
     window_adopt();
     why = sl_range_check(&g_win, addr, len);
     if (why)

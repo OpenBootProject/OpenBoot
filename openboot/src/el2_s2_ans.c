@@ -132,6 +132,16 @@ u32 el2_s2_unmap_usbpt_dart_report(struct el2_s2 *s, const void *adt, u32 ports,
     return pages;
 }
 
+u32 el2_s2_unmap_named(struct el2_s2 *s, const void *adt, const char *name, int max_reg)
+{
+    int io_path[PATH_MAX_NODES] = {0};
+    u32 pages = 0;
+
+    if (adt_path_offset_trace(adt, "/arm-io", io_path) < 0 || !unmap_node(s, adt, io_path, name, NULL, NULL, &pages, max_reg))
+        return EL2_S2_ANS_FAILED;
+    return pages;
+}
+
 bool el2_s2_usbpt_dart_private(const void *adt, u32 drd)
 {
     char full[48] = "/arm-io/";

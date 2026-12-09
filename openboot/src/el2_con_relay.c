@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* SPDX-FileCopyrightText: 2026 Sasha Kot */
+#include "dbg/dbg_config.h"
 #include "dbg/dbg_dockch.h"
 #include "dbg/dbg_main.h"
 #include "dbg/dbg_mbox.h"
@@ -10,6 +11,9 @@
 #include "lifeline.h"
 #include "smp.h"
 #include "utils.h"
+#ifdef TB_SVC_PWR
+#include "tbsvc/tbsvc_hpm_el2.h"
+#endif
 
 _Static_assert(CON_RELAY_TX_FREE_MASK == DOCKCH_TX_FREE_MASK, "the relay masks TX_FREE as the debug core does");
 
@@ -50,8 +54,19 @@ void el2_con_relay_tick(void)
     if (!mb)
         return;
     serving = dbg_serving(mb);
+#ifdef TB_SVC_PWR
+    /* nub-spmi-a0 carries hpm1 too: the TB HPM service (tbsvc_hpm_el2.c) runs SPMI transactions from the guest's hypercalls; a tick that finds the bus taken skips its watch */
+    if (!serving && !mb->native_latched && !__atomic_load_n(&g_native, __ATOMIC_ACQUIRE) && mb->dockch_base && tbsvc_hpm_el2_bus_trylock(0)) {
+        bool seen = hpm_arm_tick_watch(); /* read only: hpm0 reg 0x4d, rate limited, one reader */
+
+        tbsvc_hpm_el2_bus_unlock(0);
+        if (seen)
+            __atomic_store_n(&g_native, 1, __ATOMIC_RELEASE);
+    }
+#else
     if (!serving && !mb->native_latched && !__atomic_load_n(&g_native, __ATOMIC_ACQUIRE) && mb->dockch_base && hpm_arm_tick_watch()) /* read only: hpm0 reg 0x4d, rate limited, one reader */
         __atomic_store_n(&g_native, 1, __ATOMIC_RELEASE);
+#endif
     g = con_relay_gate(mb->native_latched || __atomic_load_n(&g_native, __ATOMIC_ACQUIRE), mb->dockch_base, serving);
     if (g != CRG_RUN) {
         con_relay_note_gate(&g_relay, g);

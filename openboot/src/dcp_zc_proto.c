@@ -199,7 +199,7 @@ int dcpzc_parse_entry(const u8 *d, u32 size, struct dcpzc_entry *e)
     const struct afkep_hdr *ep = (const void *)(d + sizeof *h);
     const struct cmd_head *r = (const void *)(d + OFF_HEADS);
 
-    *e = (struct dcpzc_entry){.channel = h->channel, .type = ep->type, .class = ep->cls};
+    *e = (struct dcpzc_entry){.channel = h->channel, .type = ep->type, .class = ep->cls, .tag = ep->tag};
     if (ep->cls == AFK_CLASS_REPORT && ep->type == AFK_T_PUBLISH) {
         e->name = announce_name(d, size);
     } else if (ep->cls == AFK_CLASS_REPLY) {
@@ -237,6 +237,23 @@ int dcpzc_announce_channel(const u8 *d, u32 size, const char *want)
 u32 dcpzc_tx_advance(u32 size)
 {
     return (QE_HDR + size + TX_ALIGN - 1) & ~(u32)(TX_ALIGN - 1);
+}
+
+bool dcpzc_rx_wraps(u32 rptr, u32 size, u32 bufsz)
+{
+    return rptr >= bufsz || size > bufsz - rptr || bufsz - rptr - size < QE_HDR;
+}
+
+u32 dcpzc_rx_next(u32 end, u32 wptr, u32 bufsz, bool m64, bool m128)
+{
+    u32 c64 = (end + 63u) & ~63u, c128 = (end + 127u) & ~127u;
+    u32 n64 = c64 >= bufsz ? 0 : c64, n128 = c128 >= bufsz ? 0 : c128;
+
+    if (n64 == wptr || m64)
+        return n64;
+    if (n128 == wptr || m128 || c128 >= bufsz)
+        return n128;
+    return n64;
 }
 
 #define MODE_HDR   12 /* {op, len, count} before the entries of a mode list */

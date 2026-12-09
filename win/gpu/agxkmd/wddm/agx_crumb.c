@@ -602,7 +602,7 @@ void agx_crumb_isr(const char *what, unsigned long a, unsigned long b)
     UCHAR *pg = (UCHAR *)g_isr_page;
     volatile LONG *tot;
     volatile ULONG *seq;
-    char text[AGX_CRUMB_ISR_SLOT - 8];
+    char text[AGX_CRUMB_ISR_SLOT - 8] = {0}; /* the whole array is copied into the ring page: nothing behind the NUL may be stack garbage */
     LONG n;
     UCHAR *slot;
     UINT64 ms;

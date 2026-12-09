@@ -35,6 +35,9 @@
 #include "usb.h"
 #include "utils.h"
 #include "xnuboot.h"
+#if defined(TB_DP_VIDEO) || defined(OB_DCPX)
+#include "dcpx/dcpx.h"
+#endif
 
 #include "minilzlib/minlzma.h"
 #include "tinf/tinf.h"
@@ -123,6 +126,12 @@ int proxy_process(ProxyRequest *request, ProxyReply *reply)
                                      request->args[3], request->args[4]);
             break;
         case P_VECTOR:
+#if defined(TB_DP_VIDEO) || defined(OB_DCPX)
+            if (dcpx_attached()) { /* launch latch (plan tb5-dp 2.6): the DCP still DMAs into this image's heap */
+                reply->status = S_BADCMD;
+                break;
+            }
+#endif
             iodev_console_flush();
             next_stage.entry = (generic_func *)request->args[0];
             memcpy(next_stage.args, &request->args[1], 5 * sizeof(u64));
@@ -435,6 +444,12 @@ int proxy_process(ProxyRequest *request, ProxyReply *reply)
             break;
 
         case P_KBOOT_BOOT:
+#if defined(TB_DP_VIDEO) || defined(OB_DCPX)
+            if (dcpx_attached()) { /* launch latch, as P_VECTOR */
+                reply->status = S_BADCMD;
+                break;
+            }
+#endif
             if (kboot_boot((void *)request->args[0]) == 0)
                 return 1;
             break;

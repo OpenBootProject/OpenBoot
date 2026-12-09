@@ -18,6 +18,9 @@ definition used by the EL2 input path, and `uefi/OpenBootPkg` (OpenBootAnsDxe) c
 | `storage/obans` | `obans.inf` | `ACPI\OBNV0001` | the OpenBoot vANS register window that EL2 shows in place of the Apple ANS controller | UEFI (`OpenBootAnsDxe` compiles `core/`) | `tests/obans_host` | same driver; a variant inside `core/` if the programming model differs |
 | `input/obhid` | `obhid.inf` | `ACPI\OBHD0001` | the OpenBoot HID node | EL2 debug core includes `core/obhid_dbg_page.h` | `tests/obhid_host` | same driver; a variant inside `core/` if the programming model differs |
 | `usb/obusbc` | `obusbc.inf` | `ACPI\OBUC0001`, `ACPI\OBUC0002` | the OpenBoot USB-C nodes (dwc3 and ATC glue) | none | `tests/obusbc_host` | same driver; a variant inside `core/` if the programming model differs |
+| `usb/obtb` | `obtb.inf` | `ACPI\OBTB0001` | Skeleton: the Thunderbolt / USB4 host interface (one device per ACIO, SSDT `TBN1`, `TBN2`); compiles the shared connection-manager core | `openboot/src/tbcore` and `openboot/src/soc/t6050/tb_*` (compiled into the image) | `tests/tb_host` | same driver; per-SoC values come from the SSDT |
+| `usb/obatc` | `obatc.inf` | `ACPI\OBAC0001` | Skeleton: the USB-C ATC PHY of one Thunderbolt port (SSDT `ATC1`, `ATC2`); PHY open/close rules only | `win/usb/obatc/core/obatc_state.c` is host-tested by `tests/tb_host` | `tests/tb_host` | same driver |
+| `usb/obhpm` | `obhpm.inf` | `ACPI\OBHP0001` (proposed; no SSDT device emits it yet) | Skeleton: the Type-C connector model of ports 2 and 3; publishes an empty cable state | none | none | same driver |
 | `network/obwlan-n1` | `obwlan.inf` | `PCI\VEN_106B&DEV_1902` | the Apple N1 Wi-Fi function (see `openboot/src/wlan_boot.h`) | none | `tests/obwlan_host` | new directory per radio chip, `win/network/obwlan-<chip>/` |
 | `network/obbt-n1` | `obbt.inf` | `PCI\VEN_106B&DEV_1903` | the Apple N1 Bluetooth function (see `openboot/src/wlan_boot.h`) | none | `tests/obbt_host` | new directory per radio chip, `win/network/obbt-<chip>/` |
 | `debug/kdcom-samsung` | `kdcom_samsung.inf` | none (a kernel-debug transport, not a PnP device) | kernel-debug transport over the Samsung-style UART; an untested skeleton | none | none | a new directory for another UART |
@@ -49,7 +52,7 @@ Windows build machine) or `build.sh` in its own directory; where a directory has
 |---|---|
 | D3D11 scene suites | `d3d11scenes` (see its README), `d2dtext`, `msblend`, `copysizes` |
 | D3D12 | `d3d12tri` (`build.cmd`, `build-scenes.cmd`, `scenes.sh`) |
-| Present and display path | `presentsmoke`, `dwmprobe`, `kmtflip`, `ptrpass`, `hoverpass`, `twodev`, `shorder`, `atlasshared` |
+| Present and display path | `presentsmoke`, `dwmprobe`, `kmtflip`, `ptrpass`, `hoverpass`, `twodev`, `shorder`, `atlasshared`, `dispcfg` (display paths, extend, move a window) |
 | Render-target, depth and texture probes | `rtvprobe`, `zfprobe`, `zprobe`, `tex3dmip` |
 | Compute probes | `cbraceprobe`, `cssortprobe` |
 | Video | `vidprobe`, `vdec12` |

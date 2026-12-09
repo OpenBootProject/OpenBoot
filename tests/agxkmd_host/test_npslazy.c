@@ -106,12 +106,12 @@ TEST(nps1_vmap_copy_and_range_pieces_carry_the_flag) {
 }
 
 /* ---- text guards of the glue ---- */
-TEST(nps1_knob_default_off_and_clamped) {
+TEST(nps1_knob_default_all_bits_and_clamped) {
     char *aux = slurp("../../win/gpu/agxkmd/wddm/agx_wddm_aux.c");
 
     CHECK(aux != NULL);
     CHECK(aux && strstr(aux, "{L\"LazyInval\", offsetof(struct agx_params, lazy_inval)}") != NULL);
-    CHECK(aux && strstr(aux, "p->lazy_inval = 0;") != NULL);   /* R8: the default is the old behaviour */
+    CHECK(aux && strstr(aux, "p->lazy_inval = 7;") != NULL);   /* DEF219: the default is all three NP-S1 bits */
     CHECK(aux && strstr(aux, "p->lazy_inval &= 7u;") != NULL);
     free(aux);
 }
@@ -158,14 +158,14 @@ TEST(nps1_paging_ops_settle_overlapping_ranges_only_with_the_knob) {
     free(w);
 }
 
-TEST(nps1_umd_bit_is_opt_in) {
+TEST(nps1_umd_bit_is_in_the_default) {
     char *f = slurp("../../win/gpu/agxumd/agxumd_front.c");
     char *h = slurp("../../win/gpu/agxumd/agxumd_kmt.h");
 
     CHECK(f != NULL && h != NULL);
     CHECK(f && strstr(f, "f->rdefer_swap = (rd & 2) != 0;") != NULL);
     CHECK(f && strstr(f, "(f->rdefer_swap || (!agx_gen1_rt_in_swap_window(") != NULL);
-    CHECK(h && strstr(h, "#define AGXUMD_DEF_RENDERDEFER  1 ") != NULL);   /* the default value has bit 1 clear */
+    CHECK(h && strstr(h, "#define AGXUMD_DEF_RENDERDEFER  3 ") != NULL);   /* DEF219: the default value has bit 1 set (RenderDefer 1 = the 218 behaviour) */
     free(f);
     free(h);
 }

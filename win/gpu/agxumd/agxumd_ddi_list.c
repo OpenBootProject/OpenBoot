@@ -116,24 +116,30 @@ VOID APIENTRY agx_list3d_pfnIaSetTopology(D3D12DDI_HCOMMANDLIST h, D3D12DDI_PRIM
 VOID APIENTRY agx_list3d_pfnRsSetViewports(D3D12DDI_HCOMMANDLIST h, UINT count, CONST D3D12DDI_VIEWPORT *v)
 {
     agx_cmdlist *l = L(h);
-    agx_viewport vp;
+    agx_viewport vp[16];   /* the recorder keeps at most 16 slots; it reads count of them */
+    UINT i, n = count > 16u ? 16u : count;
 
     if (!l || count == 0)
         return;
-    vp.x = v[0].TopLeftX; vp.y = v[0].TopLeftY; vp.w = v[0].Width; vp.h = v[0].Height;
-    vp.zmin = v[0].MinDepth; vp.zmax = v[0].MaxDepth;
-    agx_flist_set_viewports(&l->fl, count, &vp);
+    for (i = 0; i < n; i++) {
+        vp[i].x = v[i].TopLeftX; vp[i].y = v[i].TopLeftY; vp[i].w = v[i].Width; vp[i].h = v[i].Height;
+        vp[i].zmin = v[i].MinDepth; vp[i].zmax = v[i].MaxDepth;
+    }
+    agx_flist_set_viewports(&l->fl, n, vp);
 }
 
 VOID APIENTRY agx_list3d_pfnRsSetScissorRects(D3D12DDI_HCOMMANDLIST h, UINT count, CONST D3D12DDI_RECT *r)
 {
     agx_cmdlist *l = L(h);
-    agx_rect sc;
+    agx_rect sc[16];
+    UINT i, n = count > 16u ? 16u : count;
 
     if (!l || count == 0)
         return;
-    sc.left = r[0].left; sc.top = r[0].top; sc.right = r[0].right; sc.bottom = r[0].bottom;
-    agx_flist_set_scissors(&l->fl, count, &sc);
+    for (i = 0; i < n; i++) {
+        sc[i].left = r[i].left; sc[i].top = r[i].top; sc[i].right = r[i].right; sc[i].bottom = r[i].bottom;
+    }
+    agx_flist_set_scissors(&l->fl, n, sc);
 }
 
 VOID APIENTRY agx_list3d_pfnSetPipelineState(D3D12DDI_HCOMMANDLIST h, D3D12DDI_HPIPELINESTATE hp)

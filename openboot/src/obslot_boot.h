@@ -81,6 +81,40 @@ u32 obslot_boot_forward(u8 *dst, u64 cap, u8 rec[OBSLOT_FWD_REC_SIZE]);
 void obslot_boot_reset_for_test(void);
 #endif
 
+/* ---- the N1 pin of a sideloaded development image (OB_SIDELOAD_OWN_PIN=1, owner decision 2026-12-06; default off) ----
+ * Without the switch the N1 pin is the authoritative slot's and nothing else: obslot_boot_n1_view() is obslot_boot_get(), the same call.
+ * With it (a lab object only: OB_PROFILE=release OB_LAB_HOLD=1 OB_HOLD=1, refused by every shipping and installer build) a sideloaded image whose parent's slot pins no N1 file
+ * takes ONLY the N1 pin fields (n1_size, n1_sha256, esp_guid) from its own package slot. obslot_ownpin_select decides, fail closed to today's behaviour:
+ *   used            src is parent, the parent's slot pins no N1 file, the own slot parses (magic, version, size, trailer sha256, every field rule), is version 2 with a pin, and
+ *                   names the same install (install_id) and volume group (vgid) as the parent's. *out is a copy of the parent's view with the three pin fields of the own slot
+ *                   (and version 2, so the pin readers see the pin); window, slot id, mode, tp and everything else stay the parent's. EL2 still checks the blob against the pin.
+ *   not-sideloaded  src is measured: the own slot is the authoritative one already.
+ *   no-parent       no authoritative slot: nothing to attach a pin to (no window either).
+ *   parent-pinned   the parent's slot pins a file: the parent's pin stands.
+ *   own-empty / own-bad / own-no-pin / own-other-install / own-other-vgid: the own slot is absent, does not parse, pins nothing, or belongs to another install or group.
+ * The selection is pure and always built for the host tests; the boot state and the line exist only with the switch. */
+#ifndef OB_SIDELOAD_OWN_PIN
+#define OB_SIDELOAD_OWN_PIN 0
+#endif
+/* USED is not the zero value: a state that was never decided reads as not-sideloaded, never as used */
+enum obslot_ownpin { OBSLOT_OWNPIN_NOT_SIDELOADED, OBSLOT_OWNPIN_NO_PARENT, OBSLOT_OWNPIN_PARENT_PINNED, OBSLOT_OWNPIN_OWN_EMPTY, OBSLOT_OWNPIN_OWN_BAD, OBSLOT_OWNPIN_OWN_NO_PIN,
+                     OBSLOT_OWNPIN_OTHER_INSTALL, OBSLOT_OWNPIN_OTHER_VGID, OBSLOT_OWNPIN_USED };
+#if OB_SIDELOAD_OWN_PIN || defined(DBG_HOST)
+/* auth/src: the authoritative slot and its source (auth NULL for none). own_rc/own: the parse verdict of the image's own slot and its view (read only on OBSLOT_OK).
+ * *out is written only on OBSLOT_OWNPIN_USED. */
+enum obslot_ownpin obslot_ownpin_select(const struct obslot_view *auth, enum obslot_src src, enum obslot_rc own_rc, const struct obslot_view *own, struct obslot_view *out);
+const char *obslot_ownpin_name(enum obslot_ownpin r); /* "not-sideloaded" "no-parent" "parent-pinned" "own-empty" "own-bad" "own-no-pin" "own-other-install" "own-other-vgid" "used" */
+#endif
+#if OB_SIDELOAD_OWN_PIN
+/* The view the N1 pin readers use (uefi_launch.c, wlan_boot.c): the merged copy when the own pin was selected, else obslot_boot_get(). */
+const struct obslot_view *obslot_boot_n1_view(void);
+bool obslot_boot_n1_own(void); /* true when obslot_boot_n1_view() carries the own slot's pin */
+/* `obslot: n1 pin src=own-slot size=<n> sha=<8 hex> esp=<8 hex> (OB_SIDELOAD_OWN_PIN)\n` or `obslot: n1 pin own-slot not used: <reason>[ <slot-rc>]\n`. Returns the length. */
+u32 obslot_boot_ownpin_describe(char *buf, u32 max);
+#else
+#define obslot_boot_n1_view() obslot_boot_get()
+#endif
+
 /* ---- the latch ----
  * The only caller of nvme_wlatch_set (check_nvme_nowrite.sh rule 7a). Write builds only: a NVME_NO_WRITE image carries no latch object. A NULL or disabled window latches empty. */
 #if defined(DBG_HOST) || !defined(NVME_NO_WRITE)

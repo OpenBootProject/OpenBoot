@@ -30,8 +30,12 @@
 #define DCPZC_OP_GET_TIMING 4
 #define DCPZC_OP_GET_COLOR  5
 #define DCPZC_OP_SET_MODE   6
+#define DCPZC_OP_SET_PROPERTY 0xb /* 079: key u32 at body+4, value at body+8 */
+#define DCPZC_OP_SWAP_WAIT 0x13   /* 079: dcp_swap_wait_set {0, swap id, flags, timeout ms}; poll form only (flags bit 31) */
+#define DCPZC_OP_GET_PROPERTY 0xc /* 079: key u32 at body+4; reply key at +0xc, value at +0x10 */
 #define DCPZC_OP_SWAP_BEGIN 0xf
 #define DCPZC_OP_SET_LAYER  0x10
+#define DCPZC_OP_SWAP_TS    0x11 /* 080: dcp_swap_timestamp_set {u64 ts1} (request 0x18 B), only between swap_begin and swap_end */
 #define DCPZC_OP_SWAP_END   0x12
 
 #define DCPZC_FMT_BGRA 2 /* B, G, R, A in memory */
@@ -42,6 +46,7 @@ struct dcpzc_entry {
     u8 class;
     u8 seq;       /* a reply: the seq of its command */
     u32 retcode;  /* a reply: 0 is success */
+    u64 tag;      /* the AFKEP header's tag: the DCP writes a 24 MHz-like stamp (probe 2e); our commands send 0 */
     /* a reply without an OOB block: the bytes after its head, blen of them. A reply with one: body is
      * NULL and blen is the length of the reply the DCP wrote into the rx buffer of the command, at
      * most DCPZC_IB_BUF. */
@@ -88,5 +93,15 @@ int dcpzc_announce_channel(const u8 *d, u32 size, const char *want);
 
 /* the TX ring's advance for a message of size bytes: 'IOP ' header plus message, rounded to 128 */
 u32 dcpzc_tx_advance(u32 size);
+
+/* The RX ring (the IOP's writes; DISPLAY.md 10.12). An entry at rptr whose 'IOP ' header plus size bytes would not fit before
+ * bufsz is the IOP's wrap marker: the entry is at the ring start. (afk.c tests rptr + size only, which reads a marker in the last
+ * 16 bytes' window as an entry and stops the ring.) */
+bool dcpzc_rx_wraps(u32 rptr, u32 size, u32 bufsz);
+/* The read offset after an entry that ended at end: afk.c's 64-byte step, or 128 where the IOP put the next entry (m64 / m128: an
+ * 'IOP ' magic at the 64- / 128-aligned offset, read only below bufsz). An offset at or past bufsz is 0. A 128-step that reaches
+ * bufsz wraps to 0 even though nothing can be read there; the old rule stepped to bufsz - 64, found no magic and stopped the ring
+ * (the likely cause of 070 s6's DEAD after 37 flips, DISPLAY.md 10.12). */
+u32 dcpzc_rx_next(u32 end, u32 wptr, u32 bufsz, bool m64, bool m128);
 
 #endif

@@ -218,7 +218,10 @@ void agx_gpu_wake_reset_after(struct agx_gpu *g, const struct agx_gpu_wr_hooks *
     if (g->wr.mode == AGX_WAKE_RESET_OFF || !g->fw.params.pwr_idle_off || g->fw.res[AGX_FWRES_T1].va == NULL || g->fw.res[AGX_FWRES_CFG].va == NULL)
         return;
     for (;;) {
-        act = agx_wake_reset_decide(&g->wr, wr_state(g, &demand, &base), demand, base);
+        /* read the state into the locals first: as call arguments the order of wr_state and of the reads of demand / base is unspecified (compilers that evaluate right to left passed 0 / 0) */
+        const _Bool parked = wr_state(g, &demand, &base);
+
+        act = agx_wake_reset_decide(&g->wr, parked, demand, base);
         if (act != AGX_WRESET_WAIT)
             break;
         if (waited >= AGX_WAKE_RESET_PARK_MS || agx_faulted(g->dev.os) || g->dev.sapt_fatal) {

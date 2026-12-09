@@ -361,9 +361,10 @@ const char *avd_v9_fp_check(const u8 *fp, const u64 *dva, const u32 *bytes, cons
         }
         {
             u32 s = ref_slot[r];
-            u64 base = dva[AVD_V9_PIC(s, AVD_V9_PIC_REF)];
+            u64 base;
             if (s >= p->nslots)
                 return "a reference names a slot beyond nslots";
+            base = dva[AVD_V9_PIC(s, AVD_V9_PIC_REF)];   /* after the bound check: s is a u8 from the job, dva[] has entries for nslots only */
             if (fld(fp, lo[0], hi[0], 7) != dva[AVD_V9_PIC(s, AVD_V9_PIC_HDR_LUMA)] || fld(fp, lo[2], hi[2], 7) != dva[AVD_V9_PIC(s, AVD_V9_PIC_HDR_CHROMA)] ||
                 fld(fp, lo[1], hi[1], 7) != base + luma_off || fld(fp, lo[3], hi[3], 7) != base + chroma_off)
                 return "reference planes are not the buffers of its DPB slot";

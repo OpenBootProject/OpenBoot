@@ -180,10 +180,10 @@ int agx_scene_build(const agx_cl *cl, uint32_t pass_index, agx_pipe_lookup_fn lo
     agx_scene_vb vb[AGX_SCENE_MAX_VB];
     agx_scene_ib ib;
     int has_vp = 0, has_sc = 0, has_tex = 0, has_smp = 0;
-    agx_scene_viewport vp;
-    agx_scene_rect sc;
-    agx_scene_viewport vpa[16];     /* GG4U2 P.2 */
-    agx_scene_rect sca[16];
+    agx_scene_viewport vp = {0};
+    agx_scene_rect sc = {0};
+    agx_scene_viewport vpa[16] = {{0}};     /* GG4U2 P.2; zeroed: an indexed set leaves the slots below it as they are, and nvp slots are copied */
+    agx_scene_rect sca[16] = {{0}};
     uint32_t nvp = 0, nsc = 0;
     agx_scene_texture tex;
     agx_scene_sampler smp;

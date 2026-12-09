@@ -14,6 +14,32 @@ TEST(msi_frame_typer)
     CHECK_EQ(wlan_msi_frame_read(&fr, 0xffc), 0);
 }
 
+/* the firmware hand-over's report of the MADT frame (x3): only the frame EL2 serves passes; no tag = an older firmware, not compared */
+TEST(msi_frame_report)
+{
+    static const struct wlan_msi_frame tb = {0x1F001500000ULL, 160, 96};
+    u32 b = 1, c = 1;
+
+    CHECK_EQ(wlan_msi_frame_report(&fr, WLAN_MSI_FRAME_TAG | 160u << 16 | 32u, &b, &c), WLAN_MSI_REP_OK);
+    CHECK_EQ(b, 160);
+    CHECK_EQ(c, 32);
+    CHECK_EQ(wlan_msi_frame_report(&tb, WLAN_MSI_FRAME_TAG | 160u << 16 | 96u, &b, &c), WLAN_MSI_REP_OK);
+    /* a 96-SPI MADT over a 32-SPI EL2 frame (Windows would hand out 192..255, which nothing raises), and the reverse */
+    CHECK_EQ(wlan_msi_frame_report(&fr, WLAN_MSI_FRAME_TAG | 160u << 16 | 96u, &b, &c), WLAN_MSI_REP_MISMATCH);
+    CHECK_EQ(c, 96);
+    CHECK_EQ(wlan_msi_frame_report(&tb, WLAN_MSI_FRAME_TAG | 160u << 16 | 32u, &b, &c), WLAN_MSI_REP_MISMATCH);
+    CHECK_EQ(wlan_msi_frame_report(&fr, WLAN_MSI_FRAME_TAG | 161u << 16 | 32u, &b, &c), WLAN_MSI_REP_MISMATCH);
+    CHECK_EQ(b, 161);
+    /* the firmware published no frame (count 0) */
+    CHECK_EQ(wlan_msi_frame_report(&fr, WLAN_MSI_FRAME_TAG | 160u << 16, &b, &c), WLAN_MSI_REP_MISMATCH);
+    /* no tag: whatever the low bits say, nothing is compared */
+    CHECK_EQ(wlan_msi_frame_report(&fr, 0, &b, &c), WLAN_MSI_REP_UNTAGGED);
+    CHECK_EQ(b, 0);
+    CHECK_EQ(c, 0);
+    CHECK_EQ(wlan_msi_frame_report(&fr, 160u << 16 | 96u, &b, &c), WLAN_MSI_REP_UNTAGGED);
+    CHECK_EQ(wlan_msi_frame_report(&fr, 0x4D53494700000000ull | 160u << 16 | 32u, &b, &c), WLAN_MSI_REP_UNTAGGED);
+}
+
 TEST(msi_frame_setspi)
 {
     CHECK_EQ(wlan_msi_frame_write(&fr, WLAN_MSI_SETSPI, 160), 160);

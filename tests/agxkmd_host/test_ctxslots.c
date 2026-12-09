@@ -918,3 +918,24 @@ TEST(a_half_made_slot_is_picked_before_a_free_one_and_its_heap_is_not_counted_tw
     p.state[2] = AGX_RSLOT_PARKED; /* a parked slot still goes first */
     CHECK_EQ(agx_gpu_rctx_pool_next_heap_bytes(&p, &drv), 0u);
 }
+
+/* A5: a refusal at the limit returns before any step ran; the result record the caller logs must be zero, not what the caller's stack held */
+TEST(acquire_at_the_limit_returns_a_zeroed_result_record) {
+    static fake_os o;
+    static struct agx_gpu g;
+    static struct agx_gpu_rctx_pool p;
+    struct agx_gpu_rctx_res res;
+    struct agx_gpu_rctx *rc = (struct agx_gpu_rctx *)&res;
+    const struct agx_gpu_render_policy pol = agx_gpu_render_policy_driver();
+    unsigned char zero[sizeof res] = {0};
+
+    fake_os_init(&o);
+    g.dev.os = &o.os;
+    agx_gpu_rctx_pool_init(&p);
+    CHECK_EQ(agx_gpu_rctx_pool_set_limit(&p, 2), 2u);
+    p.state[0] = p.state[1] = AGX_RSLOT_LIVE;
+    memset(&res, 0xAA, sizeof res);
+    CHECK_EQ(agx_gpu_rctx_pool_acquire(&g, &p, NULL, 1, &pol, &rc, &res), AGX_EPOLICY);
+    CHECK(rc == NULL);
+    CHECK_MEM(&res, zero, sizeof res);
+}

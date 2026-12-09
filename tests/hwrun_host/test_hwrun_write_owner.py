@@ -555,3 +555,24 @@ def test_a_release_package_with_a_write_marker_in_its_name_is_refused(tmp_path):
     run = pkg_run(tmp_path, release_pkg(tmp_path, "drv-WRITE-release"), write_pkg_owner_ok="r", write_image_owner_ok=REASON)
     with pytest.raises(hw.Stop):
         run.package()
+
+
+def test_launch_timeout_adds_t_ms_to_the_launch_line_only_and_defaults_to_nothing():
+    yes = {"launch_target": True}
+    assert hw.launch_cmds(ADDRS, True, "boot", yes, launch_timeout=12) == ["uefi launch target=removable -t 12000"]
+    assert hw.launch_cmds(ADDRS, False, "boot", yes, launch_timeout=12) == ["uefi prepare %s target=removable" % ADDRS,
+                                                                           "uefi launch %s target=removable -t 12000" % ADDRS]
+    assert hw.launch_cmds(ADDRS, True, "boot", yes) == hw.launch_cmds(ADDRS, True, "boot", yes, launch_timeout=0) == ["uefi launch target=removable"]
+    assert hw.mon_budget("uefi launch target=removable -t 12000")[0] >= 12 + hw.MON_T_MARGIN_S      # the agent waits for the reply as long
+
+
+def test_launch_timeout_reaches_the_monitor_line(tmp_path):
+    res, link, run = R.replay(tmp_path, "boot", cls=WriteRun, link_cls=Windows, **dict(WR, launch_timeout=12))
+    assert launches(link) == [["uefi launch target=auto -t 12000"]]
+
+
+def test_launch_timeout_is_bounded_and_not_with_launch_via_menu(capsys):
+    for more, word in ((["--launch-timeout", "2"], "6 to 120"), (["--launch-timeout", "500"], "6 to 120"), (["--launch-via-menu", "--launch-timeout", "9"], "launch-via-menu")):
+        with pytest.raises(SystemExit) as e:
+            hw.main(argv("--kc-image", *more))
+        assert e.value.code == 2 and word in capsys.readouterr().err

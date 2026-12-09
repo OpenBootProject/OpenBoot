@@ -5,6 +5,9 @@
 #include "edk2_handoff.h"
 #include "edk2_usbpt.h"
 #include "agx_ext.h"
+#ifdef EDK2_HANDOFF_TB
+#include "tbsvc/tbsvc_irq.h"
+#endif
 #include <Library/OpenBootPMURtcLib.h>
 #include <OpenBootLoaderPath.h>
 #include "psci.h"
@@ -1059,7 +1062,7 @@ static bool produce_wlan(CONST OPENBOOT_UEFI_HANDOFF *core, CONST EDK2_HANDOFF_L
     /* The same rules as OpenBootHandoffValidate: a window the guest could not use is a build failure. */
     if (!(layout->Flags & EDK2_HANDOFF_LAYOUT_EL2) || core->PsciConduit != OPENBOOT_PSCI_CONDUIT_HVC || base == 0 ||
         (base & (OPENBOOT_WLAN_ECAM_SIZE - 1)) != 0 || size < 16 || (size & (size - 1)) != 0 || (bar & (size - 1)) != 0 || bar == 0 ||
-        layout->WlanHvcFid == 0)
+        layout->WlanHvcFid == 0 || OPENBOOT_WLAN_MSI_SPI_BASE + (UINT64)layout->WlanMsiSpiCount > OPENBOOT_WLAN_MSI_SPI_END)
         return false;
     if (base < core->SystemMemoryBase + core->SystemMemorySize && core->SystemMemoryBase < base + OPENBOOT_WLAN_ECAM_SIZE)
         return false;
@@ -1074,6 +1077,8 @@ static bool produce_wlan(CONST OPENBOOT_UEFI_HANDOFF *core, CONST EDK2_HANDOFF_L
     extension.BarBase = bar;
     extension.BarSize = size;
     extension.DmaOffset = layout->WlanDmaOffset;
+    /* the frame's size: 0 for the 32-SPI frame, so the record of such an image is the one an FD that predates the field takes */
+    extension.MsiSpiCount = layout->WlanMsiSpiCount == OPENBOOT_WLAN_MSI_SPI_COUNT ? 0 : layout->WlanMsiSpiCount;
     if (layout->WlanHasBdAddr)
         memcpy(extension.BdAddr, layout->WlanBdAddr, sizeof(extension.BdAddr));
     if (layout->WlanN1Size) {
@@ -1295,7 +1300,12 @@ static bool produce_agx_guest(ADT_NODE *root, CONST EDK2_HANDOFF_LAYOUT *layout,
     have_size = adt_get_u64(&sgx, "gfx1-data-shared-ro-size", &size);
     if (have_base != have_size)
         return false;
+#ifdef EDK2_HANDOFF_DCP_FLIP /* OB_DCP_FLIP=1 images (openboot/Makefile) */
+    /* dcp_flip.h DCPF_INTID; display stage 2B: GPU0's _CRS gets the flip-event SPI (DISPLAY.md 7.2) */
+    rc = agx_guest_ext_fill(&record, have_base && size, base, size, !!(layout->Flags & EDK2_HANDOFF_LAYOUT_AGX_GUEST_FW1), 148u);
+#else
     rc = agx_guest_ext_fill(&record, have_base && size, base, size, !!(layout->Flags & EDK2_HANDOFF_LAYOUT_AGX_GUEST_FW1));
+#endif
     if (rc == AGX_GUEST_EXT_NOTHING)
         return true;
     if (rc != 0) {
@@ -1325,6 +1335,67 @@ static bool produce_smctelem(CONST OPENBOOT_UEFI_HANDOFF *core, CONST EDK2_HANDO
     extension.Size = SMCT_HANDOFF_WIN_SIZE;
     return emit(output, capacity, offset, &extension, sizeof(extension));
 }
+
+#ifdef EDK2_HANDOFF_TB
+_Static_assert(TBIRQ_F_PRESENT == OPENBOOT_TB_P_PRESENT && TBIRQ_F_ENABLED == OPENBOOT_TB_P_ENABLED && TBIRQ_F_NHI_FWD == OPENBOOT_TB_P_NHI_FWD &&
+                   TBIRQ_F_HPM_EV == OPENBOOT_TB_P_HPM_EV && TBIRQ_F_PCIE == OPENBOOT_TB_P_PCIE && TBIRQ_F_DP_EV == OPENBOOT_TB_P_DP_EV && TBIRQ_NPORTS == OPENBOOT_TB_PORTS,
+               "the record's port flags are the plan's");
+
+static int tb_irqs(void *ctx, const char *path, uint32_t *out, unsigned max)
+{
+    ADT_NODE node;
+    CONST UINT8 *value;
+    UINT32 length;
+    unsigned n, i;
+
+    if (!adt_find((ADT_NODE *)ctx, path, &node) || !adt_get_property(&node, "interrupts", &value, &length) || length % 4)
+        return -1;
+    n = length / 4;
+    for (i = 0; i < n && i < max; i++)
+        out[i] = adt_read32(value + 4 * i);
+    return (int)n;
+}
+
+/* The record from the plan, the same function EL2's rows come from (tbsvc_irq_el2.c compares the two before it adds a row). */
+void edk2_handoff_tb_fill(CONST struct tbirq_plan *plan, OPENBOOT_TB_EXTENSION *record)
+{
+    memset(record, 0, sizeof *record);
+    record->Header.Type = OPENBOOT_EXT_THUNDERBOLT;
+    record->Header.Size = sizeof(*record);
+    record->Version = OPENBOOT_TB_VERSION;
+    record->PortCount = OPENBOOT_TB_PORTS;
+    for (UINTN i = 0; i < OPENBOOT_TB_PORTS; i++) {
+        record->Port[i].Port = plan->p[i].port;
+        record->Port[i].Flags = plan->p[i].flags;
+        record->Port[i].AcioLines = plan->p[i].n_acio;
+        record->Port[i].CpuLines = plan->p[i].n_cpu;
+        record->Port[i].DartLines = plan->p[i].n_dart;
+        record->Port[i].IntidBase = plan->p[i].intid_base;
+        record->Port[i].HpmIntid = plan->p[i].hpm_intid;
+        record->Port[i].DpIntid = plan->p[i].dp_intid;
+    }
+}
+
+/* OPENBOOT_EXT_THUNDERBOLT (type 23), TB_SVC_PWR images (EDK2_HANDOFF_LAYOUT_TB): from the ADT alone. A tree without any acio node gets no record (no SSDT). */
+static bool produce_tb(ADT_NODE *root, CONST EDK2_HANDOFF_LAYOUT *layout, VOID *output, UINTN capacity, UINTN *offset)
+{
+    struct tbirq_port_in in[TBIRQ_NPORTS];
+    static struct tbirq_plan plan;
+    OPENBOOT_TB_EXTENSION record;
+
+    if (!(layout->Flags & EDK2_HANDOFF_LAYOUT_TB))
+        return true;
+    tbirq_fill(in, tb_irqs, root);
+    tbirq_dp_policy(in);
+    if (!in[0].present && !in[1].present && !in[2].present)
+        return true;
+    if (tbirq_plan_build(in, &plan) != TBIRQ_OK)
+        return false;
+    edk2_handoff_tb_fill(&plan, &record);
+    return emit(output, capacity, offset, &record, sizeof(record));
+}
+
+#endif
 
 static bool produce_secboot(CONST OPENBOOT_UEFI_HANDOFF *core, CONST EDK2_HANDOFF_LAYOUT *layout, VOID *output, UINTN capacity, UINTN *offset)
 {
@@ -1437,6 +1508,13 @@ CONST OPENBOOT_SMCTELEM_EXTENSION *edk2_handoff_smctelem(CONST VOID *Handoff)
 {
     return handoff_record(Handoff, OPENBOOT_EXT_SMCTELEM, sizeof(OPENBOOT_SMCTELEM_EXTENSION));
 }
+
+#ifdef EDK2_HANDOFF_TB
+CONST OPENBOOT_TB_EXTENSION *edk2_handoff_tb(CONST VOID *Handoff)
+{
+    return handoff_record(Handoff, OPENBOOT_EXT_THUNDERBOLT, sizeof(OPENBOOT_TB_EXTENSION));
+}
+#endif
 
 CONST OPENBOOT_RTC_EXTENSION *edk2_handoff_rtc(CONST VOID *Handoff)
 {
@@ -1681,6 +1759,12 @@ INT32 edk2_handoff_build(CONST VOID *Adt, UINTN AdtSize,
         fprintf(stderr, "producer smctelem failed\n");
         return HANDOFF_ERROR;
     }
+#ifdef EDK2_HANDOFF_TB
+    if (!produce_tb(&root, Layout, Output, OutputCapacity, &offset)) {
+        fprintf(stderr, "producer tb failed\n");
+        return HANDOFF_ERROR;
+    }
+#endif
     if (!produce_serial(&root, Layout, Output, OutputCapacity, &offset)) {
         fprintf(stderr, "producer serial failed\n");
         return HANDOFF_MISSING;

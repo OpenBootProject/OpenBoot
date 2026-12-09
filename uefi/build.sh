@@ -43,6 +43,21 @@ if [[ "${OPENBOOT_ACPI_CPPC:-0}" == "1" || "${OPENBOOT_ACPI_CPPC:-0}" == "TRUE" 
   exit 1
 fi
 
+# The Thunderbolt SSDT (OpenBootTbAcpiDxe) belongs to the MADT / SSDT set: refuse OPENBOOT_ACPI_TB without OPENBOOT_ACPI_MADT (the dsc
+# !error says the same where EDK II runs).
+if [[ "${OPENBOOT_ACPI_TB:-0}" == "1" || "${OPENBOOT_ACPI_TB:-0}" == "TRUE" ]] &&
+   [[ "${OPENBOOT_ACPI_MADT:-0}" != "1" && "${OPENBOOT_ACPI_MADT:-0}" != "TRUE" ]]; then
+  echo "OPENBOOT_ACPI_TB=1 needs OPENBOOT_ACPI_MADT=1" >&2
+  exit 1
+fi
+
+# The DP event line and "dp-regs" are objects of the TB SSDT: refuse OPENBOOT_ACPI_TB_DP without OPENBOOT_ACPI_TB.
+if [[ "${OPENBOOT_ACPI_TB_DP:-0}" == "1" || "${OPENBOOT_ACPI_TB_DP:-0}" == "TRUE" ]] &&
+   [[ "${OPENBOOT_ACPI_TB:-0}" != "1" && "${OPENBOOT_ACPI_TB:-0}" != "TRUE" ]]; then
+  echo "OPENBOOT_ACPI_TB_DP=1 needs OPENBOOT_ACPI_TB=1" >&2
+  exit 1
+fi
+
 if [[ ! -f "$EDK2/edksetup.sh" ]]; then
   echo "Missing uefi/edk2; run: git submodule update --init uefi/edk2" >&2
   exit 1
@@ -97,6 +112,12 @@ fi
 if [[ "${OPENBOOT_SECURE_BOOT:-0}" == "1" || "${OPENBOOT_SECURE_BOOT:-0}" == "TRUE" ]]; then
   BUILD_ARGS+=(-D "SECURE_BOOT_ENABLE=TRUE")
 fi
+if [[ "${OPENBOOT_ACPI_TB:-0}" == "1" || "${OPENBOOT_ACPI_TB:-0}" == "TRUE" ]]; then
+  BUILD_ARGS+=(-D "OPENBOOT_ACPI_TB=TRUE")
+fi
+if [[ "${OPENBOOT_ACPI_TB_DP:-0}" == "1" || "${OPENBOOT_ACPI_TB_DP:-0}" == "TRUE" ]]; then
+  BUILD_ARGS+=(-D "OPENBOOT_ACPI_TB_DP=TRUE")
+fi
 if [[ "${OPENBOOT_ACPI_MADT:-0}" == "1" || "${OPENBOOT_ACPI_MADT:-0}" == "TRUE" ]]; then
   BUILD_ARGS+=(-D "OPENBOOT_ACPI_MADT=TRUE")
   if [[ -n "${OPENBOOT_VGIC_GICD_BASE:-}" ]]; then
@@ -111,7 +132,7 @@ if [[ "${OPENBOOT_ACPI_MADT:-0}" == "1" || "${OPENBOOT_ACPI_MADT:-0}" == "TRUE" 
 fi
 # One-line summary of the flags that decide what the FD publishes (a gate FD needs OPENBOOT_ACPI_MADT=1: without it
 # no GTDT, MADT or SSDT exists and Windows Boot Manager ends in a blue screen). uefi/check_fd_acpi.sh proves the result.
-echo "OpenBoot FD flags: FD_BASE=${FD_BASE:-0x10110000000} OPENBOOT_ACPI_MADT=${OPENBOOT_ACPI_MADT:-0} OPENBOOT_VGIC_GICD_BASE=${OPENBOOT_VGIC_GICD_BASE:-default} OPENBOOT_VGIC_SINGLE_CPU=${OPENBOOT_VGIC_SINGLE_CPU:-0} OPENBOOT_ACPI_DBG2=${OPENBOOT_ACPI_DBG2:-0} OPENBOOT_KD_VUART=${OPENBOOT_KD_VUART:-0} MADT_FLAT_EFF_CLASS=${MADT_FLAT_EFF_CLASS:-0} OPENBOOT_ACPI_CPUS=${OPENBOOT_ACPI_CPUS:-0} OPENBOOT_ACPI_PPTT=${OPENBOOT_ACPI_PPTT:-0} OPENBOOT_ACPI_CPPC=${OPENBOOT_ACPI_CPPC:-0} OPENBOOT_SECURE_BOOT=${OPENBOOT_SECURE_BOOT:-0} target=$BUILD_TARGET"
+echo "OpenBoot FD flags: FD_BASE=${FD_BASE:-0x10110000000} OPENBOOT_ACPI_MADT=${OPENBOOT_ACPI_MADT:-0} OPENBOOT_VGIC_GICD_BASE=${OPENBOOT_VGIC_GICD_BASE:-default} OPENBOOT_VGIC_SINGLE_CPU=${OPENBOOT_VGIC_SINGLE_CPU:-0} OPENBOOT_ACPI_DBG2=${OPENBOOT_ACPI_DBG2:-0} OPENBOOT_KD_VUART=${OPENBOOT_KD_VUART:-0} MADT_FLAT_EFF_CLASS=${MADT_FLAT_EFF_CLASS:-0} OPENBOOT_ACPI_CPUS=${OPENBOOT_ACPI_CPUS:-0} OPENBOOT_ACPI_PPTT=${OPENBOOT_ACPI_PPTT:-0} OPENBOOT_ACPI_CPPC=${OPENBOOT_ACPI_CPPC:-0} OPENBOOT_SECURE_BOOT=${OPENBOOT_SECURE_BOOT:-0} OPENBOOT_ACPI_TB=${OPENBOOT_ACPI_TB:-0} target=$BUILD_TARGET"
 if [[ "${OPENBOOT_ACPI_MADT:-0}" != "1" && "${OPENBOOT_ACPI_MADT:-0}" != "TRUE" ]]; then
   echo "WARNING: OPENBOOT_ACPI_MADT is off: this FD publishes no MADT/GTDT/SSDTs and is not a gate FD" >&2
 fi

@@ -1,0 +1,37 @@
+## @file
+# The Thunderbolt SSDT (TbAcpi.asl, OBTB0001 / OBAC0001 for ports 2 and 3), patched from the type-23 handoff record and installed only with it. Built and placed in the FV only by an
+# OPENBOOT_ACPI_TB=1 FD (OpenBootPkg.dsc / .fdf); the default FD does not contain this module.
+# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2026 Sasha Kot
+##
+
+[Defines]
+  INF_VERSION       = 0x00010005
+  BASE_NAME         = OpenBootTbAcpiDxe
+  FILE_GUID         = 3f0b7c52-9d1e-4a6b-8e27-5c4d1a90b7e3
+  MODULE_TYPE       = DXE_DRIVER
+  ENTRY_POINT       = OpenBootTbAcpiInitialize
+
+[Sources]
+  TbAcpiDxe.h
+  TbAcpiDxe.c
+  TbAcpiPatch.c
+  TbAcpiAml.c
+
+[Packages]
+  MdeModulePkg/MdeModulePkg.dec
+  MdePkg/MdePkg.dec
+  OpenBootPkg/OpenBootPkg.dec
+
+[LibraryClasses]
+  DebugLib
+  MemoryAllocationLib
+  OpenBootHandoffLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+
+[Protocols]
+  gEfiAcpiTableProtocolGuid  ## CONSUMES
+
+[Depex]
+  gEfiAcpiTableProtocolGuid

@@ -896,7 +896,7 @@ static int alloc_win_body(agx_kmt *k, const agx_kmt_alloc_req *rq, agx_kmt_alloc
     info.PrivateDriverDataSize = sizeof priv;
     if (priv.flags & AGX_ALLOC_FLAG_PRIMARY) {   /* DISPLAY.md 2A: the runtime's primary flag on the one VidPN source of agxkmd (DisplayMode 1); a render-only KMD has no source and the runtime decides what it accepts */
         info.Flags = D3D12DDI_ALLOCATION_INFO_FLAGS_0022_PRIMARY;
-        info.VidPnSourceId = 0;
+        info.VidPnSourceId = rq->vidpn_source; /* W3: the source the primary belongs to (dxgkrnl checks it against that source's committed mode: 0xC01E0005 otherwise) */
     }
 
     memset(&allocate, 0, sizeof allocate);
@@ -1587,8 +1587,10 @@ void agx_kmt_ctx_destroy(agx_kmt *k, agx_kmt_ctx *c)
         agx_log("kmt: DestroyContext 0x%llx hr=0x%08lx", (unsigned long long)d.hContext, (unsigned long)dhr);
     }
     kwait_fence_destroy(k, c);
-    if (k->pend && k->pend_ctx == c)
+    if (k->pend_ctx == c) {
         k->pend = 0;   /* its in-flight submission went with the context */
+        k->pend_ctx = NULL;   /* also when the submission was already done: the LOGREG line reads pend_ctx whatever pend says */
+    }
     if (c->compl_alloc.handle) {   /* D3D11-PATH D.15: after the context, so the KMD never resolves its word to a freed (or reused) VA */
         (void)agx_kmt_unlock(k, &c->compl_alloc);
         (void)agx_kmt_free(k, &c->compl_alloc);

@@ -114,7 +114,10 @@ git submodule update --init uefi/edk2
 
 The default output is `Build/OpenBoot-AArch64/RELEASE_CLANGDWARF/FV/OPENBOOT.fd`.
 The script supports `BUILD_TARGET=DEBUG`, `JOBS=N` (parallel jobs of the
-EDK II BaseTools build) and `EDK2_TOOLCHAIN=GCC`.
+EDK II BaseTools build) and `EDK2_TOOLCHAIN=GCC`. Opt-in table switches are
+off by default and listed in `uefi/README.md`; `OPENBOOT_ACPI_TB=1` (with
+`OPENBOOT_ACPI_MADT=1`) adds the Thunderbolt SSDT, which is untested on
+hardware.
 It needs the toolchain that EDK II supports and Python 3. This step was
 not run for this page.
 

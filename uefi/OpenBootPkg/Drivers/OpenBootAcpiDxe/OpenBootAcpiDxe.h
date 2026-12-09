@@ -89,6 +89,25 @@ InstallWlanPt (
   );
 
 //
+// The SPI count of the GIC MSI frame the MADT publishes for a WLAN record (Madt.c), and the one the firmware hand-over reports to EL2 (WlanPt.c):
+// the record's MsiSpiCount (0 = OPENBOOT_WLAN_MSI_SPI_COUNT). 0 = no frame: the record has none, or its count would end above OPENBOOT_WLAN_MSI_SPI_END.
+//
+STATIC inline
+UINT32
+OpenBootWlanMsiSpiCount (
+  IN CONST OPENBOOT_WLAN_EXTENSION  *Wlan
+  )
+{
+  UINT32  Count;
+
+  if ((Wlan == NULL) || ((Wlan->Flags & OPENBOOT_WLAN_HAS_MSI_FRAME) == 0) || (Wlan->EcamBase == 0)) {
+    return 0;
+  }
+  Count = (Wlan->MsiSpiCount != 0) ? Wlan->MsiSpiCount : OPENBOOT_WLAN_MSI_SPI_COUNT;
+  return ((UINT64)OPENBOOT_WLAN_MSI_SPI_BASE + Count <= OPENBOOT_WLAN_MSI_SPI_END) ? Count : 0;
+}
+
+//
 // The SSDT of the passed-through controllers (USBPT, Ssdt.c): one table "USBPT   " (OemId "OPENBT", revision 2). Each OPENBOOT_EXT_USBPT
 // record of Kind 0 is a device XHC<Port>: _HID the EISAID PNP0D10 (Hid 0) or PNP0D15 (Hid 1) as an integer, _UID the port, _CCA from the
 // record, the record's window and level SPI, the USB _DSM; no _CID, no power methods. The two Kind 1 (MTP) records, Port 0 = the mailbox

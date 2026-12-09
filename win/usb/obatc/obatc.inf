@@ -1,0 +1,54 @@
+; SPDX-License-Identifier: GPL-2.0-or-later
+; SPDX-FileCopyrightText: 2026 Sasha Kot
+;; obatc.inf: KMDF function driver for the OpenBoot ATC PHY node of a Thunderbolt port (SSDT ATC1, ATC2) (ACPI\OBAC0001). Skeleton of architecture B (doc 21). Unsigned package: signing is done by the orchestrator.
+
+[Version]
+Signature   = "$Windows NT$"
+Class       = System
+ClassGuid   = {4d36e97d-e325-11ce-bfc1-08002be10318}
+Provider    = %Provider%
+DriverVer   = 12/05/2026,0.0.0.0
+CatalogFile = obatc.cat
+PnpLockdown = 1
+
+[DestinationDirs]
+obatc.Files = 13                  ; DIRID 13: run from the driver store (PnpLockdown)
+
+[SourceDisksNames]
+1 = %DiskName%
+
+[SourceDisksFiles]
+obatc.sys = 1
+
+[Manufacturer]
+%Manufacturer% = obatc,NTarm64.10.0...16299
+
+[obatc.NTarm64.10.0...16299]
+%DeviceName% = obatc_Install, ACPI\OBAC0001
+
+[obatc_Install.NTarm64]
+CopyFiles = obatc.Files
+
+[obatc.Files]
+obatc.sys
+
+[obatc_Install.NTarm64.Services]
+AddService = obatc,0x00000002,obatc_Service   ; SPSVCINST_ASSOCSERVICE
+
+[obatc_Service]
+ServiceType   = 1                  ; SERVICE_KERNEL_DRIVER
+StartType     = 3                  ; SERVICE_DEMAND_START
+ErrorControl  = 1
+ServiceBinary = %13%\obatc.sys
+
+[obatc_Install.NTarm64.Wdf]
+KmdfService = obatc, obatc_wdfsect
+
+[obatc_wdfsect]
+KmdfLibraryVersion = 1.33
+
+[Strings]
+Provider     = "OpenBoot"
+Manufacturer = "OpenBoot"
+DiskName     = "obatc driver package"
+DeviceName   = "OpenBoot USB-C ATC PHY port"

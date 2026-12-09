@@ -20,6 +20,15 @@
 #include "aic.h"
 #include "el2_vcpu.h"
 #include "el2_vgic.h"
+#include "dcp_zc.h" /* DCPF_IRQ_PATH (OB_DCP_FLIP_FAST): the DCP mailbox line, consumed by EL2 */
+#ifdef DCPF_IRQ_PATH
+#include "dcp_flip.h"
+#endif
+#if defined(TB_SVC_PWR)
+#include "tbsvc/tbsvc_rc_el2.h"
+#include "tbsvc/tbsvc_hpm_el2.h"
+#include "tbsvc/tbsvc_irq_el2.h"
+#endif
 
 #ifdef DBG_HOST
 struct el2_vcpu *el2_this_vcpu(void); /* the host test's fake: the real one is a static inline over TPIDR_EL2 */
@@ -31,6 +40,20 @@ struct el2_vcpu *el2_this_vcpu(void); /* the host test's fake: the real one is a
  * doorbell reaches the owed vCPU even if it runs guest code; the guest's EOI lowers the line and unmasks (usbpt_fold_eoi). True: the event
  * was taken, the caller returns and the IRQ streak is not extended. Any other event: counted in foreign, left masked, false (the unchanged path
  * runs); no event at all (a maintenance IRQ): false and not counted. */
+#ifdef DCPF_IRQ_PATH
+/* the display flip service's DCP mailbox line (dcp_zc.h): its poll ran; a finished swap is one edge on DCPF_INTID */
+static bool dcpf_take(u32 ev)
+{
+    bool raise;
+
+    if (!dcp_flip_irq_event(ev, &raise))
+        return false;
+    if (raise)
+        el2_vgic_spi_pulse_now(DCPF_INTID);
+    return true;
+}
+#endif
+
 bool el2_usbpt_irq_take(void)
 {
     const struct usbpt_irq_row *row;
@@ -43,11 +66,21 @@ bool el2_usbpt_irq_take(void)
         {
             bool gpu = aic && el2_agx_tbl.n && agx_guest_usb_empty_offers_gpu(true);
 
-            if (aic && (gpu || wlan_boot_irq_armed())) {
+#ifdef DCPF_IRQ_PATH
+            bool dcp = dcp_flip_irq_armed();
+#else
+            bool dcp = false;
+#endif
+
+            if (aic && (gpu || wlan_boot_irq_armed() || dcp)) {
                 u32 e = aic_ack();
 
                 if (!e)
                     return false;
+#ifdef DCPF_IRQ_PATH
+                if (dcpf_take(e))
+                    return true;
+#endif
                 return wlan_boot_irq_event(e) || (gpu && el2_agx_event(e));
             }
             return false;
@@ -68,6 +101,14 @@ bool el2_usbpt_irq_take(void)
     if (!ev)
         return false;
     if (usbpt_event_classify(&el2_usbpt_tbl, ev, aic->max_irq, &row) != USBPT_EV_ROW) {
+#if defined(TB_SVC_PWR)
+        /* the MSI blocks of the TB roots (TB_RC, E4; apciec1 and apciec2): AIC 0x720 + a root's line -> the guest's SPI of the shared frame */
+        if (tbsvc_rc_irq_event(ev))
+            return true;
+        /* the SPMI controller line of a TB port's HPM (EVENTS-PORTS A.4): MMIO status reads only, the line stays masked until TB_HPM_ACK SERVICE */
+        if (tbsvc_hpm_irq_event(ev))
+            return true;
+#endif
 #if defined(WLAN_BOOT) || defined(AGX_EXT)
         /* This read is the one AIC reader of a USBPT build, and it masked the vector. The event is offered to the passed Bluetooth function's MSI (WLAN_BOOT; apcie0
          * capture, AIC 0x720: no row of the USB table) and to the GPU rows (AGX_EXT; the AIC 450 drain row is not installed) before it is counted foreign. */
@@ -80,6 +121,9 @@ bool el2_usbpt_irq_take(void)
 #ifdef AGX_EXT
             || el2_agx_event(ev)
 #endif
+#ifdef DCPF_IRQ_PATH
+            || dcpf_take(ev)
+#endif
             )
             return true;
 #endif
@@ -90,6 +134,10 @@ bool el2_usbpt_irq_take(void)
     if (act & USBPT_ACT_MASK_SET)
         aic_mask_irq(row->vector);
     el2_vgic_spi_line_now(row->intid, true);
+#if defined(TB_SVC_PWR)
+    if (row->owner == USBPT_OWN_TB)
+        tbsvc_irq_el2_note(row->intid); /* per-row count and the storm flag (an atomic, no print) */
+#endif
     if (row->port < 8u)
         __atomic_fetch_add(&el2_usbpt_stat.fwd[row->port], 1, __ATOMIC_RELAXED);
     el2_usbpt_kick_note(row->port); /* USBPT_PHY_KICK: two PORTSC reads and an atomic request; nothing is written here */

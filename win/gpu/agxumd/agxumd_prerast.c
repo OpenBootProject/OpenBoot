@@ -311,15 +311,15 @@ int agx_prerast_gs_parse(const void *tokens, uint32_t nbytes, agx_prerast_gs_inf
             uint32_t tp = (t[i] >> 11) & 0x7fu;
             gi->out_topo = tp == 1u ? 1u : tp == 3u ? 2u : tp == 5u ? 3u : 0u;
             seen |= 2u;
-        } else if (op == 0x5eu && len >= 2u) {   /* dcl_maxout */
+        } else if (op == 0x5eu && len >= 2u && i + 1u < n) {   /* dcl_maxout */
             gi->maxvert = t[i + 1];
             seen |= 4u;
-        } else if (op == 0xceu && len >= 2u) {   /* dcl_gsinstances */
+        } else if (op == 0xceu && len >= 2u && i + 1u < n) {   /* dcl_gsinstances */
             gi->instances = t[i + 1] ? t[i + 1] : 1u;
-        } else if (op == 0x8fu && len >= 3u) {   /* dcl_stream m<n>: the operand's index token */
+        } else if (op == 0x8fu && len >= 3u && i + 2u < n) {   /* dcl_stream m<n>: the operand's index token */
             gi->streams |= 1u << (t[i + 2] & 3u);
         }
-        i += len;
+        i += len;   /* an operand word past n (a truncated stream) is not read: the declaration then does not count */
     }
     if (!gi->streams)
         gi->streams = 1u;

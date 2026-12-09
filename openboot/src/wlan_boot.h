@@ -11,7 +11,7 @@
  *   wlan_boot_launch    uefi_launch, boot core, after cpuperf_boot (the SMC session is open and no vCPU runs): module power (gP13 through
  *                       the image's SMC engine), the macOS port order, the link, bus numbers, the root port's window and BAR0/BAR4 of the
  *                       boot ROM function. The module waits in its ROM stage; nothing else is sent.
- *   wlan_boot_fw        the guest's hypercall EL2_HVC_FID_WLAN_FW (x1 = guest address of the firmware blob, x2 = its length), from
+ *   wlan_boot_fw        the guest's hypercall EL2_HVC_FID_WLAN_FW (x1 = guest address of the firmware blob, x2 = its length, x3 = the MADT's MSI frame), from
  *                       OpenBootAcpiDxe at ReadyToBoot (the blob is a file on the ESP): ROM image, preboot, re-enumeration, the secondary
  *                       memory, the second image, os stage, then the Bluetooth function: its BAR0, DART stream 3, RID2SID slot 3, the memswap
  *                       hand-over. ipc_status of the function stays 0: the guest's driver does its own main-stage start. The blob leaves
@@ -55,7 +55,11 @@
  * same way), SPIs 160..191 (free in the INTID map of usbpt_irq.h). */
 #define WLAN_BOOT_MSI_FRAME_IPA (WLAN_BOOT_ECAM_IPA + WLAN_BOOT_ECAM_SIZE)
 #define WLAN_BOOT_MSI_SPI_BASE  160u
+#ifdef TB_SVC_PWR /* one frame for the Wi-Fi/BT function and the TB roots' devices: OPENBOOT_TB_MSI_SPI_COUNT (the firmware's OPENBOOT_ACPI_TB MADT) */
+#define WLAN_BOOT_MSI_SPI_COUNT 96u
+#else
 #define WLAN_BOOT_MSI_SPI_COUNT 32u
+#endif
 
 /* status of wlan_boot_fw in x0 */
 #define WLAN_BOOT_OK        0
@@ -67,6 +71,7 @@
 #define WLAN_BOOT_E_OS      -6 /* the second image did not reach the os stage */
 #define WLAN_BOOT_E_BT      -7 /* the Bluetooth function is not in its os stage with ipc_status 0 */
 #define WLAN_BOOT_E_PIN     -8 /* the firmware is not the one the measured slot pins (fwpin.h), or the EL2 copy could not be made: nothing was sent */
+#define WLAN_BOOT_E_FRAME   -9 /* the MSI frame the firmware's MADT published is not the one EL2 serves: nothing was sent */
 
 struct el2_s2;
 struct el2_frame;
@@ -121,7 +126,9 @@ bool wlan_boot_held_range(u64 *base, u64 *size);
 /* el2_guest_launch_uefi, before the first guest entry: the held block leaves the guest's stage 2; false when that failed (the module is then
  * not booted: wlan_boot_fw answers WLAN_BOOT_E_OFF) */
 bool wlan_boot_s2_unmap(struct el2_s2 *s);
-s64 wlan_boot_fw(u64 pa, u64 len);
+/* frame = x3 of the hand-over: the MSI frame the firmware's MADT published (wlan_msi_frame_report); a tagged report that is not the frame EL2 serves is refused
+ * (WLAN_BOOT_E_FRAME, nothing sent), an untagged one (older firmware) is taken unchecked with a console line */
+s64 wlan_boot_fw(u64 pa, u64 len, u64 frame);
 int wlan_boot_handle_dabort(struct el2_frame *f); /* enum el2_vgic_abort_result */
 /* WLAN_BAR_SEQ=<mask> (bt10, a diagnostic build): the first two 4 KiB pages of the function's BAR0 leave stage 2 and EL2 forwards each guest access itself, so the
  * order in which the function sees the driver's main-stage start can be changed without a new driver (wlan_boot.c, bar_access). True for an IPA of those pages. */

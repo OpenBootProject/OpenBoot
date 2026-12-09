@@ -203,6 +203,8 @@ u32 el2_s2_unmap_usbpt_dart(struct el2_s2 *s, const void *adt, u32 ports);
 u32 el2_s2_unmap_usbpt_dart_report(struct el2_s2 *s, const void *adt, u32 ports, el2_s2_ans_report_fn report, void *ctx);
 /* dart-usb<drd> exists, has a reg[1], and no other child of /arm-io has a reg overlapping its reg[0] or reg[1] pages. */
 bool el2_s2_usbpt_dart_private(const void *adt, u32 drd);
+/* The first max_reg register blocks (max_reg < 0: all) of /arm-io/<name> leave the guest's stage 2: the pages unmapped, or EL2_S2_ANS_FAILED (node missing, a page could not be unmapped). TB_SVC_PWR launch. */
+u32 el2_s2_unmap_named(struct el2_s2 *s, const void *adt, const char *name, int max_reg);
 /* The descriptor that translates ipa (a 2 MiB block, or a page of a split block) is valid. The caller holds the stage-2 lock. */
 bool el2_s2_ipa_mapped(struct el2_s2 *s, u64 ipa);
 

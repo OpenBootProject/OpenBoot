@@ -2,15 +2,22 @@
 /* SPDX-FileCopyrightText: 2026 Sasha Kot */
 /* AIC-to-vGIC forwarder table: a row is (AIC vector, INTID, trigger, owner tag, port). Pure: no MMIO, no globals, no print.
  * The table is the caller's; EL2 holds it for the guest's life and it reads and writes no USB register.
- * INTID map: 96 virtual xHCI, 97 vANS, 98 the native ANS node (el2_ans_native.h), 99 free, 100 + port passed xHCI; 110 + port PD and 120 + port NHI are reserved. */
+ * INTID map: 96 virtual xHCI, 97 vANS, 98 the native ANS node (el2_ans_native.h), 99 free, 100 + port passed xHCI; 110 + port PD is reserved; the Thunderbolt lines
+ * are blocks of 64 from 512 (tbsvc/tbsvc_irq.h: 576.. port 2, 640.. port 3). */
 
 #ifndef USBPT_IRQ_H
 #define USBPT_IRQ_H
 
+#include "dbg/dbg_config.h"
 #include "types.h"
 
 #define USBPT_INTID_XHCI(port) (100u + (port))
+#ifdef TB_SVC_PWR
+/* the Thunderbolt rows (tbsvc/tbsvc_irq_el2.c: 30 per port, ports 2 and 3) beside the USB / ANS ones; other images keep 8 */
+#define USBPT_ROWS 72u
+#else
 #define USBPT_ROWS 8u
+#endif
 #define USBPT_INTID_MIN 32u
 #define USBPT_INTID_MAX 1019u
 
@@ -18,6 +25,7 @@
 #define USBPT_TRIG_EDGE 1
 #define USBPT_OWN_XHCI 1
 #define USBPT_OWN_ANS 2    /* the native ANS completion line */
+#define USBPT_OWN_TB 3     /* a Thunderbolt acio / acio-cpu / dart-acio line (TB_SVC_PWR, tbsvc/tbsvc_irq_el2.c) */
 #define USBPT_PORT_OTHER 7 /* the port number of a row that is no USB port: only a counter index */
 
 /* AIC event word, as aic_regs.h */

@@ -17,6 +17,9 @@
 #include "el2_usbpt.h"
 #endif
 #include "usbpt_irq.h"
+#ifdef TB_SVC_PWR
+#include "tbsvc/tbsvc_irq_el2.h"
+#endif
 #include "utils.h"
 #include "vgic.h"
 #ifdef AGX_EXT
@@ -179,6 +182,19 @@ static void hw_mask(u32 vector, bool enable)
     const struct usbpt_irq_row *row = t ? usbpt_irq_by_model_vector(t, vgic.cfg.spi_vector_base, vector) : NULL;
 
     if (row) {
+#ifdef TB_SVC_PWR
+        /* a Thunderbolt row: the guest's wish is kept; the vector is unmasked only while the port's ACIO domain is on and the row is not storm-flagged
+         * (tbsvc_irq_el2.h); after the MaskClr the gate is checked again, so an ACIO off racing on another vCPU never leaves the vector unmasked */
+        if (row->owner == USBPT_OWN_TB) {
+            tbsvc_irq_el2_want(row->intid, enable);
+            if (enable && tbsvc_irq_el2_may_unmask(row->intid)) {
+                aic_unmask_irq(row->vector);
+                if (!tbsvc_irq_el2_may_unmask(row->intid))
+                    aic_mask_irq(row->vector);
+            } else if (!enable)
+                aic_mask_irq(row->vector);
+        } else
+#endif
         if (enable)
             aic_unmask_irq(row->vector);
         else
@@ -332,6 +348,15 @@ static void usbpt_fold_eoi(struct el2_vgic_vcpu *g)
             for (int i = 0; i < count; i++) {
                 if (steps[i].op == USBPT_STEP_LINE0)
                     vgic_spi_set_line(&vgic, steps[i].arg, false);
+#ifdef TB_SVC_PWR
+                else if (row->owner == USBPT_OWN_TB) { /* the same gate as the enable: no unmask with the port's ACIO off or a storm flag */
+                    if (tbsvc_irq_el2_may_unmask(row->intid)) {
+                        aic_unmask_irq(steps[i].arg);
+                        if (!tbsvc_irq_el2_may_unmask(row->intid))
+                            aic_mask_irq(steps[i].arg);
+                    }
+                }
+#endif
                 else
                     aic_unmask_irq(steps[i].arg);
             }

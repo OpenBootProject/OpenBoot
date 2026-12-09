@@ -48,4 +48,10 @@ int dcpzc_map_range(const struct dcpzc_pt_ops *o, u64 l0pa, u64 iova, u64 pa, u3
  * table entry counts as not free) */
 bool dcpzc_range_free(const struct dcpzc_pt_ops *o, u64 l0pa, u64 iova, u32 pages);
 
+/* The leaves of `pages` consecutive 16 KiB pages from iova cleared, but only when every one of them is exactly
+ * dcpzc_leaf(pa + i * 16 KiB, uncachable), i.e. a range this module mapped: -1 with nothing written when iova or pa
+ * is not 16 KiB aligned, pages is 0, the range reaches 1<<47 (iova) or 1<<44 (pa), a table is missing or bad, or a
+ * leaf differs. The tables stay (a later map of the same range reuses them). The caller flushes the DART's TLB. */
+int dcpzc_unmap_range(const struct dcpzc_pt_ops *o, u64 l0pa, u64 iova, u64 pa, u32 pages, bool uncachable);
+
 #endif

@@ -2100,7 +2100,7 @@ static void fw_copy_out(void)
  * says so (`fw gate unpinned`); a pin that is there but does not match is refused in every profile. */
 static bool fw_policy(u64 cpa, u64 len, const char **why)
 {
-    const struct obslot_view *s = obslot_boot_get();
+    const struct obslot_view *s = obslot_boot_n1_view(); /* obslot_boot_get() unless OB_SIDELOAD_OWN_PIN (obslot_boot.h): then the parent's slot with the own slot's pin */
     u8 esp[16], sha[32];
     int rc;
 
@@ -2109,6 +2109,12 @@ static bool fw_policy(u64 cpa, u64 len, const char **why)
     if (rc == FWPIN_OK && obslot_boot_hw_window_esp(esp)) /* a window opened: it must be on the slot's ESP; no window: the slot's esp_guid alone names the file system */
         rc = fwpin_esp(s, esp, why);
     if (rc == FWPIN_OK) {
+#if OB_SIDELOAD_OWN_PIN
+        if (obslot_boot_n1_own()) { /* a development image's own pin: not the installed-object gate line (hw-run --require-fw-gates does not take it) */
+            say("wlan: fw ok src=esp pin=own-slot sha=%02x%02x%02x%02x\n", s->n1_sha256[0], s->n1_sha256[1], s->n1_sha256[2], s->n1_sha256[3]);
+            return true;
+        }
+#endif
         say("wlan: fw ok src=esp pin=slot sha=%02x%02x%02x%02x\n", s->n1_sha256[0], s->n1_sha256[1], s->n1_sha256[2], s->n1_sha256[3]);
         return true;
     }
@@ -2124,10 +2130,12 @@ static bool fw_policy(u64 cpa, u64 len, const char **why)
     return false;
 }
 
-s64 wlan_boot_fw(u64 pa, u64 len)
+s64 wlan_boot_fw(u64 pa, u64 len, u64 frame)
 {
     u64 t0 = get_ticks();
     s64 rc;
+    u32 fw_base, fw_count;
+    int rep;
 
     spin_lock(&g_lock);
     if (g_called) {
@@ -2135,7 +2143,15 @@ s64 wlan_boot_fw(u64 pa, u64 len)
         return WLAN_BOOT_E_AGAIN;
     }
     g_called = true;
-    if (g_state != WLAN_BOOT_ST_ROM || !g_unmapped) {
+    rep = wlan_msi_frame_report(&g_frame, frame, &fw_base, &fw_count);
+    if (rep == WLAN_MSI_REP_UNTAGGED)
+        say("wlan-boot: the firmware did not report its MADT MSI frame (older firmware): not compared with SPIs %u+%u\n", g_frame.spi_base, g_frame.spi_count);
+    if (rep == WLAN_MSI_REP_MISMATCH) {
+        say("wlan-boot: MSI frame mismatch: firmware MADT SPIs %u+%u, EL2 serves %u+%u: hand-over refused (no Wi-Fi/Bluetooth this boot; build the FD and the image from one tree)\n",
+            fw_base, fw_count, g_frame.spi_base, g_frame.spi_count);
+        rc = WLAN_BOOT_E_FRAME;
+        g_state = WLAN_BOOT_ST_FAILED;
+    } else if (g_state != WLAN_BOOT_ST_ROM || !g_unmapped) {
         say("wlan-boot: firmware hand-over refused: state %u\n", g_state);
         rc = WLAN_BOOT_E_OFF;
     } else if ((pa & 0x3fff) || len < 0x4000 || len > IO_BLOB_MAX || pa < g_win_base || pa + ((len + 0x3fff) & ~0x3fffull) > g_win_base + g_win_size) {

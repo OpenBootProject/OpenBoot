@@ -842,3 +842,463 @@ TEST(fflip_mpo3_present_id_follows_the_shown_frame_and_the_null_flip)
     CHECK_EQ(o.report_pid, 0x1235u);
     CHECK_EQ(m.shown_frame.pid, 0x1235u);
 }
+
+/* ---- W3 B3: an external display (disp 1..4): x1 = op | disp << 16, the home slot, MAP answered BUSY by EL2's tick job ---------------------------------------------------------------
+ * The fake wraps the service above for the flip core (UNMAP, SHOW, STATUS: the same latch model) and adds what a display >= 1 does differently: PROBE words of dcpx_svc_ext, IRQ
+ * INVALID, a MAP that answers BUSY for busy_left calls (a job is then running: a MAP with other arguments, or an UNMAP, is BUSY too and counted), slot 7 = the guest's home. */
+#define XW 1920u
+#define XH 1080u
+#define XPITCH 7680u
+static struct {
+    uint32_t want_disp, bad_disp;
+    unsigned busy_left, n_busy_answers, n_irq, n_other_map, n_other_unmap, n_home_touch, n_gate;
+    unsigned status_busy_left, show_busy_left, n_status_busy; /* STATUS answered BUSY (EL2 holds the session lock) this many times */
+    int job;
+    uint64_t jslot, jpa, jbytes;
+    int64_t probe_x0;
+    uint64_t probe_r0, probe_r1, probe_r2, probe_r4;
+} X;
+
+static void xprobe_default(void)
+{
+    X.probe_x0 = 0;
+    X.probe_r0 = 0x1 | 0x2 | 0x4 | 0x10 | 0x20 | 0x40 | ((uint64_t)AGX_DFLIP_LK_LINKED << 8); /* attached linked modeset bound flip home, stage LINKED */
+    X.probe_r1 = AGX_DFLIP_XS_MODESET | (3ull << 8) | (2ull << 24) | (60ull << 32);
+    X.probe_r2 = (uint64_t)XW | ((uint64_t)XH << 32);
+    X.probe_r4 = 8ull | (7ull << 8) | (1ull << 32);
+}
+
+static int64_t xel2_call(void *ctx, uint32_t x1, const uint64_t a[5], uint64_t r[6])
+{
+    uint32_t d = agx_dflip_x1_display(x1), op = agx_dflip_x1_op(x1);
+
+    memset(r, 0, 6 * sizeof r[0]);
+    if (d != X.want_disp)
+        X.bad_disp++;
+    switch (op) {
+    case AGX_DFLIP_OP_PROBE:
+        r[0] = X.probe_r0;
+        r[1] = X.probe_r1;
+        r[2] = X.probe_r2;
+        r[4] = X.probe_r4;
+        return X.probe_x0;
+    case AGX_DFLIP_OP_IRQ:
+        X.n_irq++;
+        return AGX_DFLIP_E_INVALID;
+    case AGX_DFLIP_OP_GATE:
+        X.n_gate++;
+        if (a[1] & 3u)
+            X.bad_disp++; /* no GATE_SUB / GONE on a dcpext */
+        r[0] = a[0];
+        return 0;
+    case AGX_DFLIP_OP_MAP:
+        if (a[0] == AGX_DFLIP_HOME_SLOT)
+            X.n_home_touch++;
+        if (X.job && (a[0] != X.jslot || a[1] != X.jpa || a[2] != X.jbytes)) {
+            X.n_other_map++;
+            return AGX_DFLIP_E_BUSY;
+        }
+        if (X.busy_left) {
+            X.job = 1;
+            X.jslot = a[0];
+            X.jpa = a[1];
+            X.jbytes = a[2];
+            X.busy_left--;
+            X.n_busy_answers++;
+            return AGX_DFLIP_E_BUSY;
+        }
+        X.job = 0;
+        return fel2_call(ctx, op, a, r);
+    case AGX_DFLIP_OP_UNMAP:
+        if (a[0] == AGX_DFLIP_HOME_SLOT)
+            X.n_home_touch++;
+        if (X.job) {
+            X.n_other_unmap++;
+            return AGX_DFLIP_E_BUSY;
+        }
+        return fel2_call(ctx, op, a, r);
+    case AGX_DFLIP_OP_STATUS:
+        if (X.status_busy_left) {
+            if (X.status_busy_left != ~0u)
+                X.status_busy_left--;
+            X.n_status_busy++;
+            return AGX_DFLIP_E_BUSY;
+        }
+        return fel2_call(ctx, op, a, r);
+    case AGX_DFLIP_OP_SHOW:
+        if (X.show_busy_left) {
+            if (X.show_busy_left != ~0u)
+                X.show_busy_left--;
+            return AGX_DFLIP_E_BUSY;
+        }
+        if (a[0] == AGX_DFLIP_HOME_SLOT)
+            X.n_home_touch++;
+        return fel2_call(ctx, op, a, r);
+    default:
+        return fel2_call(ctx, op, a, r);
+    }
+}
+
+static const struct agx_fflip_ops XOPS = {NULL, xel2_call, fake_before_show};
+
+static void xreset(uint32_t disp)
+{
+    fel2_reset(CAPS_079, 3000);
+    E.mapped[7] = 1; /* the home surface, mapped by the glue before any SHOW */
+    memset(&X, 0, sizeof X);
+    X.want_disp = disp;
+    xprobe_default();
+}
+
+static struct agx_fflip_frame xprim(unsigned i, uint32_t layout)
+{
+    struct agx_fflip_frame f = prim(i, layout, 0);
+
+    f.desc.width = XW;
+    f.desc.height = XH;
+    f.desc.pitch_bytes = layout == AGX_LAYOUT_LINEAR ? XPITCH : 0;
+    f.bytes = 0x800000;
+    return f;
+}
+
+/* run the machine in 1 ms steps (E.now follows) until cond is true or ms steps passed; returns the steps used */
+static unsigned xrun(struct agx_fflip *m, uint64_t *now, unsigned ms, struct agx_fflip_out *o, int (*cond)(struct agx_fflip *))
+{
+    unsigned k;
+
+    for (k = 0; k < ms; k++) {
+        if (cond && cond(m))
+            break;
+        *now += 1000;
+        E.now = *now;
+        agx_fflip_run(m, *now, ~0ull, o);
+        agx_fflip_reported(m, *now);
+    }
+    return k;
+}
+
+static int c_on_panel0(struct agx_fflip *m)
+{
+    return m->panel == 0 && !m->infl;
+}
+
+TEST(fflip_ext_init_takes_probe_d_with_flip_and_home_and_calls_gate_not_irq)
+{
+    struct agx_fflip m;
+    const char *why = "";
+
+    xreset(1);
+    CHECK_EQ(agx_fflip_init_disp(&m, &XOPS, 1, XW, XH, 0, 1, 1, 0, &why), AGX_OK);
+    CHECK(m.live && m.el2_latch && !m.gone);
+    CHECK_EQ(m.disp, 1);
+    CHECK_EQ(m.hz, 60);
+    CHECK_EQ(m.nslots, 7); /* slot 7 is the guest's home, never one of ours */
+    CHECK_EQ(m.gate_us, agx_dflip_gate_us(60, 100));
+    CHECK_EQ(X.n_irq, 0);   /* IRQ is INVALID on a dcpext: not called */
+    CHECK_EQ(X.n_gate, 1);
+    CHECK_EQ(X.bad_disp, 0); /* every call carried display 1 */
+
+    xreset(1);
+    X.probe_r0 &= ~(uint64_t)AGX_DFLIP_XP_HOME;
+    CHECK_EQ(agx_fflip_init_disp(&m, &XOPS, 1, XW, XH, 0, 1, 1, 0, &why), AGX_EINVAL);
+    CHECK(strstr(why, "home") != NULL);
+    CHECK(!m.live);
+    xreset(1);
+    X.probe_r0 &= ~(uint64_t)AGX_DFLIP_XP_FLIP;
+    CHECK_EQ(agx_fflip_init_disp(&m, &XOPS, 1, XW, XH, 0, 1, 1, 0, &why), AGX_EINVAL);
+    CHECK(strstr(why, "flip") != NULL);
+    xreset(1);
+    X.probe_r0 &= ~(uint64_t)AGX_DFLIP_XP_MODESET;
+    CHECK_EQ(agx_fflip_init_disp(&m, &XOPS, 1, XW, XH, 0, 1, 1, 0, &why), AGX_EINVAL);
+    xreset(1);
+    X.probe_r0 |= AGX_DFLIP_XP_DEAD;
+    CHECK_EQ(agx_fflip_init_disp(&m, &XOPS, 1, XW, XH, 0, 1, 1, 0, &why), AGX_EINVAL);
+    xreset(1);
+    CHECK_EQ(agx_fflip_init_disp(&m, &XOPS, 1, 3840, 2160, 0, 1, 1, 0, &why), AGX_EINVAL); /* not the SET mode */
+    xreset(1);
+    X.probe_x0 = AGX_DFLIP_E_NO_PIPE;
+    CHECK_EQ(agx_fflip_init_disp(&m, &XOPS, 1, XW, XH, 0, 1, 1, 0, &why), AGX_EINVAL);
+    CHECK(strstr(why, "external") != NULL);
+    xreset(5);
+    CHECK_EQ(agx_fflip_init_disp(&m, &XOPS, 5, XW, XH, 0, 1, 1, 0, &why), AGX_EINVAL);
+    CHECK_EQ(X.bad_disp, 0);
+    CHECK_EQ(E.n_show, 0);
+}
+
+TEST(fflip_ext_show_home_sends_one_show_of_the_boot_slot_even_when_the_panel_is_assumed_there)
+{
+    struct agx_fflip m;
+    const char *why = "";
+    uint64_t now = 10000;
+
+    xreset(1);
+    CHECK_EQ(agx_fflip_init_disp(&m, &XOPS, 1, XW, XH, 0, 1, 1, 0, &why), AGX_OK);
+    CHECK_EQ(m.panel, AGX_DFLIP_SLOT_BOOT); /* the start assumes the home surface is scanned */
+    CHECK_EQ(agx_fflip_to_boot(&m, now), 0);
+    CHECK_EQ(E.n_show, 0); /* which is why to_boot sends nothing ... */
+    CHECK_EQ(agx_fflip_show_home(&m, now), 0);
+    CHECK_EQ(E.n_show, 1); /* ... and show_home does: the copy route has no other swap */
+    CHECK_EQ(E.n_show_bad_slot, 0);
+    CHECK(m.infl);
+    m.live = 0;
+    CHECK_EQ(agx_fflip_show_home(&m, now), 0); /* 2B off: nothing */
+    CHECK_EQ(E.n_show, 1);
+}
+
+TEST(fflip_ext_show_home_is_asked_again_at_every_tick_while_el2_answers_busy_and_gives_up_after_5_s)
+{
+    struct agx_fflip m;
+    struct agx_fflip_out o;
+    const char *why = "";
+    uint64_t now = 10000;
+
+    xreset(1);
+    CHECK_EQ(agx_fflip_init_disp(&m, &XOPS, 1, XW, XH, 0, 1, 1, 0, &why), AGX_OK);
+    X.show_busy_left = 2; /* EL2 answers BUSY / NO_SESSION twice (its flip core opens at the tick after the home map) */
+    CHECK_EQ(agx_fflip_show_home(&m, now), AGX_DFLIP_E_BUSY);
+    CHECK(m.hs_pending);
+    CHECK_EQ(E.n_show, 0);
+    now += 16000;
+    agx_fflip_run(&m, now, ~0ull, &o);
+    CHECK(m.hs_pending && !m.infl);
+    now += 16000;
+    agx_fflip_run(&m, now, ~0ull, &o);
+    CHECK(!m.hs_pending && m.infl);
+    CHECK_EQ(E.n_show, 1);
+    CHECK_EQ(m.n_hs_fail, 0);
+    /* a service that stays BUSY: the failure bound ends the asking */
+    xreset(1);
+    CHECK_EQ(agx_fflip_init_disp(&m, &XOPS, 1, XW, XH, 0, 1, 1, 0, &why), AGX_OK);
+    X.show_busy_left = ~0u;
+    now = 10000;
+    CHECK_EQ(agx_fflip_show_home(&m, now), AGX_DFLIP_E_BUSY);
+    now += 5000000u;
+    agx_fflip_run(&m, now, ~0ull, &o);
+    CHECK(!m.hs_pending);
+    CHECK_EQ(m.n_hs_fail, 1);
+    CHECK_EQ(E.n_show, 0);
+}
+
+TEST(fflip_ext_map_answered_busy_is_asked_again_with_the_same_arguments_and_the_route_stays)
+{
+    struct agx_fflip m;
+    struct agx_fflip_out o;
+    struct agx_fflip_frame f = xprim(0, AGX_LAYOUT_LINEAR);
+    const char *why = "";
+    uint64_t now = 10000;
+
+    xreset(1);
+    CHECK_EQ(agx_fflip_init_disp(&m, &XOPS, 1, XW, XH, 0, 1, 1, 0, &why), AGX_OK);
+    X.busy_left = 2; /* the tick job needs two more visits */
+    CHECK_EQ(agx_fflip_frame_in(&m, &f, now), AGX_FFLIP_ROUTE_SLOT);
+    xrun(&m, &now, 1, &o, NULL);
+    CHECK(o.repoll && m.pend && !m.infl);
+    CHECK_EQ(m.n_map_busy, 1);
+    CHECK_EQ(E.n_map, 0);
+    CHECK_EQ(m.pf_route, AGX_FFLIP_ROUTE_SLOT); /* not rerouted to the boot framebuffer */
+    CHECK(!o.mapped);
+    xrun(&m, &now, 1, &o, NULL);
+    CHECK(o.repoll && m.pend && !m.infl);
+    CHECK_EQ(m.n_map_busy, 2);
+    CHECK_EQ(E.n_show, 0);
+    xrun(&m, &now, 1, &o, NULL);
+    CHECK(o.mapped && o.map_x0 == 0 && o.map_slot == 0);
+    CHECK(m.infl && !m.pend);
+    CHECK_EQ(E.n_map, 1);
+    CHECK_EQ(m.n_maps, 1);
+    CHECK_EQ(m.n_flips, 1);
+    CHECK_EQ(E.n_show, 1);
+    CHECK_EQ(n_clean_map, 1); /* the cache hook ran once, at the map that finished */
+    CHECK_EQ(X.n_other_map, 0);
+    CHECK_EQ(X.n_other_unmap, 0);
+    CHECK_EQ(X.n_busy_answers, 2);
+    CHECK(xrun(&m, &now, 200, &o, c_on_panel0) < 200);
+    CHECK_EQ(E.panel, 0);
+    CHECK(o.report_valid && o.report_addr == f.addr);
+    CHECK_EQ(X.bad_disp, 0);
+    CHECK_EQ(X.n_home_touch, 0);
+}
+
+TEST(fflip_ext_map_busy_for_ever_is_refused_after_the_ceiling_and_the_frame_goes_to_home)
+{
+    struct agx_fflip m;
+    struct agx_fflip_out o;
+    struct agx_fflip_frame f = xprim(0, AGX_LAYOUT_LINEAR);
+    const char *why = "";
+    uint64_t now = 10000;
+
+    xreset(1);
+    CHECK_EQ(agx_fflip_init_disp(&m, &XOPS, 1, XW, XH, 0, 1, 1, 0, &why), AGX_OK);
+    X.busy_left = 1u << 30;
+    (void)agx_fflip_frame_in(&m, &f, now);
+    xrun(&m, &now, 1, &o, NULL);
+    CHECK(o.repoll && m.map_wait);
+    now += AGX_FFLIP_MAP_BUSY_MAX_US - 1000 - 1000;
+    xrun(&m, &now, 1, &o, NULL);
+    CHECK(o.repoll && m.pend && m.map_wait); /* inside the bound */
+    now += 5000;
+    xrun(&m, &now, 1, &o, NULL);
+    CHECK(!m.map_wait);
+    CHECK_EQ(m.n_map_timeout, 1);
+    CHECK_EQ(m.n_map_refused, 1);
+    CHECK(o.mapped && o.map_x0 == AGX_DFLIP_E_BUSY);
+    CHECK(o.copy); /* the 2A copy draws it into the home buffer (the panel is on home: nothing to SHOW) */
+    CHECK(m.live);
+    CHECK_EQ(X.n_other_map, 0);
+}
+
+TEST(fflip_ext_status_answered_busy_is_asked_again_and_2b_stays_on)
+{
+    struct agx_fflip m;
+    struct agx_fflip_out o;
+    struct agx_fflip_frame f = xprim(0, AGX_LAYOUT_LINEAR);
+    const char *why = "";
+    uint64_t now = 10000;
+
+    xreset(1);
+    CHECK_EQ(agx_fflip_init_disp(&m, &XOPS, 1, XW, XH, 0, 1, 1, 0, &why), AGX_OK);
+    X.status_busy_left = 5; /* EL2's tick holds the session lock for a few visits */
+    CHECK_EQ(agx_fflip_frame_in(&m, &f, now), AGX_FFLIP_ROUTE_SLOT);
+    CHECK(xrun(&m, &now, 400, &o, c_on_panel0) < 400);
+    CHECK_EQ(X.n_status_busy, 5);
+    CHECK(m.live); /* a BUSY STATUS is no failure: the flip is only not known to be displayed yet */
+    CHECK_EQ(E.panel, 0);
+    CHECK_EQ(X.bad_disp, 0);
+}
+
+TEST(fflip_ext_status_busy_for_ever_ends_2b_by_the_stall_rule_not_at_the_first_busy)
+{
+    struct agx_fflip m;
+    struct agx_fflip_out o;
+    struct agx_fflip_frame f = xprim(0, AGX_LAYOUT_LINEAR);
+    const char *why = "";
+    uint64_t now = 10000;
+
+    xreset(1);
+    CHECK_EQ(agx_fflip_init_disp(&m, &XOPS, 1, XW, XH, 0, 1, 1, 0, &why), AGX_OK);
+    X.status_busy_left = ~0u;
+    CHECK_EQ(agx_fflip_frame_in(&m, &f, now), AGX_FFLIP_ROUTE_SLOT);
+    xrun(&m, &now, 100, &o, NULL);
+    CHECK(m.live); /* 100 ms of BUSY: still waiting */
+    xrun(&m, &now, 700, &o, NULL);
+    CHECK(!m.live);
+    CHECK(m.off_why != NULL && strstr(m.off_why, "STALL") != NULL);
+}
+
+TEST(fflip_ext_a_replaced_frame_does_not_leave_a_running_map_job_unknown)
+{
+    struct agx_fflip m;
+    struct agx_fflip_out o;
+    struct agx_fflip_frame f0 = xprim(0, AGX_LAYOUT_LINEAR), f1 = xprim(1, AGX_LAYOUT_LINEAR);
+    const char *why = "";
+    uint64_t now = 10000;
+
+    xreset(1);
+    CHECK_EQ(agx_fflip_init_disp(&m, &XOPS, 1, XW, XH, 0, 1, 1, 0, &why), AGX_OK);
+    X.busy_left = 1;
+    (void)agx_fflip_frame_in(&m, &f0, now);
+    xrun(&m, &now, 1, &o, NULL);
+    CHECK(m.map_wait && X.job);
+    (void)agx_fflip_frame_in(&m, &f1, now); /* the newest frame wins: f0 is coalesced */
+    CHECK_EQ(m.n_coalesced, 1);
+    xrun(&m, &now, 1, &o, NULL);
+    /* the job of f0 finished first (same arguments), then f1 got slot 1 */
+    CHECK_EQ(X.n_other_map, 0);
+    CHECK_EQ(E.n_map, 2);
+    CHECK(m.slot[0].used && m.slot[0].pa == f0.pa);
+    CHECK(m.slot[1].used && m.slot[1].pa == f1.pa);
+    CHECK(m.infl && m.infl_slot == 1);
+    CHECK(!m.map_wait);
+    /* 2B ends while a job runs: the orphan job is finished so unmap_all knows the slot */
+    xreset(1);
+    CHECK_EQ(agx_fflip_init_disp(&m, &XOPS, 1, XW, XH, 0, 1, 1, 0, &why), AGX_OK);
+    X.busy_left = 1;
+    (void)agx_fflip_frame_in(&m, &f0, now);
+    xrun(&m, &now, 1, &o, NULL);
+    CHECK(m.map_wait);
+    m.pend = 0; /* the frame is gone (a NULL flip) */
+    xrun(&m, &now, 1, &o, NULL);
+    CHECK(!m.map_wait && m.slot[0].used);
+    CHECK_EQ(agx_fflip_unmap_all(&m), 0);
+    CHECK(!E.mapped[0]);
+    CHECK(E.mapped[7]); /* home stays */
+}
+
+TEST(fflip_ext_boot_route_is_show_ff_on_the_display_and_slot_7_is_never_ours)
+{
+    struct agx_fflip m;
+    struct agx_fflip_out o;
+    struct agx_fflip_frame f = xprim(0, AGX_LAYOUT_LINEAR), c = xprim(1, AGX_LAYOUT_COMPRESSED);
+    const char *why = "";
+    uint64_t now = 10000;
+    unsigned shows;
+
+    xreset(2);
+    CHECK_EQ(agx_fflip_init_disp(&m, &XOPS, 2, XW, XH, 0, 1, 1, 0, &why), AGX_OK);
+    CHECK_EQ(agx_fflip_frame_in(&m, &c, now), AGX_FFLIP_ROUTE_BOOT);
+    xrun(&m, &now, 1, &o, NULL);
+    CHECK(o.copy && o.copy_frame.addr == c.addr); /* the panel is on home: the copy thread draws there, no SHOW */
+    CHECK_EQ(E.n_show, 0);
+    /* a primary goes on the panel */
+    (void)agx_fflip_frame_in(&m, &f, now);
+    CHECK(xrun(&m, &now, 200, &o, c_on_panel0) < 200);
+    shows = E.n_show;
+    CHECK_EQ(shows, 1);
+    /* then a frame the DCP cannot scan: SHOW 0xff brings home back, then the copy */
+    c.addr += 0x10000000ll;
+    (void)agx_fflip_frame_in(&m, &c, now);
+    xrun(&m, &now, 100, &o, NULL);
+    CHECK(E.n_show >= 2);
+    CHECK_EQ(E.panel, AGX_DFLIP_SLOT_BOOT); /* 0xff = EL2's home on a display >= 1 */
+    CHECK(m.n_boot >= 1);
+    CHECK_EQ(X.bad_disp, 0);
+    CHECK_EQ(X.n_home_touch, 0); /* no MAP / UNMAP / SHOW named slot 7 */
+    CHECK_EQ(agx_fflip_unmap_all(&m), 0);
+    CHECK(E.mapped[7]);
+    CHECK_EQ(X.n_home_touch, 0);
+}
+
+static int64_t bare_calls_bad;
+static int64_t bare_call(void *ctx, uint32_t op, const uint64_t a[5], uint64_t r[6])
+{
+    if (op > 0xffu)
+        bare_calls_bad++;
+    return fel2_call(ctx, op, a, r);
+}
+
+TEST(fflip_display_0_calls_carry_the_bare_op_exactly_as_v1)
+{
+    static const struct agx_fflip_ops BOPS = {NULL, bare_call, fake_before_show};
+    struct agx_fflip m, m2;
+    struct agx_fflip_out o;
+    struct agx_fflip_frame f = prim(0, AGX_LAYOUT_LINEAR, 0);
+    const char *why = "";
+    uint64_t now = 10000;
+    unsigned k;
+
+    bare_calls_bad = 0;
+    fel2_reset(CAPS_079, 3000);
+    CHECK_EQ(agx_fflip_init(&m, &BOPS, W, H, 0, 1, 1, 0, &why), AGX_OK);
+    CHECK_EQ(m.disp, 0);
+    (void)agx_fflip_frame_in(&m, &f, now);
+    for (k = 0; k < 40; k++) {
+        now += 1000;
+        E.now = now;
+        agx_fflip_run(&m, now, ~0ull, &o);
+        agx_fflip_reported(&m, now);
+    }
+    CHECK_EQ(E.panel, 0);
+    CHECK_EQ(agx_fflip_to_boot(&m, now), 0);
+    (void)agx_fflip_unmap_all(&m); /* the slot may stay (the boot SHOW is in flight: UNMAP is BUSY) or go; only the encoding of x1 is looked at here */
+    CHECK_EQ(bare_calls_bad, 0);
+    CHECK_EQ(m.n_map_busy, 0);
+    /* init and init_disp(0) answer the same */
+    fel2_reset(CAPS_079, 3000);
+    CHECK_EQ(agx_fflip_init(&m, &OPS, W, H, 0, 1, 1, 0, &why), AGX_OK);
+    fel2_reset(CAPS_079, 3000);
+    CHECK_EQ(agx_fflip_init_disp(&m2, &OPS, 0, W, H, 0, 1, 1, 0, &why), AGX_OK);
+    CHECK_EQ(m.hz, m2.hz);
+    CHECK_EQ(m.gate_us, m2.gate_us);
+    CHECK_EQ(m.nslots, m2.nslots);
+    CHECK_EQ(m.gone, m2.gone);
+}

@@ -75,6 +75,8 @@ int el2_usbpt_launch_check(struct el2_s2 *s);
 bool el2_usbpt_unmap_table(struct el2_s2 *s);
 bool el2_usbpt_is_dart_ipa(u64 ipa);
 bool el2_usbpt_table_range(u64 *base, u64 *size);
+/* The identity table is built (el2_usbpt_build ran and was not refused): its L0 page and the bytes in use. TB_DART binds its streams to this table. */
+bool el2_usbpt_table_built(u64 *pa, u64 *used);
 void el2_usbpt_fill_layout(EDK2_HANDOFF_LAYOUT *layout);
 void el2_usbpt_report(void);
 /* el2_usbpt_fwd.c: el2_guest_irq's first step. True when the event was a forwarder row's and is now a raised vGIC line; false (nothing read when no

@@ -63,6 +63,18 @@
   # OPENBOOT_SECURE_BOOT=1 ./uefi/build.sh.
   #
   DEFINE SECURE_BOOT_ENABLE = FALSE
+  #
+  # Thunderbolt SSDT (OpenBootTbAcpiDxe: TbAcpi.asl patched from the type-23 hand-off record, OBTB0001 / OBAC0001 for ports 2 and 3; no record, no table).
+  # Explicit opt-in, OFF by default: the module is neither built nor placed in the FV, so the default FD is unchanged. Requires
+  # OPENBOOT_ACPI_MADT. M5 Pro addresses; known gap: no handoff record gates it (docs-src/drivers/acpi-ids.md). OPENBOOT_ACPI_TB=1 ./uefi/build.sh.
+  #
+  DEFINE OPENBOOT_ACPI_TB = FALSE
+  #
+  # DP event line + "dp-regs" in the Thunderbolt SSDT (OpenBootTbAcpiDxe built with -DOPENBOOT_ACPI_TB_DP: the TBN _CRS carries a 32nd interrupt,
+  # the DP event line, so a driver that expects 31 refuses it). Needs OPENBOOT_ACPI_TB. With it OFF the TB FD is byte-identical to one built
+  # before this switch existed (uefi/tests/check_fd_tbacpi_identity.sh). OPENBOOT_ACPI_TB=1 OPENBOOT_ACPI_TB_DP=1 ./uefi/build.sh.
+  #
+  DEFINE OPENBOOT_ACPI_TB_DP = FALSE
 
 !include MdePkg/MdeLibs.dsc.inc
 
@@ -346,8 +358,26 @@
 !if $(OPENBOOT_ACPI_CPPC) == TRUE
       *_*_*_CC_FLAGS = -DOPENBOOT_ACPI_CPPC
 !endif
+!if $(OPENBOOT_ACPI_TB) == TRUE
+      *_*_*_CC_FLAGS = -DOPENBOOT_ACPI_TB
+!endif
 !endif
   }
+!if $(OPENBOOT_ACPI_TB) == TRUE
+!if $(OPENBOOT_ACPI_MADT) != TRUE
+!error "OPENBOOT_ACPI_TB=TRUE needs OPENBOOT_ACPI_MADT=TRUE (the TB SSDT belongs to the MADT / SSDT set)"
+!endif
+!if $(OPENBOOT_ACPI_TB_DP) == TRUE
+  OpenBootPkg/Drivers/OpenBootTbAcpiDxe/OpenBootTbAcpiDxe.inf {
+    <BuildOptions>
+      *_*_*_CC_FLAGS = -DOPENBOOT_ACPI_TB_DP
+  }
+!else
+  OpenBootPkg/Drivers/OpenBootTbAcpiDxe/OpenBootTbAcpiDxe.inf
+!endif
+!elseif $(OPENBOOT_ACPI_TB_DP) == TRUE
+!error "OPENBOOT_ACPI_TB_DP=TRUE needs OPENBOOT_ACPI_TB=TRUE"
+!endif
   # SMBIOS: SmbiosDxe is the protocol; OpenBootSmbiosDxe adds Type 4/Type 7 from the CPUSPEED handoff record (nothing without it).
   MdeModulePkg/Universal/SmbiosDxe/SmbiosDxe.inf
   OpenBootPkg/Drivers/OpenBootSmbiosDxe/OpenBootSmbiosDxe.inf

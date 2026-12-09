@@ -26,7 +26,23 @@
 #ifdef WLAN_BOOT
 #include "wlan_boot.h"
 #endif
+#ifdef OB_DCPX
+#include "dcpx/dcpx_el2.h"
+#include "dcpx/dcpx_hide.h"
+#endif
+#ifdef OB_DCP_FLIP
+#include "dcp_flip.h"
+#include "dcp_zc.h"
+#endif
 #include "el2_work.h"
+#ifdef TB_SVC
+#include "tbsvc/tbsvc_el2.h"
+#endif
+#ifdef TB_SVC_PWR
+#include "tbsvc/tbsvc_pwr_el2.h"
+#include "tbsvc/tbsvc_rc_el2.h"
+#include "tbsvc/tbsvc_irq_el2.h"
+#endif
 #ifdef CRUMB_FOLLOW
 #include "el2_crumb_follow.h"
 #endif
@@ -688,6 +704,11 @@ static void __attribute__((noreturn)) el2_fatal(const struct el2_frame *f)
     dump_fatal(f);
     dc_civac_range((void *)LIFELINE_REGION_BASE, LIFELINE_REGION_SIZE);
     sysop("dsb sy");
+#ifdef TB_SVC_PWR
+    tbsvc_pwr_el2_park("fatal"); /* after the record is out: stop the ACIO M3 before it writes more into the RAM el2crash reads */
+    dc_civac_range((void *)LIFELINE_REGION_BASE, LIFELINE_REGION_SIZE);
+    sysop("dsb sy");
+#endif
     /* Only now the optional register reads: the record above is already out of the cache. */
     dump_serror_syndrome(f);
     dc_civac_range((void *)LIFELINE_REGION_BASE, LIFELINE_REGION_SIZE);
@@ -1180,6 +1201,35 @@ static void tick(const struct el2_frame *f)
     el2_vcpu_sum_publish(v, el2_vm.mpidr[v->idx]);
     regs_sample(v);
     el2_work_tick(ticks_to_usecs(get_ticks())); /* the EL2 work of every vCPU's tick: cpuperf (dead-man, tick-host step), the MTP service run, the WDT check (el2_work.h) */
+#ifdef OB_DCP_FLIP
+    if (dcp_flip_tick()) /* display stage 2B: the try-locked reply poll of the flip service (dcp_flip.h); nothing before the guest opened it */
+        el2_vgic_spi_pulse_now(DCPF_INTID);
+#endif
+#ifdef OB_DCPX
+    {
+        /* the dcpext sessions: one session per visit, try-locked, no-wait, no flip lock, prints nothing (dcpx_el2.h). It returns the ports whose DP event
+         * line is to go high (a forwarded call is queued, or a FWD link changed stage): the vGIC calls are made here, never inside dcpx_el2.o. The line is
+         * level, active high, lowered by the guest's DPX_EV_ACK (the HVC route below), the contract of the HPM line. */
+        u32 dpm = dcpx_el2_tick();
+#ifdef TB_SVC_PWR
+        for (u32 p = 2; p <= 3; p++)
+            if (dpm & (1u << p)) {
+                u32 intid = tbsvc_irq_el2_dp_intid(p);
+
+                if (intid) {
+                    el2_vgic_spi_line_now(intid, true);
+                    dcpx_el2_note_raised(p);
+                }
+            }
+#else
+        (void)dpm;
+#endif
+#ifdef OB_DCP_FLIP
+        if (dpm & DCPX_TICK_EV) /* W3 A4: a display's state changed and the guest armed DISPLAY_EV: one edge on the flip SPI (the DP lines above are separate) */
+            el2_vgic_spi_pulse_now(DCPF_INTID);
+#endif
+    }
+#endif
 }
 
 /* The FIQ sources firing now (el2_fiq_classify of the live registers). */
@@ -1408,6 +1458,9 @@ static void guest_reset_hold(const struct el2_frame *f)
     fatal_latch_or_park(el2_this_vcpu());
     el2_this_vcpu()->guest_live = false;
     el2_this_vcpu()->run = EL2_VCPU_PARKED;
+#ifdef TB_SVC_PWR
+    tbsvc_pwr_el2_park("reset-hold"); /* the other vCPUs are halted: the guest is gone, the ACIO domains go off */
+#endif
     if (mb) {
         volatile struct dbg_ctx *c = &mb->main_ctx;
 
@@ -1521,12 +1574,34 @@ static void guest_gpu_tlbi(u64 operand)
     sysop("isb");
 }
 
+#ifdef OB_DCP_FLIP
+/* The flip service's MAP: the whole range is DRAM and every 4 KiB page of it is mapped in the guest's stage 2 (identity, so the
+ * guest owns that PA). The DCP pool, the TZ ranges and every other range EL2 hid are therefore refused. */
+static bool dcp_flip_guest_ram(u64 pa, u64 size)
+{
+    bool ok = size && pa + size > pa && el2_s2_in_dram(pa) && el2_s2_in_dram(pa + size - 1);
+
+    spin_lock(&el2_vm_s2_lock);
+    for (u64 a = pa; ok && a < pa + size; a += SZ_4K)
+        ok = el2_s2_ipa_mapped(&el2_vm.s2, a);
+    spin_unlock(&el2_vm_s2_lock);
+    return ok;
+}
+#endif
+
 /* `hvc #0`: PSCI, and OpenBoot's own calls in the SMCCC vendor range. */
 static void guest_hvc(struct el2_frame *f)
 {
     struct el2_vcpu *v = el2_this_vcpu();
     struct el2_status *status = &v->status;
 
+#ifdef TB_SVC /* the Thunderbolt service block (src/tbsvc, TB_SVC=1): answered before the classifier, never on a build without the switch */
+    if (tbsvc_fid_is_ours(f->x[0])) {
+        tbsvc_el2_hvc(f->x);
+        f->elr = el2_resume_elr(f->esr, f->elr);
+        return;
+    }
+#endif
     switch (el2_hvc_classify(f->x[0], el2_guest_cpus())) {
         case EL2_HVC_PSCI:
             guest_psci(f);
@@ -1557,7 +1632,7 @@ static void guest_hvc(struct el2_frame *f)
             break;
         case EL2_HVC_OB_WLAN_FW: /* the firmware hands over the N1 blob; about 2 s on this vCPU, prints nothing (its lines go to `wlanpt`) */
 #ifdef WLAN_BOOT
-            f->x[0] = (u64)wlan_boot_fw(f->x[1], f->x[2]);
+            f->x[0] = (u64)wlan_boot_fw(f->x[1], f->x[2], f->x[3]);
 #else
             status->hvc_unknown++;
             f->x[0] = PSCI_RET_NOT_SUPPORTED;
@@ -1572,6 +1647,64 @@ static void guest_hvc(struct el2_frame *f)
                     guest_gpu_tlbi(operand);
             }
             break;
+#ifdef OB_DCP_FLIP
+        case EL2_HVC_OB_DCP_FLIP: /* agxkmd: display stage 2B (dcp_flip.h); posts at most one DCP command, a MAP walks and flushes both DARTs; prints nothing */
+            {
+                const u64 a[5] = {f->x[2], f->x[3], f->x[4], f->x[5], f->x[6]};
+                u64 out[6];
+                bool raise;
+#ifdef OB_DCPX
+                struct dcpx_req rq;
+
+                /* the display index (x1 bits 16..23): 0 is the flip service as before, 1..4 the dcpext sessions (dcpx_svc_core.h) */
+                switch (dcpx_svc_decode(f->x[1], &rq)) {
+                    case DCPX_ROUTE_EXT:
+                        f->x[0] = (u64)dcpx_el2_ext(&rq, a, dcp_flip_guest_ram, out);
+                        raise = false;
+                        break;
+                    case DCPX_ROUTE_SVC: /* display 0: DPX_TUNNEL up (EL2 picks the session; try-locks only, no MMIO, print or wait), or DPX_EV_ACK (lock-free) */
+                        if (rq.op == DCPX_OP_DPX_EV_ACK) {
+                            /* x2 = the port. The line goes low first, then the mask is read and cleared: a call pushed after the read raises the line again at the
+                             * next tick, so no event is lost (a spurious one is possible and harmless) */
+                            u64 port = f->x[2];
+                            u32 intid = 0;
+
+                            if (port >> 8) {
+                                f->x[0] = (u64)(s64)DCPF_E_INVALID;
+                                for (u32 i = 0; i < 6; i++)
+                                    out[i] = 0;
+                            } else {
+#ifdef TB_SVC_PWR
+                                intid = tbsvc_irq_el2_dp_intid((unsigned)port);
+#endif
+                                if (intid)
+                                    el2_vgic_spi_line_now(intid, false);
+                                f->x[0] = (u64)dcpx_el2_dpev_ack((unsigned)port, out);
+                            }
+                        } else
+                            f->x[0] = (u64)dcpx_el2_svc(&rq, f->x[2], f->x[3], out);
+                        raise = false;
+                        break;
+                    case DCPX_ROUTE_INVALID:
+                        f->x[0] = (u64)(s64)DCPF_E_INVALID;
+                        for (u32 i = 0; i < 6; i++)
+                            out[i] = 0;
+                        raise = false;
+                        break;
+                    default:
+                        f->x[0] = (u64)dcp_flip_hvc(f->x[1], a, out, dcp_flip_guest_ram, &raise);
+                        break;
+                }
+#else
+                f->x[0] = (u64)dcp_flip_hvc(f->x[1], a, out, dcp_flip_guest_ram, &raise);
+#endif
+                for (u32 i = 0; i < 6; i++)
+                    f->x[1 + i] = out[i];
+                if (raise)
+                    el2_vgic_spi_pulse_now(DCPF_INTID);
+            }
+            break;
+#endif
         case EL2_HVC_OB_OBHID_CLAIM: /* obhid.sys takes MTP over; up to OBHID_CLAIM_SPIN_MS on this vCPU, prints nothing */
             el2_obhid_claim_regs(ui_mtp_input(), mrs(CNTPCT_EL0), mrs(CNTFRQ_EL0), &f->x[0], &f->x[1]); /* x1: the Port 0 record's Flags on rc 0 */
             break;
@@ -1838,6 +1971,10 @@ static bool s2_hole(struct el2_frame *f)
     if (wlan_boot_bar_ipa(hpfar ? el2_s2_hpfar_ipa(hpfar) : f->far))
         return false; /* WLAN_BAR_SEQ: the Bluetooth function's BAR0 pages are EL2's to forward (wlan_boot_handle_dabort) */
 #endif
+#ifdef TB_SVC_PWR
+    if (tbsvc_p0_ipa(hpfar ? el2_s2_hpfar_ipa(hpfar) : f->far))
+        return false; /* the page-0 trap of apciec1 / apciec2 emulates it (tbsvc_p0_handle_dabort) */
+#endif
 #ifdef USBPT
     if (el2_usbpt_is_dart_ipa(hpfar ? el2_s2_hpfar_ipa(hpfar) : f->far))
         usbpt_dart_touch();
@@ -1972,6 +2109,17 @@ void el2_guest_sync(struct el2_frame *f)
 #endif
 #ifdef SMC_TELEM
         switch (el2_smct_handle_dabort(f)) {
+        case EL2_VGIC_EMULATED:
+            return;
+        case EL2_VGIC_GUEST_FAULT:
+            guest_sync_forward(f);
+            return;
+        case EL2_VGIC_NOT_MINE:
+            break;
+        }
+#endif
+#ifdef TB_SVC_PWR
+        switch (tbsvc_p0_handle_dabort(f)) { /* apciec1 / apciec2 port-config page 0: emulated behind the allowlist (P2c step 2) */
         case EL2_VGIC_EMULATED:
             return;
         case EL2_VGIC_GUEST_FAULT:
@@ -2232,6 +2380,51 @@ static void __attribute__((noreturn)) zc_stage2_refused(const struct el2_guest_z
         sysop("wfe");
     }
 }
+
+#ifdef OB_DCPX
+/* The dcpext sessions' DMA (pools, DART table pages) and registers must not stay reachable from the guest while a session runs: stage 2 could not take
+ * the plan's ranges (or one is still mapped afterwards), or there is no plan that holds every latched session. The guest has not run: the log is
+ * cleaned to PoC and the core parks (zc_stage2_refused pattern). */
+static void __attribute__((noreturn)) dcpx_hide_refused(const struct dcpx_hide_fail *f)
+{
+    volatile struct dbg_mbox *mb = dbg_main_mbox();
+
+    printf("\n!!! dcpx hide: %s (range %u, kind %u, at %llx), no launch\n",
+           f->why == DCPX_HF_UNMAP ? "stage 2 could not unmap" : f->why == DCPX_HF_MAPPED ? "still mapped after the unmap" : "no complete hide plan",
+           f->idx, f->kind, (unsigned long long)f->pa);
+    if (mb)
+        mb->main_stage = DBG_STAGE_PARKED;
+    dc_civac_range((void *)LIFELINE_REGION_BASE, LIFELINE_REGION_SIZE);
+    sysop("dsb sy");
+    for (;;) {
+        cpuperf_park_hook(); /* no vCPU ticks again on this path: keep the drop retried (empty without CPUPERF_GUARD) */
+        sysop("wfe");
+    }
+}
+
+/* the pass line of the hide (hold console): what went out of the guest's stage 2, and whether the guest mapped iBoot's table pages before */
+static void dcpx_hide_report(const struct dcpx_hide_plan *p, const struct dcpx_hide_fail *f)
+{
+    u32 blocks = 0, pages = 0, mmio = 0;
+
+    for (u32 i = 0; i < p->nrng; i++) {
+        blocks += p->rng[i].kind == DCPX_HR_DRAM_BLOCK;
+        pages += p->rng[i].kind == DCPX_HR_DRAM_PAGE;
+        mmio += p->rng[i].kind == DCPX_HR_MMIO_PAGE;
+    }
+    printf("dcpx: hide pools %u blocks %u pages %u tables %u (iBoot table pages mapped-before=%s) mmio %u : ok\n", dcpx_el2_pool_count(), blocks,
+           pages, p->ntbl, f->tbl_mapped_before ? "Y" : "N", mmio);
+}
+
+#ifdef AGX_GUEST
+static void dcpx_hide_list(const struct dcpx_hide_plan *p)
+{
+    for (u32 i = 0; i < p->nrng; i++)
+        el2_agx_guest_hide(p->rng[i].pa, p->rng[i].len,
+                           p->rng[i].kind == DCPX_HR_MMIO_PAGE ? "dcpx registers" : p->rng[i].kind == DCPX_HR_DRAM_BLOCK ? "dcpx pool" : "dcpx table", true);
+}
+#endif
+#endif
 
 #ifdef OBMEDIA
 /* The RAM media are EL2's alone: the loaded stick content leaves the guest's stage 2 before it runs. A reservation that cannot be unmapped
@@ -2573,7 +2766,11 @@ static void el2_vm_alloc_vcpus(u32 guest_cpus)
 }
 
 void __attribute__((noreturn)) el2_guest_launch_uefi(u64 entry, u64 handoff, u64 stack_top, u64 wb_base,
-                                                     u64 wb_size, const struct el2_guest_zc *zc)
+                                                     u64 wb_size, const struct el2_guest_zc *zc
+#ifdef OB_DCPX
+                                                     , const struct el2_guest_hide *hide
+#endif
+                                                     )
 {
     struct el2_guest_policy policy = {
         .pmu_trap = EL2_GUEST_POLICY & EL2_POLICY_PMU_TRAP,
@@ -2639,6 +2836,24 @@ void __attribute__((noreturn)) el2_guest_launch_uefi(u64 entry, u64 handoff, u64
     if (zc)
         el2_agx_guest_hide(zc->pool_base, zc->pool_size, "dcp pool", false);
 #endif
+#ifdef OB_DCPX
+    {
+        /* D1: the latch of the other images is the hide here. The plan must hold every session latched now (R-D4); every listed range leaves stage 2 and
+         * is asked again, page by page; a launch that cannot do that parks before the first guest instruction. Whole blocks go first, before any page split. */
+        struct dcpx_hide_fail hf = {.why = DCPX_HF_PLAN, .kind = 0xff};
+
+        if (!hide || dcpx_hide_apply(&el2_vm.s2, hide->plan, dcpx_el2_latched_mask(), &hf))
+            dcpx_hide_refused(&hf);
+        s2_flush();
+#ifdef AGX_GUEST
+        dcpx_hide_list(hide->plan);
+#endif
+        dcpx_hide_report(hide->plan, &hf);
+        /* SEC appends to the ring with the MMU off: the pass line must not stay dirty in a cache line over its bytes */
+        dc_civac_range((void *)LIFELINE_REGION_BASE, LIFELINE_REGION_SIZE);
+        sysop("dsb sy");
+    }
+#endif
     tz_unmap(); /* after force_wb, which takes only tables nothing has split */
 #ifdef NVME_MED
     ans_unmap_or_refuse();
@@ -2653,6 +2868,10 @@ void __attribute__((noreturn)) el2_guest_launch_uefi(u64 entry, u64 handoff, u64
     usbpt_unmap_or_refuse();
 #elif defined(ANS_NATIVE)
     ans_native_fwd_install();
+#endif
+#ifdef TB_SVC_PWR
+    (void)tbsvc_rc_el2_isolate(&el2_vm.s2); /* page 0 of apciec1 / apciec2, their DARTs and piodma leave stage 2; refused INSTALL on a failure, never a parked launch */
+    s2_flush();
 #endif
 #ifdef WLAN_BOOT
     /* the N1 module's DMA memory and tables are EL2's: a block that cannot leave stage 2 keeps the module unbooted (nothing prints here) */
@@ -2669,6 +2888,23 @@ void __attribute__((noreturn)) el2_guest_launch_uefi(u64 entry, u64 handoff, u64
         el2_guest_catch_vectors();
         el2_pmu_fast_on = el2_pmu_fast_window_ok();
     }
+#ifdef OB_DCPX
+    {
+        u32 dpm = 0; /* bit p: port p has a DP event line (the TB record's DP_EV, after tbsvc_irq_el2_init); without it FWD is refused */
+
+#ifdef TB_SVC_PWR
+        for (u32 p = 2; p <= 3; p++)
+            if (tbsvc_irq_el2_dp_intid(p))
+                dpm |= 1u << p;
+#endif
+        dcpx_el2_set_dp_ports(dpm);
+#ifdef OB_DCPX_LAB_GOP
+#ifdef OB_DCP_FLIP /* OB_DCPX needs OB_DCP_FLIP (Makefile) */
+        dcpx_el2_lab_gop_ram(dcp_flip_guest_ram); /* W3 A5 (lab): the stage 2 check of the GOP's MAP */
+#endif
+#endif
+    }
+#endif
     el2_state.status.policy = EL2_GUEST_POLICY;
     el2_guest_arm_tick();
     el2_guest_enter();

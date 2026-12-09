@@ -21,7 +21,9 @@ ok 'usbpt_aic_enable writes an offset other than CONFIG' 'body "$v" "static void
 # two callers: el2_vgic_set_hw_table and el2_vgic_aic_enable (the same once-only enable for a forwarder that has no table row: the passed Bluetooth function's MSI,
 # wlan_boot.c msi_program, before it unmasks its vectors)
 ok 'usbpt_aic_enable has exactly three callers (el2_vgic_set_hw_table, el2_vgic_aic_enable, el2_vgic_set_agx_table)' '[ "$(grep -rn "usbpt_aic_enable(" "$root/openboot/src" | grep -v "static void usbpt_aic_enable" | wc -l)" -eq 3 ] && body "$v" "void el2_vgic_set_hw_table" | grep -q "usbpt_aic_enable(" && body "$v" "void el2_vgic_aic_enable" | grep -q "usbpt_aic_enable(" && body "$v" "void el2_vgic_set_agx_table" | grep -q "usbpt_aic_enable("'
-ok 'el2_vgic_aic_enable is called outside wlan_boot.c' '[ -z "$(grep -rl "el2_vgic_aic_enable(" "$root/openboot/src" | grep -v "el2_vgic\.[ch]$" | grep -v "wlan_boot\.c$")" ]'
+# tbsvc_rc_el2.c (TB_SVC_PWR builds only: the dock root's MSI pool, TB_RC op MSI) may enable it too; owner OK 2026-12-06
+ok 'el2_vgic_aic_enable is called outside wlan_boot.c and tbsvc_rc_el2.c' '[ -z "$(grep -rl "el2_vgic_aic_enable(" "$root/openboot/src" | grep -v "el2_vgic\.[ch]$" | grep -v "wlan_boot\.c$" | grep -v "tbsvc/tbsvc_rc_el2\.c$")" ]'
+ok 'tbsvc_rc_el2 is built only in TB_SVC_PWR images' 'grep -q "^TBSVC_PWR_OBJECTS *:=.*tbsvc/tbsvc_rc_el2\.o" "$root/openboot/Makefile" && [ "$(grep -c "tbsvc_rc_el2\.o" "$root/openboot/Makefile")" -eq 2 ]'
 ok 'the MSI forwarder enables the AIC after it unmasks a vector' '[ "$(ln "$root/openboot/src/wlan_boot.c" "static void msi_program" "el2_vgic_aic_enable(")" -lt "$(ln "$root/openboot/src/wlan_boot.c" "static void msi_program" "aic_unmask_irq(")" ]'
 ok 'the second caller is the AGX table install, with the same read-before-write once-only helper' 'body "$v" "void el2_vgic_set_agx_table" | grep -q "usbpt_aic_enable("'
 ok 'the AGX enable is not before the table is published' '[ "$(ln "$v" "void el2_vgic_set_agx_table" "usbpt_aic_enable(")" -lt "$(ln "$v" "void el2_vgic_set_agx_table" "__atomic_store_n")" ]'

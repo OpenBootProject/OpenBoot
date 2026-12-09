@@ -68,6 +68,18 @@ static void touch(u64 addr, int write)
         drd1_writes++;
 }
 
+/* fake clock for the reset hook wait: every call is 1 us, 1 tick = 1 us */
+u64 get_ticks(void)
+{
+    static u64 now;
+    return ++now;
+}
+
+u64 ticks_to_usecs(u64 ticks)
+{
+    return ticks;
+}
+
 u32 read32(u64 addr)
 {
     if (addr >= (u64)(uintptr_t)fake_op && addr < (u64)(uintptr_t)fake_op + sizeof(fake_op)) {

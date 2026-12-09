@@ -58,6 +58,18 @@
 #ifdef KD_VUART
 #include "kdvuart.h"
 #endif
+#ifdef OB_DCPX
+#include "dcpx/dcpx_el2.h"
+#endif
+#ifdef TB_SVC_PWR
+#include "tbsvc/tbsvc_pwr_el2.h"
+#include "tbsvc/tbsvc_rc_el2.h"
+#include "tbsvc/tbsvc_irq_el2.h"
+#include "tbsvc/tbsvc_hpm_el2.h"
+#ifdef OB_DCPX
+#include "tbsvc/tbsvc_dpclk_el2.h"
+#endif
+#endif
 #include "wdt_recipe.h"
 #include "xnuboot.h"
 #ifdef WLAN_BOOT
@@ -115,6 +127,12 @@ const struct mon_cmd mon_cmds[] = {
     {"vxhci mmio", "the same plus the first 32 guest accesses to the register window"},
     {"vxhci trace", "the last 32 commands, EP0 transfers and events of the virtual xHCI with the site of every refusal, and the first refusal"},
     {"usbpt", "[regs|dart]: the USB passthrough counters (forwarded, EOI, foreign, DART touches), the table; regs: read-only xHCI registers of each passed port; dart: both DART instances (TCR/TTBR/enable, fault record) and dwc3 GSTS/GBUSERRADDR"},
+#ifdef OB_DCPX
+    {"dcpx", "[ring [n]]: the dcpext sessions of the OB_DCPX=1 image (dcpx_el2.h), read-only counters: per session the state, the read-only gate, the attach result (rc, step, ms), mailbox messages, syslog lines, DCP port calls (answered / refused), the deferred transmit slot, crashed / dead, the U5 counters of the inferred I2A line (samples, line high with a message, line low with a message, line high with an empty mailbox) and the pool, and the DPX link (bound port, dpin, stage, connectTo word, the rc of validate / connectTo / displayRequest, the displayRequest -> first call time, the order of the first calls, the forward queue counters, defer_busy, then the W2b tail: fwd on, the round trip of the last / slowest forwarded call (push to REPLY, push to the answer sent), dropped, rate, lanes, up, the training verdict); then, for a bound session or a machine that ran, the W2c mode line (the mode machine of OB_DCPX_AUTOMODE: stage, wanted w h hz, the picked list index, the GET_HPD value, the entries of the kept timing and colour lists, posts, rc / why / failed stage, and the times since the bind in ms: t_link_ms the link reached LINKED, t_mode_ms SET_MODE answered rc 0, t_rate0_ms the last SetLinkRate 0 answered rc 0; 0 = has not happened; sdp_err = the per-frame `Invalid SDP base channel index` DCP syslog lines since the bind); then the W3 xflip line (the display's flip core open, home mapped, map / unmap jobs and failures, swaps ok / failed / recovered, flip ops answered busy, the swap latency submit to commit max / mean in us, win = the slot IOVA window was free in both DARTs); then dpx_busy and the raises and acks of the DP event line of ports 2 and 3 and the tick scheduler (visits, idle, skipped busy, the visit time max / mean in ns), the allow-table refusals and the longest flip_lock hold in ns; ring: the last 64 kept log lines of each session (or of session n; a line equal to the one before it is shown once with ` (x<n>)`)"},
+#endif
+#ifdef TB_SVC_PWR
+    {"tbsvc", "[trace | table | rc | irq]: irq: the forwarded Thunderbolt lines (rows, events, wanted, storm flags) and the live HPM path counters; the EL2 TB power service (TB_PWR, TB_SVC_PWR=1): per port available or refused (why), state, edge raw values and ticks, LSTX, and per device the PS address, was-on, request, sub-state, last word, settle ticks and writes; per-op max ticks; trace: the last 32 calls (op, status, ticks, raw values); rc: the TB root's MSI lines turned into guest SPIs (armed, forwarded, late, per SPI); a seqlocked copy, read-only; table: both port tables built now from the ADT and the PS words (read-only, nothing registered), for a probe before init; refused once init has run"},
+#endif
 #ifdef WLAN_BOOT
     {"wlanpt", "[k | poll [k]]: the N1 module's boot at the launch and at the firmware hand-over (chunk k of its text) and the guest's ECAM counters of the passed Bluetooth function; `poll`: the diagnostics poll's latest values, DART table state and change log; read-only (WLAN_BOOT=1 builds)"},
 #endif
@@ -233,6 +251,18 @@ const struct mon_cmd mon_cmds[] = {
     {"pmu errcount", "iBoot's boot-error counter in the primary PMU's scratchpad as it reads now (SPMI), and whether this boot has reset it; read only. The boot resets it once at a stable point (the debug hold up, or the guest kernel running): docs/debug-channel.md (main core)"},
     {"hpm vdm", "hpm0's received-VDM registers, read only, one line each, raw bytes as the SPMI register read returns them plus the decode: 0x4f (1-byte and 9-byte read; seq=byte0[7:5] sop=[4:3] n=[2:0], words little endian), 0x4d (rx count, header), 0x4e, 0x14 (11-byte event block), 0x03 mode, 0x1a status; a failed read prints its rc and the next register is read; never writes (main core)"},
     {"hpm", "hpm0, the USB-C port controller the debug link runs through: status, data status (USB2/USB3/DP/Thunderbolt, data role), mode, power state and the mailbox claim as they read now with `cc_only` (a plug and no USB connection: the M1 sees profile B / UFP and no device), the debug-mux arm counters (attempts, ok, failed, the last failure with its code, re-arms, port changes, polls), the arming sequence and the boot's `reset:` lines (iBoot's PMU scratchpad bytes and breadcrumbs); read-only, reads only registers 0x1a, 0x5f, 0x03, 0x20 and 0x08 (main core)"},
+#ifdef TB_MON
+    {"tb hpm", "<port 2|3> <reg> [len]: Thunderbolt bring-up, read only: one register of the port controller (hpm1 = port 2, hpm2 = port 3) over SPMI, `tb hpm: port=N reg=0xRR len=L data=<hex bytes>` or `... error=<why>`; reg from the fixed list 0x03 0x14 0x1a 0x24 0x28 0x48 0x49 0x59 0x5e 0x5f, len 1..64 (default per register); port 1 (the debug link) is refused before any access; the only bus writes are the select-register write of every HPM register read and one SPMI wake-up of the chip on the first read of a port (not persistent), no HPM write command exists (main core; TB_MON=1 builds)"},
+    {"tb ps", "PMGR power words of the ATC1/ATC2 domains and the CIO reconfig register, one line each `tb ps: <name> <addr>=<word>`, read only (main core; TB_MON=1 builds)"},
+#ifdef TB_USB_MON
+    {"tb usb", "<port 2|3>: direct-USB state of a Type-C port, read only: HPM words (0x03 mode, 0x1a, 0x5f decoded, 0x48, 0x5e, 0x14), PMGR PS words of atc-phyN / usb-drdN / dart-usbN (N = port - 1), and, when they are all ON, the atc-phy USB2 block, pipe handler, dwc3 and xHCI PORTSC words; port 1 (the debug link) is refused (main core; TB_USB_MON=1 builds)"},
+#endif
+#endif
+#ifdef TB_MON_WRITE
+    {"tb h3", "<port 2|3>: gate H3, the ATC PHY CIO power-up: PMGR PS words of the port's ATC COMMON / USB_AON / PHYMXWRAP domains on, then the PHY power-up reset steps A1..A8 on the PHY config block with their bounded polls, one line per step (register, written, read back, us), then reads of the top and MXWRAP rows and the PHY teardown; stops at the first poll timeout or fault; ends with `TBV H3 PASS ...` or `TBV H3 FAIL step=<id> ...`. Volatile register writes only; port 1 refused (main core; TB_MON_WRITE=1 builds)"},
+    {"tb h4a", "<port 2|3>: gate H4a, ACIO power in the macOS order (CIO, CIO_PCIE, CIO_USB, CIO_AUSS gates of the port's acio node; power only: no reconfig write, no M3 start), then the reconfig register and the first words of the ACIO firmware windows; ends with `TBV H4a PASS ps=... reconfig=... fw_present=<0|1> txt0=0x...` or `TBV H4a FAIL ...`; port 1 refused (main core; TB_MON_WRITE=1 builds)"},
+    {"tb off", "<port 2|3>: the way back of `tb h3` / `tb h4a`: the PHY teardown if `tb h3` left it started, then the PMGR domains those commands turned on, released in reverse order (a domain that was already on before is left on); `TBV OFF PASS ...` or `TBV OFF FAIL ...` (main core; TB_MON_WRITE=1 builds)"},
+#endif
     {"altboot", "[token]: plan the one-shot macOS boot (alt-boot-volume) and print its token; with the token, write it (main core)"},
     {"test hang-main", "hang the main core (hardware checklist)"},
     {"test fault-main", "fault the main core (hardware checklist)"},
@@ -321,6 +351,9 @@ static const struct mbox_cmd {
     {.name = "pmu errcount", .cmd = DBG_CMD_PMU_ERRCOUNT},
     {.name = "hpm vdm", .cmd = DBG_CMD_HPM_VDM}, /* before "hpm": the first name that matches wins */
     {.name = "hpm", .cmd = DBG_CMD_HPM},
+#ifdef TB_MON
+    {.name = "tb", .cmd = DBG_CMD_TB, .min_args = 1, .max_args = 4},
+#endif
     {.name = "altboot", .cmd = DBG_CMD_ALTBOOT, .max_args = 1},
     {.name = "obset", .cmd = DBG_CMD_OBSET, .max_args = 3},
     {.name = "boot auto", .cmd = DBG_CMD_BOOT_AUTO},
@@ -3085,6 +3118,277 @@ static int usbpt_rd32(void *ctx, u64 addr, u32 *val)
     return 0;
 }
 
+#ifdef OB_DCPX
+/* the ids of the first calls after the bind, hex, comma separated ("-" when none) */
+static const char *dpx_order(const struct dcpx_link *l, char *buf)
+{
+    unsigned n = 0;
+
+    buf[0] = '-';
+    buf[1] = 0;
+    for (u32 i = 0; i < l->norder && i < DCPX_LINK_ORDER && n + 4 < 64; i++)
+        n += (unsigned)dbg_snprintf(buf + n, 64 - n, i ? ",%x" : "%x", l->order[i]);
+    return buf;
+}
+
+/* the W2b state of a session's link (fwd on, round trip, rate / lanes / up, the training verdict) as the tail of its dpx line */
+static const char *dpx_fwd_tail(const struct dcpx_el2_stat *st, char *buf, unsigned cap)
+{
+    char tr[24];
+
+    if (st->ls.train_by_hpd)
+        dbg_snprintf(tr, sizeof tr, "hpd");
+    else if (st->ls.train_seen)
+        dbg_snprintf(tr, sizeof tr, "ret:0x%x", st->ls.train_ret);
+    else
+        dbg_snprintf(tr, sizeof tr, "none");
+    dbg_snprintf(buf, cap, " fwd on=%u rt_last_us=%lu rt_max_us=%lu fin_last_us=%lu fin_max_us=%lu dropped=%u rate=0x%x lanes=%u up=%u train=%s", st->fwd_on, st->rt_last_us,
+                 st->rt_max_us, st->fin_last_us, st->fin_max_us, st->fwd_dropped, st->ls.rate, st->ls.lanes, st->ls.up, tr);
+    return buf;
+}
+
+/* `dcpx [ring]`: read-only; the counters are read without the session locks (a torn word at worst) */
+static int cmd_dcpx(int argc, char **argv, struct dbg_mon_out *out)
+{
+    static const char *const stn[] = {"absent", "attaching", "attached", "linked", "modeset", "dead"};
+    struct dcpx_el2_glob g;
+    char ord[64], tail[160];
+    bool ring = argc >= 2 && is(argv[1], "ring");
+    bool crash = argc == 3 && is(argv[1], "crash");
+    int only = -1; /* `dcpx ring <n>`: one session's ring (4 x 64 lines may not fit a reply) */
+    u32 cr_off = 0;
+
+    if (crash) { /* `dcpx crash <byte offset>`: the status below shows that window of the crashlog buffer */
+        u64 v;
+
+        if (!num(argv[2], &v) || v > 0xffffffffull)
+            return bad_args(out);
+        cr_off = (u32)v;
+        dcpx_el2_crashlog_at(cr_off);
+    } else if (argc > 3 || (argc >= 2 && !ring) || (argc == 3 && (argv[2][0] < '0' || argv[2][0] >= '0' + DCPX_NSESS || argv[2][1])))
+        return bad_args(out);
+    if (!crash)
+        dcpx_el2_crashlog_at(0);
+    if (argc == 3 && !crash)
+        only = argv[2][0] - '0';
+    dcpx_el2_glob(&g);
+    for (unsigned n = 0; n < DCPX_NSESS; n++) {
+        struct dcpx_el2_stat st;
+
+        dcpx_el2_stat(n, &st);
+        if (ring) {
+            const char *l;
+
+            if (only >= 0 && (unsigned)only != n)
+                continue;
+            put(out, "dcpx: dcpext%u ring %u lines ever, kept:\n", n, st.ring_total);
+            for (u32 i = 0; (l = dcpx_el2_ring_line(n, i)); i++)
+                put(out, "dcpx: dcpext%u  %s\n", n, l);
+            continue;
+        }
+        put(out, "dcpx: dcpext%u state=%s gate=%d attach rc=%d step=%u ms=%u msgs=%u syslog=%u calls=%u refused=%u unknown=%u noted=%u deferred_tx=%u late=%u tx_refused=%u pending=%u "
+                 "crashed=%u dead=%u pool=0x%lx\n",
+            n, st.state < 6 ? stn[st.state] : "?", st.gate, st.attach_rc, st.step, st.attach_ms, st.msgs, st.syslog_lines, st.cnt.calls, st.cnt.refused, st.cnt.unknown, st.cnt.noted,
+            st.txq_deferred, st.txq_late, st.txq_refused, st.txq_pending, st.crashed, st.dead, st.pool);
+        if (st.link.bound)
+            put(out, "dcpx: dcpext%u dpx bound port=%u dpin=%u stage=%s word=0x%lx posts v=%d c=%d r=%d first_call_us=%lu calls_since_bind=%u order=%s fwd q=%u replied=%u timeout=%u stale=%u defer_busy=%u%s\n",
+                n, st.link.port, st.link.k, dcpx_link_stage_name(st.link.stage), st.link.word, st.link.rc[0], st.link.rc[1], st.link.rc[2], st.link.first_call_us, st.link.calls_since_bind,
+                dpx_order(&st.link, ord), st.fwd_q, st.fwd_replied, st.fwd_timeout, st.fwd_stale, st.defer_busy, dpx_fwd_tail(&st, tail, sizeof tail));
+        else
+            put(out, "dcpx: dcpext%u dpx unbound stage=%s fwd q=%u replied=%u timeout=%u stale=%u defer_busy=%u%s\n", n, dcpx_link_stage_name(st.link.stage), st.fwd_q, st.fwd_replied,
+                st.fwd_timeout, st.fwd_stale, st.defer_busy, dpx_fwd_tail(&st, tail, sizeof tail));
+        if (st.link.bound || st.mm.stage != DCPX_MM_IDLE)
+            put(out, "dcpx: dcpext%u mode stage=%s w=%u h=%u hz=%u idx=%u hpd=%d timings=%u colors=%u posts=%u rc=%d why=%s fail_stage=%s t_link_ms=%u t_mode_ms=%u t_rate0_ms=%u sdp_err=%u\n", n,
+                dcpx_mm_stage_name(st.mm.stage), st.mm.w, st.mm.h, st.mm.hz, st.mm.picked, st.mm.hpd, st.n_timings, st.n_colors, st.mm.nposts, st.mm.rc, dcpx_mm_why_name(st.mm.why),
+                dcpx_mm_stage_name(st.mm.fail_stage), st.t_link_ms, st.t_mode_ms, st.t_rate0_ms, st.ls.sdp_err);
+        if (!ring && st.crashed_seen) {
+            u32 q;
+
+            put(out, "dcpx: dcpext%u crashlog buf dva=0x%lx len=0x%lx off=0x%x copied=%u\n", n, st.crashlog_pa, st.crashlog_buflen, cr_off, st.crashlog_len);
+            for (q = 0; q < 128 && q < st.crashlog_len; q += 32)
+                put(out, "dcpx: dcpext%u crashlog hex[%u]: %02x%02x%02x%02x %02x%02x%02x%02x %02x%02x%02x%02x %02x%02x%02x%02x %02x%02x%02x%02x %02x%02x%02x%02x %02x%02x%02x%02x %02x%02x%02x%02x\n", n, q,
+                    st.crashlog[q], st.crashlog[q + 1], st.crashlog[q + 2], st.crashlog[q + 3], st.crashlog[q + 4], st.crashlog[q + 5], st.crashlog[q + 6], st.crashlog[q + 7],
+                    st.crashlog[q + 8], st.crashlog[q + 9], st.crashlog[q + 10], st.crashlog[q + 11], st.crashlog[q + 12], st.crashlog[q + 13], st.crashlog[q + 14], st.crashlog[q + 15],
+                    st.crashlog[q + 16], st.crashlog[q + 17], st.crashlog[q + 18], st.crashlog[q + 19], st.crashlog[q + 20], st.crashlog[q + 21], st.crashlog[q + 22], st.crashlog[q + 23],
+                    st.crashlog[q + 24], st.crashlog[q + 25], st.crashlog[q + 26], st.crashlog[q + 27], st.crashlog[q + 28], st.crashlog[q + 29], st.crashlog[q + 30], st.crashlog[q + 31]);
+        }
+        if (!ring && st.crashlog_len) { /* W3: the strings of the DCP's crashlog (>= 5 printable bytes each) */
+            u32 k = 0, i, lines = 0;
+            char sb[100];
+
+            for (i = 0; i <= st.crashlog_len && lines < 40; i++) {
+                u8 c = i < st.crashlog_len ? st.crashlog[i] : 0;
+
+                if (c >= 0x20 && c < 0x7f && k < sizeof sb - 1) {
+                    sb[k++] = (char)c;
+                } else {
+                    if (k >= 5) {
+                        sb[k] = 0;
+                        put(out, "dcpx: dcpext%u crashlog: %s\n", n, sb);
+                        lines++;
+                    }
+                    k = 0;
+                }
+            }
+        }
+        if (!ring && st.tm) { /* W3 native mode: every timing entry the DCP offered (valid, w, h, fps, the two words after) */
+            u32 k, nt = dcpx_mode_count(st.tm, st.tm_len);
+
+            for (k = 0; k < nt && k < 64; k++) {
+                const u8 *te = dcpx_mode_entry(st.tm, st.tm_len, k);
+                u32 tw[6];
+
+                memcpy(tw, te, sizeof tw);
+                put(out, "dcpx: dcpext%u timing[%u] v=%u %ux%u fps=%u.%03u raw=%x,%x,%x,%x,%x,%x\n", n, k, tw[0], tw[1], tw[2], tw[3] >> 16, ((tw[3] & 0xffffu) * 1000u) >> 16, tw[0], tw[1], tw[2],
+                    tw[3], tw[4], tw[5]);
+            }
+        }
+        put(out, "dcpx: dcpext%u xflip open=%u home=%u maps=%u unmaps=%u job_fail=%u swaps ok=%u fail=%u recov=%u busy=%u lat_max_us=%u lat_avg_us=%u win=%u\n", n, st.xf_open, st.xf_home, st.xf_maps,
+            st.xf_unmaps, st.xf_job_fail, st.xf_ok, st.xf_fail, st.xf_recov, st.xf_busy, st.xf_lat_max_us, st.xf_lat_avg_us, st.slot_win == 3);
+        put(out, "dcpx: dcpext%u u5 vec=0x%x samples=%u hi_with_msg=%u lo_with_msg=%u hi_empty=%u served=%u\n", n, st.u5_vec, st.u5_samples, st.u5_hi_with_msg, st.u5_lo_with_msg,
+            st.u5_hi_empty, g.sched.served[n]);
+    }
+    if (!ring)
+        put(out, "dcpx: dpx_busy=%u dpev p2 raised=%u acked=%u p3 raised=%u acked=%u\n", g.dpx_busy, g.dpev_raised[0], g.dpev_acked[0], g.dpev_raised[1], g.dpev_acked[1]);
+#ifdef TB_SVC_PWR
+    if (!ring) {
+        struct tbsvc_dpclk dc;
+
+        if (tbsvc_dpclk_el2_snapshot(&dc))
+            put(out, "dcpx: dpclk not initialised\n");
+        else
+            put(out, "dcpx: dpclk p2 %s job=%d rate=0x%x last=%d p3 %s job=%d rate=0x%x last=%d calls=%u pending=%u ok=%u err=%u denied=%u timeouts=%u busy=%u last_denied=0x%lx\n",
+                dc.p[0].avail ? "avail" : "refused", dc.p[0].active ? 1 + (int)dc.p[0].job.stage : 0, dc.p[0].rate, dc.p[0].have_final ? dc.p[0].final : 0,
+                dc.p[1].avail ? "avail" : "refused", dc.p[1].active ? 1 + (int)dc.p[1].job.stage : 0, dc.p[1].rate, dc.p[1].have_final ? dc.p[1].final : 0,
+                dc.calls, dc.pending, dc.ok, dc.err, dc.denied, dc.timeouts, dc.busy, dc.last_denied_pa);
+    }
+#endif
+    if (!ring)
+        put(out, "dcpx: tick visits=%u idle=%u skipped_busy=%u sched_busy=%u visit_ns_max=%lu visit_ns_mean=%lu allow_refused=%u last=0x%lx flip_lock_hold_ns_max=%lu\n", g.sched.visits,
+            g.sched.idle_visits, g.sched.skipped_busy, g.sched_busy, g.sched.ns_max, g.sched.timed ? g.sched.ns_sum / g.sched.timed : 0, g.refused, g.refused_pa, g.flip_hold_ns);
+    return MON_OK;
+}
+#endif
+
+#ifdef TB_SVC_PWR
+/* `tbsvc [trace]`: a seqlocked copy of the TB_PWR state (no lock is taken, nothing is written), printed after the copy */
+static int cmd_tbsvc(int argc, char **argv, struct dbg_mon_out *out)
+{
+    static struct tbsvc_pwr sn;
+    static const char *const opn[TBPWR_NOPS] = {"query", "acio", "edge", "edge_status", "lstx", "settle", "release"};
+    static struct tbp_port tab;
+    bool trace = argc == 2 && is(argv[1], "trace"), table = argc == 2 && is(argv[1], "table"), rc = argc == 2 && is(argv[1], "rc");
+    bool irq = argc == 2 && is(argv[1], "irq");
+
+    if (argc > 2 || (argc == 2 && !trace && !table && !rc && !irq))
+        return bad_args(out);
+    if (irq) { /* EVENTS-PORTS A: the forwarded acio / acio-cpu / dart-acio rows and the HPM live path, a copy (no lock) */
+        static struct tbsvc_irq_stats st;
+        static struct tbsvc_hpm_live_stats hs;
+        u32 en, hi, al, n = 0;
+
+        tbsvc_irq_el2_stats(&st);
+        put(out, "tbsvc: irq ok=%u refused=%u rows=%u live p2=%u p3=%u base p2=%u p3=%u gate on=%u off=%u unmask_refused=%u storms=%u storm_clears=%u\n", st.ok,
+            st.refused, st.nrows, st.live[2], st.live[3], st.base[2], st.base[3], st.gate_on, st.gate_off, st.refused_unmask, st.storms, st.storm_clears);
+        put(out, "tbsvc: irq rows with events or wanted (intid=aic:ev[w][S]):");
+        for (u32 i = 0; i < st.nrows; i++)
+            if (st.row[i].ev || st.row[i].want || st.row[i].stormed) {
+                put(out, " %u=%u:%u%s%s", st.row[i].intid, st.row[i].vector, st.row[i].ev, st.row[i].want ? "w" : "", st.row[i].stormed ? "S" : "");
+                n++;
+            }
+        put(out, "%s\n", n ? "" : " none");
+        for (u32 p = 2; p <= 3; p++) {
+            tbsvc_hpm_el2_stats(p, &hs, &en, &hi, &al);
+            put(out, "tbsvc: hpm port%u path=%u en=%u pend=%u intid=%u aic=%u irq=%u spurious=%u sp_trips=%u late=%u lower=%u svc=%u queued=%u busy=%u bus_err=%u refused=%u foreign=%u/0x%x st=0x%x->0x%x ns_max en=%u dis=%u svc=%u\n",
+                p, (en >> 2) & 1, en & 1, (en >> 1) & 1, hi, al, hs.irq, hs.spurious, hs.sp_trips, hs.late, hs.lower, hs.svc, hs.queued, hs.busy, hs.bus_err, hs.refused,
+                hs.foreign_bank, hs.foreign_word, hs.st_before, hs.st_after, hs.ns_max[0], hs.ns_max[1], hs.ns_max[2]);
+            put(out, "tbsvc: hpm port%u job_ns_max en=%u dis=%u svc=%u visits=%u visit_ns_max=%u wakes=%u reselects=%u\n", p, hs.job_ns_max[0], hs.job_ns_max[1], hs.job_ns_max[2],
+                hs.visits, hs.work_ns_max, hs.wakes, hs.reselects);
+            if (hs.err_n)
+                put(out, "tbsvc: hpm port%u last spmi failure #%u: reg 0x%x phase %u code %u last select byte 0x%x polls %u after %u us\n", p, hs.err_n, hs.err & 0xff,
+                    (hs.err >> 8) & 0xff, (hs.err >> 16) & 0xff, hs.err >> 24, hs.err_polls, hs.err_us);
+        }
+        return MON_OK;
+    }
+    if (rc) { /* E4: the MSI lines of each TB root turned into guest SPIs */
+        static struct tbsvc_rc_irqs ri;
+
+        for (u32 p = 2; p <= 3; p++) {
+            if (tbsvc_rc_el2_irqs(p, &ri)) {
+                put(out, "tbsvc: rc port%u: no TB_RC\n", p);
+                continue;
+            }
+            put(out, "tbsvc: rc port%u irq armed=%u fwd=%lu late=%lu lines %u+%u spi %u+%u by spi:", p, ri.armed, (unsigned long)ri.fwd, (unsigned long)ri.late, ri.line0, ri.n,
+                ri.spi0, ri.n);
+            for (u32 k = 0; k < ri.n; k++)
+                if (ri.by_spi[k])
+                    put(out, " %u=%u", ri.spi0 + k, ri.by_spi[k]);
+            put(out, "\n");
+        }
+        return MON_OK;
+    }
+    if (table) { /* built now, read-only: what init would find (a probe launches nothing, so init has not run) */
+        for (u32 p = 2; p <= 3; p++) {
+            if (tbsvc_pwr_el2_table(p, &tab)) {
+                put(out, "tbsvc: table refused: init has run (the tables are in `tbsvc`)\n");
+                return MON_OK;
+            }
+            put(out, "tbsvc: table port%u %s why=%s%s%s ndev=%u lstx=0x%lx\n", p, tab.why == TBP_OK ? "avail" : "refused", tbp_why_name(tab.why),
+                tab.why_dev[0] ? " dev=" : "", tab.why_dev, tab.ndev, (unsigned long)tab.lstx_pa);
+            for (u32 i = 0; i < tab.ndev; i++) {
+                const struct tbp_dev *d = &tab.dev[i];
+
+                put(out, "  dev%u %s id=%u ps=0x%lx v=0x%08x%s%s%s%s%s closure=%d\n", i, d->name, (unsigned)d->id, (unsigned long)d->ps,
+                    (unsigned)d->init_v, (d->flags & TBP_F_NOPS) ? " virtual" : "", (d->flags & TBP_F_WASON) ? " was-on" : "",
+                    (d->flags & TBP_F_PHY) ? " phy" : "", (d->flags & TBP_F_ACIO) ? " acio" : "", (d->flags & TBP_F_SHARED) ? " shared" : "",
+                    tbp_in_acio_closure(&tab, i));
+            }
+        }
+        return MON_OK;
+    }
+    if (tbsvc_pwr_el2_snapshot(&sn)) {
+        put(out, "tbsvc: not initialised or busy\n");
+        return MON_OK;
+    }
+    put(out, "tbsvc: calls=%u busy=%u ticks per us=%u max_ticks", sn.calls, sn.busy, sn.hw ? sn.hw->io.tpu : 0);
+    for (u32 k = 0; k < TBPWR_NOPS; k++)
+        put(out, " %s=%u", opn[k], sn.max_ticks[k]);
+    put(out, "\n");
+    if (trace) {
+        u32 n = sn.ring_n < TBPWR_NTRACE ? sn.ring_n : TBPWR_NTRACE;
+
+        for (u32 k = 0; k < n; k++) {
+            const struct tbsvc_pwr_trace *t = &sn.ring[(sn.ring_n - n + k) % TBPWR_NTRACE];
+
+            put(out, "t%u op=%s port=%u arg=%u st=%d ticks=%u writes=%u state=0x%x raw=0x%x,0x%x,0x%x t0=0x%lx\n", sn.ring_n - n + k,
+                t->op < TBPWR_NOPS ? opn[t->op] : t->op == TBPWR_TRACE_PARK ? "park" : "?", t->port, t->arg, t->st, t->ticks, t->writes, t->state, t->raw[0], t->raw[1], t->raw[2],
+                (unsigned long)t->t0);
+        }
+        return MON_OK;
+    }
+    for (u32 k = 0; k < sn.share.n && k < TBE_NSHARE; k++)
+        put(out, "shared ps=0x%lx holders=%u el2_on=%u\n", (unsigned long)sn.share.s[k].ps, sn.share.s[k].nh, sn.share.s[k].el2_on);
+    for (u32 p = 0; p < 2; p++) {
+        const struct tbsvc_pwr_port *P = &sn.p[p];
+
+        put(out, "port%u %s why=%s%s%s state=0x%08x acio=%d edge=%u/%u raw=0x%x,0x%x,0x%x edge_ticks=%u lstx=%u pin=0x%lx err=%u calls=%u\n",
+            p + 2, P->avail ? "avail" : "refused", tbp_why_name(P->tab.why), P->tab.why_dev[0] ? " dev=" : "", P->tab.why_dev,
+            tbsvc_pwr_state(&sn, p + 2), P->avail ? tbe_acio_state(&P->eng) : -1, P->edge_written, P->edge_done, P->edge_raw[0], P->edge_raw[1],
+            P->edge_raw[2], P->edge_ticks, P->lstx, (unsigned long)P->tab.lstx_pa, P->last_err, P->calls);
+        for (u32 i = 0; i < P->tab.ndev; i++) {
+            const struct tbp_dev *d = &P->tab.dev[i];
+            const struct tbe_dev *e = &P->eng.d[i];
+
+            put(out, "  dev%u %s ps=0x%lx init=0x%08x%s%s%s%s req=%x sub=%u settled=%x last=0x%08x settle=%u max=%u writes=%u\n", i, d->name,
+                (unsigned long)d->ps, d->init_v, (d->flags & TBP_F_NOPS) ? " virtual" : "", (d->flags & TBP_F_WASON) ? " was-on" : "",
+                tbe_writable(&P->eng, i) ? " ours" : "", (d->flags & TBP_F_SHARED) ? (e->rel ? " shared released" : " shared") : "", e->req,
+                e->sub, e->settled, e->last, e->settle_ticks, e->max_settle, e->writes);
+        }
+    }
+    return MON_OK;
+}
+#endif
+
 static int cmd_usbpt(struct dbg_mon *m, int argc, char **argv, struct dbg_mon_out *out)
 {
     static struct el2_usbpt_stat st;
@@ -5041,6 +5345,25 @@ static int mbox_exec(struct dbg_mon *m, const struct mbox_cmd *e, int argc, char
         post_text = text;
         argc = 0;
     }
+#ifdef TB_MON
+    if (e->cmd == DBG_CMD_TB) { /* the words go as text, the main core parses them (tbmon_run) */
+        u32 n = 0;
+
+        text[0] = 0;
+        for (int i = 0; i < argc; i++) {
+            u32 l = dbg_strlen(argv[i]);
+
+            if (n + l + 2 > sizeof text)
+                return bad_args(out);
+            if (n)
+                text[n++] = ' ';
+            dbg_memmove(text + n, argv[i], l + 1);
+            n += l;
+        }
+        post_text = text;
+        argc = 0;
+    }
+#endif
     if (e->cmd == DBG_CMD_OBSET && argc) {
         if (!obset_args(argc, argv, &arg[0], text, sizeof text))
             return bad_args(out);
@@ -5220,6 +5543,14 @@ int mon_exec(struct dbg_mon *m, const char *line, struct dbg_mon_out *out, u64 n
 #endif
     if (is(argv[0], "usbpt"))
         return cmd_usbpt(m, argc, argv, out);
+#ifdef OB_DCPX
+    if (is(argv[0], "dcpx"))
+        return cmd_dcpx(argc, argv, out);
+#endif
+#ifdef TB_SVC_PWR
+    if (is(argv[0], "tbsvc"))
+        return cmd_tbsvc(argc, argv, out);
+#endif
     if (is(argv[0], "fd"))
         return cmd_fd(m, argc, argv, out);
 #ifdef WLAN_BOOT

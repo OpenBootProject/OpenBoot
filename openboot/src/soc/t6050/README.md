@@ -17,6 +17,7 @@ register maps and sequences (see `../README.md` for what `soc/<soc>/` means).
 | `tsens_t6050.*` | cluster temperature sensor sites and decode | `CPUPERF_TSENS=1`, `HWPROBE=1` |
 | `pmp_m5b_main.*` | main-core half of the PMP hold-state start | `PMP_M5B=1` |
 | `pmp_m5c.*` | PMP endpoint protocol engine | `PMP_M5C=1` (implies `PMP_M5B=1`) |
+| `tb_*.c`, `tb_*.h` | Thunderbolt SoC tables and sequences (PHY CIO sequence, PMGR power states, ACIO gates, NHI layout), used by `openboot/src/tbcore`; host-tested by `tests/tb_host` | none yet (not linked into `openboot.bin`) |
 
 The flags are described in `openboot/Makefile`. The PMP flags are for test images and are
 left out of `RELEASE` images.

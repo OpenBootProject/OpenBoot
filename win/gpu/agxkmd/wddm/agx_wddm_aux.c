@@ -265,6 +265,9 @@ void agx_params_read(struct agx_params *p, agx_os *os)
               {L"DisplayDirectFlip", offsetof(struct agx_params, display_direct_flip)},
               {L"DisplayMpo3", offsetof(struct agx_params, display_mpo3)},
               {L"DisplayMpo3Vsync", offsetof(struct agx_params, display_mpo3_vsync)},
+              {L"DisplayExt", offsetof(struct agx_params, display_ext)},
+              {L"DisplayExtCopy", offsetof(struct agx_params, display_ext_copy)},
+              {L"DisplayExtHzMax", offsetof(struct agx_params, display_ext_hz_max)},
               {L"DisplayFlipDirect", offsetof(struct agx_params, display_flip_direct)},
               {L"DisplayCopyThreads", offsetof(struct agx_params, display_copy_threads)},
               {L"DisplayPresentRows", offsetof(struct agx_params, display_present_rows)},
@@ -324,7 +327,7 @@ void agx_params_read(struct agx_params *p, agx_os *os)
     p->kick_lat = 0;     /* PERF.md section 9 */
     p->kick_spin_us = 400; /* INTEGRATION.md 066: kept (M2-PREP 85); 0 = off */
     p->kick_once = 0;
-    p->flush_exact = 0; /* BYSTANDER: off */
+    p->flush_exact = 1; /* DEF219: on (registry FlushExact 0 = the whole block, the old behaviour) */
     p->chain_dep_ta = 0; /* CHAIN stage 0a: off */
     p->chain_passes = 0; /* CHAIN stage 1: off */
     p->chain_rtm_cap = 0; /* RTMCAP: off */
@@ -346,7 +349,7 @@ void agx_params_read(struct agx_params *p, agx_os *os)
     p->perf_fwutil = 0; /* PERF.md section 12.5 */
     p->busy_cache = 1;  /* PERF.md section 13; INTEGRATION.md 066: bit 0 kept (M2-PREP 90); bit 1 (deferral with the display on) stays off; BusyCache 0 = the 061 behaviour */
     p->job_stamps = 0;
-    p->lazy_inval = 0;  /* NP-S1: default off (R8) */
+    p->lazy_inval = 7;  /* DEF219 (lead decision 2026-12-02, NP-M120 arm B: KMD per job 1194 -> 582 us, testufo 94 -> 109 fps): all three NP-S1 bits on; registry LazyInval 0 = the old behaviour */
     p->perf_ledger = 0; /* NATIVE-PERF S0 */
     p->uat_user_cached = 0; /* CACHEMAP: 0x308 unchanged */
     p->burst_floor = p->burst_hold_ms = 0; /* BURSTFLOOR: off */
@@ -376,6 +379,9 @@ void agx_params_read(struct agx_params *p, agx_os *os)
     p->display_full_clean = 0;     /* 084: 1 = DC CIVAC over the whole primary before every SHOW (A/B) */
     p->display_direct_flip = 1;    /* PRIMARYLOSS.md: SupportDirectFlip in DisplayMode 3 (d3d12core strips ALLOW_DISPLAY without it) */
     p->display_mpo3 = 1;           /* MPO3.md: DxgkDdiSetVidPnSourceAddressWithMultiPlaneOverlay3 in the DisplayMode 3 table (dxgkrnl calls it without a NULL check) */
+    p->display_ext = 0;            /* W3 B4: DisplayExt 1 = the external displays (DisplayMode 3, CAP_DISPLAYS) */
+    p->display_ext_copy = 0;       /* W3 B4: 1 = every external frame through the CPU copy */
+    p->display_ext_hz_max = 60;    /* the 5K120 mode needs the two-pipe route (dcpext0+1), not built: only up to 60 Hz is offered unless this is raised */
     p->display_mpo3_vsync = 1;     /* MPO3.md: the vsync of an MPO3 flip as CRTC_VSYNC_WITH_MULTIPLANE_OVERLAY2 (layer 0, PresentId) */
     p->display_flip_direct = 50;   /* 083 (DISPLAY.md 10.20): a present covering >= 50 % of the screen goes straight into a flip buffer (one copy, the shadow follows lazily) */
     p->display_copy_threads = 3;   /* 083: helper threads that take bands of a big copy next to the worker (0 = the worker alone) */
@@ -420,6 +426,8 @@ void agx_params_read(struct agx_params *p, agx_os *os)
     p->display_direct_flip = p->display_direct_flip ? 1 : 0;
     p->display_mpo3 = p->display_mpo3 ? 1 : 0;
     p->display_mpo3_vsync = p->display_mpo3_vsync ? 1 : 0;
+    p->display_ext = p->display_ext ? 1 : 0;
+    p->display_ext_copy = p->display_ext_copy ? 1 : 0;
     p->display_flip_direct = clampu(p->display_flip_direct, 0, 100);
     p->display_copy_threads = clampu(p->display_copy_threads, 0, 3);
     p->display_present_rows = p->display_present_rows ? 1 : 0;

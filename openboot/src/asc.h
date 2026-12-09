@@ -15,6 +15,7 @@ struct asc_message {
 typedef struct asc_dev asc_dev_t;
 
 asc_dev_t *asc_init(const char *path);
+asc_dev_t *asc_init_at(const char *path, uintptr_t mbox_off);
 void asc_free(asc_dev_t *asc);
 
 int asc_get_iop_node(asc_dev_t *asc);

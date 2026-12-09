@@ -34,7 +34,7 @@ TEST(dflip_abi_numbers_are_the_monitors)
     CHECK_EQ(AGX_DFLIP_CAP_IRQ, 8);
     CHECK_EQ(AGX_DFLIP_EV_DEAD, 4);
     CHECK_EQ(AGX_DFLIP_E_NO_SESSION, -5);
-    CHECK_EQ(AGX_DFLIP_MAX_BYTES, 32ull << 20);
+    CHECK_EQ(AGX_DFLIP_MAX_BYTES, 64ull << 20);
 }
 
 TEST(dflip_probe_accepts_the_live_service_and_reads_the_refresh)
@@ -101,11 +101,12 @@ TEST(dflip_show_and_map_arguments_and_surface_size)
     CHECK_EQ(a[2], 0x1d78000ull);
     CHECK_EQ(agx_dflip_stride(W), 13824);
     CHECK_EQ(agx_dflip_stride(3), 64);
-    /* 13824 x 2234 = 30882816, rounded up to 16 KiB = 30883840 (1885 pages): under the 2048-page slot */
+    /* 13824 x 2234 = 30882816, rounded up to 16 KiB = 30883840 (1885 pages): under the 4096-page slot */
     CHECK_EQ(agx_dflip_surface_bytes(W, H, 13824), 30883840ull);
     CHECK_EQ(agx_dflip_surface_bytes(W, H, 13800), 0); /* not 64-aligned */
     CHECK_EQ(agx_dflip_surface_bytes(W, H, 13760), 0); /* below w x 4 */
-    CHECK_EQ(agx_dflip_surface_bytes(4096, 4096, 16384), 0); /* 64 MiB: above one slot */
+    CHECK_EQ(agx_dflip_surface_bytes(4096, 4096, 16384), 64ull << 20); /* exactly one 64 MiB slot */
+    CHECK_EQ(agx_dflip_surface_bytes(4096, 4097, 16384), 0);           /* one row more: above the slot */
 }
 
 TEST(dflip_status_decode)
@@ -1006,4 +1007,156 @@ TEST(dflip_083_pick_now_and_post_rule)
     CHECK_EQ(agx_dflip_post_rule(1, 1, 5, 4, 1), AGX_DFLIP_POST_FLIP);
     CHECK_EQ(agx_dflip_post_rule(1, 1, 5, 4, 0), AGX_DFLIP_POST_NOW);
     CHECK_EQ(agx_dflip_post_rule(1, 0, 4, 4, 0), AGX_DFLIP_POST_NOW); /* no latch: at once */
+}
+
+/* ---- W3 (v2): displays 1..4, MODES, SET_MODE, DISPLAY_EV ---- */
+
+TEST(dflip_v2_x1_carries_the_display_and_display_0_is_v1_unchanged)
+{
+    uint32_t op;
+
+    for (op = 0; op <= AGX_DFLIP_OP_TIMES; op++)
+        CHECK_EQ(agx_dflip_x1(op, 0), op); /* display 0: x1 is the bare op, as before */
+    CHECK_EQ(agx_dflip_x1(AGX_DFLIP_OP_PROBE, 1), 0x10000u);
+    CHECK_EQ(agx_dflip_x1(AGX_DFLIP_OP_SHOW, 4), 0x40003u);
+    CHECK_EQ(agx_dflip_x1(AGX_DFLIP_OP_SET_MODE, 2), 0x2000du);
+    CHECK_EQ(agx_dflip_x1(0x1ffffu, 0x1ffu), 0xffffffu); /* op masked to 16 bits, display to 8 */
+    CHECK_EQ(agx_dflip_x1_op(0x2000du), 13);
+    CHECK_EQ(agx_dflip_x1_display(0x2000du), 2);
+    /* the v1 encoders are untouched */
+    uint64_t a[5];
+    agx_dflip_show_args(AGX_DFLIP_SLOT_BOOT, W, H, 0, a);
+    CHECK_EQ(a[0], 0xff);
+    CHECK_EQ(a[1], (uint64_t)W | ((uint64_t)H << 16) | (2ull << 32));
+    CHECK_EQ(a[2], 0);
+    agx_dflip_map_args(3, 0x10b00000000ull, 0x1d80000, a);
+    CHECK_EQ(a[0], 3);
+    CHECK_EQ(a[1], 0x10b00000000ull);
+    CHECK_EQ(a[2], 0x1d80000);
+    CHECK_STR(agx_dflip_err_name(AGX_DFLIP_E_DART), "IOMMU map failed");
+    CHECK_STR(agx_dflip_err_name(0), "ok");
+}
+
+TEST(dflip_v2_numbers_are_the_el2_headers)
+{
+    /* check_dflip_abi.sh compares every number with openboot/src/dcpx/dcpx_svc_core.h; these pin the values the plan names */
+    CHECK_EQ(AGX_DFLIP_CAP_DISPLAYS, 0x400);
+    CHECK_EQ(AGX_DFLIP_OP_MODES, 12);
+    CHECK_EQ(AGX_DFLIP_OP_SET_MODE, 13);
+    CHECK_EQ(AGX_DFLIP_OP_DISPLAY_EV, 14);
+    CHECK_EQ(AGX_DFLIP_HOME_SLOT, 7);
+    CHECK_EQ(AGX_DFLIP_E_NO_PIPE, -7);
+    CHECK_EQ(AGX_DFLIP_XP_FLIP, 0x20);
+    CHECK_EQ(AGX_DFLIP_XP_HOME, 0x40);
+    CHECK(strstr(agx_dflip_err_name(AGX_DFLIP_E_NO_PIPE), "external") != NULL);
+}
+
+TEST(dflip_v2_probe_of_a_display_decodes_every_field)
+{
+    struct agx_dflip_probe p0;
+    struct agx_dflip_xprobe x;
+    uint64_t r[6] = {0};
+
+    /* PROBE(0) with CAP_DISPLAYS */
+    probe_regs(r, AGX_DFLIP_CAP_SHOW | AGX_DFLIP_CAP_LATCH | AGX_DFLIP_CAP_DISPLAYS, 1);
+    CHECK_EQ(agx_dflip_probe_parse(0, r, W, H, &p0, NULL), AGX_OK);
+    CHECK(agx_dflip_probe_has_displays(&p0));
+    probe_regs(r, AGX_DFLIP_CAP_SHOW, 1);
+    CHECK_EQ(agx_dflip_probe_parse(0, r, W, H, &p0, NULL), AGX_OK);
+    CHECK(!agx_dflip_probe_has_displays(&p0));
+    CHECK(!agx_dflip_probe_has_displays(NULL));
+
+    /* a LINKED, mode SET, home mapped display at 1920x1080@60: the shape EL2 answers (dcpx_svc_ext + the link stage) */
+    memset(r, 0, sizeof r);
+    r[0] = 0x1 | 0x2 | 0x4 | 0x10 | 0x20 | 0x40 | ((uint64_t)AGX_DFLIP_LK_LINKED << 8);
+    r[1] = AGX_DFLIP_XS_MODESET | (3ull << 8) | (0ull << 16) | (2ull << 24) | (60ull << 32);
+    r[2] = 1920ull | (1080ull << 32);
+    r[3] = AGX_DFLIP_MM_SET | (0ull << 8) | (0ull << 16) | (8ull << 24) | (51ull << 32) | (4ull << 48);
+    r[4] = 8ull | (7ull << 8) | (2ull << 32);
+    CHECK_EQ(agx_dflip_xprobe_decode(0, r, &x), AGX_OK);
+    CHECK(x.attached && x.linked && x.modeset && !x.dead && x.bound && x.flip && x.home);
+    CHECK_EQ(x.link_stage, AGX_DFLIP_LK_LINKED);
+    CHECK_EQ(x.state, AGX_DFLIP_XS_MODESET);
+    CHECK_EQ(x.step, 3);
+    CHECK_EQ(x.sess, 0);
+    CHECK_EQ(x.pipes, 2);
+    CHECK_EQ(x.hz, 60);
+    CHECK_EQ(x.w, 1920);
+    CHECK_EQ(x.h, 1080);
+    CHECK_EQ(x.mm_stage, AGX_DFLIP_MM_SET);
+    CHECK_EQ(x.mm_picked, 8);
+    CHECK_EQ(x.n_timings, 51);
+    CHECK_EQ(x.n_colors, 4);
+    CHECK_EQ(x.nslots, 8);
+    CHECK_EQ(x.home_slot, 7);
+    CHECK_EQ(x.mode_gen, 2);
+
+    /* a failed mode machine: rc is a signed byte */
+    r[0] = 0x1 | 0x2;
+    r[3] = AGX_DFLIP_MM_FAILED | (5ull << 8) | (0xfeull << 16);
+    CHECK_EQ(agx_dflip_xprobe_decode(0, r, &x), AGX_OK);
+    CHECK(x.linked && !x.modeset && !x.flip && !x.home);
+    CHECK_EQ(x.mm_why, 5);
+    CHECK_EQ((int)x.mm_rc, -2);
+
+    /* an error answer clears the struct */
+    CHECK_EQ(agx_dflip_xprobe_decode(AGX_DFLIP_E_NO_PIPE, r, &x), AGX_EINVAL);
+    CHECK(!x.linked && x.w == 0);
+    CHECK_EQ(agx_dflip_xprobe_decode(0, NULL, &x), AGX_EINVAL);
+    CHECK_EQ(agx_dflip_xprobe_decode(0, r, NULL), AGX_EINVAL);
+}
+
+TEST(dflip_v2_modes_set_mode_and_display_ev_encode_and_decode)
+{
+    uint64_t a[5], r[6] = {0};
+    struct agx_dflip_mode_entry e;
+    _Bool started = 1, armed = 0;
+    uint32_t mask = 0;
+
+    agx_dflip_modes_args(8, a);
+    CHECK_EQ(a[0], 8);
+    CHECK_EQ(a[1] | a[2] | a[3] | a[4], 0);
+    r[0] = 1920ull | (1080ull << 32);
+    r[1] = (60ull << 16) | (1ull << 32);
+    r[2] = 0x11ull | (0x22ull << 32);
+    r[3] = 51;
+    CHECK_EQ(agx_dflip_modes_decode(0, r, &e), AGX_OK);
+    CHECK_EQ(e.w, 1920);
+    CHECK_EQ(e.h, 1080);
+    CHECK_EQ(e.hz_q16, 60u << 16);
+    CHECK(e.valid);
+    CHECK_EQ(e.raw4, 0x11);
+    CHECK_EQ(e.raw5, 0x22);
+    CHECK_EQ(e.count, 51);
+    CHECK_EQ(agx_dflip_modes_decode(AGX_DFLIP_E_INVALID, r, &e), AGX_EINVAL); /* index >= count */
+    CHECK_EQ(e.count, 0);
+    CHECK_EQ(agx_dflip_modes_decode(AGX_DFLIP_E_NO_PIPE, r, &e), AGX_EINVAL);
+
+    agx_dflip_set_mode_args(1920, 1080, 60, a);
+    CHECK_EQ(a[0], 1920ull | (1080ull << 16) | (60ull << 32));
+    CHECK_EQ(a[1] | a[2] | a[3] | a[4], 0);
+    agx_dflip_set_mode_args(0x12345, 0x23456, 0x34567, a); /* masked to 16 bits each: the reserved bits stay clear */
+    CHECK_EQ(a[0] >> 48, 0);
+    memset(r, 0, sizeof r);
+    CHECK_EQ(agx_dflip_set_mode_decode(0, r, &started), AGX_OK);
+    CHECK(!started);
+    r[0] = 1;
+    CHECK_EQ(agx_dflip_set_mode_decode(0, r, &started), AGX_OK);
+    CHECK(started);
+    r[0] = 2;
+    CHECK_EQ(agx_dflip_set_mode_decode(0, r, &started), AGX_EINVAL);
+    r[0] = 1;
+    CHECK_EQ(agx_dflip_set_mode_decode(AGX_DFLIP_E_BUSY, r, &started), AGX_EINVAL);
+
+    agx_dflip_ev_args(1, a);
+    CHECK_EQ(a[0], 1);
+    agx_dflip_ev_args(0, a);
+    CHECK_EQ(a[0], 0);
+    r[0] = 0x6; /* displays 1 and 2 */
+    r[1] = 1;
+    CHECK_EQ(agx_dflip_ev_decode(0, r, &mask, &armed), AGX_OK);
+    CHECK_EQ(mask, 6);
+    CHECK(armed);
+    CHECK_EQ(agx_dflip_ev_decode(AGX_DFLIP_E_INVALID, r, &mask, &armed), AGX_EINVAL);
+    CHECK_EQ(agx_dflip_ev_decode(0, r, NULL, &armed), AGX_EINVAL);
 }

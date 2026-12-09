@@ -18,6 +18,15 @@
 #     (`quiet: el2_obhid_claim reaches <sym>`). The debug test-input registration hypercall of the same file (P:T16, el2_obhid_test_hvc) is
 #     walked from .text.el2_obhid_test_hvc against that list plus every print name (el2_obhid.c has no gated print site), so
 #     `quiet: el2_obhid_test_hvc reaches <sym>` names any print, allocation or bring-up call it could make.
+#     The TB power service (TB_SVC_PWR, src/tbsvc/tbsvc_pwr*.c) answers the guest's TB_PWR hypercall on the calling vCPU: tbsvc_el2.c,
+#     tbsvc.c, tbsvc_allow.c, tbsvc_pwr.c, tb_pwr_engine.c, tb_pwr_table.c, tb_acio_gates.c and tbsvc_pwr_el2.c are compiled the same way,
+#     linked into one relocatable object (ld.lld -r) and walked from .text.tbsvc_el2_hvc, .text.tbsvc_pwr_handler and the hardware
+#     callbacks the handler calls through pointers (pw_rd, pw_wr, pw_now, pw_trylock, pw_unlock, pw_irq_gate: the forwarded-interrupt gate of tbsvc_irq_el2.c) against the deny list plus every print
+#     name, the waits (udelay, mdelay, poll32), the SMC, cio_reconfig, wait_nonfatal, vdd_cio, the PMGR acquire / release, the spinlock
+#     (`quiet: tbsvc_pwr reaches <sym>`). tbsvc_pwr_park_all and tbsvc_pwr_el2_init are not roots: park runs with the guest gone and may wait
+#     and print, init runs before the guest. Self-test: a print planted in tbsvc_pwr.c's static helper in_time is named.
+#     The DP_CLK call (OB_DCPX + TB_SVC_PWR images: tbsvc_dpclk.c, tbsvc_dpclk_el2.c, dp_phyclk.c, dpclk_allow_t6050.c) is linked with the TB units
+#     and walked from .text.tbsvc_dpclk_handler and its dc_hw_* callbacks against the same deny list (`quiet: tbsvc_dpclk reaches <sym>`).
 #  3b. wfi: the linked image's disassembly is walked from input_core_main through bl and b targets; no `wfi` may be reachable outside
 #     _deep_wfi_helper (the service core does not keep its GPRs across a bare EL2 wfi), and the helper must store x18-x30 before its wfi and
 #     reload them after it. In an INPUT_SVC=tick image input_core_main is the launch helper (same walk, el2_vcpu_boot, the guest's start, not entered) and
@@ -72,6 +81,25 @@ svcglue_allow='el2_usbpt_kick_poll|ui_mtp_service|ui_clock_ms|input_svc_tick_run
 reach_deny='mmu_add_mapping|dart_map|dart_init_adt|dart_enable_translation|dapf_init|smc_msg_initialize|smc_msg_write_key|smc_msg_key_info|adt_path_offset|adt_getprop|heapblock_alloc|malloc|memalign|puts|putchar|iodev_console_write|lifeline_log_write'
 # the obhid test-input registration (el2_obhid_test_hvc, P:T16): the same list and every print name, gated or not
 test_hvc_deny="$reach_deny|$names"
+# the TB power hypercall (TB_SVC_PWR): no print, wait, SMC, PMGR blocking path, spinlock or allocation on the guest's vCPU
+tbpwr_deny="$reach_deny|$names|udelay|mdelay|poll32|smc_[a-z_0-9]*|snprintf|vsnprintf|dbg_snprintf|cio_reconfig|wait_nonfatal|vdd_cio|pmgr_acquire|pmgr_release|pmgr_ps_info_id|pmgr_dev_describe|spin_lock|spin_trylock|spin_unlock|adt_get_reg|adt_path_offset_trace"
+tbpwr_units='tbsvc/tbsvc_el2 tbsvc/tbsvc tbsvc/tbsvc_allow tbsvc/tbsvc_pwr soc/t6050/tb_pwr_engine soc/t6050/tb_pwr_table soc/t6050/tb_acio_gates tbsvc/tbsvc_pwr_el2 tbsvc/tbsvc_hpm tbsvc/tbsvc_dart tbsvc/tbsvc_rc tbsvc/tbsvc_rc_el2 tbsvc/tbsvc_irq tbsvc/tbsvc_irq_el2'
+tbpwr_roots='.text.tbsvc_el2_hvc .text.tbsvc_pwr_handler .text.pw_rd .text.pw_wr .text.pw_now .text.pw_cost .text.pw_trylock .text.pw_unlock .text.tbsvc_hpm_handler .text.tbdart_handler .text.tbrc_handler .text.tbsvc_p0_handle_dabort .text.rc_rd .text.rc_wr .text.rc_now .text.pw_irq_gate .text.tbsvc_irq_el2_gate'
+# the HPM live ops of TB_HPM_ACK (tbsvc_hpm_el2.c live_op, reached through the handler's pointer) and the tick's part of the job engine: ENABLE / DISABLE /
+# SERVICE are START ops (HP-polish item d): the hypercall touches MMIO words and records a job, no SPMI transfer and no wait; the transfers run in
+# tbsvc_hpm_el2_work (el2_work_tick) as visits of the job engine (tbsvc_hpm_job.c, hpm_mediator.c) through the transfer callbacks x_begin / x_step, which
+# are reached through a pointer table and so named as roots. All of them are walked with the full list of tbpwr_deny: no print, no wait (udelay too), no lock.
+# spmi.c (spmi_async_begin / spmi_async_poll: no wait, no print) and hpm_debug.c are outside the walk (external symbols). The IRQ path
+# (tbsvc_hpm_irq_event, from the take) is walked with the same list.
+tbhpm_units='tbsvc/tbsvc_hpm_el2 tbsvc/tbsvc_hpm_job tbcore/hpm_mediator'
+tbhpm_live_roots='.text.tbsvc_hpm_ack_handler .text.live_op .text.tbsvc_hpm_el2_work .text.x_begin .text.x_step'
+tbhpm_irq_roots='.text.tbsvc_hpm_irq_event'
+tbhpm_deny="$tbpwr_deny"
+# the DP_CLK call (TB_SVC call 7, OB_DCPX + TB_SVC_PWR images: tbsvc_dpclk.c, tbsvc_dpclk_el2.c, dp_phyclk.c, dpclk_allow_t6050.c): the handler and the
+# callbacks it reaches through the hw table run on the guest's vCPU in the HVC; the pointer-table callbacks are named as roots. Same deny list as TB_PWR: no
+# print, no wait (not even udelay / poll32), no lock beyond the try-lock atomic, no allocation. tbsvc_dpclk_el2_init runs before the guest and is not a root.
+tbdpclk_units='tbsvc/tbsvc_dpclk tbsvc/tbsvc_dpclk_el2 soc/t6050/dpclk_allow_t6050 tbcore/dp_phyclk'
+tbdpclk_roots='.text.tbsvc_dpclk_handler .text.dc_hw_rd .text.dc_hw_wr .text.dc_hw_now .text.dc_hw_trylock .text.dc_hw_unlock .text.dc_hw_bound'
 nm=${LLVM_NM:-llvm-nm}
 objcopy=${LLVM_OBJCOPY:-llvm-objcopy}
 objdump=${LLVM_OBJDUMP:-llvm-objdump}
@@ -134,7 +162,7 @@ check_objects() {
         check_obj "$d/input_vectors.o" "$vectors_allow" || rc=1
         check_obj "$d/input_svc_tick.o" "$svctick_allow" || rc=1
         check_obj "$d/el2_input_svc.o" "$svcglue_allow" || rc=1
-        check_obj "$d/el2_work.o" 'cpuperf_tick_hook|el2_input_svc_tick|wdt_tick_check|el2_tick_status_tick|el2_con_relay_tick' || rc=1 # the one tick entry: its three parts and nothing else
+        check_obj "$d/el2_work.o" 'cpuperf_tick_hook|el2_input_svc_tick|wdt_tick_check|el2_tick_status_tick|el2_con_relay_tick|tbsvc_hpm_el2_work' || rc=1 # the one tick entry: its three parts and nothing else
     else
         check_obj "$d/input_loop.o" "$loop_allow" || rc=1
         check_obj "$d/input_vectors.o" "$vectors_allow" || rc=1
@@ -152,7 +180,7 @@ reach_walk() {
     local o=$1 root=$2 t r
     t=$("$objdump" -t "$o") || return 1
     r=$("$objdump" -r "$o") || return 1
-    { sed 's/^/S /' <<<"$t"; sed 's/^/R /' <<<"$r"; } | awk -v root="$root" '
+    { sed 's/^/S /' <<<"$t"; sed 's/^/R /' <<<"$r"; } | awk -v root="$root" -v showloc="${REACH_LOCALS:-0}" '
         $1 == "S" && NF >= 4 { k = NF - 2; if ($(NF - 1) ~ /^\.(hidden|protected|internal)$/) k = NF - 3; sec[$NF] = $k; defd[$k] = 1 }
         $1 == "R" && $2 == "RELOCATION" { cur = $5; gsub(/[\[\]:]/, "", cur); known[cur] = 1; next }
         $1 == "R" && NF == 4 && $2 ~ /^[0-9a-f]+$/ { v = $4; sub(/[+-]0x[0-9a-f]+$/, "", v); rel[cur, ++nrel[cur]] = v }
@@ -170,6 +198,7 @@ reach_walk() {
                 }
             }
             for (e in ext) print e
+            if (showloc == 1) for (e in seen) print "sec:" e
         }' | sort
     return "${PIPESTATUS[1]}"
 }
@@ -278,7 +307,7 @@ scratch_obj() {
     local out=$1 name=$2 alt=${3:-} line a args=() skip=0
     [ -f "$root/openboot/Makefile" ] || return 2
     scratch_tree || return 1
-    line=$(env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL make -s --no-print-directory -n -B -C "$root/openboot" USE_CLANG=1 "build/$name.o" 2>/dev/null |
+    line=$(env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL make -s --no-print-directory -n -B -C "$root/openboot" USE_CLANG=1 ${scratch_mkvars:-} "build/$name.o" 2>/dev/null |
         grep -E "^[^ ]*clang[^ ]* .*src/$name\\.c" | head -n 1)
     [ -n "$line" ] || return 1
     eval "a=($line)"
@@ -291,12 +320,81 @@ scratch_obj() {
             *) args+=("$t") ;;
         esac
     done
+    # the switches an image's Makefile line puts into build/dbg_cfg.h (scratch_dbgdefs): written for this compile only
+    for t in ${scratch_dbgdefs:-}; do echo "#define $t"; done >"$scratch_dir/openboot/build/dbg_cfg.h"
     (cd "$scratch_dir/openboot" && "${args[@]}" -DUI_HOST -ffunction-sections -o "$out") >/dev/null 2>&1
+    skip=$?
+    : >"$scratch_dir/openboot/build/dbg_cfg.h"
+    return $skip
 }
 
 # probe_scratch DIR: ui_mtp_probe.c compiled with the Makefile's own command into DIR/probe.o. 0 done, 2 not possible (no Makefile).
 probe_scratch() {
     scratch_obj "$1/probe.o" ui_mtp_probe
+}
+
+# tbpwr_obj OUT [PWRSRC]: the TB_SVC_PWR units compiled with the Makefile's command (tbsvc_pwr.c replaced by PWRSRC if given) and linked with
+# ld.lld -r into OUT. 0 done, 2 not possible (no Makefile or no ld.lld), 1 a unit does not compile or link.
+tbpwr_obj() {
+    local out=$1 alt=${2:-} althpm=${3:-} u objs=() r
+    command -v "${LLVM_LD:-ld.lld}" >/dev/null 2>&1 || return 2
+    for u in $tbpwr_units ${tbpwr_extra:-}; do
+        if [ "$u" = tbsvc/tbsvc_pwr ] && [ -n "$alt" ]; then scratch_obj "$out.${u//\//_}.o" "$u" "$alt"
+        elif [ "$u" = tbsvc/tbsvc_hpm ] && [ -n "$althpm" ]; then scratch_obj "$out.${u//\//_}.o" "$u" "$althpm"; else scratch_obj "$out.${u//\//_}.o" "$u"; fi
+        r=$?
+        [ $r = 0 ] || return $r
+        objs+=("$out.${u//\//_}.o")
+    done
+    "${LLVM_LD:-ld.lld}" -r -o "$out" "${objs[@]}" >/dev/null 2>&1 || return 1
+}
+# tbpwr_check OBJ LABEL: every root of the TB_PWR hypercall reaches nothing on tbpwr_deny; 1 on any (or a missing root)
+tbpwr_check() {
+    local o=$1 label=$2 r rc=0
+    for r in $tbpwr_roots; do
+        reach_check "$o" "$r" "$tbpwr_deny" "$label" || rc=1
+    done
+    return $rc
+}
+
+# dcpx_service in DCPX_F_NOWAIT mode (src/dcpx/dcpx.c, run from an EL2 tick on one core): no print, no wait, no allocation. The walk starts at
+# .text.dcpx_service and follows relocations only, so the loud paths must sit behind a pointer (z.log -> log_console, z.tx_wait -> tx_wait) and
+# the walk must not reach their sections. External: the print names, udelay / mdelay, the locks and the bring-up list; local sections: the
+# waiting send, the loud sink, the pump and the A2I wait (the budget loop is a deadline read inside them). vsnprintf formats into the ring and is allowed.
+dcpx_deny="$reach_deny|$names|udelay|mdelay|poll32|spin_lock|spin_trylock|spin_unlock|malloc|calloc|realloc|memalign|free|parse_epic_service_init"
+dcpx_deny_sec='^sec:\.text\.(mb_send|tx_wait|log_console|pump|a2i_wait|budget|over_budget|dcpx_pump|dcpx_attach|dcpx_port_send|dcpx_mode)$'
+# dcpx_check OBJ LABEL [ROOT...]: the external set against dcpx_deny and the local sections against dcpx_deny_sec, from each root (default: the
+# service entry); 1 on any. The W2 no-wait entries dcpx_port_post, dcpx_port_result and dcpx_call_finish (W2c: dcpx_ib_post, dcpx_ib_result, dcpx_ib_rx, dcpx_ib_abandon, dcpx_ib_lists; W3: dcpx_ib_post_layer and the no-wait DART primitives dcpx_dart_*) run on the same tick and are walked the same way.
+dcpx_roots='.text.dcpx_service .text.dcpx_port_post .text.dcpx_port_result .text.dcpx_port_abandon .text.dcpx_call_finish .text.dcpx_ib_post .text.dcpx_ib_result .text.dcpx_ib_rx .text.dcpx_ib_abandon .text.dcpx_ib_lists .text.dcpx_ib_post_layer .text.dcpx_dart_map_nw .text.dcpx_dart_unmap_nw .text.dcpx_dart_flush_post .text.dcpx_dart_flush_busy .text.dcpx_dart_probe'
+dcpx_check() {
+    local o=$1 label=$2 out s r bad=0
+    shift 2
+    [ $# -gt 0 ] || set -- $dcpx_roots
+    for r in "$@"; do
+        reach_check "$o" "$r" "$dcpx_deny" "$label ${r#.text.}" || bad=1
+        out=$(REACH_LOCALS=1 reach_walk "$o" "$r") || { echo "quiet: cannot walk $label from $r" >&2; return 1; }
+        for s in $out; do
+            grep -qE "$dcpx_deny_sec" <<<"$s" && { echo "quiet: $label ${r#.text.} reaches ${s#sec:.text.}" >&2; bad=1; }
+        done
+    done
+    return $bad
+}
+
+# The OB_DCPX glue (src/dcpx/dcpx_el2.c, an OB_DCPX=1 image): the tick and the HVC entries run on a guest vCPU, so they reach no print, wait, allocation or
+# loud sink either. Compiled with the Makefile's command of an OB_DCPX image (scratch_mkvars), walked from dcpx_el2_tick (which reaches tick_link and tick_mode), dcpx_el2_ext and dcpx_el2_svc. W2c: compiled with OB_DCPX_AUTOMODE=1, so the start of the mode machine is walked too.
+# The try-locks are allowed here (the glue is made of them); a waiting lock, the delays and the bring-up names are not. dcpx_service and the AP post
+# entries are other objects (walked above).
+dcpxel2_deny="$reach_deny|$names|udelay|mdelay|poll32|spin_lock|calloc|realloc|free|parse_epic_service_init|dcpx_attach|dcpx_port_send|dcpx_pump|dcpx_mode|el2_vgic_spi_line_now|el2_vgic_spi_pulse_now"
+dcpxel2_roots='.text.dcpx_el2_tick .text.dcpx_el2_ext .text.dcpx_el2_svc .text.dcpx_el2_dpx_bound .text.dcpx_el2_dpev_ack .text.dcpx_el2_set_dp_ports .text.dcpx_el2_note_raised'
+# W3 A4: the map / unmap / show / gate answers, the flip-core sync / job effect, the job step, the slot admission and the hot scheduler are roots too.
+# W2b: the pure core's entries that the tick and the HVC run through a pointer (the handler table: call, syslog) or directly (events, settle, the tail drop) are walked
+# from their own object, with the same deny list as dcpx_service (no print, wait, allocation, lock)
+dcpxcore_roots='.text.dcpx_svc_sess_on_call .text.dcpx_svc_sess_on_syslog .text.dcpx_svc_sess_take_events .text.dcpx_svc_sess_settle .text.dcpx_fwd_drop_tail .text.dcpx_fwd_reply .text.dcpx_fwd_expire .text.dcpx_svc_ext2 .text.dcpx_mm_start .text.dcpx_mm_next .text.dcpx_mm_on_result .text.dcpx_mm_take_abandon .text.dcpx_mm_sync .text.dcpx_mm_busy .text.dcpx_svc_map .text.dcpx_svc_unmap .text.dcpx_svc_show .text.dcpx_svc_gate .text.dcpx_svc_status .text.dcpx_svc_modes .text.dcpx_svc_set_mode_decide .text.dcpx_xf_sync .text.dcpx_xf_job_finish .text.dcpx_xf_request_mode .text.dcpx_svc_ev_word .text.dcpx_dev_note .text.dcpx_mapjob_step .text.dcpx_slot_admit .text.dcpx_sched_pick'
+dcpxel2_check() {
+    local o=$1 label=$2 r rc=0
+    for r in $dcpxel2_roots; do
+        reach_check "$o" "$r" "$dcpxel2_deny" "$label ${r#.text.}" || rc=1
+    done
+    return $rc
 }
 
 check_src "$src" || fail=1
@@ -324,6 +422,9 @@ fi
 
 objok=""
 wfiok=""
+tbpwrok=""
+dcpxok=""
+dcpxcoreok=""
 if [ -f "$bld/ui_mtp_core.o" ] || [ -f "$bld/input_ring.o" ] || [ -f "$bld/ui_mtp_probe.o" ] || [ -f "$bld/input_loop.o" ] ||
    [ -f "$bld/input_vectors.o" ] || [ -f "$bld/el2_input_svc.o" ]; then
     if check_objects "$bld"; then
@@ -393,6 +494,74 @@ if command -v clang >/dev/null 2>&1 && command -v "$objdump" >/dev/null 2>&1; th
         2) skipped+=("el2_obhid_claim relocation walk: no openboot Makefile") ;;
         *) echo "check_mtp_quiet: cannot compile el2_obhid.c with the Makefile's command" >&2; fail=1 ;;
     esac
+    # the TB power hypercall (TB_SVC_PWR): its units linked into one object, walked from the entry, the handler and the callbacks
+    if [ -f "$root/openboot/src/tbsvc/tbsvc_pwr.c" ]; then
+        tbpwr_obj "$tmp/tbpwr.o"
+        case $? in
+            0) if tbpwr_check "$tmp/tbpwr.o" tbsvc_pwr; then tbpwrok="; the TB_PWR hypercall (tbsvc_el2_hvc, tbsvc_pwr_handler, its callbacks) reaches no print, wait, SMC, PMGR blocking path or lock"; else fail=1; fi ;;
+            2) skipped+=("tbsvc_pwr relocation walk: no openboot Makefile or no ld.lld") ;;
+            *) echo "check_mtp_quiet: cannot compile or link the TB_SVC_PWR units with the Makefile's command" >&2; fail=1 ;;
+        esac
+        # the HPM live ops (TB_HPM_ACK) and the HPM IRQ path: the TB units plus tbsvc_hpm_el2.c
+        tbpwr_extra=$tbhpm_units tbpwr_obj "$tmp/tbhpm.o"
+        case $? in
+            0) hrc=0
+               for r in $tbhpm_live_roots; do reach_check "$tmp/tbhpm.o" "$r" "$tbhpm_deny" tbsvc_hpm_live || hrc=1; done
+               for r in $tbhpm_irq_roots; do reach_check "$tmp/tbhpm.o" "$r" "$tbpwr_deny" tbsvc_hpm_irq || hrc=1; done
+               if [ $hrc = 0 ]; then tbpwrok+="; the HPM live ops, the tick's job visits and the transfer steps reach no print, lock or wait (not even udelay), the HPM IRQ path none"; else fail=1; fi ;;
+            2) skipped+=("tbsvc_hpm_el2 relocation walk: no openboot Makefile or no ld.lld") ;;
+            *) echo "check_mtp_quiet: cannot compile or link tbsvc_hpm_el2.c with the TB units" >&2; fail=1 ;;
+        esac
+        # the DP_CLK call: the TB units plus its own four
+        if [ -f "$root/openboot/src/tbsvc/tbsvc_dpclk.c" ]; then
+            tbpwr_extra=$tbdpclk_units tbpwr_obj "$tmp/tbdpclk.o"
+            case $? in
+                0) drc=0
+                   for r in $tbdpclk_roots; do reach_check "$tmp/tbdpclk.o" "$r" "$tbpwr_deny" tbsvc_dpclk || drc=1; done
+                   if [ $drc = 0 ]; then tbpwrok+="; the DP_CLK call (tbsvc_dpclk_handler and its callbacks) reaches no print, lock or wait (not even udelay / poll32)"; else fail=1; fi ;;
+                2) skipped+=("tbsvc_dpclk relocation walk: no openboot Makefile or no ld.lld") ;;
+                *) echo "check_mtp_quiet: cannot compile or link the DP_CLK units with the TB units" >&2; fail=1 ;;
+            esac
+        fi
+    else
+        skipped+=("tbsvc_pwr relocation walk: no src/tbsvc/tbsvc_pwr.c in this tree")
+    fi
+    # dcpx_service in no-wait mode: the object compiled with the Makefile's command, walked from the service entry
+    dcpxok=""
+    if [ -f "$root/openboot/src/dcpx/dcpx.c" ]; then
+        scratch_obj "$tmp/dcpx.o" dcpx/dcpx
+        case $? in
+            0) if dcpx_check "$tmp/dcpx.o" dcpx; then dcpxok="; dcpx_service (no-wait mode) reaches no print, wait, allocation or loud sink"; else fail=1; fi ;;
+            2) skipped+=("dcpx_service relocation walk: no openboot Makefile") ;;
+            *) echo "check_mtp_quiet: cannot compile dcpx.c with the Makefile's command" >&2; fail=1 ;;
+        esac
+    else
+        skipped+=("dcpx_service relocation walk: no src/dcpx/dcpx.c in this tree")
+    fi
+    # dcpx_el2.c in an OB_DCPX image: the tick and the HVC entries
+    dcpxel2ok=""
+    if [ -f "$root/openboot/src/dcpx/dcpx_el2.c" ]; then
+        scratch_mkvars='DCP_ZC=1 OB_DCP_FLIP=1 OB_DCPX=1 OB_DCPX_AUTOMODE=1 OB_DCPX_LAB_GOP=1' scratch_dbgdefs='OBLINK DCP_ZC OB_DCP_FLIP PMU_RTC OB_DCPX OB_DCPX_AUTOMODE OB_DCPX_LAB_GOP' scratch_obj "$tmp/dcpx_el2.o" dcpx/dcpx_el2
+        case $? in
+            0) if dcpxel2_check "$tmp/dcpx_el2.o" dcpx_el2; then dcpxel2ok="; the OB_DCPX tick and HVC entries (dcpx_el2_tick, dcpx_el2_ext, dcpx_el2_svc) reach no print, wait, allocation or waiting lock"; else fail=1; fi ;;
+            2) skipped+=("dcpx_el2 relocation walk: no openboot Makefile") ;;
+            *) echo "check_mtp_quiet: cannot compile dcpx_el2.c with the Makefile's command (OB_DCPX=1)" >&2; fail=1 ;;
+        esac
+    else
+        skipped+=("dcpx_el2 relocation walk: no src/dcpx/dcpx_el2.c in this tree")
+    fi
+    # dcpx_svc_core.c: the handler entries, events, settle and the forward queue the tick and the HVC reach
+    dcpxcoreok=""
+    if [ -f "$root/openboot/src/dcpx/dcpx_svc_core.c" ]; then
+        scratch_mkvars='DCP_ZC=1 OB_DCP_FLIP=1 OB_DCPX=1' scratch_dbgdefs='OBLINK DCP_ZC OB_DCP_FLIP PMU_RTC OB_DCPX' scratch_obj "$tmp/dcpx_svc_core.o" dcpx/dcpx_svc_core
+        case $? in
+            0) if dcpx_check "$tmp/dcpx_svc_core.o" dcpx_svc_core $dcpxcore_roots; then dcpxcoreok="; the dcpx_svc_core entries of the tick and the HVC (call, syslog, events, settle, the forward queue) reach no print, wait, allocation or lock"; else fail=1; fi ;;
+            2) skipped+=("dcpx_svc_core relocation walk: no openboot Makefile") ;;
+            *) echo "check_mtp_quiet: cannot compile dcpx_svc_core.c with the Makefile's command (OB_DCPX=1)" >&2; fail=1 ;;
+        esac
+    else
+        skipped+=("dcpx_svc_core relocation walk: no src/dcpx/dcpx_svc_core.c in this tree")
+    fi
 else
     skipped+=("ui_mtp_service relocation walk: no clang or llvm-objdump")
 fi
@@ -468,6 +637,120 @@ if [ -z "${CHECK_MTP_QUIET_NOSELF:-}" ]; then
         fi
     else
         skipped+=("el2_obhid_claim self-test: no openboot Makefile, clang or llvm-objdump")
+    fi
+    # tbsvc_pwr: a print planted in the static helper in_time of a scratch copy of tbsvc_pwr.c is reached from the handler and named
+    if [ -f "$root/openboot/src/tbsvc/tbsvc_pwr.c" ] && [ -f "$root/openboot/Makefile" ] && command -v clang >/dev/null 2>&1 &&
+       command -v "$objdump" >/dev/null 2>&1 && command -v "${LLVM_LD:-ld.lld}" >/dev/null 2>&1; then
+        scratch_tree || fail=1
+        tp=$scratch_dir/openboot/src/tbsvc/tbsvc_pwr_planted.c # next to tbsvc_pwr.c: its includes are relative to its directory
+        sed -e '1i int puts(const char *);' -e 's/^\treturn now(c) + need < c->deadline;/\tputs("planted");\n&/' \
+            "$root/openboot/src/tbsvc/tbsvc_pwr.c" >"$tp"
+        if ! grep -q 'puts("planted")' "$tp"; then
+            echo "check_mtp_quiet: self-test tbsvc_pwr: the edit did not apply" >&2
+            fail=1
+        elif tbpwr_obj "$tmp/tbpwr_planted.o" "$tp"; then
+            reach_check "$tmp/tbpwr_planted.o" .text.tbsvc_pwr_handler "$tbpwr_deny" selftest >/dev/null 2>"$tmp/tbpwr_planted.err" &&
+                { echo "check_mtp_quiet: self-test: a print reachable from tbsvc_pwr_handler was accepted" >&2; fail=1; }
+            grep -qx 'quiet: selftest reaches puts' "$tmp/tbpwr_planted.err" ||
+                { echo "check_mtp_quiet: self-test: the walk from tbsvc_pwr_handler did not name puts" >&2; fail=1; }
+        else
+            echo "check_mtp_quiet: self-test tbsvc_pwr: the planted copy of tbsvc_pwr.c does not compile or link" >&2
+            fail=1
+        fi
+    else
+        skipped+=("tbsvc_pwr self-test: no tbsvc_pwr.c, openboot Makefile, clang, llvm-objdump or ld.lld")
+    fi
+    # dcpx_service: a print planted in the send helper txq_try, and the waiting send called directly from tx, are reached and named
+    if [ -f "$root/openboot/src/dcpx/dcpx.c" ] && [ -f "$root/openboot/Makefile" ] && command -v clang >/dev/null 2>&1 &&
+       command -v "$objdump" >/dev/null 2>&1; then
+        scratch_tree || fail=1
+        dp=$scratch_dir/openboot/src/dcpx/dcpx_planted.c
+        sed -e '1i int puts(const char *);' -e 's/^    return !s->z.ioerr \&\& !a2i_full(s) \&\& mb_put(s, ep, msg);/    puts("planted");\n&/' \
+            "$root/openboot/src/dcpx/dcpx.c" >"$dp"
+        if ! grep -q 'puts("planted")' "$dp"; then
+            echo "check_mtp_quiet: self-test dcpx: the print edit did not apply" >&2
+            fail=1
+        elif scratch_obj "$tmp/dcpx_planted.o" dcpx/dcpx "$dp"; then
+            dcpx_check "$tmp/dcpx_planted.o" selftest >/dev/null 2>"$tmp/dcpx_planted.err" &&
+                { echo "check_mtp_quiet: self-test: a print reachable from dcpx_service was accepted" >&2; fail=1; }
+            grep -qx 'quiet: selftest dcpx_service reaches puts' "$tmp/dcpx_planted.err" ||
+                { echo "check_mtp_quiet: self-test: the walk from dcpx_service did not name puts" >&2; fail=1; }
+        else
+            echo "check_mtp_quiet: self-test dcpx: the planted copy of dcpx.c does not compile" >&2
+            fail=1
+        fi
+        sed -e '1i void free(void *);' -e 's/^    return !s->z.ioerr \&\& !a2i_full(s) \&\& mb_put(s, ep, msg);/    free(0);\n&/' \
+            "$root/openboot/src/dcpx/dcpx.c" >"$dp"
+        if ! grep -q 'free(0)' "$dp"; then
+            echo "check_mtp_quiet: self-test dcpx: the free edit did not apply" >&2
+            fail=1
+        elif scratch_obj "$tmp/dcpx_free.o" dcpx/dcpx "$dp"; then
+            dcpx_check "$tmp/dcpx_free.o" selftest >/dev/null 2>"$tmp/dcpx_free.err" &&
+                { echo "check_mtp_quiet: self-test: a free reachable from dcpx_service was accepted" >&2; fail=1; }
+            grep -qx 'quiet: selftest dcpx_service reaches free' "$tmp/dcpx_free.err" ||
+                { echo "check_mtp_quiet: self-test: the walk from dcpx_service did not name free" >&2; fail=1; }
+        else
+            echo "check_mtp_quiet: self-test dcpx: the planted free copy of dcpx.c does not compile" >&2
+            fail=1
+        fi
+        sed -e 's/^    return s->z.tx_wait(s, ep, msg);/    return mb_send(s, ep, msg);/' "$root/openboot/src/dcpx/dcpx.c" >"$dp"
+        if cmp -s "$dp" "$root/openboot/src/dcpx/dcpx.c"; then
+            echo "check_mtp_quiet: self-test dcpx: the wait edit did not apply" >&2
+            fail=1
+        elif scratch_obj "$tmp/dcpx_wait.o" dcpx/dcpx "$dp"; then
+            dcpx_check "$tmp/dcpx_wait.o" selftest >/dev/null 2>"$tmp/dcpx_wait.err" &&
+                { echo "check_mtp_quiet: self-test: a waiting send reachable from dcpx_service was accepted" >&2; fail=1; }
+            grep -qx 'quiet: selftest dcpx_service reaches mb_send' "$tmp/dcpx_wait.err" ||
+                { echo "check_mtp_quiet: self-test: the walk from dcpx_service did not name mb_send" >&2; fail=1; }
+        else
+            echo "check_mtp_quiet: self-test dcpx: the planted wait copy of dcpx.c does not compile" >&2
+            fail=1
+        fi
+        # W2: a print planted in the frame builder cmd_frame (reached from dcpx_port_post), in the result reader (dcpx_port_result) and in the shared
+        # reply builder port_reply_send (reached from dcpx_call_finish) is named by the walk of that entry; the loud entry dcpx_port_send is not a root
+        # and the builder cmd_frame is shared with it, so this also proves that the walk is per root
+        pl=""
+        for pl in "dcpx_port_post|^    u8 seq = ++E->cmd_seq;|cmd_frame" "dcpx_port_result|^    rc = E->retcode;|result" "dcpx_call_finish|^    s->z.dfr.active = false;|finish" "dcpx_ib_post|^    plen = dcpzc_ib_payload(pay, sizeof pay, op, body, blen);|ibpost" "dcpx_ib_result|^    \*reason_out = E->retcode;|ibresult" "dcpx_ib_lists|^    if (E->pend_op == DCPZC_OP_GET_TIMING)|iblists"; do
+            IFS='|' read -r proot pat ptag <<<"$pl"
+            sed -e '1i int puts(const char *);' -e "s/$pat/    puts(\"planted\");\n&/" "$root/openboot/src/dcpx/dcpx.c" >"$dp"
+            if ! grep -q 'puts("planted")' "$dp"; then
+                echo "check_mtp_quiet: self-test dcpx: the $ptag print edit did not apply" >&2
+                fail=1
+            elif scratch_obj "$tmp/dcpx_$ptag.o" dcpx/dcpx "$dp"; then
+                dcpx_check "$tmp/dcpx_$ptag.o" selftest >/dev/null 2>"$tmp/dcpx_$ptag.err" &&
+                    { echo "check_mtp_quiet: self-test: a print reachable from $proot was accepted" >&2; fail=1; }
+                grep -qx "quiet: selftest $proot reaches puts" "$tmp/dcpx_$ptag.err" ||
+                    { echo "check_mtp_quiet: self-test: the walk from $proot did not name puts" >&2; fail=1; }
+            else
+                echo "check_mtp_quiet: self-test dcpx: the planted $ptag copy of dcpx.c does not compile" >&2
+                fail=1
+            fi
+        done
+    else
+        skipped+=("dcpx_service self-test: no dcpx.c, openboot Makefile, clang or llvm-objdump")
+    fi
+
+    # tbsvc_hpm: a print planted in the TB_HPM_GET handler of a scratch copy is reached from .text.tbsvc_hpm_handler and named
+    if [ -f "$root/openboot/src/tbsvc/tbsvc_hpm.c" ] && [ -f "$root/openboot/Makefile" ] && command -v clang >/dev/null 2>&1 &&
+       command -v "$objdump" >/dev/null 2>&1 && command -v "${LLVM_LD:-ld.lld}" >/dev/null 2>&1; then
+        scratch_tree || fail=1
+        tp=$scratch_dir/openboot/src/tbsvc/tbsvc_hpm_planted.c
+        sed -e '1i int puts(const char *);' -e 's/^\tp = &h->p\[req->port - 2\];/\tputs("planted");\n&/' \
+            "$root/openboot/src/tbsvc/tbsvc_hpm.c" >"$tp"
+        if ! grep -q 'puts("planted")' "$tp"; then
+            echo "check_mtp_quiet: self-test tbsvc_hpm: the edit did not apply" >&2
+            fail=1
+        elif tbpwr_obj "$tmp/tbhpm_planted.o" "" "$tp"; then
+            reach_check "$tmp/tbhpm_planted.o" .text.tbsvc_hpm_handler "$tbpwr_deny" selftest >/dev/null 2>"$tmp/tbhpm_planted.err" &&
+                { echo "check_mtp_quiet: self-test: a print reachable from tbsvc_hpm_handler was accepted" >&2; fail=1; }
+            grep -qx 'quiet: selftest reaches puts' "$tmp/tbhpm_planted.err" ||
+                { echo "check_mtp_quiet: self-test: the walk from tbsvc_hpm_handler did not name puts" >&2; fail=1; }
+        else
+            echo "check_mtp_quiet: self-test tbsvc_hpm: the planted copy of tbsvc_hpm.c does not compile or link" >&2
+            fail=1
+        fi
+    else
+        skipped+=("tbsvc_hpm self-test: no tbsvc_hpm.c, openboot Makefile, clang, llvm-objdump or ld.lld")
     fi
 
     # tick_hook: the hooked round passes (hook on two lines or one); the round as a development stream 8774620 has it (no hook),
@@ -658,4 +941,4 @@ fi
 
 for s in "${skipped[@]}"; do echo "SKIP $s"; done
 [ "$fail" = 0 ] || exit 1
-echo "check_mtp_quiet: ui_mtp_probe.c gates its 3 output sites on g_quiet$objok$wfiok$tickok; planted prints, a missing object and a missing llvm-nm rejected"
+echo "check_mtp_quiet: ui_mtp_probe.c gates its 3 output sites on g_quiet$objok$wfiok$tickok$tbpwrok$dcpxok$dcpxel2ok$dcpxcoreok; planted prints, a missing object and a missing llvm-nm rejected"

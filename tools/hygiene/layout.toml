@@ -8,7 +8,7 @@
 entries = ["README.md", "apps", "debug", "gpu", "input", "network", "storage", "usb"]
 
 [openboot_src]
-dirs = ["agxcore", "chickens", "dbg", "dcp", "dlmalloc", "hv", "libfdt", "math", "minilzlib", "soc", "tinf"]
+dirs = ["agxcore", "chickens", "dbg", "dcp", "dcpx", "dlmalloc", "hv", "libfdt", "math", "minilzlib", "soc", "tbcore", "tbsvc", "tinf"]
 
 [ratchet]
 scope = ["openboot/src", "uefi/OpenBootPkg"]

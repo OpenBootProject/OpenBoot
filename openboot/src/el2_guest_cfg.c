@@ -435,6 +435,10 @@ enum el2_hvc_class el2_hvc_classify(u64 x0, u32 guest_cpus)
         return EL2_HVC_OB_WLAN_FW;
     if (x0 == EL2_HVC_FID_GPU_TLBI)
         return EL2_HVC_OB_GPU_TLBI;
+#ifdef OB_DCP_FLIP /* other images classify the FID as unknown, so their code is the same as before the service existed */
+    if (x0 == EL2_HVC_FID_DCP_FLIP)
+        return EL2_HVC_OB_DCP_FLIP;
+#endif
     if ((x0 & ~(PSCI_FID_SMC64 | PSCI_FID_NUMBER)) != PSCI_FID_BASE)
         return EL2_HVC_UNKNOWN;
 

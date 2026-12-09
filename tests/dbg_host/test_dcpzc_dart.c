@@ -292,3 +292,44 @@ TEST(one_table_needed_refuses_a_table_page_at_or_above_1_shl_44)
     CHECK_EQ(dcpzc_map_range(&ops_forced, POOL_PA, FB_IOVA, FB_PA, 1, true, &tabs), -1);
     CHECK_EQ(fk.writes, 0);
 }
+
+TEST(unmap_range_clears_exactly_the_leaves_it_mapped_and_a_remap_reuses_the_tables)
+{
+    u32 tabs = 0;
+    u64 pte;
+
+    reset(NPAGES);
+    CHECK_EQ(dcpzc_map_range(&ops, POOL_PA, FB_IOVA, FB_PA, FB_PAGES, true, &tabs), 0);
+    CHECK_EQ(tabs, 2);
+    fk.writes = 0;
+    CHECK_EQ(dcpzc_unmap_range(&ops, POOL_PA, FB_IOVA, FB_PA, FB_PAGES, true), 0);
+    CHECK_EQ(fk.writes, FB_PAGES);
+    CHECK(dcpzc_range_free(&ops, POOL_PA, FB_IOVA, FB_PAGES));
+    CHECK_EQ(dcpzc_lookup(&ops, POOL_PA, FB_IOVA, &pte), 1);
+    /* the same slot again: no new table */
+    CHECK_EQ(dcpzc_map_range(&ops, POOL_PA, FB_IOVA, FB_PA, FB_PAGES, true, &tabs), 0);
+    CHECK_EQ(tabs, 0);
+}
+
+TEST(unmap_range_refuses_a_leaf_it_did_not_write_and_writes_nothing)
+{
+    reset(NPAGES);
+    CHECK_EQ(dcpzc_map_range(&ops, POOL_PA, FB_IOVA, FB_PA, 4, true, NULL), 0);
+    fk.writes = 0;
+    /* other PA, other cache flag, one page past the range (unmapped), misaligned, zero pages */
+    CHECK_EQ(dcpzc_unmap_range(&ops, POOL_PA, FB_IOVA, FB_PA + PG, 4, true), -1);
+    CHECK_EQ(dcpzc_unmap_range(&ops, POOL_PA, FB_IOVA, FB_PA, 4, false), -1);
+    CHECK_EQ(dcpzc_unmap_range(&ops, POOL_PA, FB_IOVA, FB_PA, 5, true), -1);
+    CHECK_EQ(dcpzc_unmap_range(&ops, POOL_PA, FB_IOVA + 0x1000, FB_PA, 4, true), -1);
+    CHECK_EQ(dcpzc_unmap_range(&ops, POOL_PA, FB_IOVA, FB_PA, 0, true), -1);
+    CHECK_EQ(fk.writes, 0);
+    CHECK(!dcpzc_range_free(&ops, POOL_PA, FB_IOVA, 4));
+}
+
+TEST(unmap_range_refuses_a_range_with_no_tables)
+{
+    reset(NPAGES);
+    fk.writes = 0;
+    CHECK_EQ(dcpzc_unmap_range(&ops, POOL_PA, FB_IOVA, FB_PA, 1, true), -1);
+    CHECK_EQ(fk.writes, 0);
+}

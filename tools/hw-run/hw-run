@@ -635,6 +635,12 @@ FW_MTFW_LINE = re.compile(r"^mtfw: load ok src=slot\b")
 FW_WLAN_LINE = re.compile(r"^wlan: fw ok src=esp pin=slot\b")
 FW_KEYSET_LINE = re.compile(r"^sb: keyset\b\s*(.*)$")
 FW_WLAN_REFUSED = re.compile(r"^wlan: fw refused\b")
+# OB_SIDELOAD_OWN_PIN=1 (owner decision 2026-12-06, obslot_boot.h): a sideloaded release lab image may take the N1 pin (only the pin) from its own slot when the parent's pins nothing.
+# Its lines are evidence, not the installed-object gate: `wlan: fw ok src=esp pin=own-slot` never satisfies --require-fw-gates.
+OWN_PIN_FLAG = "OB_SIDELOAD_OWN_PIN=1"
+OWN_PIN_MARKER = b"ob-sideload-own-pin: 1"
+FW_WLAN_OWN_LINE = re.compile(r"^wlan: fw ok src=esp pin=own-slot\b")
+OWN_PIN_LINE = re.compile(r"^obslot: n1 pin (src=own-slot\b|own-slot not used: )")
 
 
 def fw_gate_problem(lines, expect_keyset=None):
@@ -735,7 +741,9 @@ def write_owner_check(profile, kc_image, reason, flag_list):
 
 def shadow_slot_check(profile, kc_image, write_owner_reason, flag_list, path):
     """--shadow-slot: None when it may be used, else the usage error. A read-only gate: the boot profile's --kc-image run of a NVME_NO_WRITE=1 image (no --write-image-owner-ok, no
-    NVME_NO_WRITE=0 in --flags), and a slot file that parses (an empty or damaged slot proves nothing; the empty-slot run needs no flag)."""
+    NVME_NO_WRITE=0 in --flags), or a release read-only run, and a slot file that parses (an empty or damaged slot proves nothing; the empty-slot run needs no flag).
+    One exception (owner decision 2026-12-06): a release write run (--write-image-owner-ok) takes it only with OB_SIDELOAD_OWN_PIN=1, as the image's own slot whose N1 pin
+    (only the pin) the image uses; own_pin_check holds the rest of that case."""
     if profile != "boot" or not kc_image:
         return "--shadow-slot is for the --kc-image run of the boot profile"
     cls, bad = classify_flags(flag_list)
@@ -743,6 +751,10 @@ def shadow_slot_check(profile, kc_image, write_owner_reason, flag_list, path):
         return "--shadow-slot: " + bad[1]
     if cls == "gate" and write_owner_reason is not None:
         return "--shadow-slot is a read-only gate of a gate-class image: NVME_NO_WRITE=1 and no --write-image-owner-ok (a release image's window run is --write-image-owner-ok with OB_PROFILE=release)"
+    own_pin = OWN_PIN_FLAG in flag_list
+    if cls == "release" and write_owner_reason is not None and not own_pin:
+        return ("--shadow-slot in a release write run is the own N1 pin of OB_SIDELOAD_OWN_PIN=1 only (owner decision 2026-12-06): without the switch a sideloaded image never uses its "
+                "own slot, so the file would prove nothing")
     try:
         with open(path, "rb") as f:
             data = f.read()
@@ -754,6 +766,57 @@ def shadow_slot_check(profile, kc_image, write_owner_reason, flag_list, path):
     if isinstance(r, str):
         return "--shadow-slot: %s is not a valid slot (%s)" % (path, r)
     return None
+
+
+def own_pin_check(write_owner_reason, flag_list, path):
+    """OB_SIDELOAD_OWN_PIN=1 in --flags (owner decision 2026-12-06): None when the run may use it (or the switch is not given), else the usage error. The switch is a lab object's
+    (OB_PROFILE=release OB_LAB_HOLD=1, the Makefile refuses anything else) in a release window run (--write-image-owner-ok), and the own slot comes from --shadow-slot: a file that
+    parses as a version 2 slot with an N1 pin. Only the pin is taken from it on the machine; the window, the slot id and the rest stay the parent's."""
+    if not any(t.split("=", 1)[0] == "OB_SIDELOAD_OWN_PIN" and t != "OB_SIDELOAD_OWN_PIN=0" for t in flag_list):
+        return None
+    if OWN_PIN_FLAG not in flag_list or [t for t in flag_list if t.split("=", 1)[0] == "OB_SIDELOAD_OWN_PIN"] != [OWN_PIN_FLAG]:
+        return "OB_SIDELOAD_OWN_PIN must be given once, as OB_SIDELOAD_OWN_PIN=1"
+    cls, _ = classify_flags(flag_list)
+    if cls != "release" or write_owner_reason is None:
+        return "OB_SIDELOAD_OWN_PIN=1 is a release window run: --flags needs OB_PROFILE=release and the run --write-image-owner-ok \"<reason>\""
+    if "OB_LAB_HOLD=1" not in flag_list:
+        return "OB_SIDELOAD_OWN_PIN=1 is a lab object: --flags needs OB_LAB_HOLD=1 (never sealed or published)"
+    if [t for t in flag_list if t.split("=", 1)[0] == "OB_HOLD" and t != "OB_HOLD=1"]:
+        return "OB_SIDELOAD_OWN_PIN=1 is a lab object: --flags needs the hold (OB_HOLD=1, the default; the OB_HOLD=0 shipping builds cannot carry the switch)"
+    if not path:
+        return "OB_SIDELOAD_OWN_PIN=1 needs --shadow-slot <slot.bin>: the image's own slot carries the N1 pin"
+    try:
+        with open(path, "rb") as f:
+            r = SHADOW.O.parse(f.read())
+    except OSError as e:
+        return "OB_SIDELOAD_OWN_PIN=1: cannot read %s: %s" % (path, e)
+    if isinstance(r, str) or r.get("empty") or r.get("version") != 2 or not r.get("n1_size"):
+        return "OB_SIDELOAD_OWN_PIN=1: the --shadow-slot file pins no N1 file (%s): it must be a version 2 slot with n1_size, n1_sha256 and esp_guid" % (
+            r if isinstance(r, str) else "version %s, n1_size %s" % (r.get("version"), r.get("n1_size")))
+    return None
+
+
+def own_pin_problem(fw_gate):
+    """OB_SIDELOAD_OWN_PIN=1, at the end of a run that is otherwise OK: None when the image took the own pin (`obslot: n1 pin src=own-slot ...`) and EL2 did not refuse
+    the blob, else the reason (the run is then EXPECT, so a missing Wi-Fi under the switch is named, not only an ssh timeout)."""
+    line = fw_gate.get("own_pin")
+    if not line:
+        return "OB_SIDELOAD_OWN_PIN=1: no `obslot: n1 pin ...` line on the console (the image did not report its own-pin decision)"
+    if not line.startswith("obslot: n1 pin src=own-slot"):
+        return "OB_SIDELOAD_OWN_PIN=1: the image did not take its own N1 pin: " + line
+    if fw_gate.get("wlan_refused"):
+        return "OB_SIDELOAD_OWN_PIN=1: EL2 refused the wireless firmware: " + fw_gate["wlan_refused"]
+    return None
+
+
+def own_pin_record(path):
+    """The result.json record of the own pin: what the slot file pins (the machine prints the same in `obslot: n1 pin src=own-slot ...`)."""
+    with open(path, "rb") as f:
+        data = f.read()
+    r = SHADOW.O.parse(data)
+    return {"flag": OWN_PIN_FLAG, "authorisation": "owner decision 2026-12-06 (sideloaded release lab image: the N1 pin from its own slot)", "slot_sha256": hashlib.sha256(data).hexdigest(),
+            "install_id8": bytes(r["install_id"][:4]).hex(), "n1_size": r["n1_size"], "n1_sha256": bytes(r["n1_sha256"]).hex(), "esp_guid": bytes(r["esp_guid"]).hex(),
+            "n1_file": "EFI/OpenBoot/fw/n1-%s.bin" % bytes(r["n1_sha256"][:8]).hex()}
 
 
 def require_shadow_check(profile, kc_image, write_owner_reason, flag_list):
@@ -865,14 +928,16 @@ TARGET_MARKER = b"uefi: boot policy from the monitor: target="
 REMOVABLE_PROFILES = ("boot", "guest-cmd", "bench")   # the runs whose boot medium is the removable stick (the carrier / the install stick); a probe launches nothing
 
 
-def launch_cmds(launch_args, short, profile, proofs, extra="", removable=True):
+def launch_cmds(launch_args, short, profile, proofs, extra="", removable=True, launch_timeout=0):
     """The monitor commands of the launch. A run that boots from the removable stick adds `target=removable` when the image can carry it (proofs["launch_target"],
     from the ELF): the firmware then gets a boot-policy record and offers removable media only, instead of defaulting to the internal ESP. An image that cannot
     carry it gets today's lines. `extra` (--launch-extra, words like `dbgcore=give`) follows the target on the launch line. removable=False (--write-image-owner-ok:
-    the run boots the maintainer's internal Windows) never adds the target."""
+    the run boots the maintainer's internal Windows) never adds the target. launch_timeout (--launch-timeout S, seconds, 0 = the monitor's default 5 s) adds `-t <ms>` to the
+    `uefi launch` line only: a ceiling for the main core's reply, for an image whose launch does work first (OB_DCPX attaches the dcpext sessions before the first guest instruction)."""
     tgt = " target=removable" if removable and profile in REMOVABLE_PROFILES and proofs.get("launch_target") is True else ""
     tgt += (" " + extra) if extra else ""
-    return ["uefi launch" + tgt] if short else ["uefi prepare " + launch_args + tgt, "uefi launch " + launch_args + tgt]
+    tmo = (" -t %d" % (int(launch_timeout) * 1000)) if launch_timeout else ""
+    return ["uefi launch" + tgt + tmo] if short else ["uefi prepare " + launch_args + tgt, "uefi launch " + launch_args + tgt + tmo]
 
 
 def rundir_busy(rundir):
@@ -1144,6 +1209,10 @@ class Events:
             self.fw_gate["wlan"] = True
         elif FW_WLAN_REFUSED.match(text):
             self.fw_gate["wlan_refused"] = text[:120]
+        elif FW_WLAN_OWN_LINE.match(text):
+            self.fw_gate["wlan_own"] = text[:120]
+        elif OWN_PIN_LINE.match(text) and "own_pin" not in self.fw_gate:
+            self.fw_gate["own_pin"] = text[:160]
         else:
             km = FW_KEYSET_LINE.match(text)
             if km and "keyset" not in self.fw_gate:
@@ -1377,7 +1446,7 @@ class Run:
             self.log("--write-pkg-owner-ok (%s): a write driver package is staged to obans-write; reason: %s" % (WRITE_PKG_AUTH, wp.strip()))
         a = self.a
         region = None
-        if getattr(a, "shadow_slot", None):
+        if getattr(a, "shadow_slot", None) and OWN_PIN_FLAG not in caller:      # with OB_SIDELOAD_OWN_PIN=1 the file is the own N1 pin only: the window is the parent's
             with open(a.shadow_slot, "rb") as f:
                 region = f.read()
         info, bad = classify_run(caller, region, getattr(a, "write_image_owner_ok", None), getattr(a, "no_parent_slot", False))
@@ -2327,7 +2396,16 @@ class Run:
                     last = ([l for l in r.stdout.splitlines() if l.startswith("obpack:")] or [""])[-1]
                     if r.returncode or (sub == "verify-kc" and not last.startswith("obpack: PASS kc ")):
                         raise Stop("REFUSED", "obpack %s did not pass: %s" % (sub, (last or (r.stdout + r.stderr).strip()[-200:])))
-            self.res["shadow_slot"] = {"sha256": sha256(self.a.shadow_slot), "object_sha256": sha256(filled), "note": "sideload-shadow: feeds the shadow print only"}
+            own_pin = OWN_PIN_FLAG in self.a.flags.split()
+            if own_pin:
+                with open(self.img, "rb") as f:
+                    if OWN_PIN_MARKER not in f.read():
+                        raise Stop("REFUSED", "--flags carry OB_SIDELOAD_OWN_PIN=1 but the built image has no `ob-sideload-own-pin: 1` marker")
+                self.res["sideload_own_pin"] = own_pin_record(self.a.shadow_slot)
+                self.log("OB_SIDELOAD_OWN_PIN=1: the image's own slot pins N1 %s (%d bytes): only the pin is taken on the machine, the window stays the parent's" % (
+                    self.res["sideload_own_pin"]["n1_file"], self.res["sideload_own_pin"]["n1_size"]))
+            self.res["shadow_slot"] = {"sha256": sha256(self.a.shadow_slot), "object_sha256": sha256(filled),
+                                       "note": "own slot: its N1 pin only (OB_SIDELOAD_OWN_PIN=1)" if own_pin else "sideload-shadow: feeds the shadow print only"}
             obj = filled
         self.obj, self.obj_size, self.obj_full, self.obj_kc = obj, os.path.getsize(obj), False, True
         self.obj_crc, self.fd_crc, self.fd_tag = file_crc32(obj), file_crc32(self.fd), fd_tag
@@ -2562,7 +2640,8 @@ class Run:
                                       "and the internal Windows would not boot; nothing is launched")
             # a guest-cmd write run boots the carrier's WinPE (the repair environment of the maintainer's Windows), not the internal Windows
             extra = (("target=removable " if self.a.profile == "guest-cmd" else "target=auto ") + extra).strip()
-        cmds = launch_cmds(self.launch_args, short, self.a.profile, self.proofs, extra, removable=not self.write_owner)
+        cmds = launch_cmds(self.launch_args, short, self.a.profile, self.proofs, extra, removable=not self.write_owner,
+                           launch_timeout=getattr(self.a, "launch_timeout", 0) or 0)
         self.log("launch commands: %s" % " ; ".join(cmds))
         if self.chain == "tadfu":     # before the launch, so a run that dies with the guest up leaves it on record
             self.record_state("guest-running", "write" if self.write_owner else "nowrite" if self.image_verified else "unknown", "run %s launches its image" % self.a.label)
@@ -3004,6 +3083,8 @@ class Run:
             self.log("run class: %s" % label)
         if getattr(a, "require_fw_gates", False) and kind == "OK":
             problem = problem or fw_gate_problem(self.ev.fw_gate, getattr(a, "expect_keyset", None))
+        if isinstance(self.res.get("sideload_own_pin"), dict) and kind == "OK":
+            problem = problem or own_pin_problem(self.ev.fw_gate)
         if kind == "OK" and problem:
             kind, reason = "EXPECT", problem
         if self.ev.shadow_n and kind == "OK" and "shadow-bad" not in self.ev.seen:
@@ -3216,6 +3297,8 @@ class Run:
         if isinstance(self.res.get("write_image_owner_ok"), dict):      # what the opt-in waived and what it saw: the aborts it recorded instead of raising
             self.res["write_image_owner_ok"].update(recorded_events={n: ev.seen[n][1][:200] for n in WRITE_OWNER_RECORDED_EVENTS if n in ev.seen},
                                                     verified_no_write=self.image_verified)
+        if isinstance(self.res.get("sideload_own_pin"), dict):
+            self.res["sideload_own_pin"].update(console=ev.fw_gate.get("own_pin"), wlan=ev.fw_gate.get("wlan_own") or ev.fw_gate.get("wlan_refused"))
         if ev.shadow_n or getattr(self.a, "shadow_slot", None) or getattr(self.a, "require_shadow", False):
             self.res["shadow"] = {"lines": ev.shadow_n, "verdicts": ev.shadow_verdicts, "bad": ev.seen["shadow-bad"][1] if "shadow-bad" in ev.seen else None,
                                   "slot": self.res.get("shadow_slot")}
@@ -3472,7 +3555,10 @@ def build_parser():
     ap.add_argument("--shadow-slot", metavar="SLOT.bin", default=None,
                     help="--kc-image, boot profile, NVME_NO_WRITE=1 only (read-only hardware gate H1): the packed KC object gets this install slot (the ref's obpack.py fill-slot) and the run judges the "
                          "firmware's `slot: window=.. verdict=..` line against the host model (tools/slot/expect.py, the console's own GPT lines): window= must equal the model's, the "
-                         "verdict must not be refused; no slot window line at all fails the run. The slot feeds the shadow print only: a sideloaded image never uses its own slot")
+                         "verdict must not be refused; no slot window line at all fails the run. The slot feeds the shadow print only: a sideloaded image never uses its own slot. "
+                         "Exception (owner decision 2026-12-06): a release window run (--write-image-owner-ok) whose --flags carry OB_SIDELOAD_OWN_PIN=1 OB_LAB_HOLD=1 takes a version 2 slot "
+                         "with an N1 pin here; the image then takes only that pin from it (window and slot id stay the parent's), recorded in result.json sideload_own_pin. A release "
+                         "write run without the switch refuses --shadow-slot")
     ap.add_argument("--require-shadow", action="store_true",
                     help="--kc-image, boot profile, NVME_NO_WRITE=1 only (H1, H2): the run fails unless the console shows an `obslot:` line and a well-formed, non-failing `slot: window=` line; "
                          "independent of --shadow-slot (an empty-slot run has no slot file). A firmware without the slot boot path therefore cannot pass")
@@ -3507,6 +3593,9 @@ def build_parser():
     ap.add_argument("--plain-image", action="store_true", help="probe only: push the plain openboot.bin (no FD) instead of the full object, for a smaller installed object such as a KC install")
     ap.add_argument("--launch-extra", default="", metavar="WORDS",
                     help="words added to the `uefi launch` line after the target, e.g. `dbgcore=give` (test images: park the debug core and give cpu17 to the guest); lowercase key=value words only")
+    ap.add_argument("--launch-timeout", type=int, default=0, metavar="S",
+                    help="seconds the monitor may take to answer `uefi launch` (passed as `-t S*1000` on the launch line only; default 0 = the monitor's own 5 s). A ceiling, not a check: for images "
+                         "whose launch works first, e.g. OB_DCPX=1 attaches the dcpext sessions (about 4 s) before the reply; 6..120")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--carrier", choices=["pixel", "rpi"], help="the removable file carrier, a binding with no fallback (default: $OB_CARRIER, else rpi; the carrier only when asked for explicitly)")
     ap.add_argument("--detach", action="store_true")
@@ -3554,6 +3643,9 @@ def main(argv):
         bad = shadow_slot_check(a.profile, getattr(a, "kc_image", False), a.write_image_owner_ok, a.flags.split(), a.shadow_slot)
         if bad:
             ap.error(bad)
+    bad = own_pin_check(a.write_image_owner_ok, a.flags.split(), getattr(a, "shadow_slot", None))
+    if bad:
+        ap.error(bad)
     if getattr(a, "require_shadow", False):
         bad = require_shadow_check(a.profile, getattr(a, "kc_image", False), a.write_image_owner_ok, a.flags.split())
         if bad:
@@ -3577,6 +3669,10 @@ def main(argv):
             ap.error("--launch-via-menu starts the guest by the image's own autoboot: --launch-extra (words of hw-run's `uefi launch`) does not apply")
     if getattr(a, "plain_image", False) and a.profile != "probe":
         ap.error("--plain-image is for the probe profile (no FD: nothing can be launched)")
+    if a.launch_timeout and not 6 <= a.launch_timeout <= 120:
+        ap.error("--launch-timeout takes whole seconds from 6 to 120 (0 or absent = the monitor's default)")
+    if a.launch_timeout and getattr(a, "launch_via_menu", False):
+        ap.error("--launch-via-menu does not send `uefi launch`: --launch-timeout does not apply")
     if a.launch_extra and not re.match(r"^[a-z0-9_][a-z0-9_.]*=[a-z0-9_]+( [a-z0-9_][a-z0-9_.]*=[a-z0-9_]+)*$", a.launch_extra):
         ap.error("--launch-extra takes lowercase key=value words (dotted keys allowed), e.g. dbgcore=give ob.secureboot=on")
     if not re.match(r"^[A-Za-z0-9._-]{1,40}$", a.label):

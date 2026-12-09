@@ -27,6 +27,16 @@ u32 wlan_msi_route(const struct wlan_msi_frame *fr, bool enable, u64 addr, u32 d
     return enable && addr == fr->base + WLAN_MSI_SETSPI && spi_in(fr, data) ? data : 0;
 }
 
+int wlan_msi_frame_report(const struct wlan_msi_frame *fr, u64 rep, u32 *fw_base, u32 *fw_count)
+{
+    *fw_base = *fw_count = 0;
+    if ((rep & 0xffffffff00000000ull) != WLAN_MSI_FRAME_TAG)
+        return WLAN_MSI_REP_UNTAGGED;
+    *fw_base = (u32)(rep >> 16) & 0xffffu;
+    *fw_count = (u32)rep & 0xffffu;
+    return *fw_base == fr->spi_base && *fw_count == fr->spi_count ? WLAN_MSI_REP_OK : WLAN_MSI_REP_MISMATCH;
+}
+
 bool wlan_msi_event_is(u32 event, u32 vector, u32 irqs_per_die)
 {
     u32 die = event >> 24, type = (event >> 16) & 0xffu, num = event & 0xffffu;

@@ -32,6 +32,7 @@ static void copy_name(char *dst, const char *src)
 {
     unsigned i = 0;
 
+    memset(dst, 0, AGX_PL_NAME);   /* the whole buffer is copied into a ledger slot: nothing behind the NUL may be stack garbage */
     if (src != NULL)
         for (; i + 1u < AGX_PL_NAME && src[i] != 0; i++)
             dst[i] = (src[i] > 32 && src[i] < 127 && src[i] != '=') ? src[i] : '_'; /* keeps the key=value line one token per field */

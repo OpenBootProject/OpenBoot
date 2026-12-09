@@ -331,6 +331,13 @@ static int mcc_unmap_carveouts_adt(bool deny, bool bands)
                     gpu_kept++;
                 continue;
             }
+#ifdef OB_DCPX_LAB_KEEP_PA /* LAB ONLY: the carve-out entry that holds this PA stays in EL2's map (read the DCP crashlog); every other entry leaves as before */
+            if ((u64)(OB_DCPX_LAB_KEEP_PA) >= d[i].base && (u64)(OB_DCPX_LAB_KEEP_PA) < d[i].base + d[i].size) {
+                printf("MMU: EL2 deny: LAB keeps region-id-%u 0x%lx+0x%lx (holds 0x%lx)\n", d[i].id, d[i].base, d[i].size, (u64)(OB_DCPX_LAB_KEEP_PA));
+                kept++;
+                continue;
+            }
+#endif
             if (idx < EL2_DENY_LO || idx >= EL2_DENY_HI) {
                 idx++;
                 continue;

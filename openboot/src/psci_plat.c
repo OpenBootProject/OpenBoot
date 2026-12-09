@@ -2,6 +2,9 @@
 /* SPDX-FileCopyrightText: 2026 Sasha Kot */
 
 #include "dbg/dbg_config.h" /* AGX_GUEST: defined only via build/dbg_cfg.h */
+#ifdef TB_SVC_PWR
+#include "tbsvc/tbsvc_pwr_el2.h"
+#endif
 #include "psci_plat.h"
 #include "boot_fail.h"
 #include "el2_guest.h"
@@ -97,6 +100,10 @@ static int psci_plat_system_off(void)
      * as SYSTEM_RESET, via the watchdog (flush_and_reboot), not platform_restart(): the WDT path is proven to return to the OpenBoot hold with the GPU firmware live or quiesced (hardware runs gr-1..gr-4). */
     if (g_el2_guest && el2_agx_guest_owns_gpu())
         flush_and_reboot();
+#endif
+#ifdef TB_SVC_PWR
+    if (g_el2_guest)
+        tbsvc_pwr_el2_park("system-off"); /* the guest is gone: no ACIO M3 left DMAing into its RAM behind the parked panel */
 #endif
     el2_shutdown_panel_park();
 }

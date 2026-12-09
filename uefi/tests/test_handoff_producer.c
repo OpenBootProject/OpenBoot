@@ -1548,6 +1548,21 @@ int main(void)
         assert(OpenBootHandoffValidate(handoff) == EFI_SUCCESS);
         wlan = (VOID *)OpenBootHandoffFindExtension(handoff, OPENBOOT_EXT_WLAN);
         assert(wlan != NULL && wlan->Header.Size == 104 && wlan->Version == 2 && wlan->N1Size == 0);
+        /* MsiSpiCount (was Reserved2): the frame EL2 serves; the 32-SPI frame is written as 0 (the record an FD before the field takes), the TB frame as its
+         * count, and a frame that would end above SPI 255 (OPENBOOT_WLAN_MSI_SPI_END) is a build failure */
+        assert(wlan->MsiSpiCount == 0);
+        layout.WlanMsiSpiCount = OPENBOOT_WLAN_MSI_SPI_COUNT;
+        assert(edk2_handoff_build(adt, adt_size, &layout, handoff, 0x10000) == 0);
+        wlan = (VOID *)OpenBootHandoffFindExtension(handoff, OPENBOOT_EXT_WLAN);
+        assert(wlan != NULL && wlan->MsiSpiCount == 0);
+        layout.WlanMsiSpiCount = OPENBOOT_TB_MSI_SPI_COUNT;
+        assert(edk2_handoff_build(adt, adt_size, &layout, handoff, 0x10000) == 0);
+        assert(OpenBootHandoffValidate(handoff) == EFI_SUCCESS);
+        wlan = (VOID *)OpenBootHandoffFindExtension(handoff, OPENBOOT_EXT_WLAN);
+        assert(wlan != NULL && wlan->MsiSpiCount == 96U && OPENBOOT_WLAN_MSI_SPI_BASE + wlan->MsiSpiCount == OPENBOOT_WLAN_MSI_SPI_END);
+        layout.WlanMsiSpiCount = OPENBOOT_TB_MSI_SPI_COUNT + 1;
+        assert(edk2_handoff_build(adt, adt_size, &layout, handoff, 0x10000) != 0);
+        layout.WlanMsiSpiCount = 0;
         layout.WlanN1Size = 31139056U; /* a pin without its ESP is refused by the sender */
         memset(layout.WlanEspGuid, 0, sizeof(layout.WlanEspGuid));
         assert(edk2_handoff_build(adt, adt_size, &layout, handoff, 0x10000) != 0);

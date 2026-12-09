@@ -24,6 +24,11 @@ static struct {
     bool vgid_known;
     enum obslot_rc rc;        /* the verdict on the authoritative candidate: OBSLOT_EMPTY, OK or the refusal */
     bool sideloaded;
+#if OB_SIDELOAD_OWN_PIN
+    enum obslot_rc shadow_rc; /* the parse verdict of the image's own slot (sideloaded boots) */
+    enum obslot_ownpin ownpin;
+    struct obslot_view n1view; /* the parent's view with the own slot's pin fields, valid when ownpin is used */
+#endif
 } g;
 
 const char *obslot_src_name(enum obslot_src s)
@@ -91,6 +96,9 @@ void obslot_boot_init(const struct obslot_boot_in *in)
     g.src = OBSLOT_SRC_NONE;
     g.rc = OBSLOT_EMPTY;
     g.sideloaded = in->sideloaded;
+#if OB_SIDELOAD_OWN_PIN
+    g.ownpin = OBSLOT_OWNPIN_NOT_SIDELOADED;
+#endif
     if (in->chosen_vgid) {
         memcpy(g.vgid, in->chosen_vgid, 16);
         g.vgid_known = true;
@@ -129,8 +137,91 @@ void obslot_boot_init(const struct obslot_boot_in *in)
     if (in->own) {
         rc = obslot_parse(in->own, in->own_avail, &g.shadow);
         g.have_shadow = rc == OBSLOT_OK;
+#if OB_SIDELOAD_OWN_PIN
+        g.shadow_rc = rc;
+#endif
     }
+#if OB_SIDELOAD_OWN_PIN
+    g.ownpin = obslot_ownpin_select(obslot_boot_get(), g.src, in->own ? g.shadow_rc : OBSLOT_EMPTY, &g.shadow, &g.n1view);
+#endif
 }
+
+#if OB_SIDELOAD_OWN_PIN || defined(DBG_HOST)
+static bool zero16(const u8 *p)
+{
+    for (int i = 0; i < 16; i++)
+        if (p[i])
+            return false;
+    return true;
+}
+
+enum obslot_ownpin obslot_ownpin_select(const struct obslot_view *auth, enum obslot_src src, enum obslot_rc own_rc, const struct obslot_view *own, struct obslot_view *out)
+{
+    if (src == OBSLOT_SRC_MEASURED)
+        return OBSLOT_OWNPIN_NOT_SIDELOADED;
+    if (src != OBSLOT_SRC_PARENT || !auth)
+        return OBSLOT_OWNPIN_NO_PARENT;
+    if (auth->version >= 2 && auth->n1_size)
+        return OBSLOT_OWNPIN_PARENT_PINNED;
+    if (own_rc == OBSLOT_EMPTY || !own)
+        return OBSLOT_OWNPIN_OWN_EMPTY;
+    if (own_rc != OBSLOT_OK)
+        return OBSLOT_OWNPIN_OWN_BAD;
+    /* obslot_parse already holds a v2 pin to n1_sha256 and esp_guid nonzero; checked again here so this function stands on its own */
+    if (own->version < 2 || !own->n1_size || zero16(own->esp_guid) || (zero16(own->n1_sha256) && zero16(own->n1_sha256 + 16)))
+        return OBSLOT_OWNPIN_OWN_NO_PIN;
+    if (memcmp(own->install_id, auth->install_id, 16))
+        return OBSLOT_OWNPIN_OTHER_INSTALL;
+    if (memcmp(own->vgid, auth->vgid, 16))
+        return OBSLOT_OWNPIN_OTHER_VGID;
+    *out = *auth; /* the result is valid for the N1 pin fields only: its sha256/sealed_by trailer stays the parent's and no reader may use it */
+    out->version = 2;
+    out->n1_size = own->n1_size;
+    memcpy(out->n1_sha256, own->n1_sha256, 32);
+    memcpy(out->esp_guid, own->esp_guid, 16);
+    return OBSLOT_OWNPIN_USED;
+}
+
+const char *obslot_ownpin_name(enum obslot_ownpin r)
+{
+    static const char *const n[] = {"not-sideloaded", "no-parent", "parent-pinned", "own-empty", "own-bad", "own-no-pin", "own-other-install", "own-other-vgid", "used"};
+
+    return (unsigned)r < sizeof n / sizeof n[0] ? n[r] : "?";
+}
+#endif
+
+#if OB_SIDELOAD_OWN_PIN
+/* The own-pin marker: only in an image built with the switch. Never sealed or published: tools/release/mkmanifest.py, tools/obinstall/src/seal.py, check_release_marker.sh
+ * and the build scripts refuse it (an installed object is not sideloaded, so the switch does nothing there). Kept through --gc-sections by obslot_boot_ownpin_describe. */
+const char ob_sideload_own_pin_marker[] __attribute__((used)) = "ob-sideload-own-pin: 1";
+
+const struct obslot_view *obslot_boot_n1_view(void)
+{
+    return g.done && g.ownpin == OBSLOT_OWNPIN_USED ? &g.n1view : obslot_boot_get();
+}
+
+bool obslot_boot_n1_own(void)
+{
+    return g.done && g.ownpin == OBSLOT_OWNPIN_USED;
+}
+
+u32 obslot_boot_ownpin_describe(char *buf, u32 max)
+{
+    u32 n;
+
+    __asm__ volatile("" ::"r"(ob_sideload_own_pin_marker));
+    if (!max)
+        return 0;
+    if (obslot_boot_n1_own())
+        n = (u32)snprintf(buf, max, "obslot: n1 pin src=own-slot size=%u sha=%02x%02x%02x%02x esp=%02x%02x%02x%02x (OB_SIDELOAD_OWN_PIN)\n", g.n1view.n1_size, g.n1view.n1_sha256[0],
+                          g.n1view.n1_sha256[1], g.n1view.n1_sha256[2], g.n1view.n1_sha256[3], g.n1view.esp_guid[0], g.n1view.esp_guid[1], g.n1view.esp_guid[2], g.n1view.esp_guid[3]);
+    else if (g.ownpin == OBSLOT_OWNPIN_OWN_BAD)
+        n = (u32)snprintf(buf, max, "obslot: n1 pin own-slot not used: %s %s\n", obslot_ownpin_name(g.ownpin), obslot_rc_name(g.shadow_rc));
+    else
+        n = (u32)snprintf(buf, max, "obslot: n1 pin own-slot not used: %s\n", obslot_ownpin_name(g.ownpin));
+    return n < max ? n : max - 1;
+}
+#endif
 
 bool obslot_boot_done(void)
 {

@@ -12,6 +12,9 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 [ $# -ge 2 ] || { echo "usage: build-install-object.sh <release|nowrite> <out dir> [make vars...]" >&2; exit 64; }
 mode=$1; out=$2; shift 2
+for v in "${OB_SIDELOAD_OWN_PIN:+OB_SIDELOAD_OWN_PIN=$OB_SIDELOAD_OWN_PIN}" "$@"; do  # a development switch (the N1 pin from a sideloaded image's own slot, owner decision 2026-12-06)
+    case $v in OB_SIDELOAD_OWN_PIN=0 | "") ;; OB_SIDELOAD_OWN_PIN=*) echo "build-install-object: OB_SIDELOAD_OWN_PIN is a development switch: an installable object never carries it" >&2; exit 64 ;; esac
+done
 [ -z "${WRITE_GATE:-}" ] || { echo "build-install-object: WRITE_GATE is retired (M2): a write-capable object is the release profile; see docs-src/developers/nvme-write-gate-migration.md" >&2; exit 64; }
 export OB_FD=${OB_FD:-./scratch/obans/hv-TWIN-NOWRITE-standalone-fd4ad9e-20261112/OPENBOOT.fd}
 case $mode in
@@ -54,6 +57,7 @@ python3 -I "$root/tools/obpack.py" verify --bin "$out/openboot.bin" --fd "$OB_FD
 # the slot is the only authority over the window: no disk GUID or window symbol in the ELF, the published object's slot region is zero (installer plan 2.5)
 bash "$root/tests/dbg_host/check_nvme_slotgate.sh" --elf "$out/openboot-raw.elf" --object "$out/openboot-full.bin" > "$out/check_nvme_slotgate.txt" 2>&1 || { tail -20 "$out/check_nvme_slotgate.txt" >&2; echo "build-install-object: check_nvme_slotgate failed" >&2; exit 1; }
 bash "$root/tests/dbg_host/check_fail_test_token.sh" "$out/openboot.bin" > /dev/null
+! grep -aqF "ob-sideload-own-pin: 1" "$out/openboot.bin" || { echo "build-install-object: the object carries the own-pin marker (OB_SIDELOAD_OWN_PIN=1)" >&2; exit 1; }
 echo "token count $(grep -ac 'OBFAILTEST:' "$out/openboot.bin" || true)" > "$out/check_fail_test_token.txt"
 {
     for s in 'dbg: kis' 'frozen both ways' 'endpoint stall' 'reconnect requested: Type-C re-attach' 'native:' 'OBFAILTEST:' 'nvme: build NO_WRITE=' 'nvme: build WRITE-CAPABLE profile=release' 'ob-release-marker: profile=release v1' 'nvme: write path compiled out' "$tag" 'gts:' 'mtfw'; do

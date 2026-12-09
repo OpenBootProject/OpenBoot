@@ -46,6 +46,9 @@ python3 -I "$R/check_manifest_files.py" evil.json ci >/dev/null 2>&1; expect che
 # a lab-hold object is not manifest material
 mkdir lab; cp ci/* lab/; printf 'ob-lab-hold: 1\0' >> lab/openboot.bin
 mkm lab lab.json >/dev/null 2>&1; expect lab_hold_object_refused nz $?
+# nor an object of the own-pin development switch (OB_SIDELOAD_OWN_PIN=1, owner decision 2026-12-06)
+mkdir ownpin; cp ci/* ownpin/; printf 'ob-sideload-own-pin: 1\0' >> ownpin/openboot.bin
+mkm ownpin ownpin.json >/dev/null 2>&1; expect own_pin_object_refused nz $?
 sh "$R/sign-release.sh" rel m.json ci.sums same.sums loc >/dev/null 2>&1; expect equal_rebuild_signs 0 $?
 [ -s m.json.sig ] && ok sig_written || bad sig_written
 

@@ -14,6 +14,8 @@
  *     --buffers N          2 or 3 primaries (default 3)
  *     --size WxH           primary size (default 3456x2234, the panel mode)
  *     --stop               stop at the first failing step or present (default: count failures and go on presenting)
+ *     --source N           VidPnSourceId of the primary / owner / flips (default 0; W3: 1 = the external)
+ *     --no-preserve        D3DKMTSetDisplayMode without PreserveVidPn (what DXGI does; the VidPn is committed again)
  *     --no-counter         do not draw the frame number into the back buffer before each flip (Lock2 / Unlock2 of a small block per flip)
  *     --no-setmode         skip D3DKMTSetDisplayMode (expect 0xC01E0005 / 0xC01E0019 on the presents: the A/B for the pin)
  *     --no-owner           skip D3DKMTSetVidPnSourceOwner (expect 0xC01E0000 on the presents: the A/B for ownership)
@@ -166,6 +168,8 @@ static void draw_buffer(uint8_t *base, uint32_t pitch, uint32_t w, uint32_t h, u
         draw_counter(base, pitch, 0);
 }
 
+static unsigned g_src, g_nopreserve;
+
 int main(int argc, char **argv)
 {
     const char *text = "AGX";
@@ -194,6 +198,8 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--size") && i + 1 < argc) {
             if (sscanf_s(argv[++i], "%ux%u", &w, &h) != 2) { printf("kmtflip: bad --size (WxH)\n"); return 1; }
         } else if (!strcmp(argv[i], "--stop")) g_stop_on_fail = 1;
+        else if (!strcmp(argv[i], "--source") && i + 1 < argc) g_src = (unsigned)strtoul(argv[++i], NULL, 0);
+        else if (!strcmp(argv[i], "--no-preserve")) g_nopreserve = 1;
         else if (!strcmp(argv[i], "--no-counter")) counter = 0;
         else if (!strcmp(argv[i], "--no-setmode")) setmode = 0;
         else if (!strcmp(argv[i], "--no-owner")) owner = 0;
@@ -263,7 +269,7 @@ int main(int argc, char **argv)
         memset(&ai, 0, sizeof ai);
         ai.pPrivateDriverData = &p;
         ai.PrivateDriverDataSize = sizeof p;
-        ai.VidPnSourceId = 0;
+        ai.VidPnSourceId = g_src;
         ai.Flags.Primary = 1;
         memset(&ca, 0, sizeof ca);
         ca.hDevice = cd.hDevice;
@@ -327,7 +333,7 @@ int main(int argc, char **argv)
     if (owner) {
         D3DKMT_SETVIDPNSOURCEOWNER so;
         D3DKMT_VIDPNSOURCEOWNER_TYPE t = shared ? D3DKMT_VIDPNSOURCEOWNER_SHARED : D3DKMT_VIDPNSOURCEOWNER_EXCLUSIVE;
-        D3DDDI_VIDEO_PRESENT_SOURCE_ID src = 0;
+        D3DDDI_VIDEO_PRESENT_SOURCE_ID src = g_src;
 
         memset(&so, 0, sizeof so);
         so.hDevice = cd.hDevice;
@@ -348,7 +354,7 @@ int main(int argc, char **argv)
         sm.hPrimaryAllocation = halloc[0];
         sm.ScanLineOrdering = D3DDDI_VSSLO_PROGRESSIVE;
         sm.DisplayOrientation = D3DDDI_ROTATION_IDENTITY;
-        sm.Flags.PreserveVidPn = 1; /* the mode stays the committed one: only the primary changes */
+        sm.Flags.PreserveVidPn = g_nopreserve ? 0 : 1; /* the mode stays the committed one: only the primary changes */
         st = report("D3DKMTSetDisplayMode primary 0 (progressive, identity, PreserveVidPn)", D3DKMTSetDisplayMode(&sm));
         if (st != STATUS_SUCCESS) {
             printf("kmtflip:   PrivateDriverFormatAttribute out %u\n", sm.PrivateDriverFormatAttribute);
@@ -392,7 +398,7 @@ int main(int argc, char **argv)
             }
             memset(&pr, 0, sizeof pr);
             pr.hContext = cc.hContext;
-            pr.VidPnSourceId = 0;
+            pr.VidPnSourceId = g_src;
             pr.hSource = halloc[next];
             pr.FlipInterval = interval == 0 ? D3DDDI_FLIPINTERVAL_IMMEDIATE : (D3DDDI_FLIPINTERVAL_TYPE)interval;
             pr.Flags.Flip = 1;
@@ -413,7 +419,7 @@ int main(int argc, char **argv)
             memset(&vb, 0, sizeof vb);
             vb.hAdapter = oa.hAdapter;
             vb.hDevice = cd.hDevice;
-            vb.VidPnSourceId = 0;
+            vb.VidPnSourceId = g_src;
             st = D3DKMTWaitForVerticalBlankEvent(&vb);
             if (st == STATUS_SUCCESS)
                 vbl_ok++;

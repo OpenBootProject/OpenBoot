@@ -13,11 +13,14 @@ CFLAGS=(-std=c11 -fshort-wchar -DMDEPKG_NDEBUG -Wall -Wextra -Werror -Wno-macro-
   -I"$EDK2/MdePkg/Include"
   -I"$EDK2/MdePkg/Include/X64")
 
-clang "${CFLAGS[@]}" -I"$ROOT/openboot/src" \
-  "$ROOT/uefi/OpenBootPkg/Library/OpenBootHandoffLib/HandoffValidate.c" \
-  "$ROOT/openboot/src/agx_ext.c" \
-  "$ROOT/uefi/tests/test_agx_ext.c" -o "$OUT/test_agx_ext"
-"$OUT/test_agx_ext"
+# twice: the default form of agx_guest_ext_fill and the OB_DCP_FLIP form (EDK2_HANDOFF_DCP_FLIP, the flip SPI argument)
+for variant in "" "-DEDK2_HANDOFF_DCP_FLIP"; do
+  clang "${CFLAGS[@]}" ${variant:+"$variant"} -I"$ROOT/openboot/src" \
+    "$ROOT/uefi/OpenBootPkg/Library/OpenBootHandoffLib/HandoffValidate.c" \
+    "$ROOT/openboot/src/agx_ext.c" \
+    "$ROOT/uefi/tests/test_agx_ext.c" -o "$OUT/test_agx_ext"
+  "$OUT/test_agx_ext"
+done
 # E1: SsdtAgx.c over the real AmlLib and AcpiHelperLib (DynamicTablesPkg) compiled for the host, exactly as uefi/test.sh builds
 # test_ssdt: amllib_host_shim.c supplies the BaseLib/BaseMemoryLib/MemoryAllocationLib symbols on libc, and the one fixed PCD AmlLib
 # reads (PcdDevelopmentPlatformRelaxations, default 0) is an -include'd macro.

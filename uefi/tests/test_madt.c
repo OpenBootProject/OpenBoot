@@ -564,6 +564,61 @@ int main(void)
     assert(agx_seen.Region[0][0] == 0x10bfff20000ULL && agx_seen.Region[0][1] == 0x4000);
     for (index = 0; index < table_count; index++)
         free(tables[index]);
+    // The WLAN record's MSI frame (D6): the MADT's GIC MSI frame is the record's count (0 = 32), from SPI 160, at EcamBase + 1 MiB; a count that would end
+    // above SPI 255 or a record without OPENBOOT_WLAN_HAS_MSI_FRAME publishes no frame. The record sits in the Vx slot (framing by TotalSize).
+    {
+        static const struct { UINT32 Flags, Count, Expect; } cases[] = {
+            {OPENBOOT_WLAN_HAS_MSI_FRAME, 0, 32}, {OPENBOOT_WLAN_HAS_MSI_FRAME, 32, 32}, {OPENBOOT_WLAN_HAS_MSI_FRAME, 96, 96},
+            {OPENBOOT_WLAN_HAS_MSI_FRAME, 97, 0}, {0, 96, 0},
+        };
+        UINTN c;
+
+        _Static_assert(sizeof(handoff.Vx) + sizeof(handoff.Vans) + sizeof(handoff.Pt) >= sizeof(OPENBOOT_WLAN_EXTENSION), "slots too small for the WLAN record");
+        for (c = 0; c < sizeof(cases) / sizeof(cases[0]); c++) {
+            OPENBOOT_WLAN_EXTENSION wlan;
+            UINT8 *slot = (UINT8 *)&handoff.Vx;
+            EFI_ACPI_6_5_GIC_MSI_FRAME_STRUCTURE *frame = NULL;
+
+            initialize();
+            memset(&wlan, 0, sizeof(wlan));
+            wlan.Header.Type = OPENBOOT_EXT_WLAN;
+            wlan.Header.Size = sizeof(wlan);
+            wlan.Version = OPENBOOT_WLAN_VERSION;
+            wlan.Flags = cases[c].Flags;
+            wlan.EcamBase = 0x1F001400000ULL;
+            wlan.EcamSize = OPENBOOT_WLAN_ECAM_SIZE;
+            wlan.HvcFid = 0xC6000005U;
+            wlan.BarBase = 0x1F001600000ULL;
+            wlan.BarSize = 0x100000ULL;
+            wlan.MsiSpiCount = cases[c].Count;
+            memset(slot, 0, sizeof(handoff.Vx) + sizeof(handoff.Vans) + sizeof(handoff.Pt));
+            memcpy(slot, &wlan, sizeof(wlan));
+            handoff.Core.TotalSize = (UINT32)(slot - (UINT8 *)&handoff + sizeof(wlan));
+            seal();
+            assert(OpenBootHandoffValidate(&handoff.Core) == EFI_SUCCESS);
+            table_count = 0;
+            assert(OpenBootAcpiInitialize(NULL, NULL) == EFI_SUCCESS);
+            madt = NULL;
+            for (index = 0; index < table_count; index++) {
+                if (*(UINT32 *)tables[index] == EFI_ACPI_6_5_MULTIPLE_APIC_DESCRIPTION_TABLE_SIGNATURE)
+                    madt = tables[index];
+            }
+            assert(madt != NULL);
+            for (cursor = (UINT8 *)(madt + 1), end = (UINT8 *)madt + madt->Header.Length; cursor < end; cursor += cursor[1]) {
+                assert(cursor[1] >= 8);
+                if (cursor[0] == EFI_ACPI_6_5_GIC_MSI_FRAME)
+                    frame = (VOID *)cursor;
+            }
+            if (cases[c].Expect == 0) {
+                assert(frame == NULL);
+            } else {
+                assert(frame != NULL && frame->Flags == BIT0 && frame->SPIBase == OPENBOOT_WLAN_MSI_SPI_BASE && frame->SPICount == cases[c].Expect);
+                assert(frame->PhysicalBaseAddress == wlan.EcamBase + OPENBOOT_WLAN_ECAM_SIZE);
+            }
+            for (index = 0; index < table_count; index++)
+                free(tables[index]);
+        }
+    }
 #if defined(OPENBOOT_VGIC_SINGLE_CPU)
     puts("OpenBoot MADT (virtual GIC, single vCPU) tests OK");
 #else

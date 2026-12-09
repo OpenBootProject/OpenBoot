@@ -93,6 +93,10 @@ void obslot_boot_hw_init(void)
     }
     obslot_boot_describe(text, sizeof text);
     printf("%s", text);
+#if OB_SIDELOAD_OWN_PIN
+    obslot_boot_ownpin_describe(text, sizeof text);
+    printf("%s", text);
+#endif
 #if OB_GATE_IGNORE_PARENT_SLOT
     if (sideloaded)
         printf("obslot: parent slot IGNORED (gate build)\n");

@@ -28,6 +28,14 @@ static int32_t passthrough_hr(int32_t hr)
 
 /* ---------------- N1.8: the primary path ---------------- */
 
+/* W3 DisplayExt: an external source (VidPnSourceId 1..4) offers the mode of its monitor (the KMD's child mode: the monitor's native one, core/agx_xdisp.h); the KMD only offers modes it can scan out, so
+ * every size dxgkrnl lets DXGI ask for on that source is the source's mode. Its primary is a scan-out primary like the internal one,
+ * otherwise DXGI presents by Blt and dxgkrnl refuses it ("destination must be primary", 0xC000000D, DWM marks the device in error). */
+static int agx_d11_primary_ext_mode(const agx_d11_primary_in *p)
+{
+    return p->vidpn_source >= 1u && p->vidpn_source <= 4u && p->width >= 64u && p->height >= 64u;
+}
+
 int agx_d11_primary_eligible(const agx_d11_res *r, const agx_d11_primary_in *p, const char **why)
 {
     const char *w = "scan-out";
@@ -41,12 +49,12 @@ int agx_d11_primary_eligible(const agx_d11_res *r, const agx_d11_primary_in *p, 
         w = "format is not B8G8R8A8 / B8G8R8X8 / B8G8R8A8_SRGB (SHOW format 2)";
     else if (r->width != p->width || r->height != p->height)
         w = "resource size differs from the mode (a scaled mode: DXGI blits)";
-    else if (p->panel_w && (p->width != p->panel_w || p->height != p->panel_h))
+    else if (p->panel_w && !agx_d11_primary_ext_mode(p) && (p->width != p->panel_w || p->height != p->panel_h))
         w = "mode is not the whole panel (a slot flip needs the whole panel)";
     else if (p->rotation > AGX_D11_ROTATION_IDENTITY)
         w = "rotated mode (the DCP path has no rotation)";
-    else if (p->vidpn_source != 0)
-        w = "VidPnSourceId != 0 (agxkmd has one source)";
+    else if (p->vidpn_source != 0 && !agx_d11_primary_ext_mode(p))
+        w = "VidPnSourceId != 0 and not an external source (1..4)";
     else
         ok = 1;
     if (why)
@@ -74,6 +82,7 @@ int agx_d11_primary_alloc_req(const agx_d11_res *r, agx_heap_alloc_in *in, uint3
     in->first.pitch_bytes = pt;
     in->first.format = agx_gen1_rt_abi(rf);
     in->first.rt_resource = r->rt_resource;
+    in->first.vidpn_source = r->vidpn_source;
     in->target = 1;
     in->width = r->width;
     in->height = r->height;

@@ -3,7 +3,8 @@
 
   1. The firmware blob. EL2 has powered the module and trained its link at the launch; the module waits in its boot ROM for its firmware.
      At ReadyToBoot (the boot volume is connected by then) this file reads the ftab with its manifest (about 31 MiB) into 16 KiB-aligned
-     pages, zero-padded to 16 KiB, and hands it to EL2 with `hvc #0` (x0 = the record's HvcFid, x1 = address, x2 = length).
+     pages, zero-padded to 16 KiB, and hands it to EL2 with `hvc #0` (x0 = the record's HvcFid, x1 = address, x2 = length, x3 = the MSI frame the MADT
+     published: OPENBOOT_WLAN_FW_FRAME_TAG | SPI base << 16 | SPI count; EL2 refuses the hand-over when that is not the frame it serves).
      Which file: a record that carries the measured slot's pin (N1Size != 0, record version 2) names it: \EFI\OpenBoot\fw\n1-<16 hex digits of N1Pin>.bin
      on the file system of the partition whose unique GUID is EspGuid, of exactly N1Size bytes; no other file system is looked at. Without a pin a release
      image (OPENBOOT_WLAN_PIN_REQUIRED) loads nothing; a gate image keeps the old search for \EFI\OpenBoot\n1-firmware.bin on the first file system that has it.
@@ -80,6 +81,7 @@ WlanGuidIsZero (
 }
 STATIC EFI_EVENT                mReadyToBoot;
 
+#if !defined(OPENBOOT_ACPI_TB)
 STATIC
 EFI_STATUS
 InstallWlanMcfg (
@@ -98,6 +100,62 @@ InstallWlanMcfg (
   Mcfg->Segment.EndBusNumber          = 0;
   return AcpiInstall (Acpi, Mcfg);   // frees the pool buffer
 }
+#endif
+#if defined(OPENBOOT_ACPI_TB)
+// The Thunderbolt PCIe root complexes of port 2 (apciec1; TbAcpi.asl PCI1, _SEG 2) and port 3 (apciec2; PCI2, _SEG 3): their ECAM windows (ADT reg row 0
+// of each root), buses 0 .. 0x80 as the PCIx _CRS bus range. The same M5 Pro addresses the TB SSDT carries (docs-src/drivers/acpi-ids.md known gap: no
+// hand-off record gates them). PCI1 / PCI2 are _STA 0 until obtb reveals them. apciec0 (port 1, segment 1) is never listed.
+#define TB_MCFG_END_BUS    0x80
+STATIC CONST struct {
+  UINT64  EcamBase;
+  UINT16  Segment;
+} mTbMcfg[] = {
+  { 0x1C60000000ULL, 2 },   // apciec1, port 2
+  { 0x1C70000000ULL, 3 },   // apciec2, port 3
+};
+
+#pragma pack(1)
+typedef struct {
+  EFI_ACPI_MEMORY_MAPPED_CONFIGURATION_BASE_ADDRESS_TABLE_HEADER                           Header;
+  EFI_ACPI_MEMORY_MAPPED_ENHANCED_CONFIGURATION_SPACE_BASE_ADDRESS_ALLOCATION_STRUCTURE    Segment[3];
+} PCI_MCFG;
+#pragma pack()
+
+// The one MCFG of a TB build: the N1 function's window as segment 0 when its record is taken (HaveWlan), and the Thunderbolt root complexes as
+// segments 2 and 3. Only one MCFG is allowed, so all go here (the WLAN-only InstallWlanMcfg above is the default image's and is not used then).
+STATIC
+EFI_STATUS
+InstallPciMcfg (
+  IN EFI_ACPI_TABLE_PROTOCOL  *Acpi,
+  IN BOOLEAN                  HaveWlan
+  )
+{
+  PCI_MCFG  *Mcfg;
+  UINTN     N;
+  UINTN     T;
+
+  N    = 0;
+  Mcfg = AllocateZeroPool (sizeof (*Mcfg));
+  if (Mcfg == NULL) return EFI_OUT_OF_RESOURCES;
+  if (HaveWlan) {
+    Mcfg->Segment[N].BaseAddress           = mWlan.EcamBase;
+    Mcfg->Segment[N].PciSegmentGroupNumber = 0;
+    Mcfg->Segment[N].StartBusNumber        = 0;
+    Mcfg->Segment[N].EndBusNumber          = 0;
+    N++;
+  }
+  for (T = 0; T < ARRAY_SIZE (mTbMcfg); T++) {
+    Mcfg->Segment[N].BaseAddress           = mTbMcfg[T].EcamBase;
+    Mcfg->Segment[N].PciSegmentGroupNumber = mTbMcfg[T].Segment;
+    Mcfg->Segment[N].StartBusNumber        = 0;
+    Mcfg->Segment[N].EndBusNumber          = TB_MCFG_END_BUS;
+    N++;
+  }
+  AcpiHeader (&Mcfg->Header.Header, EFI_ACPI_6_5_PCI_EXPRESS_MEMORY_MAPPED_CONFIGURATION_SPACE_BASE_ADDRESS_DESCRIPTION_TABLE_SIGNATURE,
+              (UINT32)(sizeof (Mcfg->Header) + N * sizeof (Mcfg->Segment[0])), EFI_ACPI_MEMORY_MAPPED_CONFIGURATION_SPACE_ACCESS_TABLE_REVISION);
+  return AcpiInstall (Acpi, Mcfg);   // frees the pool buffer
+}
+#endif
 
 STATIC
 EFI_STATUS
@@ -354,6 +412,7 @@ WlanFwReadyToBoot (
   Args.Arg0 = mWlan.HvcFid;
   Args.Arg1 = (UINTN)Buffer;
   Args.Arg2 = Length;
+  Args.Arg3 = (UINTN)(OPENBOOT_WLAN_FW_FRAME_TAG | ((UINT64)OPENBOOT_WLAN_MSI_SPI_BASE << 16) | OpenBootWlanMsiSpiCount (&mWlan));
   ArmCallHvc (&Args);
   DEBUG ((DEBUG_INFO, "OpenBootAcpiDxe: wlan: EL2 answered %ld (0: the Bluetooth function is up)\n", (INT64)Args.Arg0));
   FreeAlignedPages (Buffer, Pages);
@@ -371,20 +430,38 @@ InstallWlanPt (
 
   Rec = (CONST VOID *)OpenBootHandoffFindExtension (OpenBootHandoffGet (), OPENBOOT_EXT_WLAN);
   if (Rec == NULL) {
+#if defined(OPENBOOT_ACPI_TB)
+    // No usable N1 record: the Thunderbolt root complex is the only PCI segment. Never fatal.
+    Status = InstallPciMcfg (Acpi, FALSE);
+    if (EFI_ERROR (Status)) {
+      DEBUG ((DEBUG_WARN, "OpenBootAcpiDxe: tb mcfg not installed (%r)\n", Status));
+    }
+#endif
     return EFI_SUCCESS;
   }
   if ((Rec->Version != OPENBOOT_WLAN_VERSION) || (Rec->EcamSize != OPENBOOT_WLAN_ECAM_SIZE) || (Rec->EcamBase == 0) ||
       ((Rec->EcamBase & (OPENBOOT_WLAN_ECAM_SIZE - 1)) != 0) || (Rec->BarSize < 16) || ((Rec->BarSize & (Rec->BarSize - 1)) != 0) ||
-      ((Rec->BarBase & (Rec->BarSize - 1)) != 0) || (Rec->HvcFid == 0) || (Rec->Reserved2 != 0) || (Rec->N1Size > WLAN_FW_MAX) ||
+      ((Rec->BarBase & (Rec->BarSize - 1)) != 0) || (Rec->HvcFid == 0) || (Rec->N1Size > WLAN_FW_MAX) ||
       ((Rec->N1Size != 0) && WlanGuidIsZero (&Rec->EspGuid)))
   {
     DEBUG ((DEBUG_WARN, "OpenBootAcpiDxe: wlan: record version %u not taken\n", Rec->Version));
+#if defined(OPENBOOT_ACPI_TB)
+    // No usable N1 record: the Thunderbolt root complex is the only PCI segment. Never fatal.
+    Status = InstallPciMcfg (Acpi, FALSE);
+    if (EFI_ERROR (Status)) {
+      DEBUG ((DEBUG_WARN, "OpenBootAcpiDxe: tb mcfg not installed (%r)\n", Status));
+    }
+#endif
     return EFI_SUCCESS;
   }
   CopyMem (&mWlan, Rec, sizeof (mWlan));
   DEBUG ((DEBUG_INFO, "OpenBootAcpiDxe: wlan: ecam 0x%lx bar 0x%lx+0x%lx dma offset 0x%lx fid 0x%x\n", mWlan.EcamBase, mWlan.BarBase,
           mWlan.BarSize, mWlan.DmaOffset, mWlan.HvcFid));
+#if defined(OPENBOOT_ACPI_TB)
+  Status = InstallPciMcfg (Acpi, TRUE);
+#else
   Status = InstallWlanMcfg (Acpi);
+#endif
   if (!EFI_ERROR (Status)) Status = WlanSsdtBuild (&Table);
   if (!EFI_ERROR (Status)) Status = AcpiInstall (Acpi, Table);   // frees the pool buffer
   if (EFI_ERROR (Status)) {

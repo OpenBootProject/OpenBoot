@@ -147,6 +147,13 @@ static void handoff_validate_accepts_a_handoff_with_an_agx_record(void)
 }
 
 /* task H: the type 29 record */
+/* the flip argument exists only in an OB_DCP_FLIP image's agx_ext.c (EDK2_HANDOFF_DCP_FLIP); run_agx.sh builds this test both ways */
+#ifdef EDK2_HANDOFF_DCP_FLIP
+#define FLIP(x) , x
+#else
+#define FLIP(x)
+#endif
+
 static void agx_guest_ext_layout_and_fill(void)
 {
     OPENBOOT_AGX_GUEST_EXTENSION e;
@@ -160,29 +167,37 @@ static void agx_guest_ext_layout_and_fill(void)
     assert(OFFSET_OF(OPENBOOT_AGX_GUEST_EXTENSION, Fw1Intid) == 44);
     assert(OPENBOOT_EXT_AGX_GUEST == 29U && OPENBOOT_EXT_AGX_GUEST != OPENBOOT_EXT_AGX);
     /* the pair only */
-    assert(agx_guest_ext_fill(&e, true, 0x10002670000ULL, 0x8000, false) == 0);
+    assert(agx_guest_ext_fill(&e, true, 0x10002670000ULL, 0x8000, false FLIP(0)) == 0);
     assert(e.Header.Type == OPENBOOT_EXT_AGX_GUEST && e.Header.Size == 64 && e.Version == OPENBOOT_AGX_GUEST_VERSION);
     assert(e.Flags == OPENBOOT_AGX_GUEST_F_GFX1_RO && e.Gfx1SharedRoBase == 0x10002670000ULL && e.Gfx1SharedRoSize == 0x8000);
-    assert(e.Fw1IntidCount == 0 && e.Fw1Intid[0] == 0 && e.Reserved == 0);
+    assert(e.Fw1IntidCount == 0 && e.Fw1Intid[0] == 0 && e.FlipIntid == 0);
     /* the INTIDs only */
-    assert(agx_guest_ext_fill(&e, false, 0, 0, true) == 0);
+    assert(agx_guest_ext_fill(&e, false, 0, 0, true FLIP(0)) == 0);
     assert(e.Flags == OPENBOOT_AGX_GUEST_F_FW1_IRQ && e.Fw1IntidCount == 4 && e.Gfx1SharedRoBase == 0 && e.Gfx1SharedRoSize == 0);
     for (unsigned i = 0; i < 4; i++)
         assert(e.Fw1Intid[i] == 144 + i);
     /* both */
-    assert(agx_guest_ext_fill(&e, true, 0x4000, 0x4000, true) == 0);
+    assert(agx_guest_ext_fill(&e, true, 0x4000, 0x4000, true FLIP(0)) == 0);
     assert(e.Flags == (OPENBOOT_AGX_GUEST_F_GFX1_RO | OPENBOOT_AGX_GUEST_F_FW1_IRQ));
     /* nothing asked: no record, the struct zeroed */
     memset(&e, 0x5a, sizeof e);
-    assert(agx_guest_ext_fill(&e, false, 0x4000, 0x4000, false) == AGX_GUEST_EXT_NOTHING);
+    assert(agx_guest_ext_fill(&e, false, 0x4000, 0x4000, false FLIP(0)) == AGX_GUEST_EXT_NOTHING);
     assert(e.Header.Type == 0 && e.Flags == 0);
     /* refusals: misaligned, empty, wrapping pair; NULL */
-    assert(agx_guest_ext_fill(&e, true, 0x4001, 0x4000, false) == -2);
-    assert(agx_guest_ext_fill(&e, true, 0x4000, 0x4001, false) == -2);
-    assert(agx_guest_ext_fill(&e, true, 0x4000, 0, false) == -2);
-    assert(agx_guest_ext_fill(&e, true, 0xFFFFFFFFFFFFC000ULL, 0x8000, false) == -2);
+    assert(agx_guest_ext_fill(&e, true, 0x4001, 0x4000, false FLIP(0)) == -2);
+    assert(agx_guest_ext_fill(&e, true, 0x4000, 0x4001, false FLIP(0)) == -2);
+    assert(agx_guest_ext_fill(&e, true, 0x4000, 0, false FLIP(0)) == -2);
+    assert(agx_guest_ext_fill(&e, true, 0xFFFFFFFFFFFFC000ULL, 0x8000, false FLIP(0)) == -2);
     assert(e.Header.Type == 0);
-    assert(agx_guest_ext_fill(NULL, true, 0x4000, 0x4000, false) == -1);
+    assert(agx_guest_ext_fill(NULL, true, 0x4000, 0x4000, false FLIP(0)) == -1);
+#ifdef EDK2_HANDOFF_DCP_FLIP
+    /* OB_DCP_FLIP: the flip SPI alone makes a record; with the others it is added */
+    assert(agx_guest_ext_fill(&e, false, 0, 0, false, 148) == 0);
+    assert(e.Flags == OPENBOOT_AGX_GUEST_F_DCP_FLIP && e.FlipIntid == 148 && e.Fw1IntidCount == 0 && e.Gfx1SharedRoSize == 0);
+    assert(agx_guest_ext_fill(&e, true, 0x4000, 0x4000, true, 148) == 0);
+    assert(e.Flags == (OPENBOOT_AGX_GUEST_F_GFX1_RO | OPENBOOT_AGX_GUEST_F_FW1_IRQ | OPENBOOT_AGX_GUEST_F_DCP_FLIP) && e.FlipIntid == 148);
+#endif
+    assert(OFFSET_OF(OPENBOOT_AGX_GUEST_EXTENSION, FlipIntid) == 60);
 }
 
 static struct {
@@ -209,7 +224,7 @@ static void handoff_validate_checks_the_type_29_record_size(void)
     h->UefiMemorySize = 0x2000000;
     h->StackBase = h->UefiMemoryBase + 0x1000000;
     h->StackSize = 0x10000;
-    assert(agx_guest_ext_fill(&with_guest.Guest, true, 0x10002670000ULL, 0x8000, true) == 0);
+    assert(agx_guest_ext_fill(&with_guest.Guest, true, 0x10002670000ULL, 0x8000, true FLIP(0)) == 0);
 #define SEAL() do { unsigned char *b_ = (unsigned char *)&with_guest; h->HandoffCrc32 = 0; \
     h->HandoffCrc32 = crc32_openboot(0xffffffffU, b_, OFFSET_OF(OPENBOOT_UEFI_HANDOFF, HandoffCrc32)); \
     h->HandoffCrc32 = crc32_openboot(h->HandoffCrc32, b_ + sizeof(with_guest.Core), h->TotalSize - sizeof(with_guest.Core)); } while (0)

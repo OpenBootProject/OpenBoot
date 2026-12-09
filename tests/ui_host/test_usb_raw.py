@@ -15,7 +15,7 @@ class UsbRawTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / "usb_raw_test"
             subprocess.run([
-                "clang", "-std=gnu11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function",
+                "clang", "-std=gnu11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-DDBG_HOST",
                 f"-I{ROOT / 'openboot/src'}", f"-I{HERE}", "-include", HERE / "usb_raw_utils.h",
                 ROOT / "openboot/src/openboot_usb_manager.c",
                 ROOT / "openboot/src/openboot_usb_ports.c",

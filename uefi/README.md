@@ -37,7 +37,12 @@ git submodule update --init uefi/edk2
 `BUILD_TARGET=DEBUG`, `JOBS=N`, `EDK2_TOOLCHAIN=GCC` and `FD_BASE=0x...` are
 supported (`FD_BASE` defaults to `0x10110000000`, stage 1's `UEFI_FD_BASE_DEFAULT`). `OPENBOOT_ACPI_DBG2=1` additionally emits the DBG2 table with the
 OpenBoot-private Samsung UART subtype; it is off
-by default. The default output is
+by default. `OPENBOOT_ACPI_TB=1` (needs `OPENBOOT_ACPI_MADT=1`) adds the
+Thunderbolt SSDT driver `OpenBootTbAcpiDxe` (TbAcpi.asl, ports 2 and 3,
+placeholder INTIDs); off by default, and the default FD does not contain it.
+`OPENBOOT_ACPI_TB_DP=1` (needs `OPENBOOT_ACPI_TB=1`) adds the DP event line (a 32nd interrupt of each TBN `_CRS`) and the `dp-regs` property to that
+SSDT, for OB_DCPX images; a driver that expects 31 interrupts refuses it, so it is off by default and the TB FD without it is byte-identical
+(`uefi/tests/check_fd_tbacpi_identity.sh`; set `EDK2_DIR` when `uefi/edk2` is not initialised in the tree). The default output is
 `Build/OpenBoot-AArch64/RELEASE_CLANGDWARF/FV/OPENBOOT.fd`; no output is
 committed. `FinalizeFirmware.py` patches the FD branch to the actual SEC entry
 and writes `OpenBootHandoff.json` with the FD/FV addresses, sizes and entry. Gate FDs need `OPENBOOT_ACPI_MADT=1` (with `OPENBOOT_VGIC_GICD_BASE=0x1F000000000 OPENBOOT_VGIC_SINGLE_CPU=1` on the M5 Pro); `build.sh` prints one `OpenBoot FD flags:` line, and `uefi/check_fd_acpi.sh` fails unless the built FD carries the MADT/GTDT/vxhci/vans/USBPT SSDT code (run it before every gate).

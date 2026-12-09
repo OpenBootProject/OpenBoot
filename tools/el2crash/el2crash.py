@@ -481,6 +481,16 @@ def cmd_sym(args, g, mods):
     print("0x%x %s" % (va, mods.sym(va) or "no module"))
 
 
+def cmd_bugcheck(args, g, mods):
+    """KiBugCheckData (ntoskrnl export: code, p1..p4) of the frozen guest. Exit 2 = a bugcheck is recorded, 0 = none."""
+    rva = mods.export(mods.nt, "KiBugCheckData")
+    w = struct.unpack("<5Q", g.rdva(mods.nt + rva, 40))
+    if w[0]:
+        print("BUGCHECK 0x%x 0x%x 0x%x 0x%x 0x%x" % w)
+        sys.exit(2)
+    print("no bugcheck recorded (KiBugCheckData code 0)")
+
+
 def print_ctx(g, mods, p3, p2=None, out=print):
     raw = g.rdva(p3, CTX_SIZE)
     c = decode_ctx(raw)
@@ -658,6 +668,7 @@ def main():
     s = sub.add_parser("stack"); s.add_argument("sp"); s.add_argument("n", nargs="?")
     s = sub.add_parser("crash"); s.add_argument("--out", default="./scratch/h-artifacts/m2/el2crash/repro1")
     s = sub.add_parser("dram")
+    sub.add_parser("bugcheck", help="print the bugcheck code + params (exit 2) or 'no bugcheck' (exit 0)")
     args = ap.parse_args()
     mon = Mon()
     g = Guest(mon, args.vcpu)
@@ -674,7 +685,7 @@ def main():
         if args.c == "rdva":
             cmd_rdva(args, g, None); return
         mods = load_mods(g, not args.fresh)
-        {"modules": cmd_modules, "sym": cmd_sym, "ctx": cmd_ctx, "stack": cmd_stack}[args.c](args, g, mods)
+        {"modules": cmd_modules, "sym": cmd_sym, "ctx": cmd_ctx, "stack": cmd_stack, "bugcheck": cmd_bugcheck}[args.c](args, g, mods)
     finally:
         sys.stderr.write("[%d monitor commands, %.1f ms avg]\n" % (mon.n, 1000 * mon.t / max(mon.n, 1)))
         mon.close()

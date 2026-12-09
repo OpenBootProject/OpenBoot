@@ -170,3 +170,33 @@ TEST(the_longest_head_and_hist_fit_a_log_line) {
     p->st[AGX_PLS_CACHE0] = p->st[AGX_PLS_PREPARE] = p->st[AGX_PLS_KICK_TA] = p->st[AGX_PLS_DDI_THR];
     CHECK(agx_pl_fmt_stages(p, 1, b, sizeof b) < 399);
 }
+
+/* A3: the 24-byte image name of a slot is copied whole; the bytes behind the NUL must be zero, not what the stack held */
+static __attribute__((noinline)) void poison_stack(void)
+{
+    volatile unsigned char b[8192];
+
+    memset((void *)b, 0xAA, sizeof b);
+}
+
+TEST(slot_image_names_carry_no_stack_bytes_behind_the_nul) {
+    static struct agx_pl pl;
+    struct agx_pl_proc *p;
+
+    memset(&pl, 0, sizeof pl);
+    poison_stack();
+    p = agx_pl_slot(&pl, 7, "ab");
+    CHECK(p != NULL);
+    for (unsigned i = 2; p && i < sizeof p->img; i++)
+        CHECK_EQ(p->img[i], 0);
+    poison_stack();
+    p = agx_pl_slot(&pl, 7, "cde");              /* the same pid with another image: the number was reused */
+    CHECK(p != NULL);
+    for (unsigned i = 3; p && i < sizeof p->img; i++)
+        CHECK_EQ(p->img[i], 0);
+    poison_stack();
+    p = agx_pl_slot(&pl, 8, "");                 /* "unknown" */
+    CHECK(p != NULL);
+    for (unsigned i = 7; p && i < sizeof p->img; i++)
+        CHECK_EQ(p->img[i], 0);
+}

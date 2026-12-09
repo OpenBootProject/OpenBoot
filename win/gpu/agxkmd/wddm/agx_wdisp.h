@@ -40,7 +40,12 @@ struct agx_wdisp_2b {
     unsigned direct_flip; /* DisplayDirectFlip, default 1: DRIVERCAPS.SupportDirectFlip (PRIMARYLOSS.md) */
     unsigned mpo3;        /* MPO3.md: DxgkDdiSetVidPnSourceAddressWithMultiPlaneOverlay3 is in the table (every DisplayMode 3 start with DDI version >= 2.2; DisplayMpo3 is ignored since MPO3NULL) */
     unsigned mpo3_vsync;  /* MPO3.md: DisplayMpo3Vsync, default 1 */
+    unsigned ext;         /* W3 B4: DisplayExt (default 0): 1 + 4 sources / children when the flip service has CAP_DISPLAYS (wddm/agx_wext.c) */
+    unsigned ext_copy;    /* W3 B4: DisplayExtCopy (default 0): 1 = every frame of an external display is copied into its home buffer */
+    unsigned ext_hz_max;  /* DisplayExtHzMax (default 60): refresh rates above it are not offered for the external displays */
 };
+
+struct agx_wext; /* wddm/agx_wext.h */
 
 typedef struct agx_wdisp {
     agx_os *log;
@@ -159,6 +164,7 @@ typedef struct agx_wdisp {
     volatile LONG64 n_mpo3, n_mpo3_null, n_mpo3_none, n_mpo3_refused; /* calls: plane 0 flipped / plane 0 off (NULL flip) / no plane 0 / refused */
     volatile LONG mpo3_seen;       /* a flip came through MPO3: the vsync is CRTC_VSYNC_WITH_MULTIPLANE_OVERLAY2 (cfg2b.mpo3_vsync) */
     volatile LONG logged_mpo3, logged_mpo3_ref;
+    struct agx_wext *ext;          /* W3 B4: the external displays, NULL = DisplayExt 0 (every agx_wext_ call is behind a check of this pointer) */
 } AGX_WDISP;
 
 /* StartDevice, on the StartDevice thread (dxgkrnl answers DxgkCbAcquirePostDisplayOwnership only there and only for the POST device). Fail-closed:

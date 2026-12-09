@@ -336,6 +336,7 @@ enum dbg_cmd {
     DBG_CMD_AGXFW_DVFS,    /* arg[0]: 0 read-out, 1 request state arg[1] (clamped to base..13) through the GFX1 power block (agx_dvfs.h); appended: no command value moves */
     DBG_CMD_AGXFW_STOP,    /* optional arg[0]: mode (0 soft, 1 full), arg[1]: 1 = forced: stop both GPU firmware roles and tear our state down (Task E, agx_fwboot_stop); appended: no command value moves */
     DBG_CMD_AGXFW_RESTART, /* arg[0]: the boot word, optional arg[1]: mode: `agxfw stop` (orderly) then `agxfw boot <word>` in one command; appended: no command value moves */
+    DBG_CMD_TB, /* text: the words after `tb` (TB_MON=1 builds, src/tbsvc/tbmon.h): `hpm <port> <reg> [len]`, `ps`, and with TB_MON_WRITE=1 `h3|h4a|off <port>`; appended: no command value moves */
 };
 
 /* The flags in arg[2] of the sideload commands (sideload.h's SL_* are the same bits) */

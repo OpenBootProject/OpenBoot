@@ -38,17 +38,23 @@ def digest(path):
 
 
 LAB_HOLD = b"ob-lab-hold: 1"
+OWN_PIN = b"ob-sideload-own-pin: 1"   # OB_SIDELOAD_OWN_PIN=1 (owner decision 2026-12-06): a sideloaded development image, never published
+
+
+def has_marker(path, marker):
+    """True when the file carries the marker (read in 1 MiB blocks with an overlap, so a marker across a block edge is found)."""
+    keep = b""
+    with open(path, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            if marker in keep + b:
+                return True
+            keep = b[-(len(marker) - 1):]
+    return False
 
 
 def has_lab_hold(path):
     """True when the file carries the lab-hold marker (an object built with the unauthenticated USB hold)."""
-    keep = b""
-    with open(path, "rb") as f:
-        for b in iter(lambda: f.read(1 << 20), b""):
-            if LAB_HOLD in keep + b:
-                return True
-            keep = b[-(len(LAB_HOLD) - 1):]
-    return False
+    return has_marker(path, LAB_HOLD)
 
 
 def check_allow(a):
@@ -78,6 +84,8 @@ def build(args):
                 die("unsafe file name: " + rel)
             if has_lab_hold(p):
                 die("refusing %s: it carries the lab-hold marker (the USB hold must not be published)" % rel)
+            if has_marker(p, OWN_PIN):
+                die("refusing %s: it carries the own-pin marker (OB_SIDELOAD_OWN_PIN=1, a development image, must not be published)" % rel)
             md5, sha, size = digest(p)
             files.append({"md5": md5, "name": rel, "sha256": sha, "size": size})
     if not files:

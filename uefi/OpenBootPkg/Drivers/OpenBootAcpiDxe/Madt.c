@@ -25,6 +25,7 @@
 #if defined(OPENBOOT_ACPI_MADT)
 
 #include <Library/BaseMemoryLib.h>
+#include <Library/DebugLib.h>
 #include <Library/MemoryAllocationLib.h>
 #include <Library/OpenBootHandoffLib.h>
 
@@ -73,6 +74,7 @@ InstallMadt (
   EFI_ACPI_6_5_GIC_MSI_FRAME_STRUCTURE   *Frame;
   CONST OPENBOOT_WLAN_EXTENSION          *Wlan;
   UINT32                                  CpuCount;
+  UINT32                                  SpiCount;
   UINT32                                  Length;
   UINT32                                  Index;
   UINT64                                  Mpidr;
@@ -92,9 +94,15 @@ InstallMadt (
   CpuCount = 1;
 #endif
 
-  /* The passed N1 Bluetooth function's MSI: EL2 serves a GICv2m frame right above the WLAN ECAM window (OpenBootHandoff.h). */
+  /* The passed N1 Bluetooth function's MSI (and, in a TB_SVC_PWR image, the TB roots' devices): EL2 serves a GICv2m frame right above the WLAN ECAM
+     window (OpenBootHandoff.h), of the record's SPI count, which the frame publishes as it is. */
   Wlan = (CONST VOID *)OpenBootHandoffFindExtension (OpenBootHandoffGet (), OPENBOOT_EXT_WLAN);
-  if ((Wlan != NULL) && (((Wlan->Flags & OPENBOOT_WLAN_HAS_MSI_FRAME) == 0) || (Wlan->EcamBase == 0))) {
+  SpiCount = OpenBootWlanMsiSpiCount (Wlan);
+  if ((Wlan != NULL) && (SpiCount == 0) && ((Wlan->Flags & OPENBOOT_WLAN_HAS_MSI_FRAME) != 0)) {
+    DEBUG ((DEBUG_WARN, "OpenBootAcpiDxe: madt: wlan msi frame of %u SPIs from %u ends above %u: no frame\n", Wlan->MsiSpiCount,
+            OPENBOOT_WLAN_MSI_SPI_BASE, OPENBOOT_WLAN_MSI_SPI_END));
+  }
+  if (SpiCount == 0) {
     Wlan = NULL;
   }
 
@@ -153,7 +161,7 @@ InstallMadt (
     Frame->GicMsiFrameId = 0;
     Frame->PhysicalBaseAddress = Wlan->EcamBase + OPENBOOT_WLAN_ECAM_SIZE;
     Frame->Flags = BIT0; // SPI Count/Base Select: the two fields below, not MSI_TYPER (which EL2 also serves)
-    Frame->SPICount = OPENBOOT_WLAN_MSI_SPI_COUNT;
+    Frame->SPICount = (UINT16)SpiCount;
     Frame->SPIBase = OPENBOOT_WLAN_MSI_SPI_BASE;
   }
 

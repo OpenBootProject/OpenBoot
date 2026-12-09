@@ -383,6 +383,9 @@ OpenBootHandoffExtensionsValid (
       case OPENBOOT_EXT_SMCTELEM:  // its consumer (OpenBootAcpiDxe, SmcTelemSsdt.c) checks the version, the window and the overlap with the system memory
         Expected = sizeof (OPENBOOT_SMCTELEM_EXTENSION);
         break;
+      case OPENBOOT_EXT_THUNDERBOLT:  // its consumer (OpenBootTbAcpiDxe, TbAcpiPatch.c) checks the version, the port count and every port's block
+        Expected = sizeof (OPENBOOT_TB_EXTENSION);
+        break;
       default:
         return FALSE;
     }

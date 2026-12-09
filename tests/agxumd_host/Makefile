@@ -68,6 +68,7 @@ SRC_capimpl4 := $(SRC_gen1)
 SRC_capimpl5 := $(SRC_gen1)
 SRC_gg3b := $(SRC_gen1)
 SRC_gg4u := $(SRC_gen1)
+SRC_cfix := $(SRC_front) $(U)/agxumd_prerast.c $(U)/agxumd_shader.c
 SRC_geo4 := $(SRC_gen1)
 SRC_zonly := $(SRC_front) bridge_emit.c
 SRC_props := $(U)/agxumd_props.c

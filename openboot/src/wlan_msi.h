@@ -31,6 +31,12 @@ u32 wlan_msi_frame_write(const struct wlan_msi_frame *fr, u32 off, u32 val);
 /* the guest's MSI programming (capability enable, address, data): the SPI INTID it names through this frame, 0 when disabled or when the
  * address is not the frame's SETSPI_NS or the data is outside the frame's SPIs */
 u32 wlan_msi_route(const struct wlan_msi_frame *fr, bool enable, u64 addr, u32 data);
+/* The firmware hand-over's report of the frame the MADT published (x3; OpenBootHandoff.h OPENBOOT_WLAN_FW_FRAME_TAG): WLAN_MSI_FRAME_TAG in bits 63..32,
+ * SPI base in 31..16, SPI count in 15..0 (count 0: no frame published). WLAN_MSI_REP_OK when it is this frame, WLAN_MSI_REP_UNTAGGED when x3 has no tag
+ * (a firmware that predates the report; nothing to compare), WLAN_MSI_REP_MISMATCH otherwise; *fw_base / *fw_count get the reported values (0 untagged). */
+#define WLAN_MSI_FRAME_TAG 0x4D53494600000000ull
+enum { WLAN_MSI_REP_OK, WLAN_MSI_REP_UNTAGGED, WLAN_MSI_REP_MISMATCH };
+int wlan_msi_frame_report(const struct wlan_msi_frame *fr, u64 rep, u32 *fw_base, u32 *fw_count);
 /* an AIC event word (die 31:24, type 23:16, number 15:0; aic_regs.h) is the hardware event of vector (die * irqs_per_die + number) */
 bool wlan_msi_event_is(u32 event, u32 vector, u32 irqs_per_die);
 

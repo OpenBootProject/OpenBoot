@@ -107,7 +107,9 @@ class Agent:
         texts = []
         for c in r["cmds"]:
             last = c.startswith("uefi launch")
-            text, final = self.mon(c, 30, 150, b"launching entry" if last else None)
+            m = re.search(r"(?:^| )-t (\d+)(?: |$)", c)      # a launch's own `-t <ms>`: the reply comes in one piece when the command is over
+            idle = max(30, int(m.group(1)) // 1000 + 15) if m else 30
+            text, final = self.mon(c, idle, idle + 120, b"launching entry" if last else None)
             texts.append("=== monitor %s\n%s" % (c, text))
             if not last and final is None:
                 return {"ok": False, "why": "prepare got no reply", "text": "".join(texts)}

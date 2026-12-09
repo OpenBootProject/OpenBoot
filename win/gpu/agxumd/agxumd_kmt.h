@@ -82,6 +82,7 @@ typedef struct agx_kmt_alloc_req {
     uint32_t layout, width, height, pitch_bytes, format;
     uint32_t heap_type;                    /* 0 default, 1 upload, 2 readback (D3D12 heap type; informational) */
     void *rt_resource;
+    uint32_t vidpn_source;                 /* W3: the VidPN source a PRIMARY allocation belongs to (0 = the internal panel); dxgkrnl compares the primary with that source's committed mode */
     uint64_t prefill;                      /* swap2: GPU_ONLY compressed target: AGX_PREFILL_PACK (agx_submit_abi.h) the KMD writes at first residency, else 0 */
 } agx_kmt_alloc_req;
 int  agx_kmt_alloc_ex(agx_kmt *k, const agx_kmt_alloc_req *req, agx_kmt_alloc *out);
@@ -122,7 +123,7 @@ void agx_kmt_home_cpu(unsigned cpu0);
 #define AGXUMD_DEF_GENFAST      15  /* M2-PREP 81 (1), 83 (3 / 7 / 15) */
 #define AGXUMD_DEF_POOLMAP      3   /* M2-PREP 81 */
 #define AGXUMD_DEF_GENARENA     1   /* M2-PREP 83 */
-#define AGXUMD_DEF_RENDERDEFER  1   /* M2-PREP 83, real since Busy 1 (M2-PREP 90) */
+#define AGXUMD_DEF_RENDERDEFER  3   /* M2-PREP 83, real since Busy 1 (M2-PREP 90); DEF219: bit 1 (NP-S1: swapchain-window / own-VA targets too) joins with the KMD LazyInval 7 default (NP-M120 arm B); RenderDefer 1 = the 218 behaviour */
 #define AGXUMD_DEF_CODESAME     1   /* M2-PREP 83 (with the KMD IcacheSkip 1, default 1) */
 #define AGXUMD_DEF_CLEARHIST    7   /* M2-PREP 89 (inert without the dual packs: hist_form needs g->dual) */
 #define AGXUMD_DEF_BUSY         1   /* M2-PREP 90: bit 0 (settle escape through the adapter handle); bit 1 AsyncDeep not kept */

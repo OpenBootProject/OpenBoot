@@ -16,6 +16,7 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 die() { echo "build_release_image: $*" >&2; exit 1; }
 [ -z "${OB_BUILD_VENV:-}" ] || { [ -d "$OB_BUILD_VENV/bin" ] || die "OB_BUILD_VENV=$OB_BUILD_VENV has no bin/"; export PATH=$OB_BUILD_VENV/bin:$PATH; }
 python3 -c 'import cairosvg, PIL, fontTools' 2>/dev/null || die "python3 cannot import cairosvg, pillow and fonttools: set OB_BUILD_VENV=<venv dir> (AGENTS.md: python3 -m venv ... && pip install cairosvg pillow fonttools pytest pyserial)"
+case ${OB_SIDELOAD_OWN_PIN:-0} in 0) ;; *) die "OB_SIDELOAD_OWN_PIN is set in the environment: the release image never takes the N1 pin from its own slot (a lab switch)" ;; esac
 sha=$(git -C "$here" rev-parse --short HEAD)
 out=${1:-./scratch/release}
 mkdir -p "$out"
@@ -31,6 +32,7 @@ grep -q "nvme: build WRITE-CAPABLE profile=release" <<<"$txt" || die "the image 
 [ "$(grep -c "ob-release-marker: profile=release v1" <<<"$txt")" = 1 ] || die "the release marker is not in the image exactly once"
 grep -q "nvme: ns table:" <<<"$txt" || die "the image has no namespace table line"
 grep -q "nvme: slot window=" <<<"$txt" || die "the image has no slot window decision"
+! grep -q "ob-sideload-own-pin: 1" <<<"$txt" || die "the image carries the own-pin marker (OB_SIDELOAD_OWN_PIN=1): not a release image"
 dst=$out/openboot-release-$sha.bin
 cp "$img" "$dst"
 echo "release image: $(cd "$out" && pwd)/$(basename "$dst")"

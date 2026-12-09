@@ -243,6 +243,25 @@ clang "${CFLAGS[@]}" -I"$EDK2/MdeModulePkg/Include" -I"$EDK2/DynamicTablesPkg/In
   "$ROOT/uefi/tests/amllib_host_shim.c" "${AML_OBJS[@]}" \
   "$ROOT/uefi/tests/test_smctelem_ssdt.c" -o "$OUT/test_smctelem_ssdt"
 "$OUT/test_smctelem_ssdt"
+# The Thunderbolt SSDT driver (OpenBootTbAcpiDxe, OPENBOOT_ACPI_TB FDs): header check, refusal without SMP/AIC records, one install, failed install
+# not fatal, and TbAcpi.asl compiled by iasl equal to the blob from offset 36 on (iasl from IASL or PATH; skipped with a message when absent).
+clang "${CFLAGS[@]}" -I"$EDK2/MdeModulePkg/Include" \
+  -DTBACPI_ASL_PATH="\"$ROOT/uefi/OpenBootPkg/Drivers/OpenBootAcpiDxe/TbAcpi/TbAcpi.asl\"" \
+  -I"$ROOT/uefi/OpenBootPkg/Drivers/OpenBootTbAcpiDxe" \
+  "$ROOT/uefi/OpenBootPkg/Drivers/OpenBootTbAcpiDxe/TbAcpiDxe.c" \
+  "$ROOT/uefi/OpenBootPkg/Drivers/OpenBootTbAcpiDxe/TbAcpiPatch.c" \
+  "$ROOT/uefi/OpenBootPkg/Drivers/OpenBootTbAcpiDxe/TbAcpiAml.c" \
+  "$ROOT/uefi/tests/tbacpi_dxe_host_shim.c" "$ROOT/uefi/tests/test_tbacpi_dxe.c" -o "$OUT/test_tbacpi_dxe"
+"$OUT/test_tbacpi_dxe"
+# The same with OPENBOOT_ACPI_TB_DP (the -D OB_TB_DP table with the DP event line and "dp-regs", the DP patch and record rules).
+clang "${CFLAGS[@]}" -I"$EDK2/MdeModulePkg/Include" -DOPENBOOT_ACPI_TB_DP \
+  -DTBACPI_ASL_PATH="\"$ROOT/uefi/OpenBootPkg/Drivers/OpenBootAcpiDxe/TbAcpi/TbAcpi.asl\"" \
+  -I"$ROOT/uefi/OpenBootPkg/Drivers/OpenBootTbAcpiDxe" \
+  "$ROOT/uefi/OpenBootPkg/Drivers/OpenBootTbAcpiDxe/TbAcpiDxe.c" \
+  "$ROOT/uefi/OpenBootPkg/Drivers/OpenBootTbAcpiDxe/TbAcpiPatch.c" \
+  "$ROOT/uefi/OpenBootPkg/Drivers/OpenBootTbAcpiDxe/TbAcpiAml.c" \
+  "$ROOT/uefi/tests/tbacpi_dxe_host_shim.c" "$ROOT/uefi/tests/test_tbacpi_dxe.c" -o "$OUT/test_tbacpi_dxe_dp"
+"$OUT/test_tbacpi_dxe_dp"
 # The \_SB._OSC SSDT (CpusOscSsdtBuild, OPENBOOT_ACPI_CPPC): header, patched OperationRegion address, refusals, and an iasl round trip
 # (iasl from IASL or PATH; skipped with a message when absent).
 clang "${CFLAGS[@]}" -I"$EDK2/MdeModulePkg/Include" -I"$EDK2/DynamicTablesPkg/Include" \
@@ -476,6 +495,7 @@ bash "$ROOT/uefi/tests/check_sec_headroom.sh"
 bash "$ROOT/uefi/tests/test_cpus_refusals.sh"
 bash "$ROOT/uefi/tests/test_pptt_refusals.sh"
 bash "$ROOT/uefi/tests/test_cppc_refusals.sh"
+bash "$ROOT/uefi/tests/test_tb_refusals.sh"
 if [ "${UEFI_TEST_SKIP_FD:-}" = 1 ]; then
   echo "test_firmware.py: SKIP (UEFI_TEST_SKIP_FD=1)"
 else

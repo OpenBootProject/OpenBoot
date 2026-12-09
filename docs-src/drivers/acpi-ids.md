@@ -25,6 +25,12 @@ git grep -hoE 'OB[A-Z]{1,3}[0-9]{4}' -- uefi/OpenBootPkg 'win/**/*.inf' | sort -
 - Known gap, not changed here: `SsdtAgx.c` emits `OBG0001` whenever the GPU
   record exists, with no check of the GPU generation. A generation
   discriminator there is a follow-up in the GPU stream.
+- `OBTB0001` and `OBAC0001` are emitted only by a firmware built with
+  `OPENBOOT_ACPI_TB=1`, and only when the hand-off carries the Thunderbolt
+  record (type 23, produced by an EL2 image built with `TB_SVC_PWR=1`). The
+  firmware patches the table's interrupt numbers from that record: the blocks
+  EL2 forwards the Thunderbolt lines into. The table still carries the M5 Pro
+  addresses.
 - Existing ids are frozen: installed systems and the driver signing policy
   depend on them.
 
@@ -43,6 +49,9 @@ installed when the hand-off lacks the record.
 | `OBG0001` | The render GPU node (`GPU0`) with its `_DSM` region table | 1 | `uefi/OpenBootPkg/Drivers/OpenBootAcpiDxe/SsdtAgx.c`, whenever the GPU record exists; no generation check (see the known gap) | `win/gpu/agxkmd/agxkmd.inf`, the `agxkmd-umd*.inf` files and `win/gpu/agxkmd/sys/agxsys.inf` (alternatives, one package installed) | The ADT node `arm-io/sgx` and its `gfx-*` region properties, read by `produce_agx` in `openboot/src/edk2_handoff.c` | Emitter and drivers in the tree; see [GPU](gpu.md) |
 | `OBD0001` | The display-only node (`DSP0`), no resources | 1 | `SsdtAgx.c`, in the same table as `OBG0001` | `win/gpu/agxkmd/dod/agxdod.inf` | None: the node has no `_CRS`; the record it rides on comes from `arm-io/sgx` | Emitter and driver in the tree; see [Display](display.md) |
 | `OBUC0001`, `OBUC0002` | One node per USB-C port | 1 | Nothing in this tree emits them: the firmware here has no table that publishes them | `win/usb/obusbc/obusbc.inf` | Not defined by firmware code in the tree | Driver present, node not emitted; see [USB-C](usb-c.md) |
+| `OBTB0001` | One node per Thunderbolt / USB4 host interface block (`TBN1`, `TBN2`) | 1 | `uefi/OpenBootPkg/Drivers/OpenBootTbAcpiDxe`, the iasl output of `uefi/OpenBootPkg/Drivers/OpenBootAcpiDxe/TbAcpi/TbAcpi.asl`, only in a firmware built with `OPENBOOT_ACPI_TB=1` (which needs `OPENBOOT_ACPI_MADT=1`), and only with the type-23 hand-off record; with `OPENBOOT_ACPI_TB_DP=1` as well the node has a 32nd interrupt (the DP event line) and a `dp-regs` property | `win/usb/obtb/obtb.inf` | Register windows, interrupt lines and properties in the SSDT source; the interrupt numbers come from the type-23 record (EL2-forwarded blocks; obtb connects RX ring 0 and the HPM event line) | Emitted by the opt-in firmware only; not run on hardware |
+| `OBAC0001` | One node per USB-C PHY and USB device block of a Thunderbolt port (`ATC1`, `ATC2`) | 1 | Same table and condition as `OBTB0001` | `win/usb/obatc/obatc.inf` | Interrupt lines and register rows in the SSDT source; placeholder interrupt numbers in the port's block that nothing raises | Emitted by the opt-in firmware only; not run on hardware |
+| `OBHP0001` | The Type-C connector model of Thunderbolt ports 2 and 3 | none | Nothing emits it and no SSDT device exists yet: the id is a proposal of the driver skeleton | `win/usb/obhpm/obhpm.inf` (skeleton) | None: the cable state will come from the EL2 event queue | Proposed, not emitted, not run on hardware |
 | `OBTX0001` | Former id of the emulated xHCI node | none | Not emitted. It appears only in a comment of `Ssdt.c`: the first build used it with a compatible id and Windows installed no driver, so the node now uses the standard xHCI id | none | none | Retired; do not reuse |
 
 Nodes that carry a standard id (the passed-through xHCI controllers, the

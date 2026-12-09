@@ -55,22 +55,59 @@ agx_status agx_fflip_eligible(const struct agx_fflip_frame *f, uint32_t w, uint3
     return AGX_OK;
 }
 
+/* every call of the service goes through here: x1 = op | display << 16 (display 0: the bare op, as v1) */
+static int64_t ff_callx(struct agx_fflip *m, uint32_t op, const uint64_t a[5], uint64_t r[6])
+{
+    return m->ops.call(m->ops.ctx, agx_dflip_x1(op, m->disp), a, r);
+}
+
 static int64_t ff_call(struct agx_fflip *m, uint32_t op, uint64_t a0, uint64_t a1, uint64_t r[6])
 {
     uint64_t a[5] = {a0, a1, 0, 0, 0};
 
-    return m->ops.call(m->ops.ctx, op, a, r);
+    return ff_callx(m, op, a, r);
+}
+
+static void ff_gate(struct agx_fflip *m, _Bool gone_reg, uint32_t caps)
+{
+    uint64_t r[6];
+    int64_t x0;
+
+    m->gate_us = agx_dflip_gate_us(m->hz, 100u);
+    if (m->disp == 0 && !(caps & AGX_DFLIP_CAP_LATCH))
+        return;
+    /* 077: one period from the commit (flips leave when the last one is displayed, not on the grid: 079's submit gate assumes posts at ticks). 079: gone with CAP_GONE.
+     * A display >= 1 has the latch gate always and no GONE (R-D7), so its x3 bits are 0. */
+    x0 = ff_call(m, AGX_DFLIP_OP_GATE, m->gate_us, m->disp == 0 && gone_reg && (caps & AGX_DFLIP_CAP_GONE) ? 2u : 0u, r);
+    if (x0 == 0) {
+        m->gate_us = (uint32_t)r[0];
+        m->gone = m->disp == 0 && ((r[0] >> 33) & 1u) ? 1 : 0;
+        m->el2_latch = m->gate_us != 0 || m->gone;
+        if (!m->el2_latch)
+            m->gate_us = agx_dflip_gate_us(m->hz, 100u);
+    }
 }
 
 agx_status agx_fflip_init(struct agx_fflip *m, const struct agx_fflip_ops *ops, uint32_t w, uint32_t h, uint32_t reg_hz, _Bool gone_reg, _Bool fence_on, _Bool clean_each,
                           const char **why)
 {
+    return agx_fflip_init_disp(m, ops, 0, w, h, reg_hz, gone_reg, fence_on, clean_each, why);
+}
+
+agx_status agx_fflip_init_disp(struct agx_fflip *m, const struct agx_fflip_ops *ops, uint32_t disp, uint32_t w, uint32_t h, uint32_t reg_hz, _Bool gone_reg, _Bool fence_on,
+                               _Bool clean_each, const char **why)
+{
     struct agx_dflip_probe p;
+    struct agx_dflip_xprobe xp;
     uint64_t r[6];
     int64_t x0;
+    const char *dummy;
 
+    if (!why)
+        why = &dummy;
     ff_zero(m, sizeof *m);
     m->ops = *ops;
+    m->disp = disp;
     m->w = w;
     m->h = h;
     m->hz = reg_hz == 120u ? 120u : 60u;
@@ -80,24 +117,53 @@ agx_status agx_fflip_init(struct agx_fflip *m, const struct agx_fflip_ops *ops, 
     m->clean_each = clean_each;
     m->boot_ok = 1;
     m->lat.min_us = m->rep.min_us = 0xffffffffu;
-    x0 = ff_call(m, AGX_DFLIP_OP_PROBE, 0, 0, r);
-    if (agx_dflip_probe_parse(x0, r, w, h, &p, why) != AGX_OK)
+    if (disp > AGX_DFLIP_DISP_EXT_N) {
+        *why = "no such display";
         return AGX_EINVAL;
-    m->caps = p.caps;
-    m->hz = agx_dflip_refresh(&p, reg_hz);
-    m->nslots = p.slots < AGX_FFLIP_SLOTS ? p.slots : AGX_FFLIP_SLOTS;
-    (void)ff_call(m, AGX_DFLIP_OP_IRQ, 0, 0, r); /* the full path polls STATUS from its ticks; the GPU ISR does not take SPI 148 */
-    m->gate_us = agx_dflip_gate_us(m->hz, 100u);
-    if (p.caps & AGX_DFLIP_CAP_LATCH) {
-        /* 077: one period from the commit (flips leave when the last one is displayed, not on the grid: 079's submit gate assumes posts at ticks). 079: gone with CAP_GONE. */
-        x0 = ff_call(m, AGX_DFLIP_OP_GATE, m->gate_us, gone_reg && (p.caps & AGX_DFLIP_CAP_GONE) ? 2u : 0u, r);
-        if (x0 == 0) {
-            m->gate_us = (uint32_t)r[0];
-            m->gone = (r[0] >> 33) & 1u ? 1 : 0;
-            m->el2_latch = m->gate_us != 0 || m->gone;
-            if (!m->el2_latch)
-                m->gate_us = agx_dflip_gate_us(m->hz, 100u);
+    }
+    x0 = ff_call(m, AGX_DFLIP_OP_PROBE, 0, 0, r);
+    if (disp == 0) {
+        if (agx_dflip_probe_parse(x0, r, w, h, &p, why) != AGX_OK)
+            return AGX_EINVAL;
+        m->caps = p.caps;
+        m->hz = agx_dflip_refresh(&p, reg_hz);
+        m->nslots = p.slots < AGX_FFLIP_SLOTS ? p.slots : AGX_FFLIP_SLOTS;
+        (void)ff_call(m, AGX_DFLIP_OP_IRQ, 0, 0, r); /* the full path polls STATUS from its ticks; the GPU ISR does not take SPI 148 */
+        ff_gate(m, gone_reg, p.caps);
+    } else {
+        /* an external display: its PROBE must show a live session with the mode SET, the slot window free (FLIP) and the home surface mapped (HOME); the screen is the
+         * mode EL2 set and nothing else. IRQ is INVALID on a dcpext (events come through DISPLAY_EV and STATUS polling). */
+        if (agx_dflip_xprobe_decode(x0, r, &xp) != AGX_OK) {
+            *why = agx_dflip_err_name(x0);
+            return AGX_EINVAL;
         }
+        if (xp.dead || !xp.linked || !xp.modeset) {
+            *why = "the display is not LINKED with a mode set";
+            return AGX_EINVAL;
+        }
+        if (xp.w != w || xp.h != h) {
+            *why = "the display is not the mode asked for";
+            return AGX_EINVAL;
+        }
+        if (!xp.flip) {
+            *why = "no flip on this display (slot window not free)";
+            return AGX_EINVAL;
+        }
+        if (!xp.home) {
+            *why = "the home surface is not mapped";
+            return AGX_EINVAL;
+        }
+        if (xp.home_slot != AGX_DFLIP_HOME_SLOT || xp.nslots < 2) {
+            *why = "unknown slot plan";
+            return AGX_EINVAL;
+        }
+        p = (struct agx_dflip_probe){0};
+        p.hz = xp.hz;
+        m->caps = AGX_DFLIP_CAP_SHOW;
+        m->hz = agx_dflip_refresh(&p, reg_hz);
+        m->nslots = xp.home_slot < AGX_FFLIP_SLOTS ? xp.home_slot : AGX_FFLIP_SLOTS; /* slots 0..6 are the primaries; the home slot is the guest's copy buffer, never one of ours */
+        ff_gate(m, 0, m->caps);
+        *why = "-";
     }
     m->live = 1;
     return AGX_OK;
@@ -175,7 +241,7 @@ static void ff_off(struct agx_fflip *m, const char *why, int64_t x0, uint64_t no
     m->boot_ok = m->panel == AGX_DFLIP_SLOT_BOOT;
     if (!m->boot_ok && !(m->ev & AGX_DFLIP_EV_DEAD)) {
         agx_dflip_show_args(AGX_DFLIP_SLOT_BOOT, m->w, m->h, 0, a);
-        (void)m->ops.call(m->ops.ctx, AGX_DFLIP_OP_SHOW, a, r);
+        (void)ff_callx(m, AGX_DFLIP_OP_SHOW, a, r);
         m->boot_tries = 1;
         m->t_boot_us = now_us;
     }
@@ -205,13 +271,79 @@ static int ff_victim(const struct agx_fflip *m)
     return best;
 }
 
-/* MAP (or reuse) the slot of the pending primary; -1 = route it to the boot framebuffer this time */
-static int ff_slot_for(struct agx_fflip *m, uint64_t now_us, struct agx_fflip_out *o)
+/* MAP (or reuse) the slot of the pending primary; -1 = route it to the boot framebuffer this time; FF_RETRY = a MAP job is running at EL2 (E_BUSY): the route and the pending
+ * flip stay, the same MAP is called again at the next run. A display >= 1 does its MAP in the monitor's tick: the answer is BUSY until the leaves are written, then the IOVA to
+ * the same arguments. While a MAP is waiting no other MAP or UNMAP is sent (EL2 answers BUSY to a different one). */
+#define FF_SLOT_RETRY (-2) /* ff_slot_for: not a slot, not a boot route: wait */
+#define FF_MAP_RETRY ((int64_t)1) /* ff_map: no service code is positive */
+
+/* the MAP of slot s for [pa, pa + bytes): 0 = mapped (recorded), FF_MAP_RETRY = busy (counted, repoll), else the x0 (refused) */
+static int64_t ff_map(struct agx_fflip *m, uint32_t s, uint64_t pa, uint64_t bytes, uint64_t now_us, struct agx_fflip_out *o)
 {
     uint64_t r[6], a[5];
-    int s = ff_find(m, m->pf.pa, m->pf_map);
     int64_t x0;
 
+    agx_dflip_map_args((uint8_t)s, pa, bytes, a);
+    x0 = ff_callx(m, AGX_DFLIP_OP_MAP, a, r);
+    if (x0 == AGX_DFLIP_E_BUSY) {
+        m->n_map_busy++;
+        if (!m->map_wait) {
+            m->map_wait = 1;
+            m->mw_slot = (uint8_t)s;
+            m->mw_pa = pa;
+            m->mw_bytes = bytes;
+            m->mw_us = now_us;
+        }
+        if (now_us - m->mw_us >= AGX_FFLIP_MAP_BUSY_MAX_US) {
+            /* a failure bound, not a delay: EL2's job has its own ceiling, this one only keeps the guest from asking for ever */
+            m->map_wait = 0;
+            m->n_map_timeout++;
+            m->n_map_refused++;
+            o->mapped = 1;
+            o->map_slot = (uint8_t)s;
+            o->map_x0 = x0;
+            return x0;
+        }
+        o->repoll = 1;
+        return FF_MAP_RETRY;
+    }
+    m->map_wait = 0;
+    o->mapped = 1;
+    o->map_slot = (uint8_t)s;
+    o->map_x0 = x0;
+    if (x0 != 0) {
+        m->n_map_refused++;
+        return x0;
+    }
+    m->n_maps++;
+    m->slot[s].used = 1;
+    m->slot[s].pa = pa;
+    m->slot[s].bytes = bytes;
+    if (m->ops.before_show)
+        m->ops.before_show(m->ops.ctx, pa, bytes, 1u);
+    return 0;
+}
+
+static int ff_slot_for(struct agx_fflip *m, uint64_t now_us, struct agx_fflip_out *o)
+{
+    uint64_t r[6];
+    int s;
+    int64_t x0;
+
+    if (m->map_wait) {
+        /* the MAP that was busy goes on first, with its own arguments (the pending flip may have been replaced meanwhile: its mapping stays as a cached slot) */
+        x0 = ff_map(m, m->mw_slot, m->mw_pa, m->mw_bytes, now_us, o);
+        if (x0 == FF_MAP_RETRY)
+            return FF_SLOT_RETRY;
+        if (x0 != 0) {
+            if (x0 == AGX_DFLIP_E_NO_SESSION) {
+                (void)agx_fflip_poll(m);
+                ff_off(m, "the service is dead (MAP: no session)", x0, now_us, o);
+            }
+            return -1;
+        }
+    }
+    s = ff_find(m, m->pf.pa, m->pf_map);
     if (s >= 0)
         return s;
     s = ff_victim(m);
@@ -225,13 +357,10 @@ static int ff_slot_for(struct agx_fflip *m, uint64_t now_us, struct agx_fflip_ou
         m->n_unmaps++;
         m->n_evict++;
     }
-    agx_dflip_map_args((uint8_t)s, m->pf.pa, m->pf_map, a);
-    x0 = m->ops.call(m->ops.ctx, AGX_DFLIP_OP_MAP, a, r);
-    o->mapped = 1;
-    o->map_slot = (uint8_t)s;
-    o->map_x0 = x0;
+    x0 = ff_map(m, (uint32_t)s, m->pf.pa, m->pf_map, now_us, o);
+    if (x0 == FF_MAP_RETRY)
+        return FF_SLOT_RETRY;
     if (x0 != 0) {
-        m->n_map_refused++;
         if (x0 == AGX_DFLIP_E_NO_SESSION) {
             /* EL2's DEAD is final for the boot and can come while nothing is in flight, where no STATUS sees it: end 2B here, with its last_err for the off line */
             (void)agx_fflip_poll(m);
@@ -239,12 +368,6 @@ static int ff_slot_for(struct agx_fflip *m, uint64_t now_us, struct agx_fflip_ou
         }
         return -1;
     }
-    m->n_maps++;
-    m->slot[s].used = 1;
-    m->slot[s].pa = m->pf.pa;
-    m->slot[s].bytes = m->pf_map;
-    if (m->ops.before_show)
-        m->ops.before_show(m->ops.ctx, m->pf.pa, m->pf_map, 1u);
     return s;
 }
 
@@ -254,7 +377,7 @@ static int64_t ff_show(struct agx_fflip *m, uint8_t slot, uint32_t stride, uint3
     int64_t x0;
 
     agx_dflip_show_args(slot, m->w, m->h, stride, a);
-    x0 = m->ops.call(m->ops.ctx, AGX_DFLIP_OP_SHOW, a, r);
+    x0 = ff_callx(m, AGX_DFLIP_OP_SHOW, a, r);
     *seq = (uint32_t)r[0];
     return x0;
 }
@@ -276,6 +399,8 @@ static void ff_post(struct agx_fflip *m, uint64_t now_us, uint64_t fence_done, s
     if (route == AGX_FFLIP_ROUTE_SLOT) {
         int s = ff_slot_for(m, now_us, o);
 
+        if (s == FF_SLOT_RETRY)
+            return; /* a MAP job is running at EL2: the pending flip waits, the route stays */
         if (s >= 0) {
             if (m->clean_each && m->ops.before_show)
                 m->ops.before_show(m->ops.ctx, m->pf.pa, m->pf_map, 2u);
@@ -336,17 +461,21 @@ static void ff_post(struct agx_fflip *m, uint64_t now_us, uint64_t fence_done, s
     o->copy_frame = m->pf;
 }
 
+static int64_t ff_home_try(struct agx_fflip *m, uint64_t now_us);
+
 void agx_fflip_run(struct agx_fflip *m, uint64_t now_us, uint64_t fence_done, struct agx_fflip_out *o)
 {
     ff_zero(o, sizeof *o);
+    if (m->hs_pending)
+        (void)ff_home_try(m, now_us);
     if (m->live && m->infl && !m->infl_done) {
         int64_t x0 = agx_fflip_poll(m);
 
-        if (x0 != 0)
+        if (x0 != 0 && x0 != AGX_DFLIP_E_BUSY) /* EL2 answers BUSY while its tick holds the session lock: no news, ask again at the next tick (the stall rule below still ends a flip that never shows) */
             ff_off(m, "STATUS failed", x0, now_us, o);
-        else if (m->ev & AGX_DFLIP_EV_DEAD)
+        else if (x0 == 0 && (m->ev & AGX_DFLIP_EV_DEAD))
             ff_off(m, "the service is dead (DEAD)", AGX_DFLIP_E_NO_SESSION, now_us, o);
-        else if (agx_dflip_seq_ge(m->seq_done, m->infl_seq)) {
+        else if (x0 == 0 && agx_dflip_seq_ge(m->seq_done, m->infl_seq)) {
             m->infl_done = 1;
             m->t_seen_us = now_us;
             agx_dflip_lat_add(&m->lat, now_us - m->t_show_us);
@@ -444,6 +573,11 @@ void agx_fflip_run(struct agx_fflip *m, uint64_t now_us, uint64_t fence_done, st
             m->n_stale_unmaps++;
         }
     }
+    if (m->map_wait && !(m->live && m->pend && m->pf_route == AGX_FFLIP_ROUTE_SLOT)) {
+        /* a MAP job is running at EL2 for a flip that is gone (replaced by a boot flip, or 2B ended): finish it so the slot is known and can be unmapped */
+        if (ff_map(m, m->mw_slot, m->mw_pa, m->mw_bytes, now_us, o) == FF_MAP_RETRY)
+            o->repoll = 1;
+    }
     if (m->pend && !m->infl && !m->unreported && !m->leave)
         ff_post(m, now_us, fence_done, o);
     o->report_valid = m->shown_valid;
@@ -490,11 +624,57 @@ int64_t agx_fflip_to_boot(struct agx_fflip *m, uint64_t now_us)
     return x0;
 }
 
+static int64_t ff_home_try(struct agx_fflip *m, uint64_t now_us)
+{
+    uint32_t seq = 0;
+    int64_t x0;
+
+    if (!m->live) {
+        m->hs_pending = 0;
+        return 0;
+    }
+    if (m->infl)
+        return AGX_DFLIP_E_BUSY; /* a flip is in flight: the next tick */
+    x0 = ff_show(m, AGX_DFLIP_SLOT_BOOT, 0, &seq);
+    if (x0 == 0) {
+        m->hs_pending = 0;
+        m->infl = 1;
+        m->infl_done = 0;
+        m->infl_seq = seq;
+        m->infl_slot = AGX_DFLIP_SLOT_BOOT;
+        m->inf.addr = m->shown_addr;
+        m->inf.pid = m->shown_pid;
+        m->inf.h = 0;
+        m->t_show_us = now_us;
+        m->n_boot++;
+    } else if ((x0 != AGX_DFLIP_E_BUSY && x0 != AGX_DFLIP_E_NO_SESSION) || now_us - m->hs_t0 >= 5000000u) {
+        m->hs_pending = 0; /* a refusal that will not pass, or the failure bound */
+        m->n_hs_fail++;
+    }
+    return x0;
+}
+
+int64_t agx_fflip_show_home(struct agx_fflip *m, uint64_t now_us)
+{
+    if (!m->live)
+        return 0;
+    m->hs_pending = 1;
+    m->hs_t0 = now_us;
+    return ff_home_try(m, now_us);
+}
+
 uint32_t agx_fflip_unmap_all(struct agx_fflip *m)
 {
     uint64_t r[6];
     uint32_t kept = 0;
 
+    if (m->map_wait) {
+        struct agx_fflip_out o;
+
+        ff_zero(&o, sizeof o);
+        if (ff_map(m, m->mw_slot, m->mw_pa, m->mw_bytes, m->mw_us, &o) == FF_MAP_RETRY)
+            kept++; /* a job is still writing leaves for a range we cannot name as unmapped: its memory must not be freed */
+    }
     for (uint32_t i = 0; i < m->nslots; i++) {
         if (!m->slot[i].used)
             continue;

@@ -157,6 +157,7 @@ static int build(agx_vdec_heap *h, const agx_vdec_frame_in *in, agx_vdec_frame *
     uint32_t nconceal = 0;
 
     memset(fr, 0, offsetof(agx_vdec_frame, fp));
+    fr->concealed = 0;                   /* behind fp, so not cleared above: the caller counts it per frame */
     fr->fp.nslices = 0;
     if (!pp || !in->sl || in->nsl == 0 || !in->bs) { *why = "no picture parameters, slice control or bitstream"; return -1; }
     if (in->nsl > AVD_H264_MAX_SLICES) { *why = "more than 60 slices in one picture (the 64 KiB job; the overflow path is not built)"; return -1; }

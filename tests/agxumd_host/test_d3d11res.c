@@ -3599,7 +3599,7 @@ TEST(vidgpu_nv12_render_target_planes_leave_the_layout_va_only_with_the_bit)
         agx_d11_create c;
         agx_d11_res r;
 
-        agx_gg_set(bit ? (AGX_GG_DEFAULT | AGX_GG_VIDGPU) : AGX_GG_DEFAULT);
+        agx_gg_set(bit ? AGX_GG_DEFAULT : (AGX_GG_DEFAULT & ~AGX_GG_VIDGPU));   /* DEF219: VIDGPU is in the default; the bit-clear case drops it */
         fx_open(&x);
         mk_tex(&c, AGX_D11_USAGE_DEFAULT, AGX_D11_BIND_SRV | AGX_D11_BIND_RT, 64, 32);
         c.dxgi_format = 103;
