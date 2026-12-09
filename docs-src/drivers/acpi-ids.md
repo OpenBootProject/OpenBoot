@@ -29,8 +29,8 @@ git grep -hoE 'OB[A-Z]{1,3}[0-9]{4}' -- uefi/OpenBootPkg 'win/**/*.inf' | sort -
   `OPENBOOT_ACPI_TB=1`, and only when the hand-off carries the Thunderbolt
   record (type 23, produced by an EL2 image built with `TB_SVC_PWR=1`). The
   firmware patches the table's interrupt numbers from that record: the blocks
-  EL2 forwards the Thunderbolt lines into. The table still carries the M5 Pro
-  addresses.
+  EL2 forwards the Thunderbolt lines into. The table still carries the addresses of the
+  supported machine.
 - Existing ids are frozen: installed systems and the driver signing policy
   depend on them.
 

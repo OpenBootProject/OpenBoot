@@ -47,25 +47,26 @@ Each row is a hardware block or function. A footnote number follows the status w
 | Feature | Mac17,8 (J716s) | T6051 on J716s (unverified) |
 |---|---|---|
 | [Display output (through the display coprocessor)](drivers/display.md) | works [10] | - |
-| [Built-in keyboard](drivers/input.md) | works [11] | - |
-| [Built-in trackpad in Windows](drivers/input.md) | experimental [12] | - |
-| [Internal storage](drivers/storage.md) | experimental [13] | - |
+| [External displays (two Studio Display XDR through a dock)](drivers/display-external.md) | experimental [11] | - |
+| [Built-in keyboard](drivers/input.md) | works [12] | - |
+| [Built-in trackpad in Windows](drivers/input.md) | experimental [13] | - |
+| [Internal storage](drivers/storage.md) | experimental [14] | - |
 
 ### I/O
 
 | Feature | Mac17,8 (J716s) | T6051 on J716s (unverified) |
 |---|---|---|
-| [USB-C ports](drivers/usb-c.md) | experimental [14] | - |
+| [USB-C ports](drivers/usb-c.md) | experimental [15] | - |
 | [USB4 and Thunderbolt](drivers/usb-c.md) | not started | - |
 | [Wi-Fi](drivers/wifi.md) | experimental | - |
 | [Bluetooth](drivers/bluetooth.md) | experimental | - |
-| [GPU (Windows display driver and Direct3D)](drivers/gpu.md) | experimental [15] | - |
+| [GPU (Windows display driver and Direct3D)](drivers/gpu.md) | experimental [16] | - |
 
 ### Debug and tooling
 
 | Feature | Mac17,8 (J716s) | T6051 on J716s (unverified) |
 |---|---|---|
-| [OBLink debug link over plain USB](../oblink/overview.md) | works [16] | - |
+| [OBLink debug link over plain USB](../oblink/overview.md) | works [17] | - |
 
 ## Notes
 
@@ -79,9 +80,10 @@ Each row is a hardware block or function. A footnote number follows the status w
 8. The quirk is not listed for this descriptor.
 9. Selected by the mcc-adt-carveouts quirk.
 10. [Hardware results, area "Display"](hardware-results.md#display). Zero-copy UEFI graphics output. It needs a build with DCP_ZC=1; the default image does not link it, and zc=0 at launch selects the converter fallback. Whether DCP_ZC_MODE120 (default 0) was set in the evidence run is not recorded. The guest's own GPU driver is a separate row.
-11. [Hardware results, area "Built-in keyboard"](hardware-results.md#built-in-keyboard). Keyboard reports on raw EL2, and the keyboard types in Windows Setup.
-12. The only evidence is raw EL2 (touch reports and pointer events). There is no result for the trackpad in Windows: the Windows driver's default Collections value (0x1) switches on the keyboard only. The trackpad needs firmware taken from the machine's own macOS.
-13. Read-only by default. Single read-only runs are recorded in the hardware results, area "Internal storage"; the write path has no published result.
-14. The Windows driver has never been loaded on hardware.
-15. Direct3D 11 only. The largest and least finished driver stream; one conformance figure is in the hardware results, area "GPU".
-16. [Hardware results, area "Debug link (OBLink)"](hardware-results.md#debug-link-oblink). Host ping, info and reading the hold log work; the throughput target is not met.
+11. 5K at 60 Hz, 8 bpc RGB SDR, one machine, one run; needs OB_DCPX=1 (not in the default release image). 5K120, 10 bpc, HDR, hot-plug and sleep are not done.
+12. [Hardware results, area "Built-in keyboard"](hardware-results.md#built-in-keyboard). Keyboard reports on raw EL2, and the keyboard types in Windows Setup.
+13. The only evidence is raw EL2 (touch reports and pointer events). There is no result for the trackpad in Windows: the Windows driver's default Collections value (0x1) switches on the keyboard only. The trackpad needs firmware taken from the machine's own macOS.
+14. Read-only by default. Single read-only runs are recorded in the hardware results, area "Internal storage"; the write path has no published result.
+15. The Windows driver has never been loaded on hardware.
+16. Direct3D 11 only. The largest and least finished driver stream; one conformance figure is in the hardware results, area "GPU".
+17. [Hardware results, area "Debug link (OBLink)"](hardware-results.md#debug-link-oblink). Host ping, info and reading the hold log work; the throughput target is not met.

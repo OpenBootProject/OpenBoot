@@ -108,35 +108,35 @@ First compatible of each node that no row of the component table matches, with t
 | Compatible | Nodes | Named by path in the code |
 |---|---|---|
 | `iommu-mapper` | 156 | 3 |
-| `iop-nub,rtbuddy-v2` | 22 | 2 |
-| `iop,ascwrap-v6` | 14 | 6 |
+| `iop-nub,rtbuddy-v2` | 22 | 5 |
+| `iop,ascwrap-v6` | 14 | 9 |
 | `audio-dma-channel,v4p0` | 13 |  |
-| `atc-dpin,t602x` | 12 |  |
+| `atc-dpin,t602x` | 12 | 3 |
 | `admacled,t6050` | 6 |  |
 | `audio-control,sn012776` | 6 |  |
 | `iop-adma-stream,mca` | 6 |  |
 | `admac,t6050` | 5 |  |
 | `audio-data,external` | 5 |  |
 | `dcp-expert-v1` | 5 |  |
-| `iop,mxwrap` | 5 |  |
+| `iop,mxwrap` | 5 | 4 |
 | `atc-dpphy,t602x` | 4 |  |
-| `atc-dpxbar,t6050` | 4 |  |
+| `atc-dpxbar,t6050` | 4 | 4 |
 | `pmu,spmi` | 4 | 1 |
 | `acio,v2` | 3 | 3 |
 | `admac-evolution,t6050` | 3 |  |
 | `apciec,t6050` | 3 | 3 |
 | `atcrt` | 3 |  |
-| `gpio,t8101` | 3 | 1 |
-| `iop,mxwrap-acio` | 3 |  |
+| `gpio,t8101` | 3 | 2 |
+| `iop,mxwrap-acio` | 3 | 3 |
 | `iop-adma-stream,leap` | 3 |  |
 | `pciec-apiodma,t6020` | 3 |  |
-| `pciec-bridge` | 3 |  |
+| `pciec-bridge` | 3 | 3 |
 | `smc-charger-util` | 3 |  |
 | `temperature,tmp103` | 3 |  |
 | `usb-drd,t6050` | 3 | 3 |
 | `admac-ec-proxy` | 2 |  |
 | `apcie-bridge` | 2 | 1 |
-| `dptx-aux,t8142` | 2 |  |
+| `dptx-aux,t8142` | 2 | 1 |
 | `dptx-core,t8103` | 2 |  |
 | `dptx-ufp-aux,t8142` | 2 |  |
 | `iisaudio,isolated-stream-proxy` | 2 |  |

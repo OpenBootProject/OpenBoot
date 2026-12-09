@@ -116,6 +116,15 @@ page = "{gen}/drivers/display.md"
 "t6051/j716s" = { state = "-" }
 
 [[feature]]
+id = "display-external"
+group = "coproc"
+name = "External displays (two Studio Display XDR through a dock)"
+page = "{gen}/drivers/display-external.md"
+[feature.status]
+"t6050/j716s" = { state = "experimental", note = "5K at 60 Hz, 8 bpc RGB SDR, one machine, one run; needs OB_DCPX=1 (not in the default release image). 5K120, 10 bpc, HDR, hot-plug and sleep are not done." }
+"t6051/j716s" = { state = "-" }
+
+[[feature]]
 id = "keyboard"
 group = "coproc"
 name = "Built-in keyboard"

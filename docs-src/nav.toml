@@ -35,6 +35,7 @@ pages = [
   "m5/drivers/bluetooth.md",
   "m5/drivers/gpu.md",
   "m5/drivers/display.md",
+  "m5/drivers/display-external.md",
   "m5/devices/t6050-j716s.md",
   "m5/devices/t6051-j716s.md",
 ]
@@ -66,6 +67,7 @@ pages = [
   "drivers/bluetooth.md",
   "drivers/gpu.md",
   "drivers/display.md",
+  "drivers/display-external.md",
   "drivers/secure-boot.md",
   "drivers/acpi-ids.md",
 ]
