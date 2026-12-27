@@ -384,6 +384,8 @@ u64 el2_timer_run_mask(u32 lines);
 #define EL2_HVC_FID_GPU_TLBI 0xC6000006U /* agxkmd: the GPU TLB invalidate of a user GPU context in the EL2&0 regime (el2_gpu_tlbi_decode); ABI-NUMBERS.md hvc row; win/gpu/agxkmd TLB.md */
 #define EL2_HVC_FID_DCP_FLIP 0xC6000007U /* display flip service (OB_DCP_FLIP / OB_DCPX images): x1 bits 0..15 op, bits 16..23 display index (v2); only the number is defined here; ABI-NUMBERS.md hvc row */
 
+#define EL2_HVC_FID_GPU_FLOOR 0xC6000009U /* agxkmd: the lease of the GPU clock floor (SMC_TELEM images; floor_lease.h has the ops and answers); ABI-NUMBERS.md hvc row (0xC6000008 is taken) */
+
 /* EL2_HVC_OB_OBHID_TEST is returned only by a build without RELEASE (docs/obhid-debug.md section 6): a release EL2 classifies the FID as
  * UNKNOWN and answers NOT_SUPPORTED (-1), so obhid stops asking. The value exists in every build, so the enum never changes with it. */
 enum el2_hvc_class {
@@ -398,6 +400,9 @@ enum el2_hvc_class {
     EL2_HVC_OB_GPU_TLBI,
 #ifdef OB_DCP_FLIP /* the class exists only in an OB_DCP_FLIP image: other images classify the FID as unknown and keep their code */
     EL2_HVC_OB_DCP_FLIP,
+#endif
+#ifdef SMC_TELEM /* as above */
+    EL2_HVC_OB_GPU_FLOOR,
 #endif
     EL2_HVC_UNKNOWN
 };

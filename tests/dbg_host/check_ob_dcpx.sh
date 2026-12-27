@@ -35,6 +35,10 @@ out=$(mk OB_DCP_FLIP=1)
 grep -q 'OB_DCP_FLIP=1 needs DCP_ZC=1' <<<"$out" || bad "OB_DCP_FLIP=1 without DCP_ZC=1 is not refused"
 out=$(mk DCP_ZC=1 OB_DCP_VBLANK_PROBE=1)
 grep -q 'OB_DCP_VBLANK_PROBE=1 needs OB_DCP_FLIP=1' <<<"$out" || bad "OB_DCP_VBLANK_PROBE=1 without OB_DCP_FLIP=1 is not refused"
+out=$(mk DCP_ZC=1 OB_PANEL_BRIGHTNESS=1)
+grep -q 'OB_PANEL_BRIGHTNESS=1 needs OB_DCP_FLIP=1' <<<"$out" || bad "OB_PANEL_BRIGHTNESS=1 without OB_DCP_FLIP=1 is not refused"
+out=$(mk DCP_ZC=1 OB_DCP_FLIP=1 OB_PANEL_BRIGHTNESS=1)
+grep -q 'not allowed\|needs\|must be' <<<"$out" && bad "DCP_ZC=1 OB_DCP_FLIP=1 OB_PANEL_BRIGHTNESS=1 is refused"
 out=$(mk DCP_ZC=1 OB_DCP_FLIP=1)
 grep -q 'not allowed\|needs\|must be' <<<"$out" && bad "DCP_ZC=1 OB_DCP_FLIP=1 is refused"
 
@@ -73,6 +77,13 @@ out=$(mk DCP_ZC=1 OB_DCP_FLIP=1 OB_DCP_FLIP_FAST=1 OB_DCPX=1)
 grep -q 'OB_DCPX=1 and OB_DCP_FLIP_FAST=1 exclude each other' <<<"$out" || bad "OB_DCPX=1 OB_DCP_FLIP_FAST=1 is not refused (R-D7)"
 out=$(mk DCP_ZC=1 OB_DCP_FLIP=1 OB_DCPX=2)
 grep -q 'OB_DCPX must be 0 or 1' <<<"$out" || bad "OB_DCPX=2 is not refused"
+# OB_DCPX_IRQ (the external DCPs' mailbox interrupt): an unmasked line needs the image's AIC reader (USBPT=1 WLAN_BOOT=1 AGX_GUEST=1) and the latch poll
+out=$(mk DCP_ZC=1 OB_DCP_FLIP=1 OB_DCPX=1 OB_DCPX_LATCH=1 OB_DCPX_IRQ=1)
+grep -q 'OB_DCPX_IRQ=1 needs USBPT=1 WLAN_BOOT=1 AGX_GUEST=1' <<<"$out" || bad "OB_DCPX_IRQ=1 without an AIC reader is not refused"
+out=$(mk DCP_ZC=1 OB_DCP_FLIP=1 OB_DCP_FLIP_IRQ=1)
+grep -q 'OB_DCP_FLIP_IRQ=1 needs OB_DCP_FLIP=1 and the image' <<<"$out" || bad "OB_DCP_FLIP_IRQ=1 without an AIC reader is not refused"
+out=$(mk OB_DCPX_IRQ=1)
+grep -q 'OB_DCPX_IRQ=1 needs OB_DCPX=1 and OB_DCPX_LATCH=1' <<<"$out" || bad "OB_DCPX_IRQ=1 without OB_DCPX=1 is not refused"
 # W2c: OB_DCPX_AUTOMODE (needs OB_DCPX=1, never RELEASE, 0 / 1)
 out=$(mk OB_DCPX_AUTOMODE=1)
 grep -q 'OB_DCPX_AUTOMODE=1 needs OB_DCPX=1' <<<"$out" || bad "OB_DCPX_AUTOMODE=1 without OB_DCPX=1 is not refused"
@@ -153,7 +164,7 @@ o=$(sripc "$el2c" | grep -nE 'flip_lock([^_]|$)|dcp_flip_hvc|dcp_flip_tick|spin_
 o=$(sripc "$el2c" | grep -nE '(^|[^_a-z])spin_lock[ \t]*\(')
 [ -z "$o" ] || { echo "$o" >&2; bad "dcpx_el2.c waits on a lock (spin_lock): only try-locks are allowed in the tick path"; }
 
-# W2: the AP -> DCP post, its result and the deferred reply are driven from the tick path only (tick_link, whose only caller is dcpx_el2_tick); the
+# W2: the AP -> DCP post, its result and the deferred reply are driven from the tick path only (tick_link, whose only caller is sess_visit: the tick, the mailbox interrupt and the visit behind a SHOW); the
 # tick path (dcpx_el2_tick, tick_link, link_sync, rl) and the HVC entries (dcpx_el2_ext, dcpx_el2_svc) hold no printf / puts / console call and no wait
 o=$(fnof "$el2c" '(^|[^a-z_])(dcpx_port_post|dcpx_port_result|dcpx_port_abandon|dcpx_call_finish)[ \t]*\(' | cut -d: -f1 | sort -u | grep -vx 'tick_link')
 [ -z "$o" ] || bad "dcpx_el2.c: dcpx_port_post / dcpx_port_result / dcpx_call_finish called outside tick_link ($o)"
@@ -223,10 +234,10 @@ printf 'static void xf_hvc(void) { dcpx_ib_post(); }\nstatic void tick_xflip(voi
 [ -n "$(fnof "$tmp.planth.c" '(^|[^a-z_])(dcpx_ib_[a-z_]*|dcpx_dart_[a-z_]*|dcpx_mapjob_step)[ \t]*\(' | cut -d: -f1 | sort -u | grep -xE 'dcpx_el2_ext|xf_hvc|dcpx_el2_svc|map_rule')" ] || bad "self-test: an iBoot post in an HVC function was not found"
 rm -f "$tmp.planth.c"
 [ "$(fnof "$el2c" '(^|[^a-z_])dcpx_port_post[ \t]*\(' | grep -c '^tick_link:')" = 1 ] || bad "dcpx_el2.c: tick_link does not post (dcpx_port_post)"
-o=$(fnof "$el2c" '(^|[^a-z_])(tick_link|tick_mode|tick_xflip)[ \t]*\(' | cut -d: -f1 | sort -u | grep -vx 'tick_link' | grep -vx 'tick_mode' | grep -vx 'tick_xflip' | grep -vx 'dcpx_el2_tick')
-[ -z "$o" ] || bad "dcpx_el2.c: tick_link / tick_mode is called from outside dcpx_el2_tick ($o)"
+o=$(fnof "$el2c" '(^|[^a-z_])(tick_link|tick_mode|tick_xflip)[ \t]*\(' | cut -d: -f1 | sort -u | grep -vx 'tick_link' | grep -vx 'tick_mode' | grep -vx 'tick_xflip' | grep -vx 'sess_visit')
+[ -z "$o" ] || bad "dcpx_el2.c: tick_link / tick_mode is called from outside sess_visit ($o)"
 o=$(fnof "$el2c" '(^|[^a-z_])(printf|puts|putchar|debug_printf|iodev_console_write|udelay|mdelay|poll32|spin_lock|malloc|free)[ \t]*\(' |
-    cut -d: -f1 | sort -u | grep -xE 'dcpx_el2_tick|tick_link|tick_mode|tick_xflip|xf_[a-z_]*|xo_[a-z_]*|hot_update|ev_note|map_rule|view_of|mode_log|ms_since_bind|link_sync|rl|note_bind|dcpx_el2_ext|dcpx_el2_svc|dcpx_el2_dpx_bound|fwd_answer|tun_up_fwd|port_has_dp_line|drop_undeferred|dp_event|dcpx_el2_dpev_ack|dcpx_el2_set_dp_ports|dcpx_el2_note_raised')
+    cut -d: -f1 | sort -u | grep -xE 'dcpx_el2_tick|sess_visit|irq_rearm|mbox_empty|dcpx_el2_irq_event|dcpx_el2_kick|tick_link|tick_mode|tick_xflip|xf_[a-z_]*|xo_[a-z_]*|hot_update|ev_note|map_rule|view_of|mode_log|ms_since_bind|link_sync|rl|note_bind|dcpx_el2_ext|dcpx_el2_svc|dcpx_el2_dpx_bound|fwd_answer|tun_up_fwd|port_has_dp_line|drop_undeferred|dp_event|dcpx_el2_dpev_ack|dcpx_el2_set_dp_ports|dcpx_el2_note_raised')
 [ -z "$o" ] || bad "dcpx_el2.c: a print, wait or allocation in the tick path or the HVC entries ($o)"
 printf 'static void tick_link(void) { dcpx_port_post(); }\nstatic void other(void) { dcpx_port_post(); }\n' >"$tmp.plantp.c" # self-test: `other` is outside
 [ "$(fnof "$tmp.plantp.c" '(^|[^a-z_])dcpx_port_post[ \t]*\(' | cut -d: -f1 | sort -u | grep -vxc 'tick_link')" = 1 ] || bad "self-test: dcpx_port_post outside tick_link was not found"
@@ -255,7 +266,7 @@ l_res=$(ln 'dcpx_el2_reserve(fd_base, g_win)')
 l_snap=$(ln 'u64 heap_end = (u64)heapblock_alloc(0);')
 l_clr=$(ln 'rc = el2_clear_of_window(fd_base, g_win);')
 l_swap=$(ln 'int sw = edk2_zc_swap(')
-l_att=$(ln 'dcpx_el2_attach_all();')
+l_att=$(ln 'dcpx_el2_attach_all(forbid, dcpx_forbid(fd_base, forbid));')
 if [ -z "$l_res" ] || [ -z "$l_snap" ] || [ -z "$l_clr" ] || [ -z "$l_swap" ] || [ -z "$l_att" ]; then
     bad "uefi_launch.c: a landmark of the R-D5 order is missing (reserve '$l_res', snapshot '$l_snap', clear '$l_clr', swap '$l_swap', attach '$l_att')"
 else

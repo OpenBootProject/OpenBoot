@@ -2,7 +2,7 @@
 /* SPDX-FileCopyrightText: 2026 Sasha Kot */
 /* AIC-to-vGIC forwarder table: a row is (AIC vector, INTID, trigger, owner tag, port). Pure: no MMIO, no globals, no print.
  * The table is the caller's; EL2 holds it for the guest's life and it reads and writes no USB register.
- * INTID map: 96 virtual xHCI, 97 vANS, 98 the native ANS node (el2_ans_native.h), 99 free, 100 + port passed xHCI; 110 + port PD is reserved; the Thunderbolt lines
+ * INTID map: 96 virtual xHCI, 97 vANS, 98 the native ANS node (el2_ans_native.h), 99 free, 149 SMC telemetry changes (smc_telem.h), 100 + port passed xHCI; 110 + port PD is reserved; the Thunderbolt lines
  * are blocks of 64 from 512 (tbsvc/tbsvc_irq.h: 576.. port 2, 640.. port 3). */
 
 #ifndef USBPT_IRQ_H

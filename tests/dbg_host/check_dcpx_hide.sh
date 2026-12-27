@@ -74,7 +74,7 @@ o=$(inside "$ul" 'ifdef[ \t]+OB_DCPX' 'dcpx_attached\(\)')
 [ -z "$o" ] || { echo "$o" >&2; bad "uefi_launch.c: the interim latch dcpx_attached() is still compiled in OB_DCPX images (the hide replaced it)"; }
 l_latch=$(firstline "$ul" 'launch latch (plan tb5-dp 2.6)')
 [ -n "$l_latch" ] || bad "uefi_launch.c: the TB_DP_VIDEO latch is missing"
-grep -q 'return dcpx_el2_hide_prepare(' "$ul" || bad "uefi_launch.c: no dcpx_el2_hide_prepare call (the hide plan is never built)"
+grep -q 'dcpx_el2_hide_prepare(forbid, (u32)nf, verbose)' "$ul" || bad "uefi_launch.c: no dcpx_el2_hide_prepare call (the hide plan is never built)"
 l_plan_first=$(firstline "$ul" 'dcpx_launch_hide(fd_base')
 l_plan_last=$(grep -n 'dcpx_launch_hide(fd_base' "$ul" | tail -1 | cut -d: -f1)
 l_launch=$(firstline "$ul" 'el2_guest_launch_uefi(entry')
@@ -138,7 +138,13 @@ o=$(grep -rn 'dcpx_attach[ \t]*(' "$src" --include=*.c | grep -v 'dcpx/dcpx.c:' 
 [ -z "$o" ] || { echo "$o" >&2; bad "dcpx_attach is called outside dcpx.c, dcpx_el2.c and tbmon_dp.c"; }
 o=$(grep -rn 'dcpx_el2_attach_all[ \t]*(' "$src" --include=*.c | grep -v 'dcpx/dcpx_el2.c:' | grep -v 'uefi_launch.c:')
 [ -z "$o" ] || { echo "$o" >&2; bad "dcpx_el2_attach_all is called outside uefi_launch.c"; }
-awk '/^static int uefi_prepare_once\(.*[^;]$/ { on = 1 } on && /dcpx_el2_attach_all\(\)/ { f = 1 } on && /^}/ { exit } END { exit !f }' "$ul" || bad "uefi_launch.c: dcpx_el2_attach_all() is not called inside uefi_prepare"
+awk '/^static int uefi_prepare_once\(.*[^;]$/ { on = 1 } on && /dcpx_el2_attach_all\(forbid, dcpx_forbid\(fd_base, forbid\)\);/ { f = 1 } on && /^}/ { exit } END { exit !f }' "$ul" || bad "uefi_launch.c: dcpx_el2_attach_all() is not called inside uefi_prepare"
+
+# the trial of the hide plan: attach_all asks for the plan of the gated sessions before the first attach, drops that trial plan, and the launch's plan is built from what really latched
+aa=$(awk '/^void dcpx_el2_attach_all\(/ { on = 1 } on { print } on && /^}/ { exit }' "$src/dcpx/dcpx_el2.c")
+seq=$(grep -nE 'hide_build\(forbid, \(u32\)nforbid, false, ok\) < 0|^    g_plan_ok = false;|attach_one\(n, ms\);' <<<"$aa" | sed -E 's/^[0-9]+: *//' | cut -c1-12 | tr '\n' '|')
+[ "$seq" = "if (ok && (n|g_plan_ok = |attach_one(n|" ] || bad "dcpx_el2.c: attach_all does not try the hide plan, drop the trial, then attach ('$seq')"
+grep -q 'return hide_build(forbid, nforbid, verbose, dcpx_el2_latched_mask());' "$src/dcpx/dcpx_el2.c" || bad "dcpx_el2.c: the launch's hide plan is not built from the latched sessions"
 
 # ---- (e) R-D5 ----
 l_res=$(firstline "$ul" 'dcpx_el2_reserve(fd_base, g_win)')
@@ -150,7 +156,7 @@ else
     [ "$l_res" -lt "$l_snap" ] && [ "$l_res" -lt "$l_clr" ] || bad "uefi_launch.c: the pools are not reserved before the heap snapshot and the window check (R-D5)"
 fi
 el2c=$src/dcpx/dcpx_el2.c
-grep -q 'dcpx_pool_given(s)' "$el2c" && awk '/^int dcpx_el2_hide_prepare\(/ { on = 1 } on { print } on && /^}/ { exit }' "$el2c" | grep -q 'dcpx_pool_given' || bad "dcpx_el2.c: the hide plan does not take the pools from dcpx_pool_given (the source of the reserve)"
+grep -q 'dcpx_pool_given(s)' "$el2c" && awk '/^static int hide_build\(.*[^;]$/ { on = 1 } on { print } on && /^}/ { exit }' "$el2c" | grep -q 'dcpx_pool_given' || bad "dcpx_el2.c: the hide plan does not take the pools from dcpx_pool_given (the source of the reserve)"
 # the whole output is read first: grep -q on a pipe ends early and the test dies of SIGPIPE once its output passes one stdio buffer (pipefail)
 svc_out=$(make -s -C "$here" build/test_dcpx_svc >/dev/null 2>&1 && "$here/build/test_dcpx_svc" 2>&1)
 printf '%s\n' "$svc_out" | grep -q 'PASS hidden_dram_set_equals_the_reserved_pools_plus_the_table_pages' || bad "host check: the reserved set equals the hidden set (test_dcpx_svc) did not pass"

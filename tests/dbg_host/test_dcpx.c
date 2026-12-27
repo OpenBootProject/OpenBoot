@@ -566,8 +566,8 @@ TEST(attached_is_any_session_latched_session2_alone)
 
 struct txsink {
     bool room; /* the mailbox has room */
-    u32 ep[16];
-    u64 msg[16];
+    u32 ep[DCPX_TXQ_DEPTH];
+    u64 msg[DCPX_TXQ_DEPTH];
     u32 n;
 };
 
@@ -575,7 +575,7 @@ static bool tx_try(void *ctx, u32 ep, u64 msg)
 {
     struct txsink *k = ctx;
 
-    if (!k->room || k->n >= 16)
+    if (!k->room || k->n >= DCPX_TXQ_DEPTH)
         return false;
     k->ep[k->n] = ep;
     k->msg[k->n++] = msg;
@@ -592,10 +592,11 @@ TEST(txq_full_a2i_defers_and_keeps_order)
         CHECK(dcpx_txq_put(&q, 0x10 + i, 0x100 + i, 1000 + i));
     CHECK(dcpx_txq_pending(&q));
     CHECK_EQ(q.deferred, DCPX_TXQ_DEPTH);
-    CHECK_EQ(dcpx_txq_drain(&q, 2000, tx_try, &k), 0); /* still full: nothing sent, not dead */
-    CHECK(!q.dead && q.n == DCPX_TXQ_DEPTH);
+    CHECK_EQ(dcpx_txq_drain(&q, 2000, tx_try, &k), 0); /* still full: nothing sent, nothing lost */
+    CHECK(!q.stalled && q.n == DCPX_TXQ_DEPTH);
     k.room = true;
-    CHECK_EQ(dcpx_txq_drain(&q, 3000, tx_try, &k), DCPX_TXQ_DEPTH);
+    for (u32 left = DCPX_TXQ_DEPTH; left; left -= left < DCPX_TXQ_PASS ? left : DCPX_TXQ_PASS)
+        CHECK_EQ(dcpx_txq_drain(&q, 3000, tx_try, &k), left < DCPX_TXQ_PASS ? left : DCPX_TXQ_PASS); /* one pass is bounded */
     CHECK(!dcpx_txq_pending(&q));
     CHECK_EQ(k.n, DCPX_TXQ_DEPTH);
     for (u32 i = 0; i < DCPX_TXQ_DEPTH; i++)
@@ -655,20 +656,41 @@ TEST(txq_queue_full_refuses_and_counts)
     CHECK_EQ(q.q[(q.head + DCPX_TXQ_DEPTH - 1) % DCPX_TXQ_DEPTH].msg, DCPX_TXQ_DEPTH - 1); /* the refused frame is not in it */
 }
 
-TEST(txq_ceiling_marks_dead_by_the_clock)
+/* a doorbell that waits takes the newer write pointer: no second slot; other messages and other endpoints keep theirs */
+TEST(txq_doorbells_of_one_ring_share_a_slot)
+{
+    struct dcpx_txq q = {0};
+    struct txsink k = {.room = true};
+
+    CHECK(dcpx_txq_bell(&q, 0x2c, 0xa2ull << 48 | 0x80, 0));
+    CHECK(dcpx_txq_bell(&q, 0x23, 0xa2ull << 48 | 0x100, 0));
+    CHECK(dcpx_txq_put(&q, 0x2c, 0xa1ull << 48, 0));
+    for (u32 i = 2; i < 1000; i++)
+        CHECK(dcpx_txq_bell(&q, 0x2c, 0xa2ull << 48 | i * 0x80, i));
+    CHECK_EQ(q.n, 3);
+    CHECK_EQ(q.merged, 998);
+    CHECK_EQ(q.q[q.head].t_us, 0); /* it has waited since the first */
+    CHECK_EQ(dcpx_txq_drain(&q, 5, tx_try, &k), 3);
+    CHECK(k.ep[0] == 0x2c && k.msg[0] == (0xa2ull << 48 | 999 * 0x80) && k.ep[1] == 0x23 && k.msg[2] == 0xa1ull << 48);
+}
+
+TEST(txq_ceiling_counts_a_stall_and_keeps_the_frames)
 {
     struct dcpx_txq q = {0};
     struct txsink k = {.room = false};
 
     CHECK(dcpx_txq_put(&q, 1, 0xaa, 1000000));
     CHECK_EQ(dcpx_txq_drain(&q, 1000000 + DCPX_TXQ_CEIL_US - 1, tx_try, &k), 0); /* one tick short of the ceiling */
-    CHECK(!q.dead);
-    CHECK_EQ(dcpx_txq_drain(&q, 1000000 + DCPX_TXQ_CEIL_US, tx_try, &k), -1);
-    CHECK(q.dead);
-    k.room = true; /* dead stays dead: nothing is sent, nothing is queued */
-    CHECK_EQ(dcpx_txq_drain(&q, 1000000 + DCPX_TXQ_CEIL_US + 1, tx_try, &k), -1);
-    CHECK_EQ(k.n, 0);
-    CHECK(!dcpx_txq_put(&q, 1, 0xbb, 0));
+    CHECK(!q.stalled);
+    CHECK_EQ(dcpx_txq_drain(&q, 1000000 + DCPX_TXQ_CEIL_US, tx_try, &k), 0);
+    CHECK(q.stalled);
+    CHECK_EQ(dcpx_txq_drain(&q, 1000000 + 2 * DCPX_TXQ_CEIL_US, tx_try, &k), 0);
+    CHECK_EQ(q.stalls, 1); /* one stall, however long */
+    CHECK(dcpx_txq_put(&q, 1, 0xbb, 1000000 + 2 * DCPX_TXQ_CEIL_US));
+    k.room = true;
+    CHECK_EQ(dcpx_txq_drain(&q, 1000000 + 3 * DCPX_TXQ_CEIL_US, tx_try, &k), 2); /* late, in order, nothing lost */
+    CHECK(k.msg[0] == 0xaa && k.msg[1] == 0xbb);
+    CHECK(!q.stalled);
 }
 
 TEST(txq_ceiling_counts_from_the_head_not_the_newest)
@@ -678,7 +700,8 @@ TEST(txq_ceiling_counts_from_the_head_not_the_newest)
 
     CHECK(dcpx_txq_put(&q, 1, 1, 0));
     CHECK(dcpx_txq_put(&q, 1, 2, DCPX_TXQ_CEIL_US - 10));
-    CHECK_EQ(dcpx_txq_drain(&q, DCPX_TXQ_CEIL_US, tx_try, &k), -1); /* the head is 200 ms old, the second is not */
+    CHECK_EQ(dcpx_txq_drain(&q, DCPX_TXQ_CEIL_US, tx_try, &k), 0);
+    CHECK_EQ(q.stalls, 1); /* the head is 200 ms old, the second is not */
 }
 
 TEST(txq_a_sent_frame_does_not_age)
@@ -687,8 +710,8 @@ TEST(txq_a_sent_frame_does_not_age)
     struct txsink k = {.room = true};
 
     CHECK(dcpx_txq_put(&q, 1, 1, 0));
-    CHECK_EQ(dcpx_txq_drain(&q, 10 * DCPX_TXQ_CEIL_US, tx_try, &k), 1); /* late but out: not dead */
-    CHECK(!q.dead);
+    CHECK_EQ(dcpx_txq_drain(&q, 10 * DCPX_TXQ_CEIL_US, tx_try, &k), 1); /* late but out: no stall */
+    CHECK_EQ(q.stalls, 0);
 }
 
 TEST(lring_keeps_the_last_64_and_counts_all)
@@ -822,6 +845,20 @@ TEST(ib_post_bodies_of_the_swap_ops)
     /* ops 2..6: no body rule here (unchanged) */
     for (u32 op = 2; op <= 6; op++)
         CHECK(dcpx_ib_body_ok(op, b, 0));
+}
+
+TEST(ib_wait_body_is_the_poll_form_only)
+{
+    u32 b[4] = {9, 9, 9, 9};
+
+    CHECK_EQ(dcpx_ib_wait_body(0, b), -1); /* no id, no question */
+    CHECK_EQ(b[2], 9);
+    CHECK_EQ(dcpx_ib_wait_body(77, b), 0);
+    CHECK_EQ(b[0], 0);
+    CHECK_EQ(b[1], 77);
+    CHECK_EQ(b[2], 0x80000001u); /* bit 31: never the form that sleeps in the DCP */
+    CHECK_EQ(b[3], 0);
+    CHECK_EQ(dcpx_ib_op_oob(DCPZC_OP_SWAP_WAIT), 0);
 }
 
 TEST(ib_post_swap_frames_equal_dcp_zcs_builders)

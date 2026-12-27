@@ -39,6 +39,9 @@
 #ifdef WLAN_BOOT
 #include "wlan_boot.h"
 #endif
+#ifdef SMC_TELEM
+#include "el2_floor_lease.h"
+#endif
 #endif
 
 /* without CPUPERF_GUARD and INPUT_SVC=tick el2_work.h makes el2_work_tick a macro and this unit is empty */
@@ -63,6 +66,9 @@ static void work_body(u64 now_us)
 #endif
 #if EL2_WORK_TICK_HOSTED
     wdt_tick_check(now_us / 1000);
+#endif
+#if defined(SMC_TELEM) && !defined(DBG_HOST)
+    el2_floor_lease_tick(now_us / 1000); /* 10. SMC_TELEM=1: the GPU clock-floor lease (floor_lease.h); one load unless the driver has registered */
 #endif
 #if defined(TB_SVC_PWR) && !defined(DBG_HOST)
     tbsvc_hpm_el2_work(); /* 9. TB_SVC_PWR=1: the visits of the HPM jobs (SPMI transfers of ENABLE / DISABLE / SERVICE, a few register accesses each; tbsvc_hpm_el2.c) */

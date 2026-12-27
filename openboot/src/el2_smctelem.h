@@ -16,6 +16,10 @@
 void el2_smct_prepare(void);
 /* NULL until el2_smct_prepare ran. */
 struct smct *el2_smct(void);
+/* Every vCPU's tick: true when one edge on SMCT_EV_INTID is due (smct_event_due). */
+bool el2_smct_event_due(void);
+/* The page's address for the mailbox (`monitor power`), 0 until el2_smct_prepare ran. */
+u64 el2_smct_page_addr(void);
 /* Any vCPU. EL2_VGIC_NOT_MINE outside the window; EL2_VGIC_EMULATED once a load was answered (a refused width or alignment reads 0, the guest is not faulted) or a store was dropped. */
 enum el2_vgic_abort_result el2_smct_handle_dabort(struct el2_frame *f);
 /* The deferred console line (the guard host's notes drain): one summary every 15 s, plus one line when the engine goes dead; at most one line per call. */

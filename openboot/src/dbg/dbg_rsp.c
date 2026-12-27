@@ -349,6 +349,10 @@ static void mem_write(struct dbg_rsp *r, const char *s)
         rep_str(r, "E01");
         return;
     }
+#ifdef OB_MON_READONLY /* OB_MON_WRITES=0: an installed object writes no memory for a host, the probe below included */
+    rep_str(r, "E01");
+    return;
+#endif
     if (!len) { /* the probe lldb and gdb send */
         rep_str(r, "OK");
         return;

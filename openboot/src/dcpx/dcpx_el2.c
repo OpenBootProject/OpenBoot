@@ -22,12 +22,14 @@
 #define MB_EMPTY    BIT(17)
 #define NS(ticks)   ticks_to_usecs((u64)(ticks) * 1000)
 
-/* the I2A mailbox line of each instance (ADT interrupts cell 2, W0 U5): INFERRED from the internal dcp's rule, counted here, not consumed */
+/* the I2A mailbox line of each instance (ADT interrupts cell 2, W0 U5): inferred from the internal dcp's rule, confirmed by U5's counts
+ * (2026-12-26, dcpext0: 463592 visits with a message, the line high in all of them); consumed with OB_DCPX_IRQ, else only counted */
 static const u32 i2a_vec[DCPX_NSESS] = {0x466, 0x4ae, 0x4f6, 0x53e};
 
 struct es {
     spinlock_t lock;
     bool gate_run, attaching, dead;
+    u64 t_revive_us;         /* the last try to take a dead session up again, 0 = none */
     int gate;
     u32 attach_ms;
     struct dcpx_svc_sess ss; /* the handler ctx: the W1 counters (ss.cnt), the DPX link and the forward queue */
@@ -61,6 +63,9 @@ struct es {
         u64 t_post_us;
     } ed;
 #endif
+    u32 irq_takes, irq_parked, kicks; /* OB_DCPX_IRQ; the first two atomic: counted without the lock */
+    bool irq_storm;
+    struct dcpf_storm storm;
     u32 x_busy;              /* flip ops answered DCPF_E_BUSY because the session lock was held (atomic: counted without the lock) */
 };
 
@@ -87,6 +92,8 @@ static u32 dp_ports;
 static u32 dp_pend[4], dp_raised[4], dp_acked[4];
 static bool g_guarded;  /* pre-launch, main core: a faulting read is caught (exc_guard is one global, so never from a tick) */
 static bool g_done;
+static struct dcpx_hide_plan g_plan;
+static bool g_plan_ok;
 
 /* ---- the allow-checked accessors ---- */
 
@@ -349,6 +356,8 @@ int dcpx_el2_reserve(u64 win_base, u64 win_size)
          * a pool that no longer fits cannot be replaced: the launch is refused. */
         if (have && el2_s2_pool_fits(have, DCPX_POOL_SIZE, win_base, (u64)(uintptr_t)_base, (u64)(_end - _base)))
             continue;
+        if (!have && g_done)
+            continue; /* the attach of this boot is over: a later prepare needs no pool for a session that has none */
         if (have) {
             if (dcpx_info(s)->attach_rc != 1) {
                 printf("dcpx: pool %u at 0x%lx no longer fits the window: launch refused\n", i, have);
@@ -362,10 +371,10 @@ int dcpx_el2_reserve(u64 win_base, u64 win_size)
         if (!p || ((u64)(uintptr_t)p & (DCPX_POOL_ALIGN - 1)) ||
             !el2_s2_pool_fits((u64)(uintptr_t)p, DCPX_POOL_SIZE, win_base, (u64)(uintptr_t)_base, (u64)(_end - _base)) ||
             heap_holes_skip((uintptr_t)p, DCPX_POOL_SIZE, DCPX_POOL_ALIGN) != (uintptr_t)p) {
-            printf("dcpx: pool %u (4 MiB) at 0x%lx is not usable: launch refused\n", i, (u64)(uintptr_t)p);
+            printf("dcpx: pool %u (4 MiB) at 0x%lx is not usable: no pool, this display stays absent\n", i, (u64)(uintptr_t)p); /* the attach refuses a session without a pool */
             if (p)
                 free(p);
-            return -ENOMEM;
+            continue;
         }
         dcpx_pool_give(s, p);
     }
@@ -436,15 +445,14 @@ static int adt_reg0(const char *path, u64 *base)
     return adt_get_reg(adt, pathv, "reg", 0, base, &size);
 }
 
-static void attach_one(unsigned n)
+/* the checks and the read-only gate of one dcpext: true = it may be attached. Nothing is written. */
+static bool gate_one(unsigned n)
 {
     struct dcpx_sess *s = dcpx_sess(n);
     const struct dcpx_allow_inst *in = dcpx_allow_inst(n);
     struct es *e = &es[n];
     struct dcpx_gate_in g = {.read_ok = true};
-    u64 asc = 0, dd = 0, ds = 0, t0;
-    const struct dcpx_info *inf;
-    int rc;
+    u64 asc = 0, dd = 0, ds = 0;
 
     e->gate = -1;
     dcpx_svc_sess_init(&e->ss, fwd_answer, e);
@@ -452,12 +460,12 @@ static void attach_one(unsigned n)
         !dcpx_allow_adt_ok(n, asc, dd, ds)) {
         printf("dcpx: dcpext%u refused: the ADT reg[0] (asc 0x%lx dart-dcp 0x%lx dart-disp 0x%lx) is not the table's\n", n, asc, dd, ds);
         e->gate = DCPX_GATE_READ;
-        return;
+        return false;
     }
     if (!dcpx_pool_given(s)) {
         printf("dcpx: dcpext%u refused: no reserved pool\n", n);
         e->gate = DCPX_GATE_READ;
-        return;
+        return false;
     }
     io[n].asc_reg0 = in->asc;
     io[n].dart_dcp = in->dart_dcp;
@@ -472,13 +480,24 @@ static void attach_one(unsigned n)
     if (e->gate != DCPX_GATE_OK) {
         printf("dcpx: dcpext%u gate refused (%s) ps %08x/%08x run %08x protect %08x en %08x ttbr %08x/%08x\n", n, dcpx_gate_name((u32)e->gate), g.ps_sys,
                g.ps_fe, g.cpu_control, g.protect_dcp, g.en_dcp, g.ttbr_dcp23, g.ttbr_disp0);
-        return;
+        return false;
     }
     printf("dcpx: dcpext%u gate ok\n", n);
+    return true;
+}
+
+static void attach_one(unsigned n, u32 budget_ms)
+{
+    struct dcpx_sess *s = dcpx_sess(n);
+    struct es *e = &es[n];
+    const struct dcpx_info *inf;
+    u64 t0;
+    int rc;
+
     e->u5_vec = u5_vec_of(n);
     e->attaching = true;
     t0 = get_ticks();
-    rc = dcpx_attach(s, &io[n], &handler[n], DCPX_F_NOWAIT);
+    rc = dcpx_attach_within(s, &io[n], &handler[n], DCPX_F_NOWAIT, budget_ms);
     e->attaching = false;
     dcpx_slots_set(s, e->x.slots.admitted, DCPF_SLOTS); /* the third map bound reads the glue's array; it is changed under the session lock only */
     if (!rc)
@@ -496,16 +515,57 @@ static void attach_one(unsigned n)
     }
 }
 
-void dcpx_el2_attach_all(void)
+static int hide_build(const struct dcpx_range *forbid, u32 nforbid, bool verbose, u32 latched);
+
+/* this dcpext stays absent for the whole boot: never attached, nothing of it is mapped, the guest's PROBE says so */
+static void leave_out(unsigned n, const char *why)
 {
+    printf("dcpx: dcpext%u left out: %s; the boot goes on without its display\n", n, why);
+    es[n].gate = DCPX_GATE_READ;
+}
+
+/* An external display is never worth the boot: a session that attached cannot be taken back (its DMA must be hidden, or the launch is refused), so whether the hide plan can hold the
+ * sessions is asked of iBoot's tables first, with nothing written; when it cannot, none is attached and the launch goes on. The plan proper is still built from what really latched. */
+void dcpx_el2_attach_all(const struct dcpx_range *forbid, int nforbid)
+{
+    u32 ok = 0, spent = 0;
+
     if (g_done)
         return;
     g_done = true;
     g_guarded = true;
     for (unsigned n = 0; n < DCPX_NSESS; n++)
-        attach_one(n);
+        if (gate_one(n))
+            ok |= 1u << n;
+    if (ok && (nforbid < 1 || hide_build(forbid, (u32)nforbid, false, ok) < 0)) {
+        for (unsigned n = 0; n < DCPX_NSESS; n++)
+            if (ok & (1u << n))
+                leave_out(n, "its hide plan would not be complete");
+        ok = 0;
+        for (unsigned n = 0; n < DCPX_NSESS; n++) { /* nothing is mapped into the pools: back to the heap, so that the launch has nothing of ours to hide */
+            struct dcpx_sess *s = dcpx_sess(n);
+            void *p = (void *)(uintptr_t)dcpx_pool_given(s);
+
+            dcpx_pool_give(s, NULL);
+            free(p);
+        }
+    }
+    g_plan_ok = false; /* a trial, never the plan of a launch */
+    g_guarded = true;  /* hide_build leaves it off */
+    for (unsigned n = 0; n < DCPX_NSESS; n++) {
+        u32 ms = dcpx_attach_budget_ms(spent);
+
+        if (!(ok & (1u << n)))
+            continue;
+        if (!ms) {
+            leave_out(n, "the attaches before it used up the time");
+            continue;
+        }
+        attach_one(n, ms);
+        spent += es[n].attach_ms;
+    }
     g_guarded = false;
-    printf("dcpx: attach_all: %u of %u sessions up, mask 0x%x\n", __builtin_popcount(usable_mask), DCPX_NSESS, usable_mask);
+    printf("dcpx: attach_all: %u of %u sessions up, mask 0x%x, %u ms\n", __builtin_popcount(usable_mask), DCPX_NSESS, usable_mask, spent);
 }
 
 /* ---- the tick ---- */
@@ -531,11 +591,11 @@ static bool tick_link(unsigned n, struct dcpx_sess *s, u64 now)
 
     if (e->fin.valid) {
         struct dcpx_answer a = {.retcode = e->fin.rc, .value = e->fin.val};
+        bool held = dcpx_call_finish(s, &a) == -DCPX_R_BUSY; /* no room for the reply yet: the answer is kept for the next visit */
 
-        e->fin.valid = false;
+        e->fin.valid = held;
         acted = true;
-        dcpx_call_finish(s, &a);
-        if (e->fin.timed) {
+        if (e->fin.timed && !held) {
             u64 us = now > e->fin.t_us ? now - e->fin.t_us : 0;
 
             e->fin_last_us = us;
@@ -611,6 +671,26 @@ static void publish_mode(unsigned n, const struct es *e)
         __atomic_fetch_add(&pub_gen[n], 1, __ATOMIC_RELAXED);
 }
 
+/* the turn of session n for the guest's SET_MODE (dcpx_mode_turn). The others' words are read without their locks, as the start by itself below does */
+static bool mode_turn(unsigned n)
+{
+    struct dcpx_mode_peer p[DCPX_NSESS];
+
+    for (unsigned j = 0; j < DCPX_NSESS; j++) {
+        const struct es *o = &es[j];
+
+        p[j].linked = o->ss.link.bound && o->ss.link.stage == DCPX_LK_LINKED && !o->dead;
+#ifdef OB_DCPX_AUTOMODE
+        p[j].auto_due = !o->auto_done;
+#else
+        p[j].auto_due = false;
+#endif
+        p[j].req = o->x.req_valid;
+        p[j].mm_stage = o->mm.stage;
+    }
+    return dcpx_mode_turn(p, n);
+}
+
 static bool tick_mode(unsigned n, struct dcpx_sess *s, u64 now, bool acted)
 {
     struct es *e = &es[n];
@@ -646,7 +726,7 @@ static bool tick_mode(unsigned n, struct dcpx_sess *s, u64 now, bool acted)
         rl(n, "d=%u mode start rc=%d native@60 ms=%u", n + 1, rc, (u32)((now - e->t_bind_us) / 1000));
     }
 #endif
-    if (e->x.req_valid) {
+    if (e->x.req_valid && mode_turn(n)) {
         /* W3 A4: the guest's SET_MODE (the HVC only recorded it): the machine starts here, in the tick, with the guest's w x h @ hz; the pick is the
          * machine's (dcpx_pick_mode: no mode is invented) */
         s32 rc = dcpx_mm_start(m, l, e->x.req_w, e->x.req_h, e->x.req_hz, 0, now);
@@ -674,18 +754,7 @@ static bool tick_mode(unsigned n, struct dcpx_sess *s, u64 now, bool acted)
                 in.cm_len = s->z.cm_len;
                 rl(n, "d=%u ib %u rc=%d us=%lu ms=%u", n + 1, op, (int)reason, now > at ? now - at : 0, (u32)((now - e->t_bind_us) / 1000));
                 if (op == DCPZC_OP_GET_TIMING && !reason) {
-                    /* W3 native mode: every timing entry (words: valid, w, h, fps16.16, w4, w5), to see what the DCP offers besides the biggest one */
-                    u32 nt = dcpx_mode_count(in.tm, in.tm_len), k;
-
-                    printf("dcpx: dcpext%u timing list entries=%u len=%u\n", n, nt, in.tm_len);
-                    for (k = 0; k < nt && k < 64; k++) {
-                        const u8 *te = dcpx_mode_entry(in.tm, in.tm_len, k);
-                        u32 tw[6];
-
-                        memcpy(tw, te, sizeof tw);
-                        printf("dcpx: dcpext%u timing[%u] v=%u %ux%u fps=%u.%03u raw=%x,%x,%x,%x,%x,%x\n", n, k, tw[0], tw[1], tw[2], tw[3] >> 16, ((tw[3] & 0xffffu) * 1000u) >> 16, tw[0], tw[1],
-                               tw[2], tw[3], tw[4], tw[5]);
-                    }
+                    rl(n, "d=%u timing list entries=%u len=%u", n + 1, dcpx_mode_count(in.tm, in.tm_len), in.tm_len); /* the entries go to the guest (MODES); nothing prints in the tick */
                 }
                 if (op == DCPZC_OP_GET_COLOR && !reason) {
                     /* W3 colour fix: every colour entry, so the next run shows which one is RGB (words: valid, w1, w2, encoding, 4 x depth, w5) */
@@ -893,21 +962,69 @@ static void xf_job_done(unsigned n, struct es *e, u64 now)
            dcpx_mapjob_why_name(why));
 }
 
+#ifdef OB_DCPX_LATCH
+#ifdef OB_DCPX_LATCH_DONE
+static u32 g_latch_mode = DCPX_LM_DONE;
+#else
+static u32 g_latch_mode = DCPX_LM_ASK;
+#endif
+
+void dcpx_el2_latch_set(u32 mode)
+{
+    if (mode <= DCPX_LM_DONE)
+        __atomic_store_n(&g_latch_mode, mode, __ATOMIC_RELAXED);
+}
+
+u32 dcpx_el2_latch_get(void)
+{
+    return __atomic_load_n(&g_latch_mode, __ATOMIC_RELAXED);
+}
+
+/* the question of the latch poll, when nothing else is due on the endpoint (lock held) */
+static void xf_latch_ask(struct dcpx_sess *s, struct dcpx_xf *x, u64 now)
+{
+    int rc;
+
+    if (!dcpx_latch_due(&x->latch, &x->f, now))
+        return;
+    rc = dcpx_ib_post_wait(s, x->f.swap_id);
+    if (rc == 0) {
+        dcpx_latch_posted(&x->latch, &x->f, now);
+        x->sw_posted = true;
+    } else if (rc != DCPX_R_BUSY)
+        dcpx_latch_post_failed(&x->latch, &x->f);
+}
+#endif
+
 /* A swap command of the display's flip core: the post due (x->pend), the reply of the outstanding one, the latch gate, the failure bound. Lock held; the
- * only posts here are the three swap commands (dcpx_ib_post 0xf / 0x12, dcpx_ib_post_layer), one outstanding on the iBoot endpoint. Nothing prints or waits. */
+ * only posts here are the three swap commands (dcpx_ib_post 0xf / 0x12, dcpx_ib_post_layer) and the latch question (xf_latch_ask), one outstanding on the iBoot endpoint. Nothing prints or waits. */
 static void xf_swap(unsigned n, struct dcpx_sess *s, struct es *e, u64 now, bool acted)
 {
     static const u8 zero12[DCPX_IB_SWAP_END_BODY];
     struct dcpx_xf *x = &e->x;
     struct dcpf *f = &x->f;
+#ifdef OB_DCPX_LATCH
+    u32 lst = x->latch.st;
+
+    dcpx_latch_arm(&x->latch, f, dcpx_el2_latch_get());
+    if (dcpx_latch_lost(&x->latch, f, now)) {
+        dcpx_ib_abandon(s);
+        x->sw_posted = false;
+    }
+#endif
 
     if (x->sw_posted) {
         u32 reason = 0, rxlen = 0;
 
         if (dcpx_ib_result(s, &reason, &rxlen) == 0) {
             u32 id = 0;
+            bool asked = f->wait_posted; /* the reply of the latch question, not of a swap command (always false without OB_DCPX_LATCH) */
 
             x->sw_posted = false;
+#ifdef OB_DCPX_LATCH
+            if (asked)
+                dcpx_latch_reply(&x->latch, f, reason, now);
+#endif
             if (f->step == DCPF_STEP_BEGIN && !reason && rxlen >= 0x18) { /* the swap id of swap_begin: reply bytes + 0x14, as dcp_zc's flip_poll */
                 u32 len = 0;
                 const u8 *rx = dcpx_ib_rx(s, &len);
@@ -915,10 +1032,15 @@ static void xf_swap(unsigned n, struct dcpx_sess *s, struct es *e, u64 now, bool
                 if (rx && len >= 0x18)
                     memcpy(&id, rx + 0x14, 4);
             }
-            x->pend = dcpf_reply(f, reason, id, now);
+            if (!asked)
+                x->pend = dcpf_reply(f, reason, id, now);
         }
     }
+#ifdef OB_DCPX_LATCH
+    dcpx_latch_poll(&x->latch, f, now); /* as below, or on the DCP's "gone" */
+#else
     (void)dcpf_latch_poll(f, now); /* a committed swap is finished (displayed) once its gate ended */
+#endif
     if (x->pend != DCPF_ACT_NONE && !x->sw_posted && !acted && f->st != DCPF_ST_DEAD) {
         int rc;
 
@@ -946,6 +1068,13 @@ static void xf_swap(unsigned n, struct dcpx_sess *s, struct es *e, u64 now, bool
             x->pend = DCPF_ACT_NONE;
         } /* BUSY: the endpoint has a command pending; the next visit tries again, dcpf_timeout bounds it */
     }
+#ifdef OB_DCPX_LATCH
+    if (x->pend == DCPF_ACT_NONE && !x->sw_posted && !acted)
+        xf_latch_ask(s, x, now);
+    if (x->latch.st != lst)
+        rl(n, "d=%u latch %s -> %s why=%s asked=%u gone=%u rc=0x%x", n + 1, dcpx_latch_state_name(lst), dcpx_latch_state_name(x->latch.st), dcpx_latch_why_name(x->latch.why), x->latch.asked,
+           x->latch.n_gone, x->latch.unknown_rc);
+#endif
     if (dcpf_timeout(f, now)) {
         rl(n, "d=%u swap step timeout err=0x%08x seq=%u", n + 1, f->last_err, f->seq_submitted);
         x->pend = DCPF_ACT_NONE;
@@ -1184,29 +1313,58 @@ static u32 dp_event(unsigned n, struct es *e)
     return 1u << port;
 }
 
-u32 dcpx_el2_tick(void)
-{
-    u32 mask = __atomic_load_n(&usable_mask, __ATOMIC_ACQUIRE);
-    u32 ports = 0;
-    struct dcpx_sess *s;
-    u64 t0;
-    int i, r;
+#ifdef OB_DCPX_IRQ
+static u32 irq_mask;       /* bit n: the line of session n is unmasked at the AIC; set before the unmask, cleared by the take (the read of the event masked it) */
+static bool g_irq_on = true;
 
-    if (!mask)
-        return 0;
-    if (!spin_trylock(&sched_lock)) { /* another vCPU is choosing: this visit is skipped, counted */
-        __atomic_fetch_add(&sched_busy, 1, __ATOMIC_RELAXED);
-        return 0;
-    }
-    i = dcpx_sched_pick(&sched, mask, __atomic_load_n(&hot_mask, __ATOMIC_ACQUIRE), trylock_cb, NULL);
-    spin_unlock(&sched_lock);
-    if (i < 0)
-        return 0;
-    t0 = get_ticks();
-    s = dcpx_sess((unsigned)i);
-    u5_sample((unsigned)i);
+void dcpx_el2_irq_set(bool on)
+{
+    __atomic_store_n(&g_irq_on, on, __ATOMIC_RELAXED);
+}
+
+bool dcpx_el2_irq_get(void)
+{
+    return __atomic_load_n(&g_irq_on, __ATOMIC_RELAXED);
+}
+
+bool dcpx_el2_irq_armed(void)
+{
+    return __atomic_load_n(&irq_mask, __ATOMIC_ACQUIRE) != 0;
+}
+
+static bool mbox_empty(unsigned n)
+{
+    const struct dcpx_allow_inst *in = dcpx_allow_inst(n);
+    u32 ctl;
+
+    return in && !dpx_rd32(in->asc + ASC_I2A_CTL, &ctl) && (ctl & MB_EMPTY);
+}
+
+/* End of a visit, lock held: the line is unmasked again once the mailbox is empty (a message after that read raises the level again). Switched off, after a storm, without a flip core or with a dead
+ * session it stays masked from its next event on */
+static void irq_rearm(unsigned n)
+{
+    struct es *e = &es[n];
+
+    e->x.latch.irq = dcpx_el2_irq_get() && !e->irq_storm && e->u5_vec;
+    if (!e->x.latch.irq || !e->x.open || e->dead || (__atomic_load_n(&irq_mask, __ATOMIC_ACQUIRE) & (1u << n)) || !mbox_empty(n))
+        return;
+    __atomic_fetch_or(&irq_mask, 1u << n, __ATOMIC_ACQ_REL);
+    aic_unmask_irq(e->u5_vec);
+}
+#endif
+
+/* one visit of session i, its lock held: up to a few messages, then the work that is due. The ports to raise, as dcpx_el2_tick returns them */
+static u32 sess_visit(unsigned i)
+{
+    struct dcpx_sess *s = dcpx_sess(i);
+    u32 ports = 0;
+    int r;
+
+    u5_sample(i);
     es[i].ss.now_us = now_us(); /* the port-call handler (and the syslog callback) have no clock of their own */
     r = dcpx_service(s, dcpx_sched_cap(DCPX_SVC_MSGS_PER_VISIT));
+    drop_undeferred(&es[i], s);
     if (r < 0 || dcpx_crashed(s)) {
         es[i].dead = true; /* this session only: the others go on */
         if (es[i].x.open)
@@ -1219,21 +1377,45 @@ u32 dcpx_el2_tick(void)
         u64 now;
         bool acted, did;
 
-        drop_undeferred(e, s);
         now = now_us();
-        acted = tick_link((unsigned)i, s, now);
-        did = tick_mode((unsigned)i, s, now, acted);
-        tick_xflip((unsigned)i, s, now, acted || did);
+        acted = tick_link(i, s, now);
+        did = tick_mode(i, s, now, acted);
+        tick_xflip(i, s, now, acted || did);
 #ifdef OB_DCPX_EDID
-        tick_edid((unsigned)i, s, now);
+        tick_edid(i, s, now);
 #endif
-        ports = dp_event((unsigned)i, e);
+        ports = dp_event(i, e);
         if (dcpx_svc_sess_settle(&e->ss))
-            rl((unsigned)i, "d=%u fwd off after release (deact=%u)", i + 1, e->ss.link.deact_done);
+            rl(i, "d=%u fwd off after release (deact=%u)", i + 1, e->ss.link.deact_done);
     }
-    link_sync((unsigned)i);
-    ports |= ev_note((unsigned)i);
-    hot_update((unsigned)i);
+    link_sync(i);
+    ports |= ev_note(i);
+    hot_update(i);
+#ifdef OB_DCPX_IRQ
+    irq_rearm(i);
+#endif
+    return ports;
+}
+
+u32 dcpx_el2_tick(void)
+{
+    u32 mask = __atomic_load_n(&usable_mask, __ATOMIC_ACQUIRE);
+    u32 ports;
+    u64 t0;
+    int i;
+
+    if (!mask)
+        return 0;
+    if (!spin_trylock(&sched_lock)) { /* another vCPU is choosing: this visit is skipped, counted */
+        __atomic_fetch_add(&sched_busy, 1, __ATOMIC_RELAXED);
+        return 0;
+    }
+    i = dcpx_sched_pick(&sched, mask, __atomic_load_n(&hot_mask, __ATOMIC_ACQUIRE), trylock_cb, NULL);
+    spin_unlock(&sched_lock);
+    if (i < 0)
+        return 0;
+    t0 = get_ticks();
+    ports = sess_visit((unsigned)i);
     spin_unlock(&es[i].lock);
     if (spin_trylock(&sched_lock)) {
         dcpx_sched_done(&sched, NS(get_ticks() - t0));
@@ -1241,6 +1423,51 @@ u32 dcpx_el2_tick(void)
     }
     return ports;
 }
+
+#ifdef OB_DCPX_IRQ
+bool dcpx_el2_irq_event(u32 event, u32 *ports)
+{
+    u32 vec = aic ? dcpf_aic_event_vector(event, aic->max_irq) : ~0u;
+    unsigned n;
+    struct es *e;
+
+    *ports = 0;
+    for (n = 0; n < DCPX_NSESS; n++)
+        if (es[n].u5_vec && es[n].u5_vec == vec)
+            break;
+    if (n == DCPX_NSESS)
+        return false;
+    e = &es[n];
+    __atomic_fetch_and(&irq_mask, ~(1u << n), __ATOMIC_ACQ_REL); /* the read of the event masked the line */
+    __atomic_fetch_add(&e->irq_takes, 1, __ATOMIC_RELAXED);
+    if (!spin_trylock(&e->lock)) {
+        __atomic_fetch_add(&e->irq_parked, 1, __ATOMIC_RELAXED);
+        return true; /* masked until the next visit, a tick's at the latest */
+    }
+    if (dcpf_storm_take(&e->storm, now_us()) && !e->irq_storm) {
+        e->irq_storm = true; /* the line stays masked until the next boot, the ticks go on */
+        rl(n, "d=%u mailbox interrupt off: more than %u in %u us", n + 1, DCPF_IRQ_STORM_MAX, DCPF_IRQ_STORM_WINDOW_US);
+    }
+    for (u32 k = 0; k < 4 && !e->dead && (k == 0 || !mbox_empty(n)); k++)
+        *ports |= sess_visit(n);
+    spin_unlock(&e->lock);
+    return true;
+}
+
+u32 dcpx_el2_kick(unsigned n)
+{
+    u32 ports = 0;
+
+    if (n >= DCPX_NSESS || !dcpx_el2_irq_get() || !(__atomic_load_n(&usable_mask, __ATOMIC_ACQUIRE) & (1u << n)) || !spin_trylock(&es[n].lock))
+        return 0; /* the ticks do it */
+    if (!es[n].dead) {
+        es[n].kicks++;
+        ports = sess_visit(n);
+    }
+    spin_unlock(&es[n].lock);
+    return ports;
+}
+#endif
 
 void dcpx_el2_set_dp_ports(u32 mask)
 {
@@ -1277,6 +1504,26 @@ s32 dcpx_el2_dpev_ack(unsigned port, u64 out[6])
 }
 
 /* ---- the guest's call ---- */
+
+/* A dead session is taken up again at a plug event only: the guest's DPX_TUNNEL, down (the cable went: the DCP can then be told to let the display go, as at
+ * any unplug) or up. One try per event, DCPX_REVIVE_PAUSE_US between two, nothing for a DCP that crashed. Lock held; one pass over the ring pointers, no wait. */
+#define DCPX_REVIVE_PAUSE_US 1000000ull
+static void plug_revive(unsigned n, u64 now)
+{
+    struct es *e = &es[n];
+    struct dcpx_sess *s = dcpx_sess(n);
+    int rc;
+
+    if (!e->dead || !dcpx_revivable(s) || (e->t_revive_us && now - e->t_revive_us < DCPX_REVIVE_PAUSE_US))
+        return;
+    e->t_revive_us = now;
+    rc = dcpx_revive(s);
+    rl(n, "d=%u dead session at a plug event: revive rc=%d", n + 1, rc);
+    if (rc)
+        return;
+    e->dead = false;
+    __atomic_fetch_or(&usable_mask, 1u << n, __ATOMIC_RELEASE);
+}
 
 static void view_of(unsigned n, struct dcpx_svc_view *v)
 {
@@ -1323,6 +1570,7 @@ static void view_of(unsigned n, struct dcpx_svc_view *v)
         /* W3 A4: PROBE bits 5 / 6 and the claim on the iBoot endpoint (v->flip is set by the callers that hold the session lock) */
         v->flip_ok = !v->dead && (inf->slot_win & DCPX_SLOT_WIN_OK) == DCPX_SLOT_WIN_OK;
         v->home = e->x.slots.home;
+        v->req_pending = e->x.req_valid;
         v->swap_busy = e->x.req_valid || e->x.pend != DCPF_ACT_NONE || e->x.sw_posted || (e->x.open && e->x.f.st == DCPF_ST_BUSY);
     }
 }
@@ -1367,7 +1615,7 @@ static bool map_rule(struct dcpx_map_rule *m)
 }
 
 /* MAP / UNMAP / SHOW / STATUS / GATE of a display (the flip state is under the session lock: try-lock, DCPF_E_BUSY counted when it is held). No MMIO, print
- * or wait here: a MAP only checks and queues its job (the tick writes the leaves), a SHOW only submits to the flip core (the tick posts). guest_ram is the
+ * or wait here: a MAP only checks and queues its job (the tick writes the leaves), a SHOW only submits to the flip core (a visit posts: the tick, or dcpx_el2_kick right behind the call). guest_ram is the
  * stage 2 check of el2_guest.c (it takes the stage 2 lock briefly, as display 0's MAP does). */
 static s32 xf_hvc(unsigned n, const struct dcpx_req *r, const u64 a[5], bool (*guest_ram)(u64 pa, u64 len), u64 out[6])
 {
@@ -1445,8 +1693,10 @@ s32 dcpx_el2_ext(const struct dcpx_req *r, const u64 a[5], bool (*guest_ram)(u64
         memset(out, 0, 6 * sizeof out[0]);
         return DCPF_E_BUSY;
     }
-    view_of(n, &v); /* under the lock: the kept lists of MODES do not change while it is read */
     now = now_us();
+    if (r->op == DCPX_OP_DPX_TUNNEL)
+        plug_revive(n, now);
+    view_of(n, &v); /* under the lock: the kept lists of MODES do not change while it is read */
     e->ss.now_us = now;
     was = e->ss.link.bound;
     if (tun_up_fwd(r, x2) && !port_has_dp_line(x2)) {
@@ -1507,6 +1757,8 @@ s32 dcpx_el2_svc(const struct dcpx_req *r, u64 x2, u64 x3, u64 out[6])
     }
     now = now_us();
     for (unsigned i = 0; i < DCPX_NSESS; i++) {
+        if (r->op == DCPX_OP_DPX_TUNNEL && !es[i].ss.link.bound)
+            plug_revive(i, now);
         view_of(i, &v[i]);
         ss[i] = &es[i].ss;
     }
@@ -1577,6 +1829,11 @@ void dcpx_el2_stat(unsigned n, struct dcpx_el2_stat *st)
     st->txq_late = q->late;
     st->txq_refused = q->refused;
     st->txq_pending = q->n;
+    st->txq_merged = q->merged;
+    st->txq_stalls = q->stalls;
+    st->rx_held = inf->rx_held;
+    st->unanswered = inf->unanswered;
+    st->revived = inf->revived;
     st->ring_total = dcpx_lring(s)->total;
     st->u5_vec = e->u5_vec;
     st->u5_samples = e->u5_samples;
@@ -1622,6 +1879,17 @@ void dcpx_el2_stat(unsigned n, struct dcpx_el2_stat *st)
     st->xf_recov = e->x.t_rec + (e->x.open ? e->x.f.n_recovered : 0);
     st->xf_busy = __atomic_load_n(&e->x_busy, __ATOMIC_RELAXED);
     st->xf_lat_max_us = e->x.lat_max;
+    st->latch = e->x.latch;
+    st->irq_takes = e->irq_takes;
+    st->irq_parked = e->irq_parked;
+    st->kicks = e->kicks;
+    st->irq_storm = e->irq_storm;
+#ifdef OB_DCPX_IRQ
+    st->irq_armed = (__atomic_load_n(&irq_mask, __ATOMIC_RELAXED) >> n) & 1u;
+#endif
+    st->xf_id = e->x.f.last_id;
+    st->xf_id_gaps = e->x.f.id_gaps;
+    st->xf_held_end = e->x.f.n_held_end;
     st->xf_lat_avg_us = e->x.lat_n ? (u32)(e->x.lat_sum_us / e->x.lat_n) : 0;
 }
 
@@ -1654,8 +1922,6 @@ const char *dcpx_el2_ring_line(unsigned n, u32 i)
 #define HIDE_RESV_MAX  512
 #define PG4K           0x1000ull
 
-static struct dcpx_hide_plan g_plan;
-static bool g_plan_ok;
 static struct dcpx_hide_sess g_hs[DCPX_NSESS];
 static struct dcpx_range g_gmmio[HIDE_GMMIO_MAX], g_resv[HIDE_RESV_MAX];
 static char g_gmmio_name[HIDE_GMMIO_MAX][32]; /* the /arm-io node of each g_gmmio entry, for the refusal line */
@@ -1824,9 +2090,15 @@ static const char *why_name(u32 why)
 
 int dcpx_el2_hide_prepare(const struct dcpx_range *forbid, u32 nforbid, bool verbose)
 {
+    return hide_build(forbid, nforbid, verbose, dcpx_el2_latched_mask());
+}
+
+/* the plan for the sessions of `latched`: the ones that latched (the launch), or the ones about to (the trial of dcpx_el2_attach_all) */
+static int hide_build(const struct dcpx_range *forbid, u32 nforbid, bool verbose, u32 latched)
+{
     struct dcpx_hide_env env = {.rd64 = dram_rd64, .guest_ram = guest_ram_cb, .forbid = forbid, .nforbid = nforbid, .guest_mmio = g_gmmio,
                                 .reserved = g_resv};
-    u32 latched = dcpx_el2_latched_mask(), nres = 0, ngm = 0, pools = 0, ndram = 0, nmmio = 0;
+    u32 nres = 0, ngm = 0, pools = 0, ndram = 0, nmmio = 0;
     int rc;
 
     g_plan_ok = false;
@@ -1849,7 +2121,7 @@ int dcpx_el2_hide_prepare(const struct dcpx_range *forbid, u32 nforbid, bool ver
         h->pool = dcpx_pool_given(s);
         h->pool_len = h->pool ? DCPX_POOL_SIZE : 0;
         pools += h->pool != 0;
-        h->latched = s->z.latched;
+        h->latched = (latched >> i) & 1u;
         if (!h->latched)
             continue; /* a pool nothing mapped into: hidden, its DARTs are not read */
         if (!in)
@@ -1859,7 +2131,8 @@ int dcpx_el2_hide_prepare(const struct dcpx_range *forbid, u32 nforbid, bool ver
         ok = !adt_reg0_range(s->p_asc, &h->mmio[0]) && !adt_reg0_range(s->p_dcp_dart, &h->mmio[1]) && !adt_reg0_range(s->p_disp_dart, &h->mmio[2]);
         h->nmmio = ok ? 3 : 0; /* an ADT without the nodes: incomplete */
     }
-    int rg = collect_guest_mmio(&ngm), rr = collect_reserved(forbid, nforbid, &nres);
+    /* both lists only judge what a latched session maps: without one there is nothing to judge, and a full list must not stop the launch */
+    int rg = latched ? collect_guest_mmio(&ngm) : 0, rr = latched ? collect_reserved(forbid, nforbid, &nres) : 0;
 
     if (rg < 0 || rr < 0) {
         g_guarded = false;

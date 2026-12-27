@@ -4,6 +4,9 @@
 
 #include "el2_ans_native.h"
 #include "adt.h"
+#ifdef ANS_GSTAT_SUM
+#include "ans_gstat.h"
+#endif
 #include "ans_native.h"
 #include "arm_cpu_regs.h"
 #include "el2_guest_cfg.h" /* el2_resume_elr */
@@ -192,12 +195,16 @@ enum el2_vgic_abort_result el2_ans_native_handle_dabort(struct el2_frame *f)
     if (acc.write) {
         __atomic_fetch_add(&g_wr, 1, __ATOMIC_RELAXED); /* read-only: the store is dropped */
         if (acc.size == 4 && off >= ANSN_GSTAT && off < ANSN_GSTAT + 4 * ANSN_GSTAT_SLOTS && !(off & 3)) {
+#ifdef ANS_GSTAT_SUM
+            ans_gstat_log((off - ANSN_GSTAT) / 4, acc.rt == 31 ? 0u : (u32)f->x[acc.rt], mrs(CNTPCT_EL0), mrs(CNTFRQ_EL0));
+#else
             char line[64];
             int n = snprintf(line, sizeof(line), "ans-native: gstat %u 0x%x\n", (off - ANSN_GSTAT) / 4,
                              acc.rt == 31 ? 0u : (u32)f->x[acc.rt]);
 
             if (n > 0)
                 lifeline_log_write(line, (size_t)n); /* the RAM ring `monitor log` reads; a handful of writes per boot */
+#endif
         }
     } else {
         __atomic_fetch_add(&g_rd, 1, __ATOMIC_RELAXED);

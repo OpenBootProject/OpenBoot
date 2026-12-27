@@ -56,6 +56,7 @@ struct afkep {
     int svc_ch, pend_ch;
     u64 txb_pa, txb_dva, rxb_pa, rxb_dva;
     bool cmd_pending, reply_ready;
+    bool rx_more; /* no-wait: entries were left in the ring (no room for their replies, or the pass was full): read on at the next service call */
     u32 retcode, rx_blen, announces;
 };
 

@@ -420,7 +420,13 @@ void cpuperf_svc_poll(struct cpuperf_svc *s, u64 now_ms)
 #ifdef CPUPERF_FANS
     /* the fan controller shares the engine with the key round but never while a key of the round is in flight (one engine action per poll) */
     if (s->fans)
-        fanctl_poll(s->fans, s->eng, now_ms, s->gs.t_eff_mc, s->gs.mode == GUARD_EMERG || guard_blind_active(&s->gs), /* blind fallback: fans to maximum (review 2026-11-18) */
+        fanctl_poll(s->fans, s->eng, now_ms,
+#ifdef CPUPERF_FANS_GPU
+                    smct_fan_temp(s->telem, now_ms, s->gs.t_eff_mc),
+#else
+                    s->gs.t_eff_mc,
+#endif
+                    s->gs.mode == GUARD_EMERG || guard_blind_active(&s->gs), /* blind fallback: fans to maximum (review 2026-11-18) */
                     s->round_i == CPUPERF_SVC_IDLE && s->inflight_id < 0
 #ifdef CPUPERF_SMC_POKE
                         && !(s->poke && s->poke->inflight >= 0)

@@ -10,13 +10,32 @@
 /* Key evidence (all 'flt ' len 4 in the 3628-key walk of the M5 Pro, ./scratch/hwruns-archive/cpu-native-load/console-m1.log "smc: key"):
  * Tg08 Tg0a Tg0d Tg0g Tg0j (GPU die, also in the macOS smclog CSVs: 41.8 C idle, 71-72 C under CPU-only load), TCMb Tp00.. (CPU, macOS CSV 99 / 92 C at load),
  * F<n>Ac/F<n>Mx (fans, macOS CSV), Ts0P Ts1P TaLP TB0T TH0x TW0P (skin / ambient / battery / NAND / wireless, macOS CSV), the 77 P* power keys (walk only;
- * PSTR = PDTR = 6.863 W at EL2 idle; no macOS log of any P key exists, so which one is the GPU rail is NOT known, see SMC-TELEM.md). */
+ * PSTR = PDTR = 6.863 W at EL2 idle; no macOS log of any P key exists, so which one is the GPU rail is NOT known, see SMC-TELEM.md).
+ *
+ * GPU: the five rows above, plus Tg1U Tg3B Tg3Z Tg3x, the ones that were hottest in the three macOS logs of 2026-11-13 (up to 5.3 C above the five). The Tg group follows the GPU and not only
+ * the CPU: it is up to 12 C above the hottest Tp there. With the GPU off (EL2, before the guest) all Tg keys read about the same.
+ *
+ * Power source (types and lengths from the same walk; meaning from macOS' AppleSmartBatteryManager, whose command table binds the key to the property it sets): CHCE external connected,
+ * CHSC is charging, B0UC current capacity and B0CM maximum capacity (79 of 100 on 2026-12-05), B0AV battery voltage in mV, B0AC instant amperage as a signed short in mA
+ * (+4761 while charging that day). B0UC B0CM B0AC B0AV CHCE CHSC read on the M5 Pro on 2026-12-22 (plausible values, little-endian).
+ *
+ * Battery capacity (smct_add_battery_capacity, off by default): B0FC, B0DC, B0CT are 'ui16' of length 2 in the same key walk. The walk holds no value bytes for them, so
+ * their BYTE ORDER IS NOT CONFIRMED (decoded little-endian like B0UC and B0AV), and mAh as the unit of B0FC / B0DC is an assumption. B0RM is never read: its byte order
+ * depends on the SMC firmware.
+ *
+ * Lid: MSLD is 'ui8 ' of length 1 (flags 0xd0) in the walk, read here only. No capture of ours holds its value with the lid open or closed, so the POLARITY IS NOT
+ * PROVED: the channel carries the raw byte. Other software (third party, not verified by us) reads non-zero as closed. */
 const struct smct_key smct_keys[] = {
     {"Tg08", SMCT_CH_GPU, 250, 1500},
     {"Tg0a", SMCT_CH_GPU, 250, 1500},
     {"Tg0d", SMCT_CH_GPU, 250, 1500},
     {"Tg0g", SMCT_CH_GPU, 250, 1500},
     {"Tg0j", SMCT_CH_GPU, 250, 1500},
+    {"Tg1U", SMCT_CH_GPU, 250, 1500},
+    {"Tg3B", SMCT_CH_GPU, 250, 1500},
+    {"Tg3Z", SMCT_CH_GPU, 250, 1500},
+    {"Tg3x", SMCT_CH_GPU, 250, 1500},
+    {"TVDG", SMCT_CH_GPU_HOT, 250, 1500},
     {"TCMb", SMCT_CH_CPU, 250, 1500},
     {"Tp00", SMCT_CH_CPU, 250, 1500},
     {"Tp04", SMCT_CH_CPU, 250, 1500},
@@ -27,6 +46,13 @@ const struct smct_key smct_keys[] = {
     {"F1Ac", SMCT_CH_FAN1, 250, 1500},
     {"PSTR", SMCT_CH_PSYS, 500, 2500},
     {"PDTR", SMCT_CH_PDC, 500, 2500},
+    {"CHCE", SMCT_CH_MAINS, 200, 2500},
+    {"CHSC", SMCT_CH_CHARGING, 500, 2500},
+    {"MSLD", SMCT_CH_LID, 200, 2500},
+    {"B0AC", SMCT_CH_BATT_MA, 500, 2500},
+    {"B0AV", SMCT_CH_BATT_MV, 1000, 5000},
+    {"B0UC", SMCT_CH_BATT_PCT, 2000, 10000},
+    {SMCT_KEY_FULL, SMCT_CH_NONE, 2000, 10000},
     {"Ts0P", SMCT_CH_SKIN, 1000, 5000},
     {"Ts1P", SMCT_CH_SKIN2, 1000, 5000},
     {"TaLP", SMCT_CH_AMBIENT, 1000, 5000},
@@ -131,6 +157,30 @@ static void st(u32 *p, u32 v)
     __atomic_store_n(p, v, __ATOMIC_RELAXED);
 }
 
+static const struct { u32 smc; u8 len; } g_types[] = {
+    [SMCT_T_FLT] = {SMC_T_FLT, 4}, [SMCT_T_U8] = {SMC_T_UI8, 1}, [SMCT_T_U16] = {SMC_T_UI16, 2}, [SMCT_T_S16] = {SMC_T_SI16, 2},
+};
+
+/* the keys that are not 'flt ' */
+static const struct { const char name[5]; u8 type; } g_ints[] = {
+    {"CHCE", SMCT_T_U8}, {"CHSC", SMCT_T_U8}, {"MSLD", SMCT_T_U8}, {"B0AC", SMCT_T_S16}, {"B0AV", SMCT_T_U16}, {"B0UC", SMCT_T_U16}, {SMCT_KEY_FULL, SMCT_T_U8},
+    {"B0FC", SMCT_T_U16}, {"B0DC", SMCT_T_U16}, {"B0CT", SMCT_T_U16},
+};
+
+static const struct smct_key g_batt_cap[] = {
+    {"B0FC", SMCT_CH_BATT_FULL, 60000, 180000},
+    {"B0DC", SMCT_CH_BATT_DESIGN, 60000, 180000},
+    {"B0CT", SMCT_CH_BATT_CYCLES, 60000, 180000},
+};
+
+static u8 type_of(u32 key)
+{
+    for (u32 i = 0; i < sizeof g_ints / sizeof g_ints[0]; i++)
+        if (smc_fourcc(g_ints[i].name) == key)
+            return g_ints[i].type;
+    return SMCT_T_FLT;
+}
+
 u32 smct_milli_c_to_dk(s32 milli_c)
 {
     if (milli_c < SMCT_TEMP_LO_MC || milli_c > SMCT_TEMP_HI_MC)
@@ -144,12 +194,28 @@ bool smct_channel_value(u32 ch, s32 milli, u32 *out)
 
     if (ch >= SMCT_CH_COUNT)
         return false;
-    if (ch <= SMCT_CH_WIFI) {
+    if (ch <= SMCT_CH_WIFI || ch == SMCT_CH_GPU_HOT) {
         v = smct_milli_c_to_dk(milli);
         if (!v)
             return false;
     } else if (ch <= SMCT_CH_FAN1_MAX) {
         if (milli < 0 || milli > SMCT_FAN_HI_MILLI)
+            return false;
+        v = (u32)milli / 1000u;
+    } else if (ch == SMCT_CH_MAINS || ch == SMCT_CH_CHARGING) {
+        v = milli != 0;
+    } else if (ch == SMCT_CH_BATT_MA) {
+        v = (u32)(milli / 1000); /* two's complement */
+    } else if (ch == SMCT_CH_BATT_PCT || ch == SMCT_CH_BATT_MV) {
+        if (milli < 0)
+            return false;
+        v = (u32)milli / 1000u; /* BATT_PCT: still in B0UC units, publish() divides by the full value */
+    } else if (ch == SMCT_CH_BATT_FULL || ch == SMCT_CH_BATT_DESIGN) {
+        if (milli < 1000)
+            return false; /* a capacity of nothing is no reading */
+        v = (u32)milli / 1000u;
+    } else if (ch == SMCT_CH_BATT_CYCLES || ch == SMCT_CH_LID) {
+        if (milli < 0)
             return false;
         v = (u32)milli / 1000u;
     } else {
@@ -183,6 +249,13 @@ static void publish(struct smct *t, u64 now_ms, u32 flags)
             val[ch] = v;
         mask |= 1u << ch;
     }
+    if (mask & (1u << SMCT_CH_BATT_PCT)) {
+        u32 full = t->row_full != SMCT_IDLE && fresh(t, t->row_full, now_ms) ? (u32)pg->ent[t->row_full].milli / 1000u : 0u;
+
+        val[SMCT_CH_BATT_PCT] = full ? val[SMCT_CH_BATT_PCT] * 100u / full : 101u;
+        if (val[SMCT_CH_BATT_PCT] > 100u) /* no full value, or more than full: not a percentage */
+            mask &= ~(1u << SMCT_CH_BATT_PCT);
+    }
     if (flags & (SMCT_F_DEAD | SMCT_F_NOENG))
         mask = 0;
     st(&pg->seq, ld(&pg->seq) | 1u); /* odd: a write is open */
@@ -197,9 +270,48 @@ static void publish(struct smct *t, u64 now_ms, u32 flags)
     t->pub_ms = now_ms;
 }
 
+bool smct_gpu_hottest(const struct smct *t, u64 now_ms, u32 max_age_ms, s32 *mc)
+{
+    u32 kinds = 0, dk;
+    s32 max = INT32_MIN;
+
+    if (!t || (ld(&t->page->flags) & (SMCT_F_DEAD | SMCT_F_NOENG | SMCT_F_LIVE)) != SMCT_F_LIVE)
+        return false;
+    for (u32 i = 0; i < t->n; i++) {
+        const struct smct_entry *e = &t->page->ent[i];
+
+        if ((e->ch != SMCT_CH_GPU && e->ch != SMCT_CH_GPU_HOT) || !(e->flags & SMCT_EF_SEEN))
+            continue;
+        if (!(e->flags & SMCT_EF_VALID) || e->errs || (u32)now_ms - e->stamp_ms > max_age_ms || !smct_channel_value(e->ch, e->milli, &dk))
+            return false;
+        kinds |= e->ch == SMCT_CH_GPU ? 1u : 2u;
+        if (e->milli > max)
+            max = e->milli;
+    }
+    if (kinds != 3u)
+        return false;
+    *mc = max;
+    return true;
+}
+
+s32 smct_fan_temp(const struct smct *t, u64 now_ms, s32 t_eff_mc)
+{
+    u32 dk;
+
+    if (!t || t_eff_mc == INT32_MAX || (ld(&t->page->flags) & (SMCT_F_DEAD | SMCT_F_NOENG)))
+        return t_eff_mc;
+    for (u32 i = 0; i < t->n; i++) {
+        const struct smct_entry *e = &t->page->ent[i];
+
+        if (e->ch == SMCT_CH_GPU && fresh(t, i, now_ms) && smct_channel_value(SMCT_CH_GPU, e->milli, &dk) && e->milli > t_eff_mc)
+            t_eff_mc = e->milli;
+    }
+    return t_eff_mc;
+}
+
 static u32 live_flags(const struct smct *t)
 {
-    return t->page->reads_ok ? SMCT_F_LIVE : 0u;
+    return SMCT_F_LID | SMCT_F_EVT | (t->page->reads_ok ? SMCT_F_LIVE : 0u);
 }
 
 void smct_init(struct smct *t, struct smct_page *pg, const char *gpu_pwr_key)
@@ -214,8 +326,10 @@ void smct_init(struct smct *t, struct smct_page *pg, const char *gpu_pwr_key)
         z[i] = 0;
     t->page = pg;
     t->cur = SMCT_IDLE;
+    t->row_full = SMCT_IDLE;
     t->id = -1;
     pg->magic = SMCT_MAGIC;
+    pg->flags = SMCT_F_LID | SMCT_F_EVT;
     pg->version = SMCT_VERSION;
     pg->size = SMCT_WIN_SIZE;
     pg->ent_off = SMCT_ENT_OFF;
@@ -225,6 +339,9 @@ void smct_init(struct smct *t, struct smct_page *pg, const char *gpu_pwr_key)
         t->key[i] = smc_fourcc(smct_keys[i].name);
         t->period_ms[i] = smct_keys[i].period_ms;
         t->fresh_ms[i] = smct_keys[i].fresh_ms;
+        t->type[i] = type_of(t->key[i]);
+        if (t->key[i] == smc_fourcc(SMCT_KEY_FULL))
+            t->row_full = i;
         pg->ent[i].key = t->key[i];
         pg->ent[i].ch = smct_keys[i].ch;
         t->n++;
@@ -247,6 +364,21 @@ void smct_init(struct smct *t, struct smct_page *pg, const char *gpu_pwr_key)
         }
     }
     pg->nent = t->n;
+}
+
+void smct_add_battery_capacity(struct smct *t)
+{
+    for (u32 i = 0; i < sizeof g_batt_cap / sizeof g_batt_cap[0] && t->n < SMCT_MAX_ENT; i++) {
+        u32 r = t->n++;
+
+        t->key[r] = smc_fourcc(g_batt_cap[i].name);
+        t->period_ms[r] = g_batt_cap[i].period_ms;
+        t->fresh_ms[r] = g_batt_cap[i].fresh_ms;
+        t->type[r] = type_of(t->key[r]);
+        t->page->ent[r].key = t->key[r];
+        t->page->ent[r].ch = g_batt_cap[i].ch;
+    }
+    t->page->nent = t->n;
 }
 
 static void fail(struct smct *t, u32 i, int rc)
@@ -276,12 +408,12 @@ static void done(struct smct *t, u32 i, int rc, u64 reply, u64 now_ms)
         return;
     }
     smc_dec_reply(reply, &d);
-    if (d.result != 0 || smc_reply_len(&d) != 4) {
+    if (d.result != 0 || smc_reply_len(&d) != g_types[t->type[i]].len) {
         fail(t, i, 0);
         return;
     }
-    smc_small_data(d.value, 4, b);
-    if (smc_val_decode_milli(SMC_T_FLT, b, 4, false, &milli) != SMC_VAL_OK) {
+    smc_small_data(d.value, g_types[t->type[i]].len, b);
+    if (smc_val_decode_milli(g_types[t->type[i]].smc, b, g_types[t->type[i]].len, false, &milli) != SMC_VAL_OK) {
         fail(t, i, 0);
         return;
     }
@@ -335,7 +467,7 @@ void smct_poll(struct smct *t, struct smc_engine *e, u64 now_ms, bool idle)
 
             if (now_ms < t->due_ms[i])
                 continue;
-            if (smc_enc_read_key(t->key[i], 4, &cmd) != 0) {
+            if (smc_enc_read_key(t->key[i], g_types[t->type[i]].len, &cmd) != 0) {
                 t->due_ms[i] = now_ms + t->period_ms[i];
                 continue;
             }
@@ -364,6 +496,53 @@ void smct_poll(struct smct *t, struct smc_engine *e, u64 now_ms, bool idle)
         t->started = true;
         publish(t, now_ms, flags);
     }
+}
+
+void smct_guest_read(struct smct *t)
+{
+    __atomic_store_n(&t->ev_read, 1u, __ATOMIC_RELAXED);
+}
+
+/* the signalled channels as one word: a valid bit and 8 value bits each (percent <= 100, mains and charging 0 or 1, the lid a raw byte) */
+static u64 ev_state(const struct smct_page *pg, u64 now_ms)
+{
+    static const u8 chs[] = {SMCT_CH_LID, SMCT_CH_MAINS, SMCT_CH_CHARGING, SMCT_CH_BATT_PCT};
+    u64 ts = __atomic_load_n(&pg->ts_ms, __ATOMIC_RELAXED), s = 0;
+    u32 mask = ld(&pg->valid_mask);
+
+    if (!ts || (now_ms >= ts && now_ms - ts > SMCT_STALE_MS))
+        mask = 0; /* what a guest load would see */
+    for (u32 i = 0; i < sizeof chs; i++)
+        if ((mask >> chs[i]) & 1u)
+            s |= (u64)(0x100u | (ld(&pg->ch[chs[i]]) & 0xffu)) << (9u * i);
+    return s;
+}
+
+bool smct_event_due(struct smct *t, u64 now_ms)
+{
+    bool due = false;
+
+    if (!__atomic_load_n(&t->ev_read, __ATOMIC_RELAXED) || __atomic_exchange_n(&t->ev_lock, 1u, __ATOMIC_ACQUIRE))
+        return false;
+    u64 s = ev_state(t->page, now_ms);
+
+    if (!t->ev_armed) { /* the baseline: what the guest is reading now */
+        t->ev_armed = true;
+        t->ev_armed_ms = now_ms;
+        t->ev_state = s;
+    } else if (!t->ev_sig_ms || now_ms - t->ev_sig_ms >= SMCT_EV_MIN_MS) {
+        bool makeup = !t->ev_made_up && now_ms - t->ev_armed_ms >= SMCT_EV_MAKEUP_MS;
+
+        if (s != t->ev_state || makeup) {
+            due = true;
+            t->ev_state = s;
+            t->ev_sig_ms = now_ms ? now_ms : 1;
+            if (makeup)
+                t->ev_made_up = true;
+        }
+    }
+    __atomic_store_n(&t->ev_lock, 0u, __ATOMIC_RELEASE);
+    return due;
 }
 
 bool smct_win_read(const struct smct *t, u64 now_ms, u32 off, u32 width, u64 *val)

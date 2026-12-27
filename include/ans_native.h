@@ -39,7 +39,7 @@ struct ansn_info { /* little endian */
 };
 
 /* Guest status words: 32 u32 slots at this offset of the info page. A guest write is not stored in the page; EL2 logs "ans-native: gstat <slot> <value>" to its
- * RAM log (the driver has no other way to say why it did not start). Slots of the Windows driver: 0 start rc, 1 rtk.why | messages received << 8,
+ * RAM log (the driver has no other way to say why it did not start). An image with ANS_GSTAT_SUM=1 keeps the running counts and logs them once a minute, "ans-native: gstat sum <slot>=<value> ..." (openboot/src/ans_gstat.h). Slots of the Windows driver: 0 start rc, 1 rtk.why | messages received << 8,
  * 2 RTKit pool bytes used, 3 TCB_STAT not 0 count, 4 crash (0xC0000000 | why), 5 stop rc (written once more by a start that failed in an admin step, since 1.0.0.13: step << 24 | why << 16 | NVMe status, step 1 Create IO CQ, 2 Create IO SQ, 3 Identify, 4 namespace size differs from the audited one; why 1 the completion carried that status, 2 TCB_STAT did not go idle, 3 the CID was not 0, 4 no completion within the wait, 5 RTKit stopped answering, 6 nsze mismatch), 6 the StorPort perf flags taken (bit 31: the set call failed, bit 30: the query failed), 7 WRITEs refused
  * by the LBA window so far (written when the count passes 0, 1, 2, 4, ...).
  * Slots ANSN_GSTAT_CNT.. are running counts, each written when it has changed and the adapter has been idle for two ticks: 8 completions found by the

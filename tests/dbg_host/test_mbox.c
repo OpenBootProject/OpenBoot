@@ -458,8 +458,10 @@ TEST(mbox_layout) {
     CHECK_EQ(offsetof(struct dbg_mbox, kd_vuart), offsetof(struct dbg_mbox, el2_vgic) + sizeof(u64));
     /* the hold's one-line record (dbg_hold_summary, `info`) is appended after kd_vuart; it is the last field; no field moved */
     CHECK_EQ(offsetof(struct dbg_mbox, hold_line), offsetof(struct dbg_mbox, kd_vuart) + sizeof(u64));
-    CHECK_EQ(offsetof(struct dbg_mbox, hold_log), offsetof(struct dbg_mbox, hold_line) + sizeof(((struct dbg_mbox *)0)->hold_line)); /* the hold's cfg and diag lines: the last field */
-    CHECK_EQ(offsetof(struct dbg_mbox, hold_log) + sizeof(((struct dbg_mbox *)0)->hold_log), sizeof(struct dbg_mbox));
+    CHECK_EQ(offsetof(struct dbg_mbox, hold_log), offsetof(struct dbg_mbox, hold_line) + sizeof(((struct dbg_mbox *)0)->hold_line)); /* the hold's cfg and diag lines */
+    CHECK_EQ(offsetof(struct dbg_mbox, smc_telem), offsetof(struct dbg_mbox, hold_log) + sizeof(((struct dbg_mbox *)0)->hold_log)); /* the telemetry page's address */
+    CHECK_EQ(offsetof(struct dbg_mbox, floor_lease), offsetof(struct dbg_mbox, smc_telem) + 8); /* the clock-floor lease: the last field */
+    CHECK_EQ(offsetof(struct dbg_mbox, floor_lease) + 8, sizeof(struct dbg_mbox));
     CHECK_EQ(DBG_PROBE_NONE, 0); /* a zeroed mailbox has no answer */
     CHECK_EQ(DBG_SLV_NONE, 0); /* a zeroed mailbox asks for nothing */
     CHECK_EQ(sizeof(((struct dbg_mbox_req *)0)->text), sizeof(mb.req_text));

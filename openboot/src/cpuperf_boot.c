@@ -51,6 +51,7 @@
 #endif
 #ifdef SMC_TELEM
 #include "el2_smctelem.h"
+#include "el2_floor_lease.h"
 #endif
 #ifdef CPUPERF_SMC_POKE
 #include "smcpoke.h"
@@ -512,11 +513,21 @@ static inline void fan_notes(void)
  * drops the outer one after the drain. */
 bool cpuperf_notes_admit(void)
 {
+#ifdef TICK_NOTES_RING /* the drain runs on a guest vCPU: its lines go to the log ring only, like those of the other tick writers (el2_tick_status.c, memdvfs.c, dcp_zc.c) */
+    if (!iodev_console_trylock())
+        return false;
+    iodev_console_ring_only(true);
+    return true;
+#else
     return iodev_console_trylock();
+#endif
 }
 
 void cpuperf_notes_release(void)
 {
+#ifdef TICK_NOTES_RING
+    iodev_console_ring_only(false);
+#endif
     iodev_console_unlock();
 }
 
@@ -527,6 +538,7 @@ void cpuperf_notes_drain(void)
     fan_notes();
 #ifdef SMC_TELEM
     el2_smct_notes();
+    el2_floor_lease_notes();
 #endif
 }
 
@@ -611,6 +623,9 @@ void cpuperf_tick_hook(void)
  * in a service-core image cpuperf_hooks.h makes this the empty inline (that core keeps judging and keeps the fans). */
 void cpuperf_park_hook(void)
 {
+#ifdef SMC_TELEM
+    el2_floor_lease_park(); /* a held GPU clock floor ends with the guest */
+#endif
     if (!__atomic_load_n(&g_svc_ready, __ATOMIC_ACQUIRE))
         return;
 #ifdef CPUPERF_FANS

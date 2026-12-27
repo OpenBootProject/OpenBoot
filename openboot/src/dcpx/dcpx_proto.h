@@ -134,6 +134,9 @@ int dcpx_ib_op_oob(uint32_t op);
 /* 1 when the body is the one the post of op may carry: swap_begin none, swap_end 12 zero bytes, set_layer NEVER (its payload is built by
  * dcpx_ib_post_layer from checked numbers, not from a caller's bytes), ops 2..6 as before (no check here). Ops outside dcpx_ib_op_ok: 0. */
 int dcpx_ib_body_ok(uint32_t op, const void *body, uint32_t blen);
+/* The body of op 0x13 (swap_wait) in its one allowed form: {0, swap id, 0x80000001 (bit 31 poll, mode 1: is the id current or pending), timeout 0}. The op stays refused by
+ * dcpx_ib_op_ok: only dcpx_ib_post_wait sends it, from this body, never from a caller's bytes. Without bit 31 the DCP could sleep in it. 0, or -1 (body untouched) for id 0. */
+int dcpx_ib_wait_body(uint32_t swap_id, uint32_t body[4]);
 /* entries of a mode list (the stated count capped by the bytes present) and entry i (24 bytes) */
 uint32_t dcpx_mode_count(const uint8_t *l, uint32_t len);
 const uint8_t *dcpx_mode_entry(const uint8_t *l, uint32_t len, uint32_t i);

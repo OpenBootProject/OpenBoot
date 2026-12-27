@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Sasha Kot
 # 1TR terminal of the OpenBoot volume group:  sh install-kc.sh <object> <md5 or sha256>
 # 32 hex = md5 (checked with `md5 -q`, the only tool recoveryOS has), 64 hex = sha256 (needs shasum or openssl).
-# KC form (no --raw, no --entry-point). Checks: 1TR+paired, volume mounted, checksum arg, object, size, checksum; Enter; kmutil; coih line.
+# KC form (no --raw, no --entry-point). Checks: 1TR+paired, volume mounted, checksum arg, object, size, checksum, no lab image; Enter; kmutil; coih line.
 # No bputil -n/-c, no reboot. OB_DRYRUN=1 prints the kmutil line only; OB_VOLUME and OB_VGID override the generated volume path and volume-group UUID.
 set -u
 PATH=$PATH:/usr/bin:/bin:/usr/sbin:/sbin
@@ -41,6 +41,11 @@ fi
 got=$(echo "$got" | tr 'A-F' 'a-f')
 [ "$got" = "$want" ] || { echo "REFUSED: checksum (computed: '${got:-no tool}', expected: $want)"; exit 3; }
 echo "checksum OK: $got"
+# A lab image (marker `ob-lab-image: 1`, openboot/src/el2_smctelem.c) is for one boot over the cable: installed, it would ask Windows' GPU driver for its lab mode at every boot. Counted, not
+# just looked for, and the banner that every OpenBoot image has first: a file or a grep that gives no number proves nothing, and then nothing is installed.
+cnt() { LC_ALL=C grep -acF "$1" "$obj" 2>/dev/null; }
+case $(cnt 'nvme: build ') in '' | 0 | *[!0-9]*) echo "REFUSED: this object cannot be checked for the lab marker (the text of an OpenBoot image is not found in it)"; exit 3 ;; esac
+[ "$(cnt 'ob-lab-image: 1')" = 0 ] || { echo "REFUSED: this is a lab image (ob-lab-image: 1): never to be installed"; exit 3; }
 echo "About to run, press Enter to go on or Ctrl-C to stop:"
 echo "kmutil configure-boot -c \"$obj\" -v $VOL"
 read -r _ || { echo "REFUSED: no Enter"; exit 4; }

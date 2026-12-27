@@ -1243,3 +1243,219 @@ TEST(range_flush_of_a_slot_writes_start_end_then_cmd_and_unmap_uses_the_same_wor
     CHECK_EQ(l.n, 0);
     CHECK_EQ(l.barriers, 0);
 }
+
+/* ---- op 18: the internal panel's brightness ---- */
+
+static struct dcpf_bl b;
+
+static int bl(u64 x2, u64 out[6])
+{
+    return dcpf_bl_call(&b, x2, 0, out);
+}
+
+TEST(brightness_outside_2_to_400_nits_is_refused_and_changes_nothing)
+{
+    static const u64 bad[] = {0, 1, 199, 40001, 40000ull * 65536, 0x100000000ull + 5000, 0xffffffffull, ~1ull, 1ull << 63};
+    const struct dcpf_bl zero = {0};
+    u64 out[6];
+
+    setup();
+    b = zero;
+    for (u32 i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+        CHECK_EQ(bl(bad[i], out), DCPF_E_INVALID);
+        CHECK(memcmp(&b, &zero, sizeof b) == 0);
+        CHECK_EQ(dcpf_bl_due(&b, &f, 1000000), DCPF_BL_NONE);
+    }
+    CHECK_EQ(dcpf_bl_call(&b, 5000, 1, out), DCPF_E_INVALID); /* x3 is reserved */
+    CHECK(memcmp(&b, &zero, sizeof b) == 0);
+    CHECK_EQ(bl(200, out), DCPF_OK);
+    CHECK_EQ(b.want, 200);
+    CHECK_EQ(bl(40000, out), DCPF_OK);
+    CHECK_EQ(b.want, 40000);
+    CHECK_EQ(out[4], 200 | (40000ull << 32));
+    CHECK_EQ(bl(0, out), DCPF_E_INVALID); /* a refusal keeps the value that waits */
+    CHECK_EQ(b.want, 40000);
+}
+
+TEST(brightness_body_is_the_firmwares_and_holds_the_bounds_itself)
+{
+    u32 body[2] = {7, 7};
+    u64 out[6];
+
+    b = (struct dcpf_bl){0};
+    CHECK_EQ(dcpf_bl_body(&b, body), -1); /* nothing wanted */
+    b.want = 199;
+    CHECK_EQ(dcpf_bl_body(&b, body), -1);
+    b.want = 40001;
+    CHECK_EQ(dcpf_bl_body(&b, body), -1);
+    b.want = ~0u;
+    CHECK_EQ(dcpf_bl_body(&b, body), -1);
+    CHECK_EQ(body[0], 7);
+    CHECK_EQ(body[1], 7);
+    b.want = 0;
+    CHECK_EQ(bl(8000, out), DCPF_OK);
+    CHECK_EQ(dcpf_bl_body(&b, body), 0);
+    CHECK_EQ(body[0], 1);
+    CHECK_EQ(body[1], 0x500000); /* 80 nits: the value iBoot sends */
+    b.want = 40000;
+    CHECK_EQ(dcpf_bl_body(&b, body), 0);
+    CHECK_EQ(body[1], 400u << 16);
+    b.want = 200;
+    CHECK_EQ(dcpf_bl_body(&b, body), 0);
+    CHECK_EQ(body[1], 2u << 16);
+}
+
+TEST(brightness_sends_nothing_without_a_call)
+{
+    setup();
+    b = (struct dcpf_bl){0};
+    for (u64 t = 0; t < 10000000; t += 1000)
+        CHECK_EQ(dcpf_bl_due(&b, &f, t), DCPF_BL_NONE);
+    CHECK(!dcpf_bl_timeout(&b, 10000000));
+}
+
+TEST(brightness_is_one_command_per_tick_period_and_the_newest_value_wins)
+{
+    u64 out[6], t0 = 5000000, last = 0;
+    u32 n = 0, v = 1000;
+
+    setup();
+    b = (struct dcpf_bl){0};
+    /* a second of a slider: a new value every ms, 17 vCPUs tick every 0.6 ms, the DCP answers at once */
+    for (u64 t = t0; t < t0 + 1000000; t += 600) {
+        CHECK_EQ(bl(++v, out), DCPF_OK);
+        if (dcpf_bl_due(&b, &f, t) != DCPF_BL_NONE) {
+            CHECK_EQ(dcpf_bl_due(&b, &f, t), DCPF_BL_SET); /* a value that waits goes before a read back */
+            CHECK(!n || t - last >= DCPF_BL_GAP_US);
+            last = t;
+            n++;
+            dcpf_bl_posted(&b, DCPF_BL_SET, t);
+            CHECK_EQ(b.sent, v);
+            CHECK_EQ(dcpf_bl_due(&b, &f, t), DCPF_BL_NONE); /* its reply is out */
+            dcpf_bl_reply(&b, 0, 0, false);
+            CHECK_EQ(b.done, v);
+        }
+    }
+    CHECK(n > 90 && n <= 100);
+    /* no second command while the first has no reply, however long */
+    CHECK_EQ(bl(9000, out), DCPF_OK);
+    dcpf_bl_posted(&b, DCPF_BL_SET, last + DCPF_BL_GAP_US);
+    CHECK_EQ(bl(9100, out), DCPF_OK);
+    CHECK_EQ(dcpf_bl_due(&b, &f, last + 10 * DCPF_BL_GAP_US), DCPF_BL_NONE);
+}
+
+TEST(brightness_waits_for_a_swap_that_is_being_handed_over)
+{
+    u64 out[6], t = 1000000;
+
+    setup();
+    CHECK_EQ(dcpf_set_gate(&f, 8333), DCPF_OK);
+    map(0, PA0);
+    b = (struct dcpf_bl){0};
+    CHECK_EQ(bl(20000, out), DCPF_OK);
+    submit(0, t);
+    CHECK_EQ(dcpf_bl_due(&b, &f, t), DCPF_BL_NONE); /* begin is out */
+    CHECK_EQ(dcpf_reply(&f, 0, 5, t + 100), DCPF_ACT_LAYER);
+    CHECK_EQ(dcpf_bl_due(&b, &f, t + 100), DCPF_BL_NONE);
+    CHECK_EQ(dcpf_reply(&f, 0, 0, t + 200), DCPF_ACT_END);
+    CHECK_EQ(dcpf_bl_due(&b, &f, t + 200), DCPF_BL_NONE);
+    CHECK_EQ(dcpf_reply(&f, 0, 0, t + 300), DCPF_ACT_NONE);
+    CHECK(f.latching);
+    CHECK_EQ(dcpf_bl_due(&b, &f, t + 300), DCPF_BL_SET); /* the DCP has the whole swap */
+    dcpf_bl_posted(&b, DCPF_BL_SET, t + 300);
+    /* the swap ends at its gate and the next one starts while the brightness has no reply */
+    CHECK(dcpf_latch_poll(&f, t + 300 + 8333));
+    submit(0, t + 9000);
+    CHECK_EQ(f.st, DCPF_ST_BUSY);
+    /* a dead flip service sends no brightness either */
+    dcpf_bl_reply(&b, 0, 0, false);
+    CHECK_EQ(bl(21000, out), DCPF_OK);
+    dcpf_fault(&f, false);
+    CHECK_EQ(dcpf_bl_due(&b, &f, t + 1000000), DCPF_BL_NONE);
+}
+
+TEST(brightness_answers_what_the_firmware_said)
+{
+    u64 out[6], t = 1000000;
+
+    setup();
+    b = (struct dcpf_bl){0};
+    /* the first question reads the DCP's own value, which iBoot set */
+    CHECK_EQ(bl(DCPF_BL_QUERY, out), DCPF_OK);
+    CHECK_EQ(out[0], 0);
+    CHECK_EQ(out[2], 0);
+    CHECK_EQ(dcpf_bl_due(&b, &f, t), DCPF_BL_GET);
+    dcpf_bl_posted(&b, DCPF_BL_GET, t);
+    dcpf_bl_reply(&b, 0, 80u << 16, true);
+    CHECK_EQ(bl(DCPF_BL_QUERY, out), DCPF_OK);
+    CHECK_EQ(out[1], 8000);
+    CHECK_EQ(out[2], (u64)DCPF_BL_F_READ << 32);
+    CHECK_EQ(dcpf_bl_due(&b, &f, t + 1000000), DCPF_BL_NONE); /* asked once, not at every question */
+    /* a set: pending, accepted, then read back once */
+    t += 1000000;
+    CHECK_EQ(bl(20000, out), DCPF_OK);
+    CHECK_EQ(out[2], 20000 | ((u64)(DCPF_BL_F_PENDING | DCPF_BL_F_READ) << 32));
+    dcpf_bl_posted(&b, DCPF_BL_SET, t);
+    CHECK_EQ(bl(DCPF_BL_QUERY, out), DCPF_OK);
+    CHECK_EQ(out[2] >> 32, DCPF_BL_F_PENDING | DCPF_BL_F_READ);
+    dcpf_bl_reply(&b, 0, 0, false);
+    CHECK_EQ(dcpf_bl_due(&b, &f, t + DCPF_BL_SETTLE_US - 1), DCPF_BL_NONE); /* a slider that still moves is not asked */
+    CHECK_EQ(dcpf_bl_due(&b, &f, t + DCPF_BL_SETTLE_US), DCPF_BL_GET);
+    dcpf_bl_posted(&b, DCPF_BL_GET, t + DCPF_BL_SETTLE_US);
+    dcpf_bl_reply(&b, 0, 200u << 16, true);
+    CHECK_EQ(bl(20000, out), DCPF_OK); /* the same value again needs no command */
+    CHECK_EQ(out[0], 20000);
+    CHECK_EQ(out[1], 20000);
+    CHECK_EQ(dcpf_bl_due(&b, &f, t + 1000000), DCPF_BL_NONE);
+    /* a refusal: the last accepted value stays, nothing is repeated, the code is there; the next value goes */
+    t += 1000000;
+    CHECK_EQ(bl(30000, out), DCPF_OK);
+    dcpf_bl_posted(&b, DCPF_BL_SET, t);
+    dcpf_bl_reply(&b, 0x8000000au, 0, false);
+    CHECK_EQ(bl(DCPF_BL_QUERY, out), DCPF_OK);
+    CHECK_EQ(out[0], 20000);
+    CHECK_EQ(out[2] >> 32, DCPF_BL_F_READ | DCPF_BL_F_REFUSED);
+    CHECK_EQ(out[3] & 0xffffffffu, 0x8000000au);
+    CHECK_EQ(out[5], 1);
+    CHECK_EQ(dcpf_bl_due(&b, &f, t + 50000), DCPF_BL_NONE);
+    CHECK_EQ(dcpf_bl_due(&b, &f, t + DCPF_BL_SETTLE_US), DCPF_BL_GET);
+}
+
+TEST(brightness_after_a_dropped_ring_is_sent_again_and_a_lost_reply_ends_it)
+{
+    u64 out[6], t = 1000000;
+
+    setup();
+    b = (struct dcpf_bl){0};
+    CHECK_EQ(bl(20000, out), DCPF_OK);
+    dcpf_bl_posted(&b, DCPF_BL_SET, t);
+    dcpf_bl_forget(&b);
+    CHECK_EQ(b.want, 20000);
+    CHECK_EQ(dcpf_bl_due(&b, &f, t + DCPF_BL_GAP_US), DCPF_BL_SET);
+    dcpf_bl_posted(&b, DCPF_BL_SET, t + DCPF_BL_GAP_US);
+    CHECK_EQ(bl(21000, out), DCPF_OK);
+    dcpf_bl_forget(&b);
+    CHECK_EQ(b.want, 21000); /* a newer value is not overwritten */
+    dcpf_bl_posted(&b, DCPF_BL_SET, t);
+    CHECK(!dcpf_bl_timeout(&b, t + DCPF_BL_TIMEOUT_US - 1));
+    CHECK(dcpf_bl_timeout(&b, t + DCPF_BL_TIMEOUT_US));
+    CHECK(!dcpf_bl_timeout(&b, t + 2 * DCPF_BL_TIMEOUT_US));
+    CHECK_EQ(bl(22000, out), DCPF_E_NO_SESSION);
+    CHECK_EQ(out[2] >> 32, DCPF_BL_F_OFF);
+    CHECK_EQ(dcpf_bl_due(&b, &f, t + 10000000), DCPF_BL_NONE);
+    CHECK_EQ(f.st, DCPF_ST_IDLE); /* the flips go on */
+}
+
+TEST(brightness_capability_is_a_bit_of_its_own_and_off_by_default)
+{
+    u64 out[6];
+
+    setup();
+    dcpf_probe(&f, true, out);
+    CHECK_EQ(out[0] & DCPF_CAP_BRIGHTNESS, 0);
+    f.bl = true;
+    dcpf_probe(&f, true, out);
+    CHECK_EQ(out[0] & DCPF_CAP_BRIGHTNESS, 1u << 12);
+    dcpf_probe(&f, false, out);
+    CHECK_EQ(out[0], 0);
+}

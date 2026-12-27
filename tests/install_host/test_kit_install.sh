@@ -24,7 +24,7 @@ import sys
 t = sys.argv[1]
 N = 50331648
 def obj(name, tag, pkg=False, slot=False):
-    b = bytearray(N); b[:len(tag)] = tag
+    b = bytearray(N); b[:len(tag)] = tag; b[30000000:30000012] = b"nvme: build "
     if pkg: b[41648128:41648136] = b"OBFDPKG1"
     if slot: b[41648128 + 16384:41648128 + 16392] = b"OBSLOT01"
     open(t + "/" + name, "wb").write(b)
@@ -77,6 +77,20 @@ open(k + "/ob-common.sh", "w").write(re.sub(r"OB_NEW_MD5=\S+", "OB_NEW_MD5=" + m
 P
 inst old; run "$K/install.sh"; chk noslot_refused 3 $?
 grep -q OBSLOT01 "$K/install.sh" && ! grep -q OBSLOT01 "$T/k2/obinstall/install.sh" || { echo "FAIL slot check only with --require-slot"; fail=1; }
+# 8b a lab image in the kit's place, with every checksum made to fit: the last step refuses it, nothing is installed
+python3 -I - "$T" <<'P'
+import sys, hashlib, re
+k = sys.argv[1] + "/k/obinstall"
+b = bytearray(open(sys.argv[1] + "/good", "rb").read()); b[31000000:31000015] = b"ob-lab-image: 1"
+open(k + "/openboot-nobx-kc.macho", "wb").write(b)
+m = hashlib.md5(b).hexdigest()
+s = open(k + "/MD5SUMS").read().splitlines(); s[0] = m + "  openboot-nobx-kc.macho"
+open(k + "/MD5SUMS", "w").write("\n".join(s) + "\n")
+c = open(k + "/ob-common.sh").read()
+open(k + "/ob-common.sh", "w").write(re.sub(r"OB_NEW_MD5=\S+", "OB_NEW_MD5=" + m, c))
+P
+inst old; run "$K/install.sh"; chk lab_refused 3 $?
+grep -q '^kmutil' "$T/log" && { echo "FAIL a lab image went to kmutil"; fail=1; }
 # 9 rollback: installs the older object and checks the payload
 cp "$T/good" "$K/openboot-nobx-kc.macho"; inst new
 run "$K/rollback.sh"; chk rollback 0 $?

@@ -120,6 +120,8 @@ s32 dcpx_svc_set_mode_decide(const struct dcpx_svc_view *v, u64 x2, u32 *act, u3
         return DCPF_E_INVALID;
     if (st != DCPX_ST_LINKED && st != DCPX_ST_MODESET)
         return DCPF_E_NO_PIPE;
+    if (v->req_pending)
+        return DCPF_E_BUSY;
     if (st == DCPX_ST_MODESET && v->mm_stage == DCPX_MM_SET && ((v->width == *w && v->height == *h && v->hz == *hz) || (!*w && v->hz <= *hz)))
         return DCPF_OK; /* already set (a native request: any set mode within the cap is the native one the machine picked) */
     if ((v->mm_stage >= DCPX_MM_HPD && v->mm_stage <= DCPX_MM_MODE) || v->swap_busy)
@@ -1097,7 +1099,7 @@ int dcpx_color_is_rgb8_sdr(const uint8_t *e)
 #define DCPX_NATIVE_MAX_PX 14745600u
 #endif
 
-#define DCPX_PICK_TIE_Q16 0x1000u /* 1/16 Hz in 16.16: the 120.041 and 120.000 entries are 0.041 Hz apart (2687 units) */
+#define DCPX_PICK_TIE(want) ((want) / 1667u) /* 600 ppm: the 120.041 and 120.000 entries are 342 apart and one refresh; 48.000 and 47.952 are 1000 apart and two */
 
 int dcpx_pick_mode_rgb(const uint8_t *tm, uint32_t tmlen, const uint8_t *cm, uint32_t cmlen, uint32_t w, uint32_t h, uint32_t hz, uint8_t *body,
                        uint32_t *picked)
@@ -1134,8 +1136,8 @@ int dcpx_pick_mode_rgb(const uint8_t *tm, uint32_t tmlen, const uint8_t *cm, uin
                 besta = a;
                 bestd = d;
             }
-        } else if (ld32(e + 4) == w && ld32(e + 8) == h && d <= 0x8000u && (best == ~0u || d + DCPX_PICK_TIE_Q16 < bestd)) {
-            /* the closest entry within 0.5 Hz; entries within DCPX_PICK_TIE_Q16 of each other are one refresh (60.000 / 59.999, 120.041 / 120.000): the DCP lists the sink's
+        } else if (ld32(e + 4) == w && ld32(e + 8) == h && d <= 0x8000u && (best == ~0u || d + DCPX_PICK_TIE(want) < bestd)) {
+            /* the closest entry within 0.5 Hz; entries within DCPX_PICK_TIE of each other are one refresh (60.000 / 59.999, 120.041 / 120.000): the DCP lists the sink's
              * preferred timing first, and the earlier entry stays */
             best = i;
             bestd = d;
@@ -1148,6 +1150,23 @@ int dcpx_pick_mode_rgb(const uint8_t *tm, uint32_t tmlen, const uint8_t *cm, uin
     if (picked)
         *picked = best;
     return 0;
+}
+
+bool dcpx_mode_turn(const struct dcpx_mode_peer p[DCPX_NSESS], u32 n)
+{
+    for (u32 j = 0; j < DCPX_NSESS; j++)
+        if (j != n && p[j].linked && (p[j].auto_due || (p[j].mm_stage >= DCPX_MM_HPD && p[j].mm_stage <= DCPX_MM_MODE) || (p[j].req && j < n)))
+            return false;
+    return true;
+}
+
+u32 dcpx_attach_budget_ms(u32 spent_ms)
+{
+    u32 left = spent_ms < DCPX_ATTACH_ALL_MS ? DCPX_ATTACH_ALL_MS - spent_ms : 0;
+
+    if (left < DCPX_ATTACH_MIN_MS)
+        return 0;
+    return left < DCPX_ATTACH_ONE_MS ? left : DCPX_ATTACH_ONE_MS;
 }
 
 const char *dcpx_mm_why_name(u32 why)
@@ -2212,8 +2231,168 @@ int dcpx_xf_sync(struct dcpx_xf *x, const struct dcpx_svc_view *v, bool *abandon
     x->pend = DCPF_ACT_NONE;
     x->sw_posted = false;
     x->c_ok = x->c_fail = x->c_rec = 0;
+    dcpx_latch_open(&x->latch);
     x->open = true;
     return 1;
+}
+
+/* ---- 6d. the latch poll ---- */
+
+const u32 dcpx_latch_edges[DCPX_LATCH_BUCKETS - 1] = {4000, 8000, 12000, 17000, 25000, 34000};
+
+static void latch_proof(struct dcpx_latch *l)
+{
+    l->st = DCPX_LS_PROVING;
+    l->why = DCPX_LW_NONE;
+    l->run_ok = l->run_miss = 0;
+}
+
+void dcpx_latch_open(struct dcpx_latch *l)
+{
+    latch_proof(l);
+    l->lost = false;
+    l->held = false;
+    l->seq = 0;
+}
+
+void dcpx_latch_arm(struct dcpx_latch *l, struct dcpf *f, u32 mode)
+{
+    if (f->latching || f->wait_posted)
+        return;
+    if (mode != l->mode) {
+        l->mode = mode;
+        latch_proof(l);
+    }
+    dcpf_set_wait(f, mode != DCPX_LM_OFF && !l->lost, mode == DCPX_LM_DONE && !l->lost && l->st != DCPX_LS_FAILED);
+}
+
+/* the old rule from here on, for the swap that latches now too */
+static void latch_fail(struct dcpx_latch *l, struct dcpf *f, u32 why)
+{
+    l->st = DCPX_LS_FAILED;
+    l->why = why;
+    if (f->latching && f->gone_gate)
+        f->t_latch = (f->gate_sub ? f->t_sub : f->t_commit) + f->gate_us;
+    f->gone_gate = false;
+}
+
+bool dcpx_latch_due(struct dcpx_latch *l, struct dcpf *f, u64 now_us)
+{
+    if (!dcpf_wait_due(f, now_us))
+        return false;
+    if (f->swap_id)
+        return true;
+    latch_fail(l, f, DCPX_LW_NOID);
+    f->gone = true; /* nothing to ask about for this swap */
+    return false;
+}
+
+void dcpx_latch_posted(struct dcpx_latch *l, struct dcpf *f, u64 now_us)
+{
+    if (l->seq != f->seq_commit) {
+        l->seq = f->seq_commit;
+        l->held = false;
+    }
+    l->t_post = now_us;
+    l->asked++;
+    dcpf_wait_posted(f, now_us);
+}
+
+void dcpx_latch_post_failed(struct dcpx_latch *l, struct dcpf *f)
+{
+    latch_fail(l, f, DCPX_LW_POST);
+    f->gone = true;
+}
+
+void dcpx_latch_reply(struct dcpx_latch *l, struct dcpf *f, u32 rc, u64 now_us)
+{
+    u64 d = now_us - f->t_commit;
+    u32 dt = d > 0xffffffffull ? 0xffffffffu : (u32)d, b = 0;
+
+    if (!f->wait_posted)
+        return;
+    l->answered++;
+    if (rc == DCPF_WAIT_HELD || rc == 0xe00002bcu) {
+        l->n_held++;
+        l->held = true;
+        (void)dcpf_wait_reply(f, rc, now_us);
+        if (l->irq)
+            f->t_wait_next = now_us;
+        return;
+    }
+    if (rc) {
+        l->n_unknown++;
+        l->unknown_rc = rc;
+        (void)dcpf_wait_reply(f, rc, now_us);
+        latch_fail(l, f, DCPX_LW_UNKNOWN);
+        return;
+    }
+    while (b < DCPX_LATCH_BUCKETS - 1 && dt >= dcpx_latch_edges[b])
+        b++;
+    l->hist[b]++;
+    l->lat_sum += dt;
+    if (!l->n_gone || dt < l->lat_min)
+        l->lat_min = dt;
+    if (dt > l->lat_max)
+        l->lat_max = dt;
+    l->n_gone++;
+    l->run_miss = 0;
+    if (f->gone_gate && l->st == DCPX_LS_PROVING) {
+        /* counted, but the swap ends no earlier than by the old rule (dcpx_latch_poll) */
+        f->gone_gate = false;
+        (void)dcpf_wait_reply(f, 0, now_us);
+        f->gone_gate = true;
+        f->t_latch = (f->gate_sub ? f->t_sub : f->t_commit) + f->gate_us;
+    } else if (dcpf_wait_reply(f, 0, now_us) && dt < f->gate_us)
+        l->n_early++;
+    if (!l->held)
+        l->n_first++;
+    else if (l->st == DCPX_LS_PROVING && ++l->run_ok >= DCPX_LATCH_PROOF)
+        l->st = DCPX_LS_PROVEN;
+}
+
+bool dcpx_latch_lost(struct dcpx_latch *l, struct dcpf *f, u64 now_us)
+{
+    if (!f->wait_posted || now_us - l->t_post < DCPF_STEP_TIMEOUT_US)
+        return false;
+    l->lost = true;
+    l->n_lost++;
+    latch_fail(l, f, DCPX_LW_LOST);
+    dcpf_wait_lost(f);
+    return true;
+}
+
+void dcpx_latch_poll(struct dcpx_latch *l, struct dcpf *f, u64 now_us)
+{
+    u32 to = f->n_gone_to;
+
+    (void)dcpf_latch_poll(f, now_us);
+    if (f->n_gone_to == to)
+        return;
+    l->n_miss++;
+    if (++l->run_miss >= DCPX_LATCH_MISS)
+        latch_fail(l, f, DCPX_LW_MISS);
+}
+
+const char *dcpx_latch_mode_name(u32 mode)
+{
+    static const char *const n[] = {"off", "ask", "done"};
+
+    return mode < sizeof n / sizeof n[0] ? n[mode] : "?";
+}
+
+const char *dcpx_latch_state_name(u32 st)
+{
+    static const char *const n[] = {"proving", "proven", "failed"};
+
+    return st < sizeof n / sizeof n[0] ? n[st] : "?";
+}
+
+const char *dcpx_latch_why_name(u32 why)
+{
+    static const char *const n[] = {"none", "unknown-answer", "lost-reply", "no-swap-id", "never-gone", "post-refused"};
+
+    return why < sizeof n / sizeof n[0] ? n[why] : "?";
 }
 
 u32 dcpx_svc_ev_word(const struct dcpx_svc_view *v)

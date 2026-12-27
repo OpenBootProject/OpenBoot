@@ -11,6 +11,8 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 MKKIT = os.path.join(ROOT, "tools", "install", "mkkit.py")
 VG = "11111111-2222-3333-4444-555555555555"
+CTL = b"nvme: build NO_WRITE=1\0"   # the banner every OpenBoot image has: mkkit.py finds it before it believes that a file has no lab marker
+LAB = b"ob-lab-image: 1\0"
 UUID = re.compile(r"[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}")
 
 
@@ -26,10 +28,13 @@ class T(unittest.TestCase):
         self.rb = self.mk("rb", b"\x02")
         self.out = os.path.join(self.d.name, "out")
 
-    def mk(self, name, fill, size=50331648):
+    def mk(self, name, fill, size=50331648, at=None):
+        b = bytearray(fill * 4096 + b"\0" * (size - 4096))
+        for off, text in (at if at is not None else {5000: CTL} if size > 8192 else {}).items():
+            b[off:off + len(text)] = text
         p = os.path.join(self.d.name, name)
         with open(p, "wb") as f:
-            f.write(fill * 4096 + b"\0" * (size - 4096))
+            f.write(b)
         return p
 
     def gen(self, *extra):
@@ -74,6 +79,24 @@ class T(unittest.TestCase):
         r = run("--object", small, "--rollback", self.rb, "--vgid", VG, "--volume", "/Volumes/OpenBoot", "--out", self.out)
         self.assertEqual(r.returncode, 3)
         self.assertIn("50331648", r.stderr)
+
+    def refused(self, obj, rb, why):
+        r = run("--object", obj, "--rollback", "old=" + rb, "--vgid", VG, "--volume", "/Volumes/OpenBoot", "--out", self.out)
+        self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
+        self.assertIn(why, r.stderr)
+        self.assertFalse(os.path.exists(self.out), "a refused kit left files")
+
+    def test_a_lab_image_is_never_put_into_a_kit(self):
+        n = 50331648
+        for i, off in enumerate((6000, (1 << 20) - 7, (1 << 24) - 1, n - len(LAB))):   # also across the edge of a read block and at the very end
+            lab = self.mk("lab%d" % i, b"\x01", at={5000: CTL, off: LAB})
+            self.refused(lab, self.rb, "lab image")
+            self.refused(self.obj, lab, "lab image")   # a rollback object gets installed as well
+
+    def test_an_object_that_cannot_be_checked_is_refused(self):
+        blind = self.mk("blind", b"\x01", at={})
+        self.refused(blind, self.rb, "cannot be checked")
+        self.refused(self.obj, blind, "cannot be checked")
 
     def test_bad_vgid_and_volume(self):
         r = run("--object", self.obj, "--rollback", self.rb, "--vgid", "nope", "--volume", "/Volumes/X", "--out", self.out)

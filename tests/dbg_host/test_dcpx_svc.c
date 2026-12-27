@@ -4906,6 +4906,292 @@ TEST(a4_set_mode_request_is_recorded_not_started)
     CHECK_EQ(x.req_w, 1280);
     CHECK_EQ(x.req_h, 720);
     CHECK_EQ(x.req_hz, 60);
-    v.swap_busy = x.req_valid; /* what the glue's view says */
+    v.swap_busy = v.req_pending = x.req_valid; /* what the glue's view says */
     CHECK_EQ(dcpx_svc_set_mode_decide(&v, 1280u | (720u << 16) | (60ull << 32), &act, &w, &h, &hz), DCPF_E_BUSY);
+}
+
+/* ---- the modes of Windows: any size of the list, one display after the other ---- */
+
+/* sizes and rates of the timing list the DCP had for a Studio Display XDR on 2026-12-25 (16.16) */
+static const u32 xdr_modes[51][3] = {
+    {800, 600, 0x3c0000}, {1024, 768, 0x3c0000}, {1280, 720, 0x3c0000}, {1280, 768, 0x3c0000}, {1280, 1024, 0x3c0000}, {1400, 1050, 0x3c0000},
+    {1680, 1050, 0x3c0000}, {1600, 1200, 0x3c0000}, {1920, 1080, 0x3c0000}, {1920, 1200, 0x3c0000}, {2048, 1536, 0x3c0000}, {2560, 1440, 0x3c0000},
+    {2560, 1600, 0x3c0000}, {3840, 2160, 0x3c0000}, {4096, 2160, 0x3c0000}, {5120, 2160, 0x3c0000}, {5120, 2880, 0x3c0000}, {3840, 2160, 0x3bffdf},
+    {1920, 1080, 0x3c0000}, {3840, 2160, 0x3bf04b}, {3840, 2160, 0x31ffd3}, {3840, 2160, 0x2fff8b}, {3840, 2160, 0x2ff36c}, {2560, 1440, 0x3bfff9},
+    {5120, 2880, 0x3bffef}, {2560, 2880, 0x3bfff9}, {5120, 2880, 0x780ab9}, {3840, 2160, 0x780ab7}, {2560, 1440, 0x780acf}, {5120, 2880, 0x3bf0a4},
+    {5120, 2880, 0x320000}, {5120, 2880, 0x2ffff9}, {5120, 2880, 0x2ff3c6}, {5120, 2880, 0x780011}, {3840, 2160, 0x77ffdd}, {2560, 1440, 0x780000},
+    {2560, 2880, 0x780abf}, {1920, 1080, 0x780a84}, {1920, 2160, 0x780abf}, {2560, 2880, 0x3c055c}, {2560, 1440, 0x3bf09e}, {1920, 1080, 0x3bf090},
+    {2560, 1440, 0x31ffd4}, {1920, 1080, 0x320000}, {2560, 1440, 0x2ff3a9}, {2560, 1440, 0x2fffd4}, {1920, 1080, 0x2ff3b9}, {1920, 1080, 0x300000},
+    {2560, 2880, 0x77ffeb}, {1920, 1080, 0x77ffc7}, {1920, 2160, 0x780000},
+};
+
+TEST(guest_mode_takes_each_size_at_each_whole_rate_of_the_list)
+{
+    static u8 tm[12 + 51 * 24];
+    static const u32 want[][4] = {/* w, h, hz, index */
+        {5120, 2880, 60, 16}, {5120, 2880, 50, 30}, {5120, 2880, 48, 31}, {3840, 2160, 120, 27}, {3840, 2160, 60, 13}, {3840, 2160, 50, 20}, {3840, 2160, 48, 21}, {2560, 1440, 120, 28},
+        {2560, 1440, 60, 11}, {2560, 1440, 50, 42}, {2560, 1440, 48, 45}, {1920, 1080, 120, 37}, {1920, 1080, 60, 8}, {1920, 1080, 50, 43}, {1920, 1080, 48, 47}, {5120, 2160, 60, 15},
+        {1400, 1050, 60, 5}, {800, 600, 60, 0}};
+    u8 cm[12 + 24], body[DCPX_MODE_BODY];
+    u32 i, picked;
+
+    memset(tm, 0, sizeof tm);
+    mm_st32(tm + 8, 51);
+    for (i = 0; i < 51; i++) {
+        mm_st32(tm + 12 + 24 * i, 1);
+        mm_st32(tm + 12 + 24 * i + 4, xdr_modes[i][0]);
+        mm_st32(tm + 12 + 24 * i + 8, xdr_modes[i][1]);
+        mm_st32(tm + 12 + 24 * i + 12, xdr_modes[i][2]);
+    }
+    memset(cm, 0, sizeof cm);
+    mm_st32(cm + 8, 1);
+    mm_color(cm + 12, 1, 1, 1, 1, 0x20);
+    for (i = 0; i < sizeof want / sizeof want[0]; i++) {
+        picked = 99;
+        CHECK_EQ(dcpx_pick_mode_rgb(tm, sizeof tm, cm, sizeof cm, want[i][0], want[i][1], want[i][2], body, &picked), 0);
+        CHECK_EQ(picked, want[i][3]);
+    }
+    CHECK_EQ(dcpx_pick_mode_rgb(tm, sizeof tm, cm, sizeof cm, 0, 0, 60, body, &picked), 0); /* a new display: its own mode */
+    CHECK_EQ(picked, 16);
+    CHECK_EQ(dcpx_pick_mode_rgb(tm, sizeof tm, cm, sizeof cm, 5120, 2160, 120, body, &picked), 3);
+}
+
+TEST(guest_mode_waits_for_the_machine_of_another_display)
+{
+    struct dcpx_mode_peer p[DCPX_NSESS];
+    struct dcpx_svc_view v = xv();
+    u32 act, w, h, hz;
+
+    memset(p, 0, sizeof p);
+    p[0].linked = p[2].linked = p[0].req = p[2].req = true;
+    p[0].mm_stage = p[2].mm_stage = DCPX_MM_SET;
+    CHECK(dcpx_mode_turn(p, 0) && !dcpx_mode_turn(p, 2)); /* both committed at once: never none, never two */
+    p[0].req = false;
+    for (p[0].mm_stage = DCPX_MM_HPD; p[0].mm_stage <= DCPX_MM_MODE; p[0].mm_stage++)
+        CHECK(!dcpx_mode_turn(p, 2));
+    p[0].mm_stage = DCPX_MM_SET;
+    CHECK(dcpx_mode_turn(p, 2));
+    p[0].mm_stage = DCPX_MM_FAILED;
+    CHECK(dcpx_mode_turn(p, 2));
+    p[2].mm_stage = DCPX_MM_POWER; /* its own machine is not another's */
+    CHECK(dcpx_mode_turn(p, 2));
+    p[0].auto_due = true; /* plugged in just now: it starts by itself first */
+    CHECK(!dcpx_mode_turn(p, 2));
+    p[0].linked = false; /* gone or dead: nobody waits for it */
+    CHECK(dcpx_mode_turn(p, 2));
+    /* while the request waits, the mode that is still SET is not "already set": Windows went back, and has to ask again */
+    v.req_pending = v.swap_busy = true;
+    CHECK_EQ(dcpx_svc_set_mode_decide(&v, v.width | (v.height << 16) | ((u64)v.hz << 32), &act, &w, &h, &hz), DCPF_E_BUSY);
+    CHECK_EQ(act, 0);
+    v.req_pending = v.swap_busy = false;
+    CHECK_EQ(dcpx_svc_set_mode_decide(&v, v.width | (v.height << 16) | ((u64)v.hz << 32), &act, &w, &h, &hz), DCPF_OK);
+    CHECK_EQ(act, 0);
+}
+
+/* ---- the time the attaches may take before the launch ---- */
+
+TEST(attach_budget_bounds_the_boot)
+{
+    u32 spent = 0, n = 0;
+
+    CHECK_EQ(dcpx_attach_budget_ms(0), DCPX_ATTACH_ONE_MS);
+    CHECK_EQ(dcpx_attach_budget_ms(3 * 594), DCPX_ATTACH_ONE_MS); /* four good attaches never meet the bound */
+    CHECK_EQ(dcpx_attach_budget_ms(DCPX_ATTACH_ALL_MS - DCPX_ATTACH_MIN_MS), DCPX_ATTACH_MIN_MS);
+    CHECK_EQ(dcpx_attach_budget_ms(DCPX_ATTACH_ALL_MS - DCPX_ATTACH_MIN_MS + 1), 0);
+    CHECK_EQ(dcpx_attach_budget_ms(DCPX_ATTACH_ALL_MS), 0);
+    CHECK_EQ(dcpx_attach_budget_ms(0xffffffffu), 0);
+    /* every display processor silent: each attach uses all it gets */
+    for (u32 ms; n < DCPX_NSESS && (ms = dcpx_attach_budget_ms(spent)); n++)
+        spent += ms;
+    CHECK(spent <= DCPX_ATTACH_ALL_MS);
+    CHECK_EQ(n, 2);
+}
+
+/* the trial of the hide plan before the attach that failed: nothing latched, the pools given back. The launch then has a complete, empty plan */
+TEST(hide_plan_without_sessions_and_pools_is_complete)
+{
+    static struct dcpx_hide_plan p;
+    struct dcpx_hide_sess s[DCPX_NSESS];
+    struct dcpx_hide_env env;
+
+    memset(s, 0, sizeof s);
+    memset(&env, 0, sizeof env);
+    CHECK_EQ(dcpx_hide_build(&p, s, &env), 0);
+    CHECK(dcpx_hide_launch_ok(&p, 0));
+    CHECK_EQ(p.nrng, 0);
+    CHECK(!dcpx_hide_launch_ok(&p, 1)); /* and it never stands for a session that latched after all */
+}
+
+/* ---- 6d. the latch poll (OB_DCPX_LATCH) ---- */
+
+#define LT_HELD 0xe00002bcu
+static struct dcpf ltf;
+static struct dcpx_latch lt;
+
+static void lt_reset(void)
+{
+    memset(&lt, 0, sizeof lt);
+    dcpf_init(&ltf, DCPF_IOVA_BASE + 7 * DCPF_SLOT_SPAN, 5120, 2880, 5120 * 4);
+    CHECK_EQ(dcpf_set_gate(&ltf, dcpf_period_us(60)), DCPF_OK);
+    dcpx_latch_open(&lt);
+}
+
+/* one swap in mode, visits every 500 us, each reply one visit after its question. The commit is at *now; the DCP lets the id go gone_us after it (rc before: held_rc, after:
+ * gone_rc; ~0 = never). Returns commit -> done in us. */
+static u32 lt_swap(u64 *now, u32 mode, u32 id, u32 gone_us, u32 held_rc, u32 gone_rc)
+{
+    struct dcpf_layer l;
+    enum dcpf_act act;
+    u64 t0;
+    u32 seq;
+    u8 slot;
+
+    dcpx_latch_arm(&lt, &ltf, mode);
+    CHECK_EQ(dcpf_swap_decode(&ltf, DCPF_SLOT_GOP, 0, 0, 0, 0, &l, &slot), DCPF_OK);
+    CHECK_EQ(dcpf_submit(&ltf, &l, slot, *now, &seq, &act), DCPF_OK);
+    CHECK_EQ(dcpf_reply(&ltf, 0, id, *now), DCPF_ACT_LAYER);
+    CHECK_EQ(dcpf_reply(&ltf, 0, 0, *now), DCPF_ACT_END);
+    CHECK_EQ(dcpf_reply(&ltf, 0, 0, *now), DCPF_ACT_NONE);
+    t0 = *now;
+    for (u32 i = 0; i < 1000 && ltf.st == DCPF_ST_BUSY; i++) {
+        dcpx_latch_arm(&lt, &ltf, mode); /* every visit: nothing moves while the swap latches */
+        if (dcpx_latch_due(&lt, &ltf, *now))
+            dcpx_latch_posted(&lt, &ltf, *now);
+        *now += 500;
+        if (ltf.wait_posted)
+            dcpx_latch_reply(&lt, &ltf, *now - t0 >= gone_us ? gone_rc : held_rc, *now);
+        dcpx_latch_poll(&lt, &ltf, *now);
+    }
+    CHECK_EQ(ltf.st, DCPF_ST_IDLE);
+    CHECK_EQ(ltf.seq_done, seq);
+    return (u32)(*now - t0);
+}
+
+TEST(latch_ends_no_swap_early_before_the_proof_and_on_gone_after_it)
+{
+    u64 now = 1000000;
+
+    lt_reset();
+    for (u32 i = 0; i < DCPX_LATCH_PROOF; i++) {
+        CHECK_EQ(lt.st, DCPX_LS_PROVING);
+        CHECK(lt_swap(&now, DCPX_LM_DONE, 10 + i, 6000, LT_HELD, 0) >= dcpf_period_us(60)); /* gone at 6 ms, done by the old rule */
+    }
+    CHECK_EQ(lt.st, DCPX_LS_PROVEN);
+    CHECK_EQ(lt.n_early, 0);
+    CHECK(lt_swap(&now, DCPX_LM_DONE, 30, 6000, LT_HELD, 0) <= 7500);
+    CHECK_EQ(lt.n_early, 1);
+    /* later than the old rule: it waits for the DCP */
+    CHECK(lt_swap(&now, DCPX_LM_DONE, 31, 20000, LT_HELD, 0) >= 20000);
+    CHECK_EQ(lt.n_gone, DCPX_LATCH_PROOF + 2);
+    CHECK_EQ(lt.asked, lt.answered);
+    CHECK_EQ(lt.answered, lt.n_held + lt.n_gone);
+    CHECK(lt.lat_min >= 6000 && lt.lat_min <= 7500);
+    CHECK(lt.lat_max >= 20000 && lt.lat_max <= 21500);
+    /* a new opening of the core proves again */
+    dcpx_latch_open(&lt);
+    CHECK(lt_swap(&now, DCPX_LM_DONE, 32, 6000, LT_HELD, 0) >= dcpf_period_us(60));
+}
+
+TEST(latch_proof_waits_for_gone_when_it_is_later_than_the_old_rule)
+{
+    u64 now = 1000000;
+
+    lt_reset();
+    CHECK(lt_swap(&now, DCPX_LM_DONE, 10, 24000, LT_HELD, 0) >= 24000); /* seen, not cut off at the period */
+    CHECK_EQ(lt.run_ok, 1);
+}
+
+TEST(latch_answers_that_are_always_gone_prove_nothing)
+{
+    u64 now = 1000000;
+
+    lt_reset();
+    for (u32 i = 0; i < 3 * DCPX_LATCH_PROOF; i++)
+        CHECK(lt_swap(&now, DCPX_LM_DONE, 10 + i, 0, LT_HELD, 0) >= dcpf_period_us(60));
+    CHECK_EQ(lt.st, DCPX_LS_PROVING);
+    CHECK_EQ(lt.n_first, 3 * DCPX_LATCH_PROOF);
+}
+
+TEST(latch_never_gone_falls_back_after_three_swaps)
+{
+    u64 now = 1000000;
+
+    lt_reset(); /* the dispatcher folds every error into the held code: an op that always fails looks like this */
+    for (u32 i = 0; i < DCPX_LATCH_MISS; i++)
+        CHECK(lt_swap(&now, DCPX_LM_DONE, 10 + i, ~0u, LT_HELD, 0) >= DCPF_GONE_MAX_US);
+    CHECK_EQ(lt.st, DCPX_LS_FAILED);
+    CHECK_EQ(lt.why, DCPX_LW_MISS);
+    CHECK(lt_swap(&now, DCPX_LM_DONE, 20, ~0u, LT_HELD, 0) <= dcpf_period_us(60) + 1000);
+}
+
+TEST(latch_unknown_answer_and_missing_id_are_the_old_rule)
+{
+    u64 now = 1000000;
+    u32 d;
+
+    lt_reset();
+    for (u32 i = 0; i < DCPX_LATCH_PROOF; i++)
+        lt_swap(&now, DCPX_LM_DONE, 10 + i, 6000, DCPF_WAIT_HELD, 0);
+    CHECK_EQ(lt.st, DCPX_LS_PROVEN);
+    d = lt_swap(&now, DCPX_LM_DONE, 20, 6000, LT_HELD, 0xe00002c2u);
+    CHECK(d >= dcpf_period_us(60) && d <= dcpf_period_us(60) + 1000);
+    CHECK_EQ(lt.st, DCPX_LS_FAILED);
+    CHECK_EQ(lt.why, DCPX_LW_UNKNOWN);
+    CHECK_EQ(lt.unknown_rc, 0xe00002c2u);
+    lt_reset();
+    d = lt_swap(&now, DCPX_LM_DONE, 0, 6000, LT_HELD, 0);
+    CHECK(d >= dcpf_period_us(60) && d <= dcpf_period_us(60) + 1000);
+    CHECK_EQ(lt.why, DCPX_LW_NOID);
+    CHECK_EQ(lt.asked, 0);
+}
+
+TEST(latch_ask_and_off_keep_the_old_rule)
+{
+    u64 now = 1000000;
+    u32 d;
+
+    lt_reset();
+    for (u32 i = 0; i < 2 * DCPX_LATCH_PROOF; i++) {
+        d = lt_swap(&now, DCPX_LM_ASK, 10 + i, 6000, LT_HELD, 0);
+        CHECK(d >= dcpf_period_us(60) && d <= dcpf_period_us(60) + 1000);
+    }
+    CHECK_EQ(lt.n_gone, 2 * DCPX_LATCH_PROOF);
+    d = lt.asked;
+    CHECK(lt_swap(&now, DCPX_LM_OFF, 40, 6000, LT_HELD, 0) <= dcpf_period_us(60) + 1000);
+    CHECK_EQ(lt.asked, d);
+    /* the switch to done proves again */
+    CHECK(lt_swap(&now, DCPX_LM_DONE, 41, 6000, LT_HELD, 0) >= dcpf_period_us(60));
+    CHECK_EQ(lt.run_ok, 1);
+}
+
+TEST(latch_lost_reply_stops_the_questions_until_the_core_opens_again)
+{
+    struct dcpf_layer l;
+    enum dcpf_act act;
+    u64 now = 1000000;
+    u32 seq;
+    u8 slot;
+
+    lt_reset();
+    dcpx_latch_arm(&lt, &ltf, DCPX_LM_DONE);
+    CHECK_EQ(dcpf_swap_decode(&ltf, DCPF_SLOT_GOP, 0, 0, 0, 0, &l, &slot), DCPF_OK);
+    CHECK_EQ(dcpf_submit(&ltf, &l, slot, now, &seq, &act), DCPF_OK);
+    (void)dcpf_reply(&ltf, 0, 5, now);
+    (void)dcpf_reply(&ltf, 0, 0, now);
+    (void)dcpf_reply(&ltf, 0, 0, now);
+    CHECK(dcpx_latch_due(&lt, &ltf, now));
+    dcpx_latch_posted(&lt, &ltf, now);
+    CHECK(!dcpx_latch_lost(&lt, &ltf, now + DCPF_STEP_TIMEOUT_US - 1));
+    dcpx_latch_poll(&lt, &ltf, now + 100000);
+    CHECK_EQ(ltf.st, DCPF_ST_BUSY); /* never ended with a question at the DCP */
+    now += DCPF_STEP_TIMEOUT_US;
+    CHECK(dcpx_latch_lost(&lt, &ltf, now));
+    CHECK(!dcpx_latch_lost(&lt, &ltf, now));
+    dcpx_latch_poll(&lt, &ltf, now);
+    CHECK_EQ(ltf.st, DCPF_ST_IDLE);
+    CHECK(lt_swap(&now, DCPX_LM_DONE, 6, 6000, LT_HELD, 0) <= dcpf_period_us(60) + 1000);
+    CHECK_EQ(lt.asked, 1);
+    dcpx_latch_open(&lt);
+    lt_swap(&now, DCPX_LM_DONE, 7, 6000, LT_HELD, 0);
+    CHECK(lt.asked > 1);
 }

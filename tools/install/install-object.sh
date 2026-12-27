@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Sasha Kot
 # Install a boot object as the custom object of the m1n1boot volume group. Run in the 1TR terminal of that group:
 #   sh install-object.sh <object> <sha256 of the object>
-# Checks, in order: 1TR and paired, volume mounted, sha256 argument (64 hex) and object, sha256; then waits for Enter, runs kmutil, prints the coih line.
+# Checks, in order: 1TR and paired, volume mounted, sha256 argument (64 hex) and object, sha256, no lab image; then waits for Enter, runs kmutil, prints the coih line.
 # No bputil -n/-c (the policy is already permissive), no reboot. OB_DRYRUN=1 prints the kmutil line and does not run it;
 # The volume-group UUID is read from the install slot of the object (OBSLOT01 at the package offset + 0x4000, the vgid field; the slot is filled by the installer
 # from the very group this object is for); OB_VGID=<uuid> overrides it and must then equal the slot's when the object has one. The volume is the one of that group
@@ -70,6 +70,15 @@ else
 fi
 got=$(echo "$got" | tr 'A-F' 'a-f')
 [ "$got" = "$want" ] || { echo "REFUSED: checksum (computed: '${got:-no tool}', expected: $want)"; exit 3; }
+# A lab image (marker `ob-lab-image: 1`, openboot/src/el2_smctelem.c) is for one boot over the cable: installed, it would ask Windows' GPU driver for its lab mode at every boot. Counted, not
+# just looked for, and the banner that every OpenBoot image has first: a file or a grep that gives no number proves nothing, and then nothing is installed. The old proxy stage of
+# rollback-proxy.sh (5046272 bytes, no OpenBoot object has that size) has no banner; the marker is looked for in it as well.
+cnt() { LC_ALL=C grep -acF "$1" "$obj" 2>/dev/null; }
+size=$(wc -c < "$obj") || size=0
+if [ "$((size + 0))" -ne 5046272 ]; then
+    case $(cnt 'nvme: build ') in '' | 0 | *[!0-9]*) echo "REFUSED: this object cannot be checked for the lab marker (the text of an OpenBoot image is not found in it)"; exit 3 ;; esac
+fi
+[ "$(cnt 'ob-lab-image: 1')" = 0 ] || { echo "REFUSED: this is a lab image (ob-lab-image: 1): never to be installed"; exit 3; }
 
 line="kmutil configure-boot -c \"$obj\" --raw --entry-point 2048 --lowest-virtual-address 0 -v $VOL"
 echo "About to run, press Enter to go on or Ctrl-C to stop:"

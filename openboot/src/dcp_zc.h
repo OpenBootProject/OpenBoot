@@ -78,13 +78,23 @@ u64 dcp_flip_lock_hold_max_ns(void);
  * where the one AIC reader of the image offers foreign events to it: el2_usbpt_irq_take of a USBPT build, in both of its branches
  * (passed port or none; the no-port branch exists for WLAN_BOOT + AGX_GUEST). Every other build pipelines the swap and polls from
  * the tick, and never unmasks the vector (an unmasked level line nobody takes is a storm). */
-#if defined(OB_DCP_FLIP_FAST) && defined(USBPT) && defined(WLAN_BOOT) && defined(AGX_GUEST)
+/* OB_DCP_FLIP_IRQ takes the same interrupt without the pipelined swap: the commands go one by one as from the tick, each in the poll that took the reply before it. */
+#if (defined(OB_DCP_FLIP_FAST) || defined(OB_DCP_FLIP_IRQ)) && defined(USBPT) && defined(WLAN_BOOT) && defined(AGX_GUEST)
 #define DCPF_IRQ_PATH 1
 /* the interrupt is armed (the guest opened the service and the vector is unmasked) */
 bool dcp_flip_irq_armed(void);
 /* An AIC event read by the image's AIC reader (the read acked it and masked the vector). false: not the DCP's line, offer it on.
  * true: taken; the reply poll ran (or a busy service left the vector masked for the next poll), *raise: pulse DCPF_INTID. */
 bool dcp_flip_irq_event(u32 event, bool *raise);
+struct dcp_flip_irq_stat {
+    u32 vec, takes, busy;
+    bool armed, parked, on;
+    u32 swaps, asked, gone, lost; /* the flip core's own counters */
+};
+void dcp_flip_irq_stat(struct dcp_flip_irq_stat *st);
+/* the monitor's switch, until the next boot; get: armed and on */
+void dcp_flip_irq_set(bool on);
+bool dcp_flip_irq_get(void);
 #endif
 
 #endif

@@ -439,6 +439,10 @@ enum el2_hvc_class el2_hvc_classify(u64 x0, u32 guest_cpus)
     if (x0 == EL2_HVC_FID_DCP_FLIP)
         return EL2_HVC_OB_DCP_FLIP;
 #endif
+#ifdef SMC_TELEM
+    if (x0 == EL2_HVC_FID_GPU_FLOOR)
+        return EL2_HVC_OB_GPU_FLOOR;
+#endif
     if ((x0 & ~(PSCI_FID_SMC64 | PSCI_FID_NUMBER)) != PSCI_FID_BASE)
         return EL2_HVC_UNKNOWN;
 

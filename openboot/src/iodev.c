@@ -4,6 +4,7 @@
 
 // #define DEBUG_IODEV
 
+#include "dbg/dbg_config.h"
 #include "iodev.h"
 #include "lifeline.h"
 #include "memory.h"
@@ -174,6 +175,15 @@ void iodev_console_unlock(void)
     spin_unlock(&console_lock);
 }
 
+#ifdef TICK_NOTES_RING
+static bool ring_only; /* written and read with console_lock held */
+
+void iodev_console_ring_only(bool on)
+{
+    ring_only = on;
+}
+#endif
+
 void iodev_console_write(const void *buf, size_t length)
 {
     bool do_lock = mmu_active();
@@ -190,6 +200,13 @@ void iodev_console_write(const void *buf, size_t length)
 
     if (do_lock)
         spin_lock(&console_lock);
+
+#ifdef TICK_NOTES_RING
+    if (do_lock && ring_only) { /* the ring has the line (above); it does not enter con_buf, so no device gets it later either */
+        spin_unlock(&console_lock);
+        return;
+    }
+#endif
 
     if (in_iodev) {
         _iodev_console_write_helper(IODEV_UART, '+', buf, length);

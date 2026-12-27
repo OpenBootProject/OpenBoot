@@ -15,6 +15,10 @@ OBPACK=${OBPACK:-$here/../obpack.py}
 # BSD wc -c pads its number: $((..)) takes it, a string compare would not
 psize=$(wc -c < "$proxy") || { echo "mk-install-media: cannot read $proxy" >&2; exit 1; }
 [ "$((psize + 0))" -eq 5046272 ] || { echo "mk-install-media: $proxy is not 5046272 bytes" >&2; exit 1; }
+# never a lab image (ob-lab-image: 1, for one boot over the cable), nor an object without the banner of every OpenBoot image: that one cannot be checked (as install-object.sh)
+cnt() { LC_ALL=C grep -acF "$1" "$full" 2>/dev/null; }
+case $(cnt 'nvme: build ') in '' | 0 | *[!0-9]*) echo "mk-install-media: $full cannot be checked for the lab marker (the text of an OpenBoot image is not found in it)" >&2; exit 1 ;; esac
+[ "$(cnt 'ob-lab-image: 1')" = 0 ] || { echo "mk-install-media: $full is a lab image (ob-lab-image: 1): never to be installed" >&2; exit 1; }
 # a target that already holds files could keep a stale object on the stick
 [ ! -e "$out" ] || [ -z "$(ls -A "$out" 2>/dev/null)" ] || { echo "mk-install-media: $out exists and is not empty, remove it first" >&2; exit 1; }
 bin=${OB_BIN:-}

@@ -658,7 +658,7 @@ static bool tx_wait(struct dcpx_sess *s, u32 ep, u64 msg)
 }
 
 /* One frame to the DCP. No-wait mode: sent at once when nothing is queued ahead of it and the mailbox has room, else queued behind the
- * older frames (false only when the slot is full or dead). Loud modes: tx_wait, through the pointer. */
+ * older frames (false only when the queue is full). Loud modes: tx_wait, through the pointer. */
 static bool tx(struct dcpx_sess *s, u32 ep, u64 msg)
 {
     if (s->z.nowait) {
@@ -667,6 +667,16 @@ static bool tx(struct dcpx_sess *s, u32 ep, u64 msg)
         return dcpx_txq_put(&s->z.txq, ep, msg, now_us());
     }
     return s->z.tx_wait(s, ep, msg);
+}
+
+/* the doorbell of endpoint ep's ring, write pointer w. No-wait mode: one that waits already takes the new pointer (dcpx_txq_bell) */
+static bool tx_bell(struct dcpx_sess *s, u32 ep, u32 w)
+{
+    u64 msg = FIELD_PREP(RBEP_TYPE, RBEP_SEND) | FIELD_PREP(SEND_WPTR, w);
+
+    if (s->z.nowait && dcpx_txq_pending(&s->z.txq))
+        return dcpx_txq_bell(&s->z.txq, ep, msg, now_us());
+    return tx(s, ep, msg);
 }
 
 static bool want_ep(struct dcpx_sess *s, u32 ep)
@@ -914,20 +924,28 @@ static void afk_ring_init(struct dcpx_sess *s, struct afkep *E, struct ring *rb,
     rb->ready = true;
 }
 
-static bool afk_tx(struct dcpx_sess *s, struct afkep *E, const void *data, u32 size)
+/* room for an entry of size bytes in the ring the AP writes */
+static bool afk_room(const struct ring *rb, u32 size)
 {
-    struct ring *rb = &E->tx;
-    u32 rptr, wptr, adv, w, hdr[4] = {QE_MAGIC, size, 0, 0};
-    u8 *qe;
+    u32 rptr, wptr, adv = dcpzc_tx_advance(size);
 
     if (!rb->ready)
         return false;
     rptr = m32(rb->hdr + DCPZC_RPTR);
     wptr = m32(rb->hdr + DCPZC_WPTR);
-    adv = dcpzc_tx_advance(size);
-    if (wptr >= rb->bufsz || rptr >= rb->bufsz || (wptr < rptr && adv >= rptr - wptr) ||
-        (wptr >= rptr && !(adv < rb->bufsz - wptr || (adv == rb->bufsz - wptr && rptr != 0)) && adv >= rptr))
+    return !(wptr >= rb->bufsz || rptr >= rb->bufsz || (wptr < rptr && adv >= rptr - wptr) ||
+             (wptr >= rptr && !(adv < rb->bufsz - wptr || (adv == rb->bufsz - wptr && rptr != 0)) && adv >= rptr));
+}
+
+static bool afk_tx(struct dcpx_sess *s, struct afkep *E, const void *data, u32 size)
+{
+    struct ring *rb = &E->tx;
+    u32 wptr, w, hdr[4] = {QE_MAGIC, size, 0, 0};
+    u8 *qe;
+
+    if (!afk_room(rb, size))
         return false;
+    wptr = m32(rb->hdr + DCPZC_WPTR);
     qe = rb->buf + wptr;
     w = wptr + sizeof hdr;
     if (size > rb->bufsz - w) {
@@ -945,7 +963,7 @@ static bool afk_tx(struct dcpx_sess *s, struct afkep *E, const void *data, u32 s
     dma_mb();
     mw32(rb->hdr + DCPZC_WPTR, w);
     dma_wmb();
-    return tx(s, E->ep, FIELD_PREP(RBEP_TYPE, RBEP_SEND) | FIELD_PREP(SEND_WPTR, w));
+    return tx_bell(s, E->ep, w);
 }
 
 static void hexline(struct dcpx_sess *s, const char *tag, const u8 *p, u32 n)
@@ -1070,7 +1088,9 @@ static void port_reply_send(struct dcpx_sess *s, struct afkep *E, const struct d
     }
     if (!flen || !afk_tx(s, E, s->z.frame, flen)) {
         L(s, "TBMON dpx: reply to port call not sent (flen %u)", flen);
-        set_bad(s, "port-reply");
+        s->info.unanswered++;
+        if (!s->z.nowait)
+            set_bad(s, "port-reply"); /* no-wait: one call without an answer is the DCP's to give up, not the end of the session */
     }
 }
 
@@ -1166,15 +1186,18 @@ static void afk_entry(struct dcpx_sess *s, struct afkep *E, const u8 *d, u32 siz
     }
 }
 
+#define ENT_CLASS 0x11 /* the class byte of an entry (dcpx_entry_parse) */
+
 static void afk_rx_drain(struct dcpx_sess *s, struct afkep *E)
 {
     struct ring *rb = &E->rx;
 
+    E->rx_more = false;
     if (!rb->ready)
         return;
     for (u32 n = 0; n < 32; n++) {
         u32 rptr = m32(rb->hdr + DCPZC_RPTR), wptr = m32(rb->hdr + DCPZC_WPTR);
-        u32 hdr[4], end, c64, c128, next;
+        u32 hdr[4], end, c64, c128;
         const u8 *qe;
 
         if (rptr == wptr)
@@ -1188,13 +1211,17 @@ static void afk_rx_drain(struct dcpx_sess *s, struct afkep *E)
         memcpy(hdr, qe, sizeof hdr);
         if (hdr[0] != QE_MAGIC && wptr < rptr) {
             /* HW (W3 g2x, 2560x1440 after ~20 s of DCP log traffic): the writer wrapped (wptr 0) and left no header in the tail (rptr 0x1e40 of 0x1e80, all
-             * zero). The writer is behind us in the ring, so the next entry is at the start; the magic is checked there as for any entry. */
+             * zero). The writer is behind us in the ring, so the next entry is at the start; the magic is checked there as for any entry. With the write
+             * pointer at 0 there is no next entry: what stands at the start is the last lap, read already (2026-12-26: a replug, its port calls were
+             * answered a second time and the replies filled the mailbox). */
             L(s, "TBMON dpx: rx tail empty at rptr=0x%x wptr=0x%x bufsz=0x%x, continue at the ring start", rptr, wptr, rb->bufsz);
             rptr = 0;
+            mw32(rb->hdr + DCPZC_RPTR, rptr);
+            if (rptr == wptr)
+                return;
             qe = rb->buf;
             cline(qe, sizeof hdr);
             memcpy(hdr, qe, sizeof hdr);
-            mw32(rb->hdr + DCPZC_RPTR, rptr);
         }
         if (hdr[0] != QE_MAGIC) {
             L(s, "TBMON dpx: rx-magic at rptr=0x%x wptr=0x%x bufsz=0x%x hdr=%x,%x,%x,%x", rptr, wptr, rb->bufsz, hdr[0], hdr[1], hdr[2], hdr[3]);
@@ -1219,18 +1246,22 @@ static void afk_rx_drain(struct dcpx_sess *s, struct afkep *E)
             return;
         }
         cline(qe, sizeof hdr + hdr[1]);
+        /* a port call is taken only when its reply has room: it waits in the ring, the DCP's own queue, until the DCP has read some of ours */
+        if (s->z.nowait && E == s->z.port && hdr[1] > ENT_CLASS && qe[sizeof hdr + ENT_CLASS] == DCPX_CLASS_COMMAND && !afk_room(&E->tx, sizeof s->z.frame)) {
+            s->info.rx_held++;
+            E->rx_more = true;
+            return;
+        }
         afk_entry(s, E, qe + sizeof hdr, hdr[1]);
         dma_mb();
         end = rptr + sizeof hdr + hdr[1];
         c64 = ALIGN_UP(end, RB_ALIGN_RX);
         c128 = ALIGN_UP(end, 128);
-        next = c64;
-        if (c64 != wptr && !(c64 < rb->bufsz && m32(rb->buf + c64) == QE_MAGIC) &&
-            (c128 == wptr || (c128 < rb->bufsz && m32(rb->buf + c128) == QE_MAGIC)))
-            next = c128;
-        rptr = next >= rb->bufsz ? 0 : next;
+        /* dcp_zc's rule: a tail too short for a 128-byte step belongs to the entry before it, the reader goes to 0 with the writer */
+        rptr = dcpzc_rx_next(end, wptr, rb->bufsz, c64 < rb->bufsz && m32(rb->buf + c64) == QE_MAGIC, c128 < rb->bufsz && m32(rb->buf + c128) == QE_MAGIC);
         mw32(rb->hdr + DCPZC_RPTR, rptr);
     }
+    E->rx_more = s->z.nowait && m32(rb->hdr + DCPZC_RPTR) != m32(rb->hdr + DCPZC_WPTR); /* the rest has no doorbell of its own */
 }
 
 static void afk_msg(struct dcpx_sess *s, struct afkep *E, u64 msg)
@@ -1749,6 +1780,11 @@ u64 dcpx_pool_given(const struct dcpx_sess *s)
 
 int dcpx_attach(struct dcpx_sess *s, const struct dcpx_io *io, const struct dcpx_handler *h, u32 flags)
 {
+    return dcpx_attach_within(s, io, h, flags, BUDGET_MS);
+}
+
+int dcpx_attach_within(struct dcpx_sess *s, const struct dcpx_io *io, const struct dcpx_handler *h, u32 flags, u32 budget_ms)
+{
     if (s->info.attach_rc != 1) {
         s->z.io = io;
         s->z.h = h;
@@ -1757,7 +1793,7 @@ int dcpx_attach(struct dcpx_sess *s, const struct dcpx_io *io, const struct dcpx
     z_reset(s, io);
     s->z.h = h;
     s->z.flags = flags;
-    budget(s, BUDGET_MS);
+    budget(s, budget_ms < BUDGET_MS ? budget_ms : BUDGET_MS);
     return run_attach(s);
 }
 
@@ -1947,7 +1983,8 @@ int dcpx_port_result(struct dcpx_sess *s, u32 *reason_out)
 }
 
 /* The reply of the call a handler deferred (DCPX_CALL_DEFER in the no-wait mode): built with the answer, sent through the same reply builder as the
- * immediate reply, never waits. 0 sent, -R_ARGS nothing deferred, -R_TX / -R_BAD when the frame did not go out. */
+ * immediate reply, never waits. 0 sent, -R_ARGS nothing deferred, -R_BUSY no room for it yet (nothing changed: ask again at the next visit),
+ * -R_BAD when the session is dead. */
 int dcpx_call_finish(struct dcpx_sess *s, const struct dcpx_answer *a)
 {
     struct dcpx_call c;
@@ -1957,9 +1994,11 @@ int dcpx_call_finish(struct dcpx_sess *s, const struct dcpx_answer *a)
 
     if (!s->z.dfr.active || !s->z.port)
         return -(int)R_ARGS;
-    s->z.dfr.active = false;
     if (s->z.crashed || s->z.bad)
         return -(int)reason(s);
+    if (!afk_room(&s->z.port->tx, sizeof s->z.frame))
+        return -(int)R_BUSY;
+    s->z.dfr.active = false;
     s->z.nowait = true;
     if (dcpx_call_decode(s->z.dfr.call, s->z.dfr.plen, &c) ||
         !(rlen = dcpx_call_reply(s->z.rep_buf, sizeof s->z.rep_buf, &c, a))) {
@@ -1997,8 +2036,8 @@ int dcpx_pump(struct dcpx_sess *s, u32 ms, bool (*stop)(void *), void *ctx)
 }
 
 /* no wait here: an empty mailbox ends the call. Loud mode: the budget bounds the sends of the handlers (mb_send's own 200 ms ceiling each).
- * DCPX_F_NOWAIT: no budget loop and no send wait: the deferred frames go out first, a frame the mailbox does not take is queued, the head of
- * the queue waiting DCPX_TXQ_CEIL_US kills the session, and the log lines go to the ring. */
+ * DCPX_F_NOWAIT: no budget loop and no send wait: the deferred frames go out first, then the ring entries an earlier call left, a frame the
+ * mailbox does not take is queued, no message is taken while the queue is nearly full, and the log lines go to the ring. */
 #define SERVICE_BUDGET_MS 100u
 
 int dcpx_service(struct dcpx_sess *s, u32 max)
@@ -2012,13 +2051,19 @@ int dcpx_service(struct dcpx_sess *s, u32 max)
         return -(int)reason(s);
     s->z.nowait = !!(s->z.flags & DCPX_F_NOWAIT);
     if (s->z.nowait) {
-        if (dcpx_txq_drain(&s->z.txq, now_us(), txq_try, s) < 0)
-            set_bad(s, "tx-ceiling");
+        u32 st = s->z.txq.stalls;
+
+        dcpx_txq_drain(&s->z.txq, now_us(), txq_try, s);
+        if (s->z.txq.stalls != st)
+            L(s, "TBMON dpx: the DCP leaves its mailbox alone: %u frames wait", s->z.txq.n);
+        for (u32 i = 0; i < NEP && !s->z.bad; i++)
+            if (s->z.e[i].used && s->z.e[i].rx_more)
+                afk_rx_drain(s, &s->z.e[i]);
     } else {
         budget(s, SERVICE_BUDGET_MS);
     }
     s->z.stop_req = false;
-    while (n < max && !s->z.crashed && !s->z.bad && !s->z.stop_req && mb_recv(s, &ep, &msg)) {
+    while (n < max && !s->z.crashed && !s->z.bad && !s->z.stop_req && !(s->z.nowait && dcpx_txq_room(&s->z.txq) < DCPX_TXQ_RESERVE) && mb_recv(s, &ep, &msg)) {
         handle(s, ep, msg);
         n++;
     }
@@ -2027,6 +2072,57 @@ int dcpx_service(struct dcpx_sess *s, u32 max)
     if (s->z.crashed || s->z.bad)
         return -(int)reason(s);
     return (int)n;
+}
+
+/* ---- a session that was given up ---- */
+
+bool dcpx_revivable(const struct dcpx_sess *s)
+{
+    return s->info.attach_rc == 0 && (s->z.flags & DCPX_F_NOWAIT) && s->z.bad && !s->z.crashed && !s->z.ioerr;
+}
+
+/* The DCP's side of a session cannot be opened again from here: the endpoint's shutdown message (0xc0) leaves its messenger in a state in which every
+ * further message is only noted; the way out of it is the firmware's own open(), called when its start / stop votes are all back to "start" after a
+ * stop of its own, and no message on the endpoint casts that vote. An INIT on an endpoint that runs is an assertion, that is a crash (read in
+ * firmware 1317.60.10: the state table of afk_messenger and its one caller of open()). But the rings, the mailbox and the services live on
+ * when only this side has lost its place in a ring, so the reader is set to the writer's position and both sides go on. The entries in between are
+ * given up: a port call among them stays without a reply. No wait, no message but the doorbells. */
+int dcpx_revive(struct dcpx_sess *s)
+{
+    u32 drop = 0;
+
+    if (!dcpx_revivable(s))
+        return -(int)R_ARGS;
+    for (u32 i = 0; i < NEP; i++) { /* judged before anything is changed */
+        const struct ring *rx = &s->z.e[i].rx, *tx = &s->z.e[i].tx;
+
+        if (s->z.e[i].used && (!rx->ready || !tx->ready || m32(rx->hdr + DCPZC_WPTR) >= rx->bufsz || m32(rx->hdr + DCPZC_WPTR) % RB_ALIGN_RX ||
+                               m32(tx->hdr + DCPZC_WPTR) >= tx->bufsz || m32(tx->hdr + DCPZC_RPTR) >= tx->bufsz))
+            return -(int)R_BAD;
+    }
+    s->z.nowait = true;
+    s->z.bad = false;
+    s->z.bad_why = NULL;
+    s->z.stop_req = false;
+    for (u32 i = 0; i < NEP; i++) {
+        struct afkep *E = &s->z.e[i];
+        u32 r, w;
+
+        if (!E->used)
+            continue;
+        r = m32(E->rx.hdr + DCPZC_RPTR);
+        w = m32(E->rx.hdr + DCPZC_WPTR);
+        drop += r >= E->rx.bufsz ? E->rx.bufsz : w >= r ? w - r : E->rx.bufsz - r + w;
+        mw32(E->rx.hdr + DCPZC_RPTR, w);
+        E->rx_more = E->cmd_pending = E->reply_ready = false;
+        if (m32(E->tx.hdr + DCPZC_RPTR) != m32(E->tx.hdr + DCPZC_WPTR))
+            tx_bell(s, E->ep, m32(E->tx.hdr + DCPZC_WPTR)); /* a doorbell may have been lost */
+    }
+    s->info.revived++;
+    s->info.rx_dropped += drop;
+    L(s, "TBMON dpx: session taken up again, %u bytes of ring given up", drop);
+    s->z.nowait = false;
+    return 0;
 }
 
 const struct dcpx_txq *dcpx_txq(const struct dcpx_sess *s)
@@ -2254,6 +2350,27 @@ int dcpx_ib_post_layer(struct dcpx_sess *s, u64 iova, u32 w, u32 h, u32 stride, 
         return R_ARGS;
     return ib_send(s, E, DCPX_IB_SET_LAYER, pay, plen);
 }
+
+#ifdef OB_DCPX_LATCH
+/* The question of the latch poll: the body is built here from the id alone (dcpx_ib_wait_body). Posted like dcpx_ib_post (inline). */
+int dcpx_ib_post_wait(struct dcpx_sess *s, u32 swap_id)
+{
+    u8 pay[PAY_MAX];
+    u32 body[4], plen;
+    struct afkep *E = &s->z.e[0];
+
+    if (s->info.attach_rc != 0 || E->svc_ch < 0 || dcpx_ib_wait_body(swap_id, body))
+        return R_ARGS;
+    if (!(s->z.flags & DCPX_F_NOWAIT) || E->cmd_pending)
+        return R_BUSY;
+    if (s->z.crashed || s->z.bad)
+        return (int)reason(s);
+    plen = dcpzc_ib_payload(pay, sizeof pay, DCPZC_OP_SWAP_WAIT, body, sizeof body);
+    if (!plen)
+        return R_ARGS;
+    return ib_send(s, E, DCPZC_OP_SWAP_WAIT, pay, plen);
+}
+#endif
 
 void dcpx_ib_abandon(struct dcpx_sess *s)
 {

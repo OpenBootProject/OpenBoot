@@ -12,7 +12,7 @@ bool dcpx_txq_put(struct dcpx_txq *q, u32 ep, u64 msg, u64 now_us)
 {
     struct dcpx_txq_ent *e;
 
-    if (q->dead || q->n >= DCPX_TXQ_DEPTH) {
+    if (q->n >= DCPX_TXQ_DEPTH) {
         q->refused++;
         return false;
     }
@@ -25,13 +25,30 @@ bool dcpx_txq_put(struct dcpx_txq *q, u32 ep, u64 msg, u64 now_us)
     return true;
 }
 
+bool dcpx_txq_bell(struct dcpx_txq *q, u32 ep, u64 msg, u64 now_us)
+{
+    for (u32 i = 0; i < q->n; i++) {
+        struct dcpx_txq_ent *e = &q->q[(q->head + i) % DCPX_TXQ_DEPTH];
+
+        if (e->ep == ep && e->msg >> 48 == msg >> 48) {
+            e->msg = msg;
+            q->merged++;
+            return true;
+        }
+    }
+    return dcpx_txq_put(q, ep, msg, now_us);
+}
+
+u32 dcpx_txq_room(const struct dcpx_txq *q)
+{
+    return DCPX_TXQ_DEPTH - q->n;
+}
+
 int dcpx_txq_drain(struct dcpx_txq *q, u64 now_us, bool (*try)(void *ctx, u32 ep, u64 msg), void *ctx)
 {
     int sent = 0;
 
-    if (q->dead)
-        return -1;
-    while (q->n) {
+    while (q->n && sent < DCPX_TXQ_PASS) {
         const struct dcpx_txq_ent *e = &q->q[q->head];
 
         if (!try(ctx, e->ep, e->msg))
@@ -41,9 +58,11 @@ int dcpx_txq_drain(struct dcpx_txq *q, u64 now_us, bool (*try)(void *ctx, u32 ep
         q->late++;
         sent++;
     }
-    if (q->n && now_us - q->q[q->head].t_us >= DCPX_TXQ_CEIL_US) {
-        q->dead = true;
-        return -1;
+    if (!q->n || now_us - q->q[q->head].t_us < DCPX_TXQ_CEIL_US) {
+        q->stalled = false;
+    } else if (!q->stalled) {
+        q->stalled = true;
+        q->stalls++;
     }
     return sent;
 }

@@ -13,7 +13,7 @@ CC := gcc
 CFLAGS := $(filter-out -fsanitize-trap=undefined -fsanitize=undefined,$(CFLAGS)) -fsanitize=address,undefined -fno-omit-frame-pointer
 endif
 
-GROUPS := region heap mode util core dwc3_cmd dwc3_ep0 dwc3_bulk dwc3_reenum dwc3_recover dwc3_wedge fake_dwc3 dart dma wdt stall mbox rsp mon mon_kc mon_tso sideload sideload_rec sideload_fault sl_gate uefi_fd fbshot sysregs el2cfg el2cfg_tso el2vtimer el2stage2 mmu_xn tzmap el2mmio el1probe ichprobe fbconv dcpzc dcpzc_dart guestreset input s2probe smpcfg lifeline_gpt lifeline_sync lifeline_sync_noguid nvme_policy nvme_gpt nvme_gpt_policy nvme_wlog nvme_med_gpt nvme_reh nvme_guard nvme_guard_wr nvme_replay nvme_med nvme_med_wr nvme_med_val nvme_med_reh mon_wr el2_nvme_reh nvme_bench el2sea obmedia obmedia_load vxhci vinput vusb vmsc vxhci_msc usbpt_dart usbpt_irq usbpt_holes usbpt_fwd usbpt_mon usbpt_phykick usb_phy2 fdpkg hold hold_ondemand cmdline boot_policy boot_fail lifeline_ring pmu_rtc pmu_errcount nvram nor apfs nvbuild gate bootmac_ui ob_settings ob_settings_write ob_settings_write_on ob_menu cpuspeed nvram_gate med_ram hpm_arm hpm_role usb_watch boot_crumbs usb_ev dwc3_evlog usb_reconnect mtfw_load obhid_inj obhid_claim edk2_usbpt obhid_debug smcproto smceng cpuguard cpupsc smcval cpudata cpuperf hwprobe hwprobe_mon pmp_m5a pmp_m5b pmp_m5b_mon pmp_m5b_mon_fail pmp_m5c pmp_m5c_mon smcprobe cpusvc cpuperfmon cpuplan cpucppc el2cppc el2cppcctr ptddec tsens smcmbox smcsess smcopen smcopen_own cputick cputick_on cputick_isvc tsensgts gtshost cpuaccw probeui cpuraise fanctl smcpoke mon_raise usb_diag dockch dockch_runtime dockch_diag rsmdart native_kis mon_nogadget svctick svctick_on el2work conrelay tickstatus el2lat actlrtry memdvfs prof wlan_dart wlan_vcfg wlan_retry mon_smcpoke wlan_msi smcrestart mon_restart tzmap_agx hwprobe_mon_loginfo agxlog agxpwr_mon agxguest_map usbpt_fwd_agx agxguest_s2 kdvuart mon_kd crumbfollow smctelem devlayout earlybuf oblayout devtopo devtable devident devanalyze oblink oblink_usb early_logo obslot nvme_derive nvme_wlatch apple_accept ob_ns_guard obslot_fwd obslot_gate mtfw_src fwpin dcpx dcpx_svc dcpx_hide obslot_ownpin obslot_ownpin_off dcpflip edid_read
+GROUPS := region heap mode util core dwc3_cmd dwc3_ep0 dwc3_bulk dwc3_reenum dwc3_recover dwc3_wedge fake_dwc3 dart dma wdt stall mbox rsp mon mon_kc mon_tso sideload sideload_rec sideload_fault sl_gate uefi_fd fbshot sysregs el2cfg el2cfg_tso el2vtimer el2stage2 mmu_xn tzmap el2mmio el1probe ichprobe fbconv dcpzc dcpzc_dart guestreset input s2probe smpcfg lifeline_gpt lifeline_sync lifeline_sync_noguid nvme_policy nvme_gpt nvme_gpt_policy nvme_wlog nvme_med_gpt nvme_reh nvme_guard nvme_guard_wr nvme_replay nvme_med nvme_med_wr nvme_med_val nvme_med_reh mon_wr el2_nvme_reh nvme_bench el2sea obmedia obmedia_load vxhci vinput vusb vmsc vxhci_msc usbpt_dart usbpt_irq usbpt_holes usbpt_fwd usbpt_mon usbpt_phykick usb_phy2 fdpkg hold hold_ondemand cmdline boot_policy boot_fail lifeline_ring pmu_rtc pmu_errcount nvram nor apfs nvbuild gate bootmac_ui ob_settings ob_settings_write ob_settings_write_on ob_menu cpuspeed nvram_gate med_ram hpm_arm hpm_role usb_watch boot_crumbs usb_ev dwc3_evlog usb_reconnect mtfw_load obhid_inj obhid_claim edk2_usbpt obhid_debug smcproto smceng cpuguard cpupsc smcval cpudata cpuperf hwprobe hwprobe_mon pmp_m5a pmp_m5b pmp_m5b_mon pmp_m5b_mon_fail pmp_m5c pmp_m5c_mon smcprobe cpusvc cpuperfmon cpuplan cpucppc el2cppc el2cppcctr ptddec tsens smcmbox smcsess smcopen smcopen_own cputick cputick_on cputick_isvc notesring notesring_on ansgstat tsensgts gtshost cpuaccw probeui cpuraise fanctl smcpoke mon_raise mon_readonly usb_diag dockch dockch_runtime dockch_diag rsmdart native_kis mon_nogadget svctick svctick_on el2work conrelay tickstatus el2lat actlrtry memdvfs prof wlan_dart wlan_vcfg wlan_retry mon_smcpoke wlan_msi smcrestart mon_restart tzmap_agx hwprobe_mon_loginfo agxlog agxpwr_mon agxguest_map usbpt_fwd_agx agxguest_s2 kdvuart mon_kd crumbfollow smctelem power mon_power floor_lease devlayout earlybuf oblayout devtopo devtable devident devanalyze oblink oblink_usb early_logo obslot nvme_derive nvme_wlatch apple_accept ob_ns_guard obslot_fwd obslot_gate mtfw_src fwpin dcpx dcpx_replug dcpx_svc dcpx_hide dcpflip_irq obslot_ownpin obslot_ownpin_off dcpflip edid_read
 
 SRC_devlayout := ../../openboot/src/devlayout.c ../../openboot/src/devtopo.c adt_shim.c
 SRC_devtable := ../../openboot/src/devtable.c build/devtable_data.c ../../openboot/src/devlayout.c ../../openboot/src/devtopo.c adt_shim.c
@@ -32,10 +32,20 @@ SRC_fbconv := $(D)/dbg_fbconv.c fake_mem.c
 SRC_dcpzc := ../../openboot/src/dcp_zc_proto.c
 SRC_dcpzc_dart := ../../openboot/src/dcp_zc_dart.c
 SRC_dcpflip := ../../openboot/src/dcp_flip_core.c
+# the real dcp_zc.c around a model of the internal panel's DCP (dcp_host_zc.h); the switches are those of OB_TB_DISPLAY=1 with OB_PANEL_BRIGHTNESS=1
+SRC_dcpflip_irq := dcp_host_zc.c ../../openboot/src/dcp_flip_core.c ../../openboot/src/dcp_zc_dart.c ../../openboot/src/dcp_zc_proto.c ../../openboot/src/dcpx/dcpx_proto.c
+build/test_dcpflip_irq: SKIP := ../../openboot/src/dcp_zc.c
+build/test_dcpflip_irq: CFLAGS += -DOB_DCP_FLIP=1 -DOB_DCPX=1 -DOB_DCP_FLIP_IRQ -DDCP_HOST_ZC -DUSBPT -DWLAN_BOOT -DAGX_GUEST -DOB_PANEL_BRIGHTNESS -ffunction-sections -fuse-ld=lld -Wl,--gc-sections -Wno-unused-command-line-argument
 SRC_edid_read :=
 SRC_dcpx_svc := ../../openboot/src/dcp_flip_core.c ../../openboot/src/dcp_zc_dart.c ../../openboot/src/dcpx/dcpx_leaf.c ../../openboot/src/dcpx/dcpx_svc_core.c ../../openboot/src/dcpx/dcpx_proto.c ../../openboot/src/tbcore/dp_seq.c
 SRC_dcpx_hide := ../../openboot/src/el2_stage2.c ../../openboot/src/dcpx/dcpx_hide.c ../../openboot/src/dcp_flip_core.c ../../openboot/src/dcpx/dcpx_svc_core.c ../../openboot/src/dcpx/dcpx_proto.c ../../openboot/src/tbcore/dp_seq.c
 SRC_dcpx := ../../openboot/src/dcp_zc_proto.c ../../openboot/src/dcpx/dcpx_proto.c ../../openboot/src/dcpx/dcpx_sess.c ../../openboot/src/dcpx/dcpx_txq.c
+# the real dcpx.c and dcpx_el2.c around a model of the DCP (dcpx_hostshim.h); the switches are those of OB_TB_DISPLAY=1
+SRC_dcpx_replug := dcpx_host_sess.c dcpx_host_el2.c ../../openboot/src/dcp_flip_core.c ../../openboot/src/dcp_zc_dart.c ../../openboot/src/dcp_zc_proto.c ../../openboot/src/dcpx/dcpx_hide.c ../../openboot/src/dcpx/dcpx_leaf.c \
+	../../openboot/src/dcpx/dcpx_proto.c ../../openboot/src/dcpx/dcpx_sess.c ../../openboot/src/dcpx/dcpx_svc_core.c ../../openboot/src/dcpx/dcpx_txq.c ../../openboot/src/tbcore/dp_seq.c
+# the two are compiled inside dcpx_host_*.c; the -MM pass lists them, and the next make would compile them as units of their own
+build/test_dcpx_replug: SKIP := ../../openboot/src/dcpx/dcpx.c ../../openboot/src/dcpx/dcpx_el2.c
+build/test_dcpx_replug: CFLAGS += -DOB_DCP_FLIP=1 -DOB_DCPX=1 -DOB_DCPX_AUTOMODE=1 -DOB_DCPX_EDID=1 -DOB_DCPX_LATCH=1 -DOB_DCPX_LATCH_DONE -DOB_DCPX_IRQ -DOB_DCPX_DISP_XDR2 -I../../openboot/src/soc/t6050 -ffunction-sections -fuse-ld=lld -Wl,--gc-sections -Wno-unused-command-line-argument
 SRC_sysregs := $(D)/dbg_sysregs.c $(D)/dbg_util.c fake_mem.c
 SRC_guestreset := ../../openboot/src/guest_reset.c
 SRC_lifeline_gpt := ../../openboot/src/lifeline_gpt.c $(D)/dbg_util.c fake_mem.c
@@ -155,6 +165,9 @@ SRC_cpuperfmon := $(D)/dbg_cpuperf.c $(D)/dbg_util.c fake_mem.c
 SRC_cputick := ../../openboot/src/cpuperf_tick.c $(SRC_cpusvc)
 SRC_cputick_on := $(SRC_cputick)
 SRC_cputick_isvc := $(SRC_cputick)
+SRC_notesring :=
+SRC_notesring_on :=
+SRC_ansgstat :=
 SRC_svctick := ../../openboot/src/input_svc_tick.c ../../openboot/src/input_ring.c ../../openboot/src/smp_cfg.c $(D)/dbg_util.c fake_mem.c
 SRC_svctick_on := $(SRC_svctick)
 SRC_el2work := ../../openboot/src/el2_work.c
@@ -220,12 +233,23 @@ SRC_mon := $(SRC_dwc3_cmd) $(D)/dbg_rsp.c $(D)/dbg_mon.c $(D)/dbg_prof_core.c $(
 SRC_rsp := $(SRC_mon)
 SRC_fanctl := ../../openboot/src/fanctl.c ../../openboot/src/smc_engine.c ../../openboot/src/smc_proto.c ../../openboot/src/smc_value.c fake_smc.c
 build/test_fanctl: CFLAGS += -DCPUPERF_FANS
-SRC_smctelem := ../../openboot/src/smc_telem.c ../../openboot/src/smc_engine.c ../../openboot/src/smc_proto.c ../../openboot/src/smc_value.c fake_smc.c
+SRC_smctelem := ../../openboot/src/fanctl.c ../../openboot/src/smc_telem.c ../../openboot/src/smc_engine.c ../../openboot/src/smc_proto.c ../../openboot/src/smc_value.c fake_smc.c
+# the monitor's `power` line over a scripted telemetry page
+SRC_power := ../../openboot/src/floor_lease.c $(D)/dbg_power.c $(D)/dbg_cpuperf.c $(D)/dbg_util.c fake_mem.c
+SRC_floor_lease := ../../openboot/src/floor_lease.c
+SRC_mon_power := $(SRC_mon) $(D)/dbg_cpuperf.c $(D)/dbg_power.c
+build/test_mon_power: CFLAGS += -DCPUPERF_GUARD -DSMC_TELEM -DNVME_NO_WRITE=1
+build/test_mon_power: SKIP := test_mon.c
+build/test_smctelem: CFLAGS += -DCPUPERF_FANS
 SRC_smcpoke := ../../openboot/src/smcpoke.c ../../openboot/src/smc_engine.c ../../openboot/src/smc_proto.c ../../openboot/src/smc_value.c fake_smc.c
 build/test_smcpoke: CFLAGS += -DCPUPERF_SMC_POKE
 SRC_mon_raise := $(SRC_mon) $(D)/dbg_cpuperf.c
 build/test_mon_raise: CFLAGS += -DCPUPERF_GUARD -DCPUPERF_RAISE -DSMC_PROBE_UI -DNVME_NO_WRITE=1
 build/test_mon_raise: SKIP := test_mon.c
+# the monitor of an installed object (OB_MON_WRITES=0): the raw writes and the test knobs are refused, the way back stays
+SRC_mon_readonly := $(SRC_mon) $(D)/dbg_cpuperf.c
+build/test_mon_readonly: CFLAGS += -DCPUPERF_GUARD -DCPUPERF_RAISE -DCPUPERF_FANS -DSMC_PROBE_UI -DNVME_NO_WRITE=1 -DOB_MON_READONLY
+build/test_mon_readonly: SKIP := test_mon.c
 # the platform restart (smc_restart_core.c): the sequence over recording ops and the one SMC write over the fake SMC
 SRC_smcrestart := ../../openboot/src/smc_restart_core.c ../../openboot/src/smc_engine.c ../../openboot/src/smc_proto.c fake_smc.c
 # the monitor's `reboot` in an SMC_RESTART image: the guard request, the claim window, the watchdog net (the group includes test_mon.c for its fixture)
@@ -305,6 +329,13 @@ build/test_cputick_on: test_cputick.c dbg_test_main.c $(SRC_cputick_on)
 build/test_cputick_isvc: CFLAGS += -DINPUT_SVC_TICK=1
 build/test_cputick_isvc: test_cputick.c dbg_test_main.c $(SRC_cputick_isvc)
 	$(compile_and_depend)
+# notesring_on is test_notesring.c built with the switch; the test includes iodev.c: a prerequisite through the .d file, not a unit to compile
+build/test_notesring build/test_notesring_on: SKIP := ../../openboot/src/iodev.c
+build/test_notesring_on: CFLAGS += -DTICK_NOTES_RING
+build/test_notesring_on: test_notesring.c dbg_test_main.c
+	$(compile_and_depend)
+# the test includes ans_gstat.c: a prerequisite through the .d file, not a unit to compile
+build/test_ansgstat: SKIP := ../../openboot/src/ans_gstat.c
 # tsensgts (plan BU4-2) is test_tsens_gts.c, the file name the plan gives
 build/test_tsensgts: test_tsens_gts.c dbg_test_main.c $(SRC_tsensgts)
 	$(compile_and_depend)

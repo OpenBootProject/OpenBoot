@@ -7,6 +7,9 @@
 #include "dbg/dbg_fbshot.h"
 #ifdef ANS_NATIVE
 #include "el2_ans_native.h"
+#ifdef ANS_GSTAT_SUM
+#include "ans_gstat.h"
+#endif
 #endif
 #include "dbg/dbg_guard.h"
 #include "dbg/dbg_hw.h"
@@ -60,6 +63,9 @@
 #endif
 #ifdef OB_DCPX
 #include "dcpx/dcpx_el2.h"
+#ifdef OB_DCP_FLIP_IRQ
+#include "dcp_zc.h"
+#endif
 #endif
 #ifdef TB_SVC_PWR
 #include "tbsvc/tbsvc_pwr_el2.h"
@@ -69,6 +75,9 @@
 #ifdef OB_DCPX
 #include "tbsvc/tbsvc_dpclk_el2.h"
 #endif
+#endif
+#ifdef SMC_TELEM
+#include "dbg/dbg_power.h"
 #endif
 #include "wdt_recipe.h"
 #include "xnuboot.h"
@@ -128,7 +137,7 @@ const struct mon_cmd mon_cmds[] = {
     {"vxhci trace", "the last 32 commands, EP0 transfers and events of the virtual xHCI with the site of every refusal, and the first refusal"},
     {"usbpt", "[regs|dart]: the USB passthrough counters (forwarded, EOI, foreign, DART touches), the table; regs: read-only xHCI registers of each passed port; dart: both DART instances (TCR/TTBR/enable, fault record) and dwc3 GSTS/GBUSERRADDR"},
 #ifdef OB_DCPX
-    {"dcpx", "[ring [n]]: the dcpext sessions of the OB_DCPX=1 image (dcpx_el2.h), read-only counters: per session the state, the read-only gate, the attach result (rc, step, ms), mailbox messages, syslog lines, DCP port calls (answered / refused), the deferred transmit slot, crashed / dead, the U5 counters of the inferred I2A line (samples, line high with a message, line low with a message, line high with an empty mailbox) and the pool, and the DPX link (bound port, dpin, stage, connectTo word, the rc of validate / connectTo / displayRequest, the displayRequest -> first call time, the order of the first calls, the forward queue counters, defer_busy, then the W2b tail: fwd on, the round trip of the last / slowest forwarded call (push to REPLY, push to the answer sent), dropped, rate, lanes, up, the training verdict); then, for a bound session or a machine that ran, the W2c mode line (the mode machine of OB_DCPX_AUTOMODE: stage, wanted w h hz, the picked list index, the GET_HPD value, the entries of the kept timing and colour lists, posts, rc / why / failed stage, and the times since the bind in ms: t_link_ms the link reached LINKED, t_mode_ms SET_MODE answered rc 0, t_rate0_ms the last SetLinkRate 0 answered rc 0; 0 = has not happened; sdp_err = the per-frame `Invalid SDP base channel index` DCP syslog lines since the bind); then the W3 xflip line (the display's flip core open, home mapped, map / unmap jobs and failures, swaps ok / failed / recovered, flip ops answered busy, the swap latency submit to commit max / mean in us, win = the slot IOVA window was free in both DARTs); then dpx_busy and the raises and acks of the DP event line of ports 2 and 3 and the tick scheduler (visits, idle, skipped busy, the visit time max / mean in ns), the allow-table refusals and the longest flip_lock hold in ns; ring: the last 64 kept log lines of each session (or of session n; a line equal to the one before it is shown once with ` (x<n>)`)"},
+    {"dcpx", "[ring [n] | latch [off|ask|done] | irq [off|on] | panel [off|on]]: panel = the mailbox interrupt of the internal panel's DCP (OB_DCP_FLIP_IRQ images); irq = the mailbox interrupt of the external displays (OB_DCPX_IRQ images); latch = the poll of the external displays' swap queue (OB_DCPX_LATCH images; op 0x13, a question): its counters, and with an argument the switch until the next boot (EL2 memory only: off, ask = count only, done = a flip ends on the DCP's gone once proved). Without it: the dcpext sessions of the OB_DCPX=1 image (dcpx_el2.h), read-only counters: per session the state, the read-only gate, the attach result (rc, step, ms), mailbox messages, syslog lines, DCP port calls (answered / refused), the deferred transmit slot, crashed / dead, the U5 counters of the inferred I2A line (samples, line high with a message, line low with a message, line high with an empty mailbox) and the pool, and the DPX link (bound port, dpin, stage, connectTo word, the rc of validate / connectTo / displayRequest, the displayRequest -> first call time, the order of the first calls, the forward queue counters, defer_busy, then the W2b tail: fwd on, the round trip of the last / slowest forwarded call (push to REPLY, push to the answer sent), dropped, rate, lanes, up, the training verdict); then, for a bound session or a machine that ran, the W2c mode line (the mode machine of OB_DCPX_AUTOMODE: stage, wanted w h hz, the picked list index, the GET_HPD value, the entries of the kept timing and colour lists, posts, rc / why / failed stage, and the times since the bind in ms: t_link_ms the link reached LINKED, t_mode_ms SET_MODE answered rc 0, t_rate0_ms the last SetLinkRate 0 answered rc 0; 0 = has not happened; sdp_err = the per-frame `Invalid SDP base channel index` DCP syslog lines since the bind); then the W3 xflip line (the display's flip core open, home mapped, map / unmap jobs and failures, swaps ok / failed / recovered, flip ops answered busy, the swap latency submit to commit max / mean in us, win = the slot IOVA window was free in both DARTs); then dpx_busy and the raises and acks of the DP event line of ports 2 and 3 and the tick scheduler (visits, idle, skipped busy, the visit time max / mean in ns), the allow-table refusals and the longest flip_lock hold in ns; ring: the last 64 kept log lines of each session (or of session n; a line equal to the one before it is shown once with ` (x<n>)`)"},
 #endif
 #ifdef TB_SVC_PWR
     {"tbsvc", "[trace | table | rc | irq]: irq: the forwarded Thunderbolt lines (rows, events, wanted, storm flags) and the live HPM path counters; the EL2 TB power service (TB_PWR, TB_SVC_PWR=1): per port available or refused (why), state, edge raw values and ticks, LSTX, and per device the PS address, was-on, request, sub-state, last word, settle ticks and writes; per-op max ticks; trace: the last 32 calls (op, status, ticks, raw values); rc: the TB root's MSI lines turned into guest SPIs (armed, forwarded, late, per SPI); a seqlocked copy, read-only; table: both port tables built now from the ADT and the PS words (read-only, nothing registered), for a probe before init; refused once init has run"},
@@ -164,6 +173,9 @@ const struct mon_cmd mon_cmds[] = {
 #endif
 #ifdef AGX_FWBOOT
     {"agxfw", "boot [mode: +1 fw1_absent, +2 ksm r6, +4 gfx1 too, +8 fw pwrctl] | poll <ms> | stat | log | dump <pa> <bytes> | devctl <opcode> | dmring | nop | kern <first> [<count>] | recover [level] | stop [mode: 0 soft, 1 full] [force] | restart <boot word> [mode] | render <ctl> [<val>] (gate 10 TA+3D render jobs: ctl = action | knob id << 8: 0 status, 1 set knob, 2 reset, 3 setup, 4 stage A, 5 stage B, 6 stage C, 7 dump, 8 list knobs, 9 replay, 10 built clear, 11 <id> load replay container <id> from the carrier stick /agxreplay/<name>.rpl+.crc, 0 drops it) (AGX_FWBOOT=1 builds): the AGX driver core's bring-up ladder at EL2 before any guest: `agxfw boot` powers the GPU, builds the firmware's tables and init data, starts the gfx-ASC and runs the RTKit handshake to the ready word, once per boot; poll/stat/log read on. Volatile writes only; `uefi launch` is refused afterwards; use -t 30000 (main core; docs/debug-channel.md)"},
+#endif
+#ifdef SMC_TELEM
+    {"power", "one line from the SMC telemetry page EL2 keeps: external power, charging, battery percent, current, voltage and temperature, system and DC-in power, the hottest GPU and CPU sensor, fans, the thermal guard's temperature, the GPU clock-floor lease (none, idle, held, cleared and why), and the age of the values; '?' = no valid reading; cached values, read-only, sends nothing to the SMC (SMC_TELEM=1 builds)"},
 #endif
 #ifdef CPUPERF_GUARD
     {"cpuperf", "the CPU performance status page EL2 keeps (SMC state and counters, thermal guard mode and sensors, per-cluster cap, target, PSC word and write counters, convention check, launch result, dead-man, service heartbeat); a seqlock copy, read-only (CPUPERF_GUARD=1 builds)"},
@@ -1447,6 +1459,14 @@ static int cmd_nvme(struct dbg_mon *m, int argc, char **argv, struct dbg_mon_out
         el2_ans_native_status(line, sizeof line); /* statics of the main core, read without a lock: counters only */
         put(out, "%s", line);
     }
+#ifdef ANS_GSTAT_SUM
+    {
+        static char line[ANS_GSTAT_LINE];
+
+        ans_gstat_now(dbg_now(), dbg_ticks_per_ms() * 1000, line, sizeof line);
+        put(out, "%s", line);
+    }
+#endif
 #endif
     if (!base) {
         put(out, NVME_S1_STATE_FMT, nvme_s1_state_name(NVME_S1_OFF));
@@ -3147,6 +3167,19 @@ static const char *dpx_fwd_tail(const struct dcpx_el2_stat *st, char *buf, unsig
     return buf;
 }
 
+#ifdef OB_DCPX_LATCH
+/* the latch poll of one external display: what was asked, what came back, commit -> gone */
+static void dcpx_latch_line(unsigned n, const struct dcpx_el2_stat *st, struct dbg_mon_out *out)
+{
+    const struct dcpx_latch *l = &st->latch;
+
+    put(out, "dcpx: dcpext%u latch mode=%s state=%s why=%s asked=%u answered=%u held=%u gone=%u (first=%u early=%u) unknown=%u last=0x%x lost=%u never_gone=%u held_at_end=%u gone_us min=%u mean=%u "
+             "max=%u h <4ms %u <8 %u <12 %u <17 %u <25 %u <34 %u more %u id=%u gaps=%u swaps=%u\n", n, dcpx_latch_mode_name(l->mode), dcpx_latch_state_name(l->st), dcpx_latch_why_name(l->why),
+        l->asked, l->answered, l->n_held, l->n_gone, l->n_first, l->n_early, l->n_unknown, l->unknown_rc, l->n_lost, l->n_miss, st->xf_held_end, l->lat_min,
+        l->n_gone ? (u32)(l->lat_sum / l->n_gone) : 0, l->lat_max, l->hist[0], l->hist[1], l->hist[2], l->hist[3], l->hist[4], l->hist[5], l->hist[6], st->xf_id, st->xf_id_gaps, st->xf_ok);
+}
+#endif
+
 /* `dcpx [ring]`: read-only; the counters are read without the session locks (a torn word at worst) */
 static int cmd_dcpx(int argc, char **argv, struct dbg_mon_out *out)
 {
@@ -3155,6 +3188,59 @@ static int cmd_dcpx(int argc, char **argv, struct dbg_mon_out *out)
     char ord[64], tail[160];
     bool ring = argc >= 2 && is(argv[1], "ring");
     bool crash = argc == 3 && is(argv[1], "crash");
+#ifdef OB_DCP_FLIP_IRQ
+    if (argc >= 2 && argc <= 3 && is(argv[1], "panel")) { /* `dcpx panel [off|on]`: the same of the internal panel's DCP */
+        struct dcp_flip_irq_stat st;
+
+        if (argc == 3) {
+            if (!is(argv[2], "off") && !is(argv[2], "on"))
+                return bad_args(out);
+            dcp_flip_irq_set(is(argv[2], "on"));
+        }
+        dcp_flip_irq_stat(&st);
+        put(out, "dcpx: panel irq switch=%s vec=0x%x armed=%d parked=%d takes=%u busy=%u swaps=%u asked=%u gone=%u lost=%u flip_lock_hold_ns_max=%lu\n", st.on ? "on" : "off", st.vec, st.armed,
+            st.parked, st.takes, st.busy, st.swaps, st.asked, st.gone, st.lost, dcp_flip_lock_hold_max_ns());
+        return MON_OK;
+    }
+#endif
+#ifdef OB_DCPX_IRQ
+    if (argc >= 2 && argc <= 3 && is(argv[1], "irq")) { /* `dcpx irq [off|on]`: the mailbox interrupt (EL2 memory only; off: a line stays masked from its next event on) */
+        if (argc == 3) {
+            if (!is(argv[2], "off") && !is(argv[2], "on"))
+                return bad_args(out);
+            dcpx_el2_irq_set(is(argv[2], "on"));
+        }
+        put(out, "dcpx: irq switch=%s\n", dcpx_el2_irq_get() ? "on" : "off");
+        for (unsigned n = 0; n < DCPX_NSESS; n++) {
+            struct dcpx_el2_stat st;
+
+            dcpx_el2_stat(n, &st);
+            put(out, "dcpx: dcpext%u irq vec=0x%x armed=%d takes=%u parked=%u kicks=%u storm=%d swaps=%u lat_avg_us=%u lat_max_us=%u\n", n, st.u5_vec, st.irq_armed, st.irq_takes, st.irq_parked,
+                st.kicks, st.irq_storm, st.xf_ok, st.xf_lat_avg_us, st.xf_lat_max_us);
+        }
+        return MON_OK;
+    }
+#endif
+#ifdef OB_DCPX_LATCH
+    if (argc >= 2 && argc <= 3 && is(argv[1], "latch")) { /* `dcpx latch [off|ask|done]`: the switches of the latch poll (EL2 memory only), then one line per display */
+        if (argc == 3) {
+            u32 m = is(argv[2], "off") ? DCPX_LM_OFF : is(argv[2], "ask") ? DCPX_LM_ASK : is(argv[2], "done") ? DCPX_LM_DONE : 3;
+
+            if (m > DCPX_LM_DONE)
+                return bad_args(out);
+            dcpx_el2_latch_set(m);
+        }
+        put(out, "dcpx: latch switch=%s\n", dcpx_latch_mode_name(dcpx_el2_latch_get()));
+        for (unsigned n = 0; n < DCPX_NSESS; n++) {
+            struct dcpx_el2_stat st;
+
+            dcpx_el2_stat(n, &st);
+            if (st.xf_open || st.latch.asked)
+                dcpx_latch_line(n, &st, out);
+        }
+        return MON_OK;
+    }
+#endif
     int only = -1; /* `dcpx ring <n>`: one session's ring (4 x 64 lines may not fit a reply) */
     u32 cr_off = 0;
 
@@ -3187,9 +3273,10 @@ static int cmd_dcpx(int argc, char **argv, struct dbg_mon_out *out)
             continue;
         }
         put(out, "dcpx: dcpext%u state=%s gate=%d attach rc=%d step=%u ms=%u msgs=%u syslog=%u calls=%u refused=%u unknown=%u noted=%u deferred_tx=%u late=%u tx_refused=%u pending=%u "
-                 "crashed=%u dead=%u pool=0x%lx\n",
+                 "crashed=%u dead=%u pool=0x%lx merged=%u stalls=%u held=%u unanswered=%u revived=%u\n",
             n, st.state < 6 ? stn[st.state] : "?", st.gate, st.attach_rc, st.step, st.attach_ms, st.msgs, st.syslog_lines, st.cnt.calls, st.cnt.refused, st.cnt.unknown, st.cnt.noted,
-            st.txq_deferred, st.txq_late, st.txq_refused, st.txq_pending, st.crashed, st.dead, st.pool);
+            st.txq_deferred, st.txq_late, st.txq_refused, st.txq_pending, st.crashed, st.dead, st.pool,
+            st.txq_merged, st.txq_stalls, st.rx_held, st.unanswered, st.revived);
         if (st.link.bound)
             put(out, "dcpx: dcpext%u dpx bound port=%u dpin=%u stage=%s word=0x%lx posts v=%d c=%d r=%d first_call_us=%lu calls_since_bind=%u order=%s fwd q=%u replied=%u timeout=%u stale=%u defer_busy=%u%s\n",
                 n, st.link.port, st.link.k, dcpx_link_stage_name(st.link.stage), st.link.word, st.link.rc[0], st.link.rc[1], st.link.rc[2], st.link.first_call_us, st.link.calls_since_bind,
@@ -3245,6 +3332,9 @@ static int cmd_dcpx(int argc, char **argv, struct dbg_mon_out *out)
         }
         put(out, "dcpx: dcpext%u xflip open=%u home=%u maps=%u unmaps=%u job_fail=%u swaps ok=%u fail=%u recov=%u busy=%u lat_max_us=%u lat_avg_us=%u win=%u\n", n, st.xf_open, st.xf_home, st.xf_maps,
             st.xf_unmaps, st.xf_job_fail, st.xf_ok, st.xf_fail, st.xf_recov, st.xf_busy, st.xf_lat_max_us, st.xf_lat_avg_us, st.slot_win == 3);
+#ifdef OB_DCPX_LATCH
+        dcpx_latch_line(n, &st, out);
+#endif
         put(out, "dcpx: dcpext%u u5 vec=0x%x samples=%u hi_with_msg=%u lo_with_msg=%u hi_empty=%u served=%u\n", n, st.u5_vec, st.u5_samples, st.u5_hi_with_msg, st.u5_lo_with_msg,
             st.u5_hi_empty, g.sched.served[n]);
     }
@@ -4478,6 +4568,20 @@ static int cmd_rsmdart(struct dbg_mon *m, int argc, char **argv, struct dbg_mon_
 }
 #endif
 
+#ifdef SMC_TELEM
+/* `power` (dbg_power.c): the telemetry page and the guard's status page at the addresses the main core put in the mailbox. The copies are static, the debug core's stack is small. */
+static int cmd_power(struct dbg_mon *m, int argc, struct dbg_mon_out *out, u64 now)
+{
+    static struct smct_page page;
+    static struct cpuperf_status guard;
+
+    if (argc != 1)
+        return bad_args(out);
+    out->len += (u32)dbg_power_show(m->env.mbox->smc_telem, m->env.mbox->cpuperf_status, m->env.mbox->floor_lease, now / dbg_ticks_per_ms(), &page, &guard, out->buf + out->len, out->max - out->len);
+    return MON_OK;
+}
+#endif
+
 #ifdef CPUPERF_GUARD
 /* `cpuperf` (dbg_cpuperf.c): the status page at the address the main core put in the mailbox, copied under its seqlock with guarded reads
  * (`cpuperf: busy` when it never settles, `cpuperf: unreadable` on a fault, `cpuperf: not resident` before the boot core filled it). No
@@ -5444,6 +5548,23 @@ void mon_init(struct dbg_mon *m, const struct dbg_mon_env *env)
     m->ctx_at = dbg_now();
 }
 
+#ifdef OB_MON_READONLY
+/* OB_MON_WRITES=0 (an installed object): the raw writes, the calls into RAM, the guard's and the fans' test knobs and the tests that stop the main core. The commands that bring the
+ * machine back (sideload, reboot, altboot, boot auto, uefi launch) and every read stay. */
+static bool mon_write_refused(int argc, char **argv)
+{
+    static const char *const no[] = {"payload run", "call", "test hang-main", "test fault-main", "cpuperf raise", "cpuperf apsc off", "cpuperf apsc on", "cpuperf unlatch", "cpuperf bias",
+                                     "cpuperf gts", "cpuperf fans curve", "cpuperf fans hybrid", "cpuperf fans max", "el1probe reset", "rsmdart"};
+
+    if (width_of(argv[0], "wr") || (argc > 2 && is(argv[0], "dcpx") && (is(argv[1], "latch") || is(argv[1], "irq") || is(argv[1], "panel"))))
+        return true;
+    for (u32 i = 0; i < sizeof no / sizeof no[0]; i++)
+        if (words(no[i], argc, argv))
+            return true;
+    return false;
+}
+#endif
+
 int mon_exec(struct dbg_mon *m, const char *line, struct dbg_mon_out *out, u64 now)
 {
     char buf[LINE_BYTES], *argv[ARGV_MAX];
@@ -5458,6 +5579,12 @@ int mon_exec(struct dbg_mon *m, const char *line, struct dbg_mon_out *out, u64 n
         return bad_args(out);
     if (!argc)
         return cmd_help(out);
+#ifdef OB_MON_READONLY
+    if (mon_write_refused(argc, argv)) {
+        put(out, "%s: refused: this image's monitor has no raw writes and no tests (OB_MON_WRITES=0); sideload a lab image\n", argv[0]);
+        return MON_ERR;
+    }
+#endif
 
     for (u32 i = 0; i < sizeof mbox_cmds / sizeof mbox_cmds[0]; i++) {
         int n = words(mbox_cmds[i].name, argc, argv);
@@ -5586,6 +5713,10 @@ int mon_exec(struct dbg_mon *m, const char *line, struct dbg_mon_out *out, u64 n
 #ifdef AGX_PWRPROBE
     if (is(argv[0], "agxpwr"))
         return cmd_agxpwr(m, argc, out);
+#endif
+#ifdef SMC_TELEM
+    if (is(argv[0], "power"))
+        return cmd_power(m, argc, out, now);
 #endif
 #ifdef CPUPERF_GUARD
     if (is(argv[0], "cpuperf"))

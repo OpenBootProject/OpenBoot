@@ -25,7 +25,7 @@ int dcpx_el2_reserve(u64 win_base, u64 win_size);
 
 /* Once per boot, on the main core before the guest: per dcpext the read-only gate, then the attach (DCPX_F_NOWAIT). One console line each.
  * A second call does nothing. */
-void dcpx_el2_attach_all(void);
+void dcpx_el2_attach_all(const struct dcpx_range *forbid, int nforbid); /* the list of dcpx_el2_hide_prepare, for a trial of the plan before anything is written */
 
 /* Every vCPU's tick: serve at most one session, try-locked, a few messages. Prints nothing, never waits. Returns the ports (bit p, p = 2 / 3) whose DP line
  * is to be raised: a forwarded call was queued or the link stage of a FWD link changed on that port during this visit. This file never calls the vGIC (the
@@ -96,6 +96,7 @@ struct dcpx_el2_stat {
     struct dcpx_lstate ls;       /* a copy, read without the lock */
     u32 defer_busy;              /* dcpx_info.defer_busy */
     u32 txq_deferred, txq_late, txq_refused, txq_pending;
+    u32 txq_merged, txq_stalls, rx_held, unanswered, revived; /* dcpx_txq.h, struct dcpx_info */
     u32 ring_total;
     u32 u5_vec;            /* the inferred I2A line (AIC hwirq), 0 = not sampled */
     u32 u5_samples, u5_hi_with_msg, u5_lo_with_msg, u5_hi_empty;
@@ -116,8 +117,31 @@ struct dcpx_el2_stat {
     u8 slot_win;             /* bit 0 / 1: the slot IOVA window is free in dart-dcpext / dart-dispext */
     bool xf_open, xf_home;
     u32 xf_maps, xf_unmaps, xf_job_fail, xf_ok, xf_fail, xf_recov, xf_busy, xf_lat_max_us, xf_lat_avg_us;
+    struct dcpx_latch latch; /* OB_DCPX_LATCH: a copy */
+    u32 xf_id, xf_id_gaps, xf_held_end;
+    u32 irq_takes, irq_parked, kicks; /* OB_DCPX_IRQ: events taken, of those with the session lock held elsewhere, visits behind a SHOW */
+    bool irq_armed, irq_storm;
 };
 void dcpx_el2_stat(unsigned n, struct dcpx_el2_stat *st);
+void el2_dcpx_raise(u32 ports); /* el2_guest.c: raises what dcpx_el2_tick and the two functions below return */
+#ifdef OB_DCPX_IRQ
+/* OB_DCPX_IRQ: the mailbox interrupt of the external displays' DCPs (their I2A not-empty lines, U5: on hardware high in every one of 463592 visits that found a message, never low), consumed by EL2.
+ * Without it a reply is taken by the next of the cores' 10 ms ticks, and a SHOW is three commands: 4.8 ms on average from the call to the commit (2026-12-26) where the internal DCP needs 0.6 to 0.8.
+ * A line is unmasked only while the display's flip core is open, by the visit that left the mailbox empty; the AIC masks it when the event is read. The ticks go on as before. */
+/* an AIC event read by the image's AIC reader: false = not ours. true: taken, *ports as dcpx_el2_tick returns them */
+bool dcpx_el2_irq_event(u32 event, u32 *ports);
+bool dcpx_el2_irq_armed(void);  /* a line is unmasked: the AIC reader has to read */
+/* behind the guest's SHOW: one visit of this session, so that the first command leaves now. Returns as dcpx_el2_tick */
+u32 dcpx_el2_kick(unsigned sess);
+/* the monitor's switch, until the next boot */
+void dcpx_el2_irq_set(bool on);
+bool dcpx_el2_irq_get(void);
+#endif
+#ifdef OB_DCPX_LATCH
+/* the two switches of the latch poll, for every external display until the next boot: DCPX_LM_OFF / ASK / DONE. Taken by the next visit without a swap latching. */
+void dcpx_el2_latch_set(u32 mode);
+u32 dcpx_el2_latch_get(void);
+#endif
 void dcpx_el2_crashlog_at(u32 off); /* the window of the crashlog buffer the next snapshot copies */
 
 struct dcpx_el2_glob {

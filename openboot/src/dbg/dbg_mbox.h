@@ -234,6 +234,11 @@ struct dbg_mbox {
     char hold_line[200];
     /* The hold's cfg and diag lines (dbg_hold_log, newline separated), copied by dbg_prepare next to hold_line: the lifeline ring laps them; OBLink replays them after the [hold] line (appended last, every build). */
     char hold_log[3072];
+    /* struct smct_page (smc_telem.h) of the SMC telemetry sampler, appended last, every build: 0 in an image without SMC_TELEM or until the launch prepared it (main core
+     * writes). A seqlock, read without a lock by `monitor power`. */
+    u64 smc_telem;
+    /* struct floor_lease (floor_lease.h) of the GPU clock-floor lease, appended last, every build: 0 without SMC_TELEM (main core writes). `monitor power` reads it. */
+    u64 floor_lease;
 };
 
 #define DBG_GTS_HOST_NONE 0u /* the sweep has not started */

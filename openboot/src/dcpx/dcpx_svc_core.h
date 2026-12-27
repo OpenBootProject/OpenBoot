@@ -116,6 +116,7 @@ struct dcpx_svc_view {
     bool flip_ok;           /* PROBE bit 5: the glue's own verdict (slot window free, session live) */
     bool home;              /* slot 7 mapped */
     bool swap_busy;         /* the iBoot endpoint is claimed by this display (A4): a swap is in flight or pending, or a SET_MODE waits for the tick; SET_MODE is then DCPF_E_BUSY */
+    bool req_pending;       /* of it: a SET_MODE of the guest waits for the tick */
     const u8 *edid;         /* the EDID kept from the DCP (OB_DCPX_EDID), valid only when edid_ok; NULL / 0 / false otherwise */
     u32 edid_len;
     bool edid_ok;           /* every block sum was ok */
@@ -144,7 +145,7 @@ s32 dcpx_svc_edid_chunk(const struct dcpx_svc_view *v, u64 idx, u64 out[6]);
 /* SET_MODE(d): x2 = w | h << 16 | hz << 32 (bits 16..31 of h are its own, bits 48..63 reserved). The pure decision only, the start is the glue's
  * (dcpx_mm_start with these values). DCPF_OK with *act 0 = already set (nothing to post) or 1 = start; DCPF_E_INVALID (w, h or hz 0, reserved
  * bits), DCPF_E_NO_PIPE (not present / dead / not LINKED), DCPF_E_BUSY (the machine runs, or a swap is in flight). The same mode as the SET one is
- * "already"; another one while SET is a start (the mode change itself is W4). */
+ * "already"; another one while SET is a start. While an earlier request waits for its turn every one is BUSY, that for the SET mode too: the answer "already" would be wrong a moment later. */
 s32 dcpx_svc_set_mode_decide(const struct dcpx_svc_view *v, u64 x2, u32 *act, u32 *w, u32 *h, u32 *hz);
 
 /* DISPLAY_EV (display 0, op 14): *mask bit d (d 1..4) = display d changed since the last take; *armed = the SPI pulse is wanted. x2 bit 0 arms (0
@@ -271,6 +272,21 @@ int dcpx_color_is_rgb8_sdr(const uint8_t *e);
 int dcpx_pick_mode_rgb(const uint8_t *tm, uint32_t tmlen, const uint8_t *cm, uint32_t cmlen, uint32_t w, uint32_t h, uint32_t hz, uint8_t *body,
                        uint32_t *picked);
 
+/* May session n start the machine for the guest's SET_MODE now? One mode machine at a time: two DCPs setting a mode at once crashed the first (W5), and Windows commits the stored modes of all displays in one go. No
+ * while another LINKED, living session has its machine running, is about to start it by itself (OB_DCPX_AUTOMODE), or, with a lower number, has a request of its own waiting. */
+struct dcpx_mode_peer {
+    bool linked;            /* bound, LINKED and not dead */
+    bool auto_due;          /* the start of its own is still to come for this link */
+    bool req;               /* a request of the guest waits */
+    u32 mm_stage;
+};
+bool dcpx_mode_turn(const struct dcpx_mode_peer p[DCPX_NSESS], u32 n);
+/* The time budget of the next dcpext attach before the launch, spent_ms = what the attaches of this boot took so far. A good attach takes 0.6 s; a display processor that does not
+ * answer must not keep the machine from booting: 5 s for one, 10 s for all four, 0 = do not start another one (that display stays absent in this boot). */
+#define DCPX_ATTACH_ONE_MS 5000u
+#define DCPX_ATTACH_ALL_MS 10000u
+#define DCPX_ATTACH_MIN_MS 2000u /* less than this left is no fair try */
+u32 dcpx_attach_budget_ms(u32 spent_ms);
 const char *dcpx_mm_stage_name(u32 stage);
 const char *dcpx_mm_why_name(u32 why);
 /* DCPF_OK (stage HPD, the machine is cleared first); DCPF_E_BUSY (running); DCPF_E_NO_PIPE (link not LINKED); DCPF_E_INVALID (w, h or hz 0, unknown flags).
@@ -602,6 +618,53 @@ const char *dcpx_mapjob_why_name(u32 why);
 #define DCPX_SLOT_WIN_DISP BIT(1)
 #define DCPX_SLOT_WIN_OK (DCPX_SLOT_WIN_DCP | DCPX_SLOT_WIN_DISP)
 
+/* ---- 6d. the latch poll of an external display (OB_DCPX_LATCH; pure) ----
+ * While a committed swap latches, the session asks the DCP (op 0x13, poll form) whether the swap id is still current or pending: retcode 0 = gone, anything the DCP refuses or
+ * still holds is the dispatcher's 0xe00002bc (it folds every non-zero result into that one code), so "held" alone proves nothing. The answers count as valid only after
+ * DCPX_LATCH_PROOF swaps that were first held and then gone. Mode DONE:
+ *   PROVING  a swap ends at the later of "gone" and the old rule (one period after the commit): never earlier than before;
+ *   PROVEN   it ends at "gone";
+ *   FAILED   the old rule (an unknown answer, a lost reply, a swap without an id, or DCPX_LATCH_MISS swaps in a row that were not gone DCPF_GONE_MAX_US after their commit).
+ * Mode ASK asks and counts, the old rule ends the swaps (questions stop 1.5 ms before its end: such a swap counts as held at the end). */
+enum { DCPX_LM_OFF, DCPX_LM_ASK, DCPX_LM_DONE };
+enum { DCPX_LS_PROVING, DCPX_LS_PROVEN, DCPX_LS_FAILED };
+enum { DCPX_LW_NONE, DCPX_LW_UNKNOWN, DCPX_LW_LOST, DCPX_LW_NOID, DCPX_LW_MISS, DCPX_LW_POST };
+#define DCPX_LATCH_PROOF 8u
+#define DCPX_LATCH_MISS 3u
+#define DCPX_LATCH_BUCKETS 7u
+extern const u32 dcpx_latch_edges[DCPX_LATCH_BUCKETS - 1]; /* us: 4000, 8000, 12000, 17000, 25000, 34000 */
+struct dcpx_latch {
+    u32 mode, st, why;
+    bool lost;              /* a question got no reply: none is asked until the core opens again */
+    bool held;              /* the swap of seq was answered "held" at least once */
+    bool irq;               /* OB_DCPX_IRQ, written by the glue: the replies come by interrupt, so a "held" is asked again in the visit that took it and the DCP's own answer time paces the questions.
+                             * A millisecond later, as without it, only the next tick of a core would ask, and those leave gaps of 3 ms and more around a boundary */
+    u32 seq, run_ok, run_miss;
+    u64 t_post;
+    /* counters since the boot; a u64 or a u32 may be read a visit apart by the monitor */
+    u32 asked, answered, n_held, n_gone, n_first; /* n_first: gone at the first question (no proof) */
+    u32 n_unknown, unknown_rc, n_lost, n_miss, n_early; /* n_early: swaps ended before the old rule would have */
+    u32 lat_min, lat_max, hist[DCPX_LATCH_BUCKETS];     /* commit -> gone, us */
+    u64 lat_sum;
+};
+/* the flip core opened: the proof starts again, the counters stay */
+void dcpx_latch_open(struct dcpx_latch *l);
+/* Before the visit's replies: the mode into the core (nothing while a swap latches or a question is out). A changed mode starts the proof again. */
+void dcpx_latch_arm(struct dcpx_latch *l, struct dcpf *f, u32 mode);
+/* true: post the question for f->swap_id now, then dcpx_latch_posted */
+bool dcpx_latch_due(struct dcpx_latch *l, struct dcpf *f, u64 now_us);
+void dcpx_latch_posted(struct dcpx_latch *l, struct dcpf *f, u64 now_us);
+/* the post was refused for good (not busy) */
+void dcpx_latch_post_failed(struct dcpx_latch *l, struct dcpf *f);
+void dcpx_latch_reply(struct dcpx_latch *l, struct dcpf *f, u32 rc, u64 now_us);
+/* the outstanding question has had no reply for DCPF_STEP_TIMEOUT_US: true once, the caller frees the endpoint */
+bool dcpx_latch_lost(struct dcpx_latch *l, struct dcpf *f, u64 now_us);
+/* dcpf_latch_poll with the miss rule */
+void dcpx_latch_poll(struct dcpx_latch *l, struct dcpf *f, u64 now_us);
+const char *dcpx_latch_mode_name(u32 mode);
+const char *dcpx_latch_state_name(u32 st);
+const char *dcpx_latch_why_name(u32 why);
+
 struct dcpx_xf {
     struct dcpf f;            /* the internal panel's flip core, one per session, valid while open */
     bool open;                /* f is initialised: home mapped and the mode SET (home = gop) */
@@ -619,6 +682,7 @@ struct dcpx_xf {
     u32 c_ok, c_fail, c_rec;  /* the core's counts as of the last visit: a change is a finished swap */
     u32 lat_n, lat_max;
     u64 lat_sum_us;
+    struct dcpx_latch latch;  /* OB_DCPX_LATCH; else unused */
 };
 
 /* MAP (x2 slot, x3 PA, x4 bytes, x5 home stride): see the ABI table. DCPF_E_BUSY = queued or running (call again with the same arguments), DCPF_OK

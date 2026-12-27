@@ -19,6 +19,8 @@ KC_SIZE = 50331648
 UUID_RE = re.compile(r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$")
 TAG_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 OBJ = "openboot-nobx-kc.macho"
+LAB_IMAGE = b"ob-lab-image: 1"   # openboot/src/el2_smctelem.c (SMC_TELEM_LAB_WORD): asks Windows' GPU driver for something, for one boot over the cable; installed, it would ask at every boot
+BANNER = b"nvme: build "         # printed by every OpenBoot image: found first, or the file cannot be judged by its text
 
 
 def die(msg, code=2):
@@ -39,6 +41,26 @@ def digests(path):
             md5.update(b)
             sha.update(b)
     return n, md5.hexdigest(), sha.hexdigest()
+
+
+def texts_in(path, texts):
+    """The ones of `texts` that the file holds (read in 1 MiB blocks with an overlap)."""
+    found, keep, n = set(), b"", max(len(t) for t in texts) - 1
+    with open(path, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            b = keep + b
+            found.update(t for t in texts if t in b)
+            keep = b[-n:]
+    return found
+
+
+def refuse_lab(path):
+    """Neither a lab image nor a file whose text cannot be checked goes into a kit."""
+    found = texts_in(path, (BANNER, LAB_IMAGE))
+    if LAB_IMAGE in found:
+        die("object %s is a lab image (%s), for one boot over the cable: never to be installed" % (path, LAB_IMAGE.decode()), 3)
+    if BANNER not in found:
+        die("object %s cannot be checked for the lab marker: the text of an OpenBoot image is not found in it" % path, 3)
 
 
 def render(text, subst):
@@ -84,6 +106,7 @@ def main(argv=None):
         n, md5, sha = digests(path)
         if n != KC_SIZE:
             die("object %s has size %d, not %d" % (path, n, KC_SIZE), 3)
+        refuse_lab(path)   # the rollback objects as well: they are installed the same way
         info.append((tag, path, md5, sha))
     seen = set()
     rb_info = []

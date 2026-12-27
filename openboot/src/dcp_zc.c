@@ -207,6 +207,7 @@ static struct {
     u8 ctr, cmd_seq;
     int disp0_ch;
     u64 txb_pa, txb_dva, rxb_pa, rxb_dva;
+    u8 pend_seq; /* the seq of the command cmd_pending stands for: a brightness command may take the next one (cmd_seq) while it is out */
     bool cmd_pending, reply_ready, fail_is_rc; /* the failure code is the coprocessor's retcode */
     u32 retcode, rx_blen;
     u64 rep_tag; /* 079: the DCP's stamp (AFKEP tag) of the reply just taken */
@@ -216,6 +217,15 @@ static struct {
 #endif
 #ifdef OB_DCP_FLIP
     u32 width, height, stride; /* the run's framebuffer: the flip service's boot surface */
+#endif
+#ifdef OB_PANEL_BRIGHTNESS
+    /* the brightness command that is out (dcp_flip.h struct dcpf_bl): its own reply slot, matched by seq, beside cmd_pending and pq */
+    struct {
+        bool out, ready;
+        u8 seq;
+        u32 rc, blen;
+        u64 tx_pa, tx_dva, rx_pa, rx_dva; /* the buffers of the read back, taken from the pool at the guest's first op 18 */
+    } bl;
 #endif
 #ifdef OB_DCP_FLIP_FAST
 #define FLIP_PQ_MAX (DCPF_PIPE_N + 1) /* 080: the machine's commands and one op 0x11 */
@@ -583,6 +593,14 @@ static void afk_entry(const u8 *d, u32 size)
                 FLIP_UNS(0, &e); /* 077: any other report is counted (a swap-complete or vsync message would land here) */
             return;
         case 2: /* a reply: only the pending command's, from the service's channel */
+#ifdef OB_PANEL_BRIGHTNESS
+            if (z.bl.out && !z.bl.ready && e.seq == z.bl.seq && e.channel == (u32)z.disp0_ch) {
+                z.bl.rc = e.retcode;
+                z.bl.blen = e.body ? 0 : e.blen;
+                z.bl.ready = true;
+                return;
+            }
+#endif
 #ifdef OB_DCP_FLIP_FAST
             if (z.pq_n) { /* a pipelined swap: any of its commands */
                 bool hit = false;
@@ -599,7 +617,7 @@ static void afk_entry(const u8 *d, u32 size)
                 return;
             }
 #endif
-            if (!z.cmd_pending || e.seq != z.cmd_seq || e.channel != (u32)z.disp0_ch) {
+            if (!z.cmd_pending || e.seq != z.pend_seq || e.channel != (u32)z.disp0_ch) {
                 FLIP_UNS(1, &e);
                 return;
             }
@@ -922,7 +940,7 @@ static u32 ib_send(const u8 *pay, u32 plen, bool oob)
 {
     u8 m[CMD_MAX];
     u32 size, rc;
-    u8 seq = ++z.cmd_seq;
+    u8 seq = z.pend_seq = ++z.cmd_seq;
 
     z.fail_is_rc = false;
     memset((void *)z.rxb_pa, 0, DCPZC_IB_BUF);
@@ -1469,7 +1487,7 @@ static u32 ib_post(const u8 *pay, u32 plen, bool oob)
     z.reply_ready = false;
     z.retcode = RETCODE_INIT;
     z.rx_blen = 0;
-    z.cmd_seq = seq;
+    z.cmd_seq = z.pend_seq = seq;
     z.cmd_pending = true;
     if (!afk_tx(m, size)) { /* ring full or pointers bad: nothing was sent, the counters go back */
         z.cmd_pending = false;
@@ -1479,6 +1497,101 @@ static u32 ib_post(const u8 *pay, u32 plen, bool oob)
     z.ctr++;
     return 0;
 }
+
+#ifdef OB_PANEL_BRIGHTNESS
+/* The brightness of the internal panel (dcp_flip.h struct dcpf_bl), all of it under flip_lock. Before the guest's first op 18 nothing here sends, reads or
+ * takes a buffer. */
+static struct dcpf_bl fl_bl;
+
+static bool bl_buffers(void)
+{
+    if (!z.bl.tx_pa)
+        z.bl.tx_pa = buf_alloc(DCPZC_IB_BUF, &z.bl.tx_dva);
+    if (z.bl.tx_pa && !z.bl.rx_pa)
+        z.bl.rx_pa = buf_alloc(DCPZC_IB_BUF, &z.bl.rx_dva);
+    return z.bl.tx_pa && z.bl.rx_pa;
+}
+
+/* one command if dcpf_bl_due says so; a full mailbox or ring sends nothing and a later tick tries again. The set is inline (its body is in the frame),
+ * the read back is OOB with buffers of its own, so neither touches those of a swap. */
+static void bl_post(u64 now)
+{
+    enum dcpf_bl_act act = dcpf_bl_due(&fl_bl, &fl, now);
+    u8 pay[PAY_MAX], m[CMD_MAX];
+    u8 seq = z.cmd_seq + 1;
+    u32 n, size;
+
+    /* an op 0x13 poll of a latching swap may be out (cmd_pending): it has another seq and no buffer in common, the DCP answers it first */
+    if (act == DCPF_BL_NONE || fl_pend != DCPF_ACT_NONE || !asc_can_send(z.asc))
+        return;
+#ifdef OB_DCP_FLIP_FAST
+    if (z.pq_n)
+        return;
+#endif
+    if (act == DCPF_BL_SET) {
+        u32 body[2];
+
+        if (dcpf_bl_body(&fl_bl, body))
+            return; /* outside the bounds: never sent */
+        n = dcpzc_ib_payload(pay, sizeof pay, DCPZC_OP_BRIGHTNESS, body, sizeof body);
+        size = n ? dcpzc_frame_cmd_inline(m, sizeof m, z.ctr, z.disp0_ch, seq, pay, n) : 0;
+    } else {
+        u32 body[3] = {0, DCPZC_PROP_BRIGHTNESS, 0};
+
+        if (!bl_buffers())
+            return;
+        n = dcpzc_ib_payload(pay, sizeof pay, DCPZC_OP_GET_PROPERTY, body, sizeof body);
+        size = n ? dcpzc_frame_cmd_oob(m, sizeof m, z.ctr, z.disp0_ch, seq, z.bl.tx_dva, z.bl.rx_dva, n, pay, n) : 0;
+        if (size) {
+            memset((void *)z.bl.rx_pa, 0, DCPZC_IB_BUF);
+            cline((void *)z.bl.rx_pa, DCPZC_IB_BUF);
+            memcpy((void *)z.bl.tx_pa, pay, n);
+            cline((void *)z.bl.tx_pa, n);
+        }
+    }
+    if (!size)
+        return;
+    z.bl.seq = seq;
+    z.bl.ready = false;
+    z.bl.out = true;
+    if (!afk_tx(m, size)) {
+        z.bl.out = false;
+        return;
+    }
+    z.cmd_seq = seq;
+    z.ctr++;
+    dcpf_bl_posted(&fl_bl, act, now);
+}
+
+/* after the mailbox was read: the reply that came, or the end of the wait for it */
+static void bl_replies(u64 now)
+{
+    if (z.bl.out && z.bl.ready) {
+        u32 key = 0, val = 0;
+        bool have = fl_bl.out == DCPF_BL_GET && !z.bl.rc && z.bl.blen >= 0x14;
+
+        if (have) {
+            cline((void *)z.bl.rx_pa, DCPZC_IB_BUF);
+            memcpy(&key, (const u8 *)z.bl.rx_pa + 0xc, 4);
+            memcpy(&val, (const u8 *)z.bl.rx_pa + 0x10, 4);
+            have = key == DCPZC_PROP_BRIGHTNESS;
+        }
+        z.bl.out = false;
+        dcpf_bl_reply(&fl_bl, z.bl.rc, val, have);
+    }
+    if (dcpf_bl_timeout(&fl_bl, now))
+        z.bl.out = false; /* a late reply carries a seq nobody waits for */
+}
+
+static void bl_forget(void)
+{
+    z.bl.out = false;
+    dcpf_bl_forget(&fl_bl);
+}
+#else
+#define bl_replies(now) ((void)0)
+#define bl_forget() ((void)0)
+#endif
 
 #ifdef OB_DCP_FLIP_FAST
 /* One command of a pipelined swap (dcp_flip.h DCPF_PIPE_N), posted behind the ones before it: no wait for their replies, the reply
@@ -1703,6 +1816,7 @@ static bool flip_resync(u64 now, u32 code)
 #ifdef OB_DCP_FLIP_FAST
     z.pq_n = 0;
 #endif
+    bl_forget();
     fl_pend = dcpf_resync(&fl, code, now);
     fl_rs_last.err = fl.last_err;
     return true;
@@ -1729,6 +1843,7 @@ static void flip_poll(void)
         dcpf_fault(&fl, z.crashed);
         return;
     }
+    bl_replies(now);
 #ifdef OB_DCP_FLIP_FAST
     if (z.pq_n || dcpf_piped(&fl))
         flip_pipe_replies(now);
@@ -1737,6 +1852,10 @@ static void flip_poll(void)
     if (z.cmd_pending && z.reply_ready && fl.wait_posted) { /* 079: the reply of an op 0x13 poll */
         z.cmd_pending = false;
         (void)dcpf_wait_reply(&fl, z.retcode, now);
+#ifdef OB_DCP_FLIP_IRQ
+        if (dcp_flip_irq_get() && !fl.gone) /* held: asked again in this very poll, so the DCP's own answer time paces the questions */
+            fl.t_wait_next = now;
+#endif
     } else if (z.cmd_pending && z.reply_ready) {
         u32 id = 0;
 
@@ -1861,7 +1980,25 @@ static s64 flip_unmap(u64 slot)
  * disarm it for the boot: the tick then polls alone, as in 2B.1.
  */
 static bool fl_irq_armed, fl_irq_parked;
+static bool fl_irq_off;                      /* the monitor's switch: a parked line is not unmasked */
+static u32 fl_irq_takes, fl_irq_busy;        /* events taken; of those with flip_lock held by another vCPU */
 static struct dcpf_storm fl_storm;
+
+bool dcp_flip_irq_get(void)
+{
+    return dcp_flip_irq_armed() && !__atomic_load_n(&fl_irq_off, __ATOMIC_RELAXED);
+}
+
+void dcp_flip_irq_set(bool on)
+{
+    __atomic_store_n(&fl_irq_off, !on, __ATOMIC_RELAXED);
+}
+
+void dcp_flip_irq_stat(struct dcp_flip_irq_stat *st)
+{
+    *st = (struct dcp_flip_irq_stat){.vec = fl_i2a_vec, .takes = fl_irq_takes, .busy = fl_irq_busy, .armed = dcp_flip_irq_armed(), .parked = fl_irq_parked, .on = !fl_irq_off,
+                                     .swaps = fl.n_ok, .asked = fl.n_wait, .gone = fl.n_gone, .lost = fl.n_wait_err};
+}
 
 bool dcp_flip_irq_armed(void)
 {
@@ -1889,7 +2026,7 @@ static void flip_irq_arm(void)
  * the level line again at the unmask, so none is lost) */
 static void flip_irq_rearm(void)
 {
-    if (!dcp_flip_irq_armed() || !__atomic_load_n(&fl_irq_parked, __ATOMIC_ACQUIRE) || asc_can_recv(z.asc))
+    if (!dcp_flip_irq_get() || !__atomic_load_n(&fl_irq_parked, __ATOMIC_ACQUIRE) || asc_can_recv(z.asc))
         return;
     __atomic_store_n(&fl_irq_parked, false, __ATOMIC_RELEASE);
     aic_unmask_irq(fl_i2a_vec);
@@ -1901,7 +2038,9 @@ bool dcp_flip_irq_event(u32 event, bool *raise)
     if (!dcp_flip_irq_armed() || !aic || dcpf_aic_event_vector(event, aic->max_irq) != fl_i2a_vec)
         return false;
     __atomic_store_n(&fl_irq_parked, true, __ATOMIC_RELEASE); /* the IACK read masked it */
+    __atomic_fetch_add(&fl_irq_takes, 1, __ATOMIC_RELAXED);
     if (!spin_trylock(&flip_lock)) {
+        __atomic_fetch_add(&fl_irq_busy, 1, __ATOMIC_RELAXED);
 #ifdef OB_DCP_FLIP_FAST
         __atomic_fetch_add(&fl_parked_n, 1, __ATOMIC_RELAXED);
 #endif
@@ -1912,9 +2051,13 @@ bool dcp_flip_irq_event(u32 event, bool *raise)
         __atomic_store_n(&fl_irq_armed, false, __ATOMIC_RELEASE); /* stays masked for the boot */
         fl.dcpirq = false;
     } else {
+#ifdef OB_DCP_FLIP_FAST
         dcpf_meas_take(&fl_meas, 1, 0);
         for (u32 n = 0; n < 4 && (n == 0 || asc_can_recv(z.asc)); n++)
             flip_poll_src(DCPF_SRC_IRQ);
+#else
+        flip_poll_src(DCPF_SRC_IRQ); /* one round, as a tick's: at most one command leaves per hold of flip_lock (R-D7) */
+#endif
         flip_irq_rearm();
     }
     *raise = dcpf_take_raise(&fl);
@@ -1965,7 +2108,11 @@ s64 dcp_flip_hvc(u64 op, const u64 a[5], u64 out[6], bool (*guest_ram)(u64 pa, u
     for (u32 i = 0; i < 6; i++)
         out[i] = 0;
     *raise = false;
+#ifdef OB_PANEL_BRIGHTNESS
+    if (op > DCPF_OP_TIMES && op != DCPF_OP_BRIGHTNESS)
+#else
     if (op > DCPF_OP_TIMES)
+#endif
         return DCPF_E_INVALID;
     spin_lock(&flip_lock);
     FLIP_HOLD_BEGIN();
@@ -1973,6 +2120,9 @@ s64 dcp_flip_hvc(u64 op, const u64 a[5], u64 out[6], bool (*guest_ram)(u64 pa, u
     if (live && !fl_open) {
         dcpf_init(&fl, res.fb_iova, z.width, z.height, z.stride);
         fl.hz = z_mode_hz;
+#ifdef OB_PANEL_BRIGHTNESS
+        fl.bl = true;
+#endif
         (void)dcpf_set_gate(&fl, dcpf_period_us(z_mode_hz)); /* 077: one refresh period from each commit (DISPLAY.md 10.16) */
         dcpf_set_wait(&fl, DCPF_WAIT_DEFAULT, false);         /* 079: the op 0x13 measure (DCP_FLIP_WAIT=1) */
 #ifdef OB_DCP_FLIP_FAST
@@ -2042,6 +2192,11 @@ s64 dcp_flip_hvc(u64 op, const u64 a[5], u64 out[6], bool (*guest_ram)(u64 pa, u
             out[5] = (mrs(CNTFRQ_EL0) & 0xffffffffull) | ((u64)fl.seq_commit << 32);
             rc = DCPF_OK;
             break;
+#ifdef OB_PANEL_BRIGHTNESS
+        case DCPF_OP_BRIGHTNESS: /* noted here, sent by the tick */
+            rc = fl.st == DCPF_ST_DEAD ? DCPF_E_NO_SESSION : dcpf_bl_call(&fl_bl, a[0], a[1], out);
+            break;
+#endif
         default:
             rc = DCPF_E_INVALID;
             break;
@@ -2119,6 +2274,23 @@ static u32 flip_notes(char lines[3][256])
     return k;
 }
 
+#ifdef OB_PANEL_BRIGHTNESS
+/* under flip_lock: one console line per settled value (a read back, a refusal or the end), so a drag of the slider prints once per read back */
+static bool bl_note(char *b, u32 cap)
+{
+    static u32 seen_read, seen_ref, seen_lost, seen_done;
+
+    if (fl_bl.read == seen_read && fl_bl.n_refused == seen_ref && fl_bl.n_lost == seen_lost && (fl_bl.done == seen_done || fl_bl.want || fl_bl.out))
+        return false;
+    seen_read = fl_bl.read;
+    seen_ref = fl_bl.n_refused;
+    seen_lost = fl_bl.n_lost;
+    seen_done = fl_bl.done;
+    return snprintf(b, cap, "dcp_flip: brightness accepted %u, dcp property %u (1/100 nit), retcode 0x%x, sent %u refused %u lost %u", fl_bl.done, fl_bl.read,
+                    fl_bl.rc, fl_bl.n_sent, fl_bl.n_refused, fl_bl.n_lost) > 0;
+}
+#endif
+
 static void flip_line_out(char *line, u32 cap)
 {
     u32 n = (u32)strlen(line);
@@ -2157,6 +2329,10 @@ bool dcp_flip_tick(void)
     bool raise = false;
     char notes[3][256];
     u32 nn;
+#ifdef OB_PANEL_BRIGHTNESS
+    char bll[200];
+    bool blm;
+#endif
 #ifdef OB_DCP_FLIP_FAST
     static struct dcpf_meas m_copy;
     static struct dcpf f_copy;
@@ -2172,6 +2348,11 @@ bool dcp_flip_tick(void)
     FLIP_HOLD_BEGIN();
     if (fl.st != DCPF_ST_DEAD || asc_can_recv(z.asc))
         flip_poll_src(DCPF_SRC_TICK);
+#ifdef OB_PANEL_BRIGHTNESS
+    if (!z.bad && !z.crashed)
+        bl_post(flip_now_us());
+    blm = bl_note(bll, sizeof bll);
+#endif
     flip_irq_rearm();
     raise = dcpf_take_raise(&fl);
     nn = flip_notes(notes);
@@ -2202,6 +2383,10 @@ bool dcp_flip_tick(void)
     spin_unlock(&flip_lock);
     for (u32 i = 0; i < nn; i++)
         flip_line_out(notes[i], sizeof notes[i]);
+#ifdef OB_PANEL_BRIGHTNESS
+    if (blm)
+        flip_line_out(bll, sizeof bll);
+#endif
 #ifdef OB_DCP_FLIP_FAST
     if (have_rec || sum)
         flip_meas_line(&r, have_rec, sum, &m_copy, &f_copy, armed);

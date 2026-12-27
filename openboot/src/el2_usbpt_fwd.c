@@ -24,6 +24,9 @@
 #ifdef DCPF_IRQ_PATH
 #include "dcp_flip.h"
 #endif
+#ifdef OB_DCPX_IRQ
+#include "dcpx/dcpx_el2.h"
+#endif
 #if defined(TB_SVC_PWR)
 #include "tbsvc/tbsvc_rc_el2.h"
 #include "tbsvc/tbsvc_hpm_el2.h"
@@ -54,6 +57,19 @@ static bool dcpf_take(u32 ev)
 }
 #endif
 
+#ifdef OB_DCPX_IRQ
+/* the mailbox line of an external display's DCP, consumed by EL2 (dcpx_el2.h) */
+static bool dcpx_take(u32 ev)
+{
+    u32 ports;
+
+    if (!dcpx_el2_irq_event(ev, &ports))
+        return false;
+    el2_dcpx_raise(ports);
+    return true;
+}
+#endif
+
 bool el2_usbpt_irq_take(void)
 {
     const struct usbpt_irq_row *row;
@@ -71,6 +87,9 @@ bool el2_usbpt_irq_take(void)
 #else
             bool dcp = false;
 #endif
+#ifdef OB_DCPX_IRQ
+            dcp = dcp || dcpx_el2_irq_armed();
+#endif
 
             if (aic && (gpu || wlan_boot_irq_armed() || dcp)) {
                 u32 e = aic_ack();
@@ -79,6 +98,10 @@ bool el2_usbpt_irq_take(void)
                     return false;
 #ifdef DCPF_IRQ_PATH
                 if (dcpf_take(e))
+                    return true;
+#endif
+#ifdef OB_DCPX_IRQ
+                if (dcpx_take(e))
                     return true;
 #endif
                 return wlan_boot_irq_event(e) || (gpu && el2_agx_event(e));
@@ -107,6 +130,10 @@ bool el2_usbpt_irq_take(void)
             return true;
         /* the SPMI controller line of a TB port's HPM (EVENTS-PORTS A.4): MMIO status reads only, the line stays masked until TB_HPM_ACK SERVICE */
         if (tbsvc_hpm_irq_event(ev))
+            return true;
+#endif
+#ifdef OB_DCPX_IRQ
+        if (dcpx_take(ev))
             return true;
 #endif
 #if defined(WLAN_BOOT) || defined(AGX_EXT)

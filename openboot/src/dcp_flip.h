@@ -31,6 +31,12 @@
  *   op 7 TIMES   (079, DCPF_CAP_TIMES) -> x1 CNTPCT now, x2 CNTVOFF_EL2 (the guest's virtual counter is CNTPCT - x2), x3 the DCP's
  *                stamp (AFKEP tag) of the reply that committed the last swap, x4 CNTPCT when EL2 took that reply, x5 CNTPCT at that
  *                swap's submit, x6 CNTFRQ | the committed seq << 32. Counters in ticks. A 0 stamp: no commit yet.
+ *   op 18 BRIGHTNESS (OB_PANEL_BRIGHTNESS=1, DCPF_CAP_BRIGHTNESS) x2 = the internal panel's brightness in 1/100 nit, DCPF_BL_MIN_CNITS ..
+ *                DCPF_BL_MAX_CNITS (else DCPF_E_INVALID and nothing changes: refused, not clamped), or DCPF_BL_QUERY (~0) = only answer; x3 must be 0.
+ *                -> x1 the last value the DCP accepted (1/100 nit, 0 = none in this boot), x2 the DCP's own brightness property as last read back
+ *                (1/100 nit; valid with flag DCPF_BL_F_READ), x3 the value still to be sent (0 = none) | DCPF_BL_F_* << 32, x4 the last retcode
+ *                (0 = accepted) | commands sent << 32, x5 minimum | maximum << 32, x6 refusals | lost replies << 32.
+ *                The call only notes the value; the tick sends it (struct dcpf_bl below). 16 and 17 belong to another service, 8..15 to dcpx.
  * The DCP's stamp (079). Every entry the DCP writes on endpoint 0x23 carries a u64 tag in its AFKEP header; on HW it grows like a
  * 24 MHz clock (probe 2e) [INFERRED: the DCP's mach time, the SoC timer CNTPCT also counts]. It is the time the DCP wrote the reply,
  * not a vblank: the iBoot interface has no latch event (DISPLAY.md 10.16, 10.18). EL2 keeps the intervals between the stamps of
@@ -79,6 +85,7 @@ enum {
     DCPF_OP_IRQ = 5,
     DCPF_OP_GATE = 6,
     DCPF_OP_TIMES = 7,
+    DCPF_OP_BRIGHTNESS = 18,
 };
 #define DCPF_GATE_MAX_US 50000u /* op 6 refuses more: a gate beyond 3 periods at 60 Hz is a mistake */
 #define DCPF_GATE_DEFAULT ~0ull
@@ -101,6 +108,8 @@ enum {
 #define DCPF_CAP_GATE_SUB BIT(7)   /* 079: op 6 takes x3 bit 0 (the gate counts from the swap's submit, not its commit) */
 #define DCPF_CAP_TIMES BIT(8)      /* 079: op 7 TIMES answers the counters and the DCP's stamp of the last commit */
 #define DCPF_CAP_GONE BIT(9)       /* 079: op 6 x3 bit 1 (the gone gate: op 0x13 polls of the DCP's queue) */
+
+#define DCPF_CAP_BRIGHTNESS BIT(12) /* op 18 sets the internal panel's brightness (bit 10 is DCPF_CAP_DISPLAYS, 11 is taken by the page service) */
 
 /* STATUS x3 bits above the state and last_err (bits 0..39): what the fast path is doing now (OB_DCP_FLIP_FAST images) */
 #define DCPF_ST_F_PIPE (1ull << 48)   /* pipelined posting on */
@@ -166,6 +175,7 @@ struct dcpf {
     u32 events;
     bool irq_on, raise; /* raise: a swap finished or the service died since the last dcpf_take_raise */
     u32 n_ok, n_fail, n_recovered;
+    bool bl; /* PROBE x1: DCPF_CAP_BRIGHTNESS (an OB_PANEL_BRIGHTNESS image; dcp_zc sets it after dcpf_init) */
     u32 hz; /* PROBE x6 bits 16..31: the refresh EL2 set at boot (0 = not changed); dcp_zc sets it after dcpf_init */
     /* the fast path (OB_DCP_FLIP_FAST, DISPLAY.md 10.8): a pipelined swap posts begin, set_layer and end without waiting */
     bool fast;            /* new swaps are pipelined; cleared for the boot by a refusal inside a pipelined swap */
@@ -341,6 +351,55 @@ struct dcpf_storm {
 };
 /* one take at now_us; true when the window holds more than DCPF_IRQ_STORM_MAX takes */
 bool dcpf_storm_take(struct dcpf_storm *s, u64 now_us);
+
+/*
+ * The brightness of the internal panel (op 18, OB_PANEL_BRIGHTNESS). The DCP's own command: op 0x14 on endpoint 0x23 with {u32 1, u32 nits << 16}, which
+ * iBoot sends at every boot. Read in the DCP firmware of this machine (1317.60.10): the value becomes the pipeline's brightness property and goes, in one
+ * step without a ramp, to the backlight service, which converts it to a LED code and clamps a code outside the calibrated range; 0 is not clamped, it turns the LEDs
+ * off. So EL2 has its own bounds and never sends a value outside them; the raw current properties (0x1a, 0x1b) are never used.
+ *
+ * The request is only noted by the hypercall, the newest wins. One command is sent when all of this holds: the flip machine is idle or its swap is
+ * already with the DCP (never between swap_begin and the reply of swap_end), no brightness command is unanswered, and DCPF_BL_GAP_US passed since the last one (one
+ * tick period: every vCPU ticks, so a count per tick would not bound the rate). It has a reply slot of its own, so a swap never waits for it.
+ * A settled value (no command for DCPF_BL_SETTLE_US) is read back once from the DCP (property 0x14), so a moving slider costs its sets only. A command without its reply ends the brightness for the boot, never the flips.
+ */
+#define DCPF_BL_MIN_CNITS 200u   /* 2 nits */
+#define DCPF_BL_MAX_CNITS 40000u /* 400 nits: macOS's cap of this panel in normal use (BLNitsCap) */
+#define DCPF_BL_QUERY ~0ull
+#define DCPF_BL_GAP_US 10000u
+#define DCPF_BL_SETTLE_US 100000u
+#define DCPF_BL_TIMEOUT_US 200000u
+#define DCPF_BL_F_PENDING 1u  /* a value waits, or its reply is still out */
+#define DCPF_BL_F_READ 2u     /* x2 is a value the DCP answered */
+#define DCPF_BL_F_REFUSED 4u  /* the last value was refused by the DCP (x4 the retcode) */
+#define DCPF_BL_F_OFF 8u      /* a reply never came: no more brightness commands in this boot */
+
+enum dcpf_bl_act { DCPF_BL_NONE, DCPF_BL_SET, DCPF_BL_GET };
+struct dcpf_bl {
+    u32 want;             /* 1/100 nit still to be sent, 0 = nothing */
+    u32 sent;             /* the value of the command that is out */
+    u32 done;             /* the last value the DCP accepted */
+    u32 read;             /* the property as read back, 1/100 nit */
+    bool read_ok, read_due;
+    enum dcpf_bl_act out; /* the command without its reply */
+    bool off, any;        /* any: a command was sent before (t_post holds) */
+    bool refused;
+    u64 t_post;
+    u32 rc, n_sent, n_refused, n_lost;
+};
+/* op 18: DCPF_OK or DCPF_E_INVALID (bounds) / DCPF_E_NO_SESSION (off). out[0..5] = x1..x6, also filled on DCPF_E_NO_SESSION. */
+int dcpf_bl_call(struct dcpf_bl *b, u64 x2, u64 x3, u64 out[6]);
+/* what to post now (the rules above), DCPF_BL_NONE most of the time; the caller posts it and calls dcpf_bl_posted, or tries again later */
+enum dcpf_bl_act dcpf_bl_due(const struct dcpf_bl *b, const struct dcpf *f, u64 now_us);
+/* op 0x14's body {1, nits << 16} of the wanted value: 0, or -1 with the body untouched when it is outside the bounds (nothing may be sent then) */
+int dcpf_bl_body(const struct dcpf_bl *b, u32 body[2]);
+void dcpf_bl_posted(struct dcpf_bl *b, enum dcpf_bl_act act, u64 now_us);
+/* the reply to the command that is out; val: the property's 16.16 value of a DCPF_BL_GET, have: the reply held it */
+void dcpf_bl_reply(struct dcpf_bl *b, u32 rc, u32 val, bool have);
+/* the caller dropped the ring's entries (flip_resync): the command that is out may have lost its reply and is sent again */
+void dcpf_bl_forget(struct dcpf_bl *b);
+/* true once when the reply did not come within DCPF_BL_TIMEOUT_US: off for the boot */
+bool dcpf_bl_timeout(struct dcpf_bl *b, u64 now_us);
 
 /*
  * The per-swap measure (DISPLAY.md 10.12; dcp_zc.c fills it under flip_lock, the tick prints it). The 070 run's DisplayFlipTest

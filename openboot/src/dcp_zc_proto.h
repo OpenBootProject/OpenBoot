@@ -34,6 +34,8 @@
 #define DCPZC_OP_SWAP_WAIT 0x13   /* 079: dcp_swap_wait_set {0, swap id, flags, timeout ms}; poll form only (flags bit 31) */
 #define DCPZC_OP_GET_PROPERTY 0xc /* 079: key u32 at body+4; reply key at +0xc, value at +0x10 */
 #define DCPZC_OP_SWAP_BEGIN 0xf
+#define DCPZC_OP_BRIGHTNESS 0x14 /* {u32 1, u32 nits << 16}; the body comes from dcp_flip.h dcpf_bl_body only (its bounds) */
+#define DCPZC_PROP_BRIGHTNESS 0x14 /* GET_PROPERTY key: IOMFBBrightnessLevel, nits 16.16 */
 #define DCPZC_OP_SET_LAYER  0x10
 #define DCPZC_OP_SWAP_TS    0x11 /* 080: dcp_swap_timestamp_set {u64 ts1} (request 0x18 B), only between swap_begin and swap_end */
 #define DCPZC_OP_SWAP_END   0x12

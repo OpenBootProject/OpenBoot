@@ -21,7 +21,8 @@ printf 'OS Pairing Status : Paired\nBoot Environment : recoveryOS\n' > "$tmp/bp_
 printf 'OS Pairing Status : Not Paired\nBoot Environment : one true recoveryOS (1TR)\n' > "$tmp/bp_unpaired"
 export BPUTIL_LOG=$tmp/bputil.log OB_DRYRUN=1 OB_VOLUME="$tmp/vol" PATH="$tmp/bin:$PATH" OB_VGID=2F000001-0000-4000-8000-AF000000001C
 
-head -c 1024 /dev/urandom > "$tmp/obj.bin"
+BANNER='nvme: build NO_WRITE=1\0'   # every OpenBoot image has it: the scripts look for it before they believe that there is no lab marker
+{ head -c 1024 /dev/urandom; printf "$BANNER"; } > "$tmp/obj.bin"
 sum=$(sha256sum "$tmp/obj.bin" | cut -d' ' -f1)
 line="kmutil configure-boot -c \"$tmp/obj.bin\" --raw --entry-point 2048 --lowest-virtual-address 0 -v $tmp/vol"
 
@@ -60,7 +61,7 @@ BPUTIL_FILE=$tmp/bp_nocoih sh "$kit/install-object.sh" "$tmp/obj.bin" "$sum" < "
 # the volume group comes from the object's install slot; OB_VGID may only repeat it; a volume is found by its group
 SLOT_OFF=41664512
 mkslotobj() { # file vgid-bytes-hex: an object whose layout-3 slot holds OBSLOT01 and that vgid (mixed-endian, as the GPT keeps it)
-    head -c $((SLOT_OFF + 4096)) /dev/zero > "$1"
+    head -c $((SLOT_OFF + 4096)) /dev/zero > "$1"; printf "$BANNER" | dd of="$1" bs=1 seek=5000 conv=notrunc 2>/dev/null
     printf 'OBSLOT01' | dd of="$1" bs=1 seek=$SLOT_OFF conv=notrunc 2>/dev/null
     printf "$(echo "$2" | sed 's/../\\x&/g')" | dd of="$1" bs=1 seek=$((SLOT_OFF + 36)) conv=notrunc 2>/dev/null
 }
@@ -150,7 +151,21 @@ head -c $PROXY_SIZE /dev/urandom > "$tmp/media/proxy-e9e9637.bin"
 # install-object with shasum only
 bsdrun sh "$kit/install-object.sh" "$tmp/obj.bin" "$sum" < "$tmp/enter" > "$tmp/out" 2>&1 || fail "install-object with shasum only: $(cat "$tmp/out")"
 printf 'import sys\nopen("%s/verified", "w").write(sys.argv[-1] if sys.argv[1] == "verify" else "")\n' "$tmp" > "$tmp/obpack.py"
-head -c 2048 /dev/urandom > "$tmp/full.bin"
+{ head -c 2048 /dev/urandom; printf "$BANNER"; } > "$tmp/full.bin"
+# a lab image (ob-lab-image: 1) and a file that cannot be checked: neither is installed nor put on a medium, although every checksum is right
+{ cat "$tmp/full.bin"; printf 'ob-lab-image: 1\0'; } > "$tmp/lab.bin"; head -c 2048 /dev/zero > "$tmp/blind.bin"
+for x in "lab:is a lab image" "blind:cannot be checked"; do
+    o=$tmp/${x%%:*}.bin
+    BPUTIL_FILE=$tmp/bp_good OB_DRYRUN= sh "$kit/install-object.sh" "$o" "$(sha256sum "$o" | cut -d' ' -f1)" < "$tmp/enter" > "$tmp/out" 2>&1; st=$?
+    [ $st -eq 3 ] && grep -q "^REFUSED: .*${x#*:}" "$tmp/out" && ! grep -q kmutil "$tmp/out" && [ ! -e "$tmp/kmutil.called" ] || fail "install-object took $o: status $st: $(cat "$tmp/out")"
+    rm -rf "$tmp/out_x"; head -c $PROXY_SIZE /dev/urandom > "$tmp/px.bin"
+    OBPACK="$tmp/obpack.py" sh "$kit/mk-install-media.sh" "$o" "$tmp/px.bin" "$tmp/out_x" > "$tmp/out" 2>&1; st=$?
+    [ $st -ne 0 ] && grep -q "${x#*:}" "$tmp/out" && [ ! -e "$tmp/out_x/obinstall" ] || fail "mk-install-media took $o: status $st: $(cat "$tmp/out")"
+done
+# the old proxy stage has no such banner: known by its size it is let through, a marker is refused in it too
+{ head -c $((PROXY_SIZE - 16)) /dev/urandom; printf 'ob-lab-image: 1\0'; } > "$tmp/px.bin"
+BPUTIL_FILE=$tmp/bp_good OB_DRYRUN= sh "$kit/install-object.sh" "$tmp/px.bin" "$(sha256sum "$tmp/px.bin" | cut -d' ' -f1)" < "$tmp/enter" > "$tmp/out" 2>&1; st=$?
+[ $st -eq 3 ] && grep -q "is a lab image" "$tmp/out" && [ ! -e "$tmp/kmutil.called" ] || fail "a marker in a file of the proxy's size: status $st: $(cat "$tmp/out")"
 # mk-install-media with a padded wc, an mktemp that needs a template and shasum only: the media verify with shasum -c
 rm -rf "$tmp/out_bsd"
 bsdrun env OBPACK="$tmp/obpack.py" sh "$kit/mk-install-media.sh" "$tmp/full.bin" "$tmp/media/proxy-e9e9637.bin" "$tmp/out_bsd" > "$tmp/out" 2>&1 || fail "mkmedia on a BSD-like host: $(cat "$tmp/out")"
@@ -180,7 +195,7 @@ done
 
 # mk-install-media.sh: layout, SHA256SUMS, obpack verify on the full object, size check on the proxy
 printf 'import sys\nopen("%s/verified", "w").write(sys.argv[-1] if sys.argv[1] == "verify" else "")\n' "$tmp" > "$tmp/obpack.py"
-head -c 2048 /dev/urandom > "$tmp/full.bin"
+{ head -c 2048 /dev/urandom; printf "$BANNER"; } > "$tmp/full.bin"
 OBPACK=$tmp/obpack.py sh "$kit/mk-install-media.sh" "$tmp/full.bin" "$tmp/media/proxy-e9e9637.bin" "$tmp/out_dir" > "$tmp/out" 2>&1 || fail "mkmedia: $(cat "$tmp/out")"
 d=$tmp/out_dir/obinstall
 for f in openboot-full.bin proxy-e9e9637.bin install-object.sh rollback-proxy.sh SHA256SUMS; do [ -f "$d/$f" ] || fail "mkmedia: no $f"; done
@@ -201,7 +216,7 @@ OBPACK=$tmp/obpack.py sh "$kit/mk-install-media.sh" "$tmp/full.bin" "$tmp/media/
 # the same with the real tools/obpack.py: the real verify arguments, a good object passes, a bad one stops the build and leaves no media
 real=$kit/../obpack.py
 if [ -f "$real" ]; then
-    python3 -I -c 'import sys; sys.stdout.buffer.write(b"\x5a" * 0x2000000)' > "$tmp/ob.bin"
+    python3 -I -c 'import sys; b = bytearray(b"\x5a" * 0x2000000); b[5000:5012] = b"nvme: build "; sys.stdout.buffer.write(b)' > "$tmp/ob.bin"
     head -c 8388608 /dev/zero > "$tmp/fd.fd"
     python3 -I "$real" pack --bin "$tmp/ob.bin" --fd "$tmp/fd.fd" --payload-tag p --fd-tag f -o "$tmp/real_full.bin" > /dev/null || fail "real: pack"
     mkreal() { # <full> <outdir> [env...]
@@ -221,7 +236,7 @@ if [ -f "$real" ]; then
     head -c $((0x2804000 - 1)) "$tmp/real_full.bin" > "$tmp/real_short.bin"
     mkreal "$tmp/real_short.bin" "$tmp/r6" && fail "real: a short object accepted"
     # an OB_FAIL_TEST image: the packed object is refused by the media build, with the bin given and cut from the object
-    python3 -I -c 'import sys; d = bytearray(b"\x5a" * 0x2000000); d[0x1000:0x100d] = b"OBFAILTEST:4:"; sys.stdout.buffer.write(d)' > "$tmp/ft.bin"
+    python3 -I -c 'import sys; d = bytearray(b"\x5a" * 0x2000000); d[0x1000:0x100d] = b"OBFAILTEST:4:"; d[5000:5012] = b"nvme: build "; sys.stdout.buffer.write(d)' > "$tmp/ft.bin"
     python3 -I "$real" pack --bin "$tmp/ft.bin" --fd "$tmp/fd.fd" --payload-tag p --fd-tag f -o "$tmp/ft_full.bin" > /dev/null || fail "real: pack of a test image"
     mkreal "$tmp/ft_full.bin" "$tmp/r7" && fail "real: an OB_FAIL_TEST object accepted (structure only)"
     mkreal "$tmp/ft_full.bin" "$tmp/r8" OB_BIN="$tmp/ft.bin" OB_FD="$tmp/fd.fd" && fail "real: an OB_FAIL_TEST object accepted (with OB_BIN)"

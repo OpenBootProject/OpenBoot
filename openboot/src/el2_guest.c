@@ -51,6 +51,10 @@
 #endif
 #ifdef SMC_TELEM
 #include "el2_smctelem.h"
+#include "el2_floor_lease.h"
+#ifdef AGX_GUEST
+#include "guest_reset.h"
+#endif
 #endif
 #ifdef ANS_NATIVE
 #include "el2_ans_native.h"
@@ -1149,6 +1153,30 @@ static void regs_sample(const struct el2_vcpu *v)
     el2_vcpu_regs_publish(v->idx, &r);
 }
 
+#ifdef OB_DCPX
+/* the lines of a dcpext visit (dcpx_el2_tick, and with OB_DCPX_IRQ dcpx_el2_irq_event and dcpx_el2_kick): the DP event lines of the ports, and the edge of DISPLAY_EV */
+void el2_dcpx_raise(u32 dpm)
+{
+#ifdef TB_SVC_PWR
+    for (u32 p = 2; p <= 3; p++)
+        if (dpm & (1u << p)) {
+            u32 intid = tbsvc_irq_el2_dp_intid(p);
+
+            if (intid) {
+                el2_vgic_spi_line_now(intid, true);
+                dcpx_el2_note_raised(p);
+            }
+        }
+#else
+    (void)dpm;
+#endif
+#ifdef OB_DCP_FLIP
+    if (dpm & DCPX_TICK_EV) /* W3 A4: a display's state changed and the guest armed DISPLAY_EV: one edge on the flip SPI (the DP lines above are separate) */
+        el2_vgic_spi_pulse_now(DCPF_INTID);
+#endif
+}
+#endif
+
 static void tick(const struct el2_frame *f)
 {
     struct el2_vcpu *v = el2_this_vcpu();
@@ -1201,6 +1229,10 @@ static void tick(const struct el2_frame *f)
     el2_vcpu_sum_publish(v, el2_vm.mpidr[v->idx]);
     regs_sample(v);
     el2_work_tick(ticks_to_usecs(get_ticks())); /* the EL2 work of every vCPU's tick: cpuperf (dead-man, tick-host step), the MTP service run, the WDT check (el2_work.h) */
+#ifdef SMC_TELEM
+    if (el2_smct_event_due()) /* lid, mains, charging or the percentage changed (smc_telem.h): one edge, the guest's Generic Event Device */
+        el2_vgic_spi_pulse_now(SMCT_EV_INTID);
+#endif
 #ifdef OB_DCP_FLIP
     if (dcp_flip_tick()) /* display stage 2B: the try-locked reply poll of the flip service (dcp_flip.h); nothing before the guest opened it */
         el2_vgic_spi_pulse_now(DCPF_INTID);
@@ -1211,23 +1243,8 @@ static void tick(const struct el2_frame *f)
          * line is to go high (a forwarded call is queued, or a FWD link changed stage): the vGIC calls are made here, never inside dcpx_el2.o. The line is
          * level, active high, lowered by the guest's DPX_EV_ACK (the HVC route below), the contract of the HPM line. */
         u32 dpm = dcpx_el2_tick();
-#ifdef TB_SVC_PWR
-        for (u32 p = 2; p <= 3; p++)
-            if (dpm & (1u << p)) {
-                u32 intid = tbsvc_irq_el2_dp_intid(p);
 
-                if (intid) {
-                    el2_vgic_spi_line_now(intid, true);
-                    dcpx_el2_note_raised(p);
-                }
-            }
-#else
-        (void)dpm;
-#endif
-#ifdef OB_DCP_FLIP
-        if (dpm & DCPX_TICK_EV) /* W3 A4: a display's state changed and the guest armed DISPLAY_EV: one edge on the flip SPI (the DP lines above are separate) */
-            el2_vgic_spi_pulse_now(DCPF_INTID);
-#endif
+        el2_dcpx_raise(dpm);
     }
 #endif
 }
@@ -1547,6 +1564,10 @@ static void guest_psci(struct el2_frame *f)
     if (guest_reset_classify(f->x[0]) == GUEST_RESET_SYSTEM_OFF || guest_reset_classify(f->x[0]) == GUEST_RESET_SYSTEM_RESET)
         el2_nvme_med_system_off(); /* RESET2 is NOT_SUPPORTED in psci_dispatch: that guest continues and keeps its disk */ /* the proven nvme_shutdown before the reset below; the hold build parked above */
 #endif
+#if defined(SMC_TELEM) && defined(AGX_GUEST)
+    if (guest_reset_classify(f->x[0]) == GUEST_RESET_SYSTEM_OFF || guest_reset_classify(f->x[0]) == GUEST_RESET_SYSTEM_RESET)
+        el2_floor_lease_park(); /* the GPU is not reset with the guest */
+#endif
     f->x[0] = psci_dispatch((u32)smp_id(), f->x[0], f->x[1], f->x[2], f->x[3]);
     /* CPU_OFF sends the return to the park loop; every other call comes back past the hvc */
     if (mrs(ELR_EL2) != elr) {
@@ -1660,6 +1681,10 @@ static void guest_hvc(struct el2_frame *f)
                 switch (dcpx_svc_decode(f->x[1], &rq)) {
                     case DCPX_ROUTE_EXT:
                         f->x[0] = (u64)dcpx_el2_ext(&rq, a, dcp_flip_guest_ram, out);
+#ifdef OB_DCPX_IRQ
+                        if (rq.op == DCPF_OP_SWAP && f->x[0] == DCPF_OK)
+                            el2_dcpx_raise(dcpx_el2_kick(rq.sess)); /* the swap's first command leaves now, not at the next tick */
+#endif
                         raise = false;
                         break;
                     case DCPX_ROUTE_SVC: /* display 0: DPX_TUNNEL up (EL2 picks the session; try-locks only, no MMIO, print or wait), or DPX_EV_ACK (lock-free) */
@@ -1703,6 +1728,11 @@ static void guest_hvc(struct el2_frame *f)
                 if (raise)
                     el2_vgic_spi_pulse_now(DCPF_INTID);
             }
+            break;
+#endif
+#ifdef SMC_TELEM
+        case EL2_HVC_OB_GPU_FLOOR: /* agxkmd: the clock-floor lease (floor_lease.h); at most one 32-bit store of 0, prints nothing */
+            f->x[0] = el2_floor_lease_hvc(f->x[1], f->x[2], f->x[3]);
             break;
 #endif
         case EL2_HVC_OB_OBHID_CLAIM: /* obhid.sys takes MTP over; up to OBHID_CLAIM_SPIN_MS on this vCPU, prints nothing */

@@ -62,6 +62,9 @@ void iodev_console_write(const void *buf, size_t length);
 /* The console lock for a writer that must not wait (the EL2 tick): one attempt, true when taken (release with iodev_console_unlock), false when another core holds it or the MMU is off. */
 bool iodev_console_trylock(void);
 void iodev_console_unlock(void);
+/* TICK_NOTES_RING=1 images only. Between iodev_console_trylock and iodev_console_unlock, by the core that holds the lock: while on, console lines go to the log ring (lifeline_log_write)
+ * and to no device. The serial port takes 87 us a character (115200 baud) and is polled, so a line of 160 characters holds its core for 14 ms. */
+void iodev_console_ring_only(bool on);
 void iodev_console_kick(void);
 void iodev_console_flush(void);
 

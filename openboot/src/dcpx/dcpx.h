@@ -65,7 +65,7 @@ enum {
 #define DCPX_F_EP24 0x10u    /* also start endpoint 0x24 (controller services, U9) */
 #define DCPX_F_ECHO 0x20u    /* an unknown port call is echoed with retcode 0 instead of stopping the session */
 /* no-wait mode of dcpx_service (for an EL2 tick): a frame that finds the A2I mailbox full is queued (depth DCPX_TXQ_DEPTH) and sent first at the
- * next service call; a head frame still not out after DCPX_TXQ_CEIL_US kills the session; no budget loop; the session's log lines go to a ring
+ * next service call, a doorbell takes the place of the endpoint's waiting one, and a port call is read only when its reply has room; no budget loop; the session's log lines go to a ring
  * (dcpx_lring) instead of the console. attach, pump, port_send and mode keep their waits and their console lines in every mode. */
 #define DCPX_F_NOWAIT 0x40u
 
@@ -78,6 +78,9 @@ struct dcpx_info {
     u8 port_ep, disp_ep;
     int port_ch, disp_ch;
     u32 calls, unknown_calls, syslog_lines, tables;
+    u32 rx_held;    /* times a port call stayed in the ring because its reply had no room */
+    u32 unanswered; /* port calls whose reply could not be built or placed (no-wait mode: the session goes on) */
+    u32 revived, rx_dropped; /* dcpx_revive: how often, and the bytes of ring that were given up */
     u32 defer_busy; /* port calls refused with retcode 1 because another one was still deferred */
     u32 msgs; /* mailbox messages handled (every endpoint), for the idle service's progress line */
     u8 slot_win; /* W3: bit 0 the slot IOVA window is free in dart-dcpext, bit 1 in dart-dispext (dcpx_slot_window_probe); 0 = not probed or not free */
@@ -98,6 +101,8 @@ u64 dcpx_pool_given(const struct dcpx_sess *s);
 
 /* S2-S9 once per boot (the result is cached; a second call returns it without touching the DCP). 0 or -step. */
 int dcpx_attach(struct dcpx_sess *s, const struct dcpx_io *io, const struct dcpx_handler *h, u32 flags);
+/* the same with a shorter time budget: every wait of the attach ends at it at the latest (15 s is the most) */
+int dcpx_attach_within(struct dcpx_sess *s, const struct dcpx_io *io, const struct dcpx_handler *h, u32 flags, u32 budget_ms);
 const struct dcpx_info *dcpx_info(const struct dcpx_sess *s);
 /* the launch latch: true when ANY session is latched (from its first DART leaf until reset) */
 bool dcpx_attached(void);
@@ -126,6 +131,8 @@ int dcpx_ib_post(struct dcpx_sess *s, unsigned op, const void *body, unsigned bl
 /* W3 (G-3): also swap_begin 0xf (no body) and swap_end 0x12 (12 zero bytes) through dcpx_ib_post (dcpx_ib_body_ok); set_layer 0x10 only through
  * dcpx_ib_post_layer (the v13_3 payload of dcpzc_layer_v13_3 for one BGRA8 plane at iova inside one slot's span, w x h, stride; R_ARGS otherwise) */
 int dcpx_ib_post_layer(struct dcpx_sess *s, u64 iova, u32 w, u32 h, u32 stride, u32 fmt);
+/* OB_DCPX_LATCH: the question "is this swap id still current or pending" (op 0x13, poll form only, dcpx_ib_wait_body), inline; the retcode is the answer */
+int dcpx_ib_post_wait(struct dcpx_sess *s, u32 swap_id);
 /* the posted command's result: 1 = pending; 0 = done, *reason = 0 (AFK retcode 0) or the AFK retcode / the session's reason, *rx_blen = the OOB reply
  * length (0 for an inline reply); nothing posted: R_ARGS */
 int dcpx_ib_result(struct dcpx_sess *s, u32 *reason, u32 *rx_blen);
@@ -153,6 +160,11 @@ int dcpx_pump(struct dcpx_sess *s, u32 ms, bool (*stop)(void *), void *ctx);
  * >= 0 = messages handled, < 0 = crash, protocol error or MMIO refusal. A handler's stop ends the pass early but is not an error here
  * (its reply went out; the caller keeps its own record of why). */
 int dcpx_service(struct dcpx_sess *s, u32 max);
+
+/* A session this side gave up (a ring position that made no sense) while the DCP did not crash and every register access worked: dcpx_revive takes it
+ * up again with both readers at the writers' positions. One call, no wait. 0, or < 0 and nothing was changed. The caller limits how often. */
+bool dcpx_revivable(const struct dcpx_sess *s);
+int dcpx_revive(struct dcpx_sess *s);
 
 /* the no-wait mode's state: the deferred out slot and the quiet log ring (both empty unless DCPX_F_NOWAIT) */
 const struct dcpx_txq *dcpx_txq(const struct dcpx_sess *s);

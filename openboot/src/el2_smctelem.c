@@ -30,6 +30,9 @@ static u64 clock_ms(void)
 void el2_smct_prepare(void)
 {
     smct_init(&g_t, &g_page, SMC_TELEM_GPU_PWR_KEY);
+#ifdef SMC_TELEM_BATT_CAP
+    smct_add_battery_capacity(&g_t);
+#endif
     __atomic_thread_fence(__ATOMIC_RELEASE);
     g_ready = true;
     printf("smctelem: window 0x%lx size 0x%lx, %u keys (read-only), gpu power key '%s'\n", (u64)SMCT_WIN_BASE, (u64)SMCT_WIN_SIZE, g_page.nent,
@@ -39,6 +42,16 @@ void el2_smct_prepare(void)
 struct smct *el2_smct(void)
 {
     return g_ready ? &g_t : NULL;
+}
+
+bool el2_smct_event_due(void)
+{
+    return g_ready && smct_event_due(&g_t, clock_ms());
+}
+
+u64 el2_smct_page_addr(void)
+{
+    return g_ready ? (u64)(uintptr_t)&g_page : 0;
 }
 
 enum el2_vgic_abort_result el2_smct_handle_dabort(struct el2_frame *f)
@@ -60,6 +73,8 @@ enum el2_vgic_abort_result el2_smct_handle_dabort(struct el2_frame *f)
             __atomic_fetch_add(&g_bad, 1u, __ATOMIC_RELAXED);
         }
         __atomic_fetch_add(&g_reads, 1u, __ATOMIC_RELAXED);
+        if (g_ready)
+            smct_guest_read(&g_t);
         if (acc.rt != 31)
             f->x[acc.rt] = el2_mmio_extend(val, acc.size, acc.sign_extend, acc.wide);
     }

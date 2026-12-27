@@ -112,6 +112,7 @@ TEST(obhid_test_fid_and_codes) {
     CHECK_EQ(el2_hvc_classify(0xC6000005, 1), EL2_HVC_OB_WLAN_FW); /* the N1 firmware hand-over, not an obhid call */
     CHECK_EQ(el2_hvc_classify(0xC6000006, 1), EL2_HVC_OB_GPU_TLBI); /* agxkmd GPU TLB invalidate (a development stream) */
     CHECK_EQ(el2_hvc_classify(0xC6000007, 1), EL2_HVC_UNKNOWN);
+    CHECK_EQ(el2_hvc_classify(0xC6000009, 1), EL2_HVC_UNKNOWN); /* the GPU clock-floor lease: only an SMC_TELEM image answers */
     CHECK_EQ(OBHID_TEST_INVALID, -2);
     CHECK_EQ(OBHID_TEST_NOT_ATTACHED, -4);
     CHECK_EQ(OBHID_DBG_VERSION, 2);

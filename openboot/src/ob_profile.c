@@ -23,4 +23,9 @@ const char ob_release_marker[] __attribute__((used)) = "ob-release-marker: profi
 #endif
 const char ob_keyset_name[] __attribute__((used)) = OB_KEYSET_VAL;
 
+/* OB_LAB_IMAGE=1: a sideloaded trial image. The text is all it adds (retain: nothing names it, the linker would drop it): the install kit and the install scripts refuse an object that has it (tools/install). */
+#ifdef OB_LAB_IMAGE
+const char ob_lab_image_text[] __attribute__((used, retain)) = "ob-lab-image: 1";
+#endif
+
 const char ob_lab_hold_marker[] __attribute__((used)) = "ob-lab-hold: " OB_LH_STR(OB_LAB_HOLD_VAL);

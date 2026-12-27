@@ -453,7 +453,8 @@ void dcpf_probe(const struct dcpf *f, bool live, u64 out[6])
 {
     out[0] = live && f->st != DCPF_ST_DEAD
                  ? DCPF_CAP_SWAP | DCPF_CAP_IRQ | (f->fast ? DCPF_CAP_PIPE : 0) | (f->dcpirq ? DCPF_CAP_DCPIRQ : 0) |
-                       (f->gate_us ? DCPF_CAP_LATCH : 0) | DCPF_CAP_GATE_SUB | DCPF_CAP_TIMES | DCPF_CAP_GONE
+                       (f->gate_us ? DCPF_CAP_LATCH : 0) | DCPF_CAP_GATE_SUB | DCPF_CAP_TIMES | DCPF_CAP_GONE |
+                       (f->bl ? DCPF_CAP_BRIGHTNESS : 0)
                  : 0;
     out[1] = DCPF_SLOTS;
     out[2] = DCPF_INTID;
@@ -468,6 +469,115 @@ bool dcpf_take_raise(struct dcpf *f)
 
     f->raise = false;
     return r;
+}
+
+/* ---- the internal panel's brightness (op 18) ---- */
+
+static bool bl_in_bounds(u64 cnits)
+{
+    return cnits >= DCPF_BL_MIN_CNITS && cnits <= DCPF_BL_MAX_CNITS;
+}
+
+int dcpf_bl_call(struct dcpf_bl *b, u64 x2, u64 x3, u64 out[6])
+{
+    if (x3 || (x2 != DCPF_BL_QUERY && !bl_in_bounds(x2)))
+        return DCPF_E_INVALID;
+    if (!b->off) {
+        if (x2 != DCPF_BL_QUERY) {
+            /* the newest value wins; one the DCP already has, or is getting, needs no command */
+            u32 has = b->out == DCPF_BL_SET ? b->sent : b->done;
+
+            b->want = (u32)x2 == has ? 0 : (u32)x2;
+        }
+        if (!b->read_ok)
+            b->read_due = true;
+    }
+    out[0] = b->done;
+    out[1] = b->read;
+    out[2] = b->want | ((u64)((b->want || b->out == DCPF_BL_SET ? DCPF_BL_F_PENDING : 0) | (b->read_ok ? DCPF_BL_F_READ : 0) |
+                              (b->refused ? DCPF_BL_F_REFUSED : 0) | (b->off ? DCPF_BL_F_OFF : 0))
+                        << 32);
+    out[3] = b->rc | ((u64)b->n_sent << 32);
+    out[4] = DCPF_BL_MIN_CNITS | ((u64)DCPF_BL_MAX_CNITS << 32);
+    out[5] = b->n_refused | ((u64)b->n_lost << 32);
+    return b->off ? DCPF_E_NO_SESSION : DCPF_OK;
+}
+
+enum dcpf_bl_act dcpf_bl_due(const struct dcpf_bl *b, const struct dcpf *f, u64 now_us)
+{
+    if (b->off || b->out != DCPF_BL_NONE || (!b->want && !b->read_due))
+        return DCPF_BL_NONE;
+    if (f->st != DCPF_ST_IDLE && !(f->st == DCPF_ST_BUSY && f->latching)) /* a swap is being handed over, or the service is dead */
+        return DCPF_BL_NONE;
+    if (b->any && now_us - b->t_post < (b->want ? DCPF_BL_GAP_US : DCPF_BL_SETTLE_US))
+        return DCPF_BL_NONE;
+    return b->want ? DCPF_BL_SET : DCPF_BL_GET;
+}
+
+int dcpf_bl_body(const struct dcpf_bl *b, u32 body[2])
+{
+    if (!bl_in_bounds(b->want))
+        return -1;
+    body[0] = 1;
+    body[1] = (u32)(((u64)b->want * 65536u + 50u) / 100u);
+    return 0;
+}
+
+void dcpf_bl_posted(struct dcpf_bl *b, enum dcpf_bl_act act, u64 now_us)
+{
+    b->out = act;
+    b->t_post = now_us;
+    b->any = true;
+    b->n_sent++;
+    if (act == DCPF_BL_SET) {
+        b->sent = b->want;
+        b->want = 0;
+    } else {
+        b->read_due = false;
+    }
+}
+
+void dcpf_bl_reply(struct dcpf_bl *b, u32 rc, u32 val, bool have)
+{
+    enum dcpf_bl_act act = b->out;
+
+    b->out = DCPF_BL_NONE;
+    if (act == DCPF_BL_SET) {
+        b->rc = rc;
+        b->refused = rc != 0;
+        if (rc) {
+            b->n_refused++; /* not sent again by itself: the next call decides */
+        } else {
+            b->done = b->sent;
+            if (b->want == b->done)
+                b->want = 0;
+        }
+        b->read_due = true;
+    } else if (act == DCPF_BL_GET && !rc && have) {
+        b->read = (u32)(((u64)val * 100u + 32768u) >> 16);
+        b->read_ok = true;
+    }
+}
+
+void dcpf_bl_forget(struct dcpf_bl *b)
+{
+    if (b->out == DCPF_BL_SET && !b->want)
+        b->want = b->sent;
+    else if (b->out == DCPF_BL_GET)
+        b->read_due = true;
+    b->out = DCPF_BL_NONE;
+}
+
+bool dcpf_bl_timeout(struct dcpf_bl *b, u64 now_us)
+{
+    if (b->out == DCPF_BL_NONE || now_us - b->t_post < DCPF_BL_TIMEOUT_US)
+        return false;
+    b->out = DCPF_BL_NONE;
+    b->want = 0;
+    b->read_due = false;
+    b->off = true;
+    b->n_lost++;
+    return true;
 }
 
 /* ---- the fast path (OB_DCP_FLIP_FAST) ---- */

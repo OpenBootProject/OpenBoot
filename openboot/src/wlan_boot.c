@@ -637,6 +637,35 @@ static bool port_up(bool again)
 }
 
 /* bus numbers, the root port's memory window (PCI 0x82000000..0x84ffffff), BAR0/BAR4 of the control (or boot ROM) function */
+#ifdef WLAN_REENUM_RETRY
+/* a function's id, all ones when nobody answers: guarded, and a fault here stops nothing (rd() would end the bring-up, or not be guarded at all inside the hypercall) */
+static u32 id_rd(u64 F)
+{
+    u64 v = 0, esr = 0;
+
+    return io_rd(NULL, F, 4, &v, &esr) ? ~0u : (u32)v;
+}
+/* what the step needed in this boot, for the one line on the console (reenum_report) */
+static u32 g_id_wait;                 /* the longest wait for an id, ms */
+static u32 g_reenum_bad, g_reenum_ms; /* tries that failed; from the first one's start to the end of the last, ms */
+static bool g_reenum_ran;
+/* wlan_retry.h: the function's id as soon as it is `want` (0: any function of the module), at most WLAN_ID_WAIT_MS later; what the last read said */
+static u32 fn_id(u64 F, u32 want)
+{
+    u32 id = id_rd(F), ms = 0;
+
+    for (; !wlan_id_ready(id, want) && ms < WLAN_ID_WAIT_MS && link_up(); ms++) {
+        mdelay(1);
+        id = id_rd(F);
+    }
+    if (ms)
+        say("wlan-boot: function id 0x%08x %u ms after the first look (wanted 0x%08x)\n", id, ms, want);
+    if (ms > g_id_wait)
+        g_id_wait = ms;
+    return id;
+}
+#endif
+
 static bool bus_and_bars(void)
 {
     u64 E = g_ecam, F = g_ecam + 0x100000;
@@ -644,7 +673,11 @@ static bool bus_and_bars(void)
 
     if ((rd(E + 0x18) & 0xffff00) != 0x010100)
         wr(E + 0x18, (rd(E + 0x18) & 0xff000000) | 0x00010100);
+#ifdef WLAN_REENUM_RETRY
+    id = fn_id(F, 0);
+#else
     id = rd(F);
+#endif
     if (g_stop || (id & 0xffff) != 0x106b) {
         say("wlan-boot: 01:00.0 id 0x%08x is not the module\n", id);
         return false;
@@ -1424,6 +1457,7 @@ static bool s3_super(u64 pa, u64 plen)
     return true;
 }
 
+
 /* WLAN_FN1, after the Bluetooth function is up (a failure here leaves the Wi-Fi function EL2's and hidden; Bluetooth goes on): BAR0, stream 2 on the Bluetooth
  * stream's table, its RID2SID slot, memory and bus master, the memswap hand-over of `msww` (CentauriAlpha's CentauriSubsystem::SetupMemSwapRegion, the same three
  * configuration words), then exec_stage (BAR0 + 0x08) and ipc_status (+ 0x0c): the two registers of the function's plist that may be read here. Its main stage
@@ -1519,6 +1553,74 @@ static void fn1_up(void)
     say("wlan-boot: wifi: %s\n", g_fn1_up ? "the function is the guest's, device 00:01.0" : "not in its os stage with ipc_status 0: hidden");
 }
 
+#ifdef WLAN_REENUM_RETRY
+/* step 2 of boot() as it is there, except that the ids are waited for: the reset of the link that lets the module go on from its ROM stage, then its three functions
+ * and its next stage */
+static bool reenumerate(u64 F)
+{
+    u32 stage, ms;
+
+    if (!port_up(true) || !bus_and_bars())
+        return false;
+    for (u32 i = 0; i < 3; i++)
+        if (fn_id(F + 0x1000 * i, 0x1901106b + 0x10000 * i) != 0x1901106b + 0x10000 * i)
+            return false;
+    ctl_endpoint();
+    ptm_enable();
+    mdelay(15);
+    for (ms = 0, stage = rd(B_CTL + 0x8000); stage == 4 && ms < 3000 && link_up(); ms += 20) {
+        mdelay(20);
+        stage = rd(B_CTL + 0x8000);
+    }
+    say("wlan-boot: 1901/1902/1903 on the bus, exec_stage %u\n", stage);
+    return !g_stop && stage == 1;
+}
+static bool reenumerate_bounded(u64 F)
+{
+    u64 t0 = get_ticks();
+    u32 tries = 0, ms;
+
+    g_reenum_ran = true;
+    g_id_wait = 0; /* the launch has waited for its own */
+    while (!reenumerate(F)) {
+        bool up = link_up(); /* without a link nobody is asked for an id */
+
+        ms = (u32)ticks_to_msecs(get_ticks() - t0);
+        tries++;
+        say("wlan-boot: re-enumeration %u failed after %u ms: link %u, port 0x208 0x%08x 0x804 0x%08x, ids 0x%08x 0x%08x 0x%08x\n", tries, ms, up, rd(g_port + 0x208),
+            rd(g_port + 0x804), up ? id_rd(F) : 0, up ? id_rd(F + 0x1000) : 0, up ? id_rd(F + 0x2000) : 0);
+        g_reenum_bad = tries;
+        g_reenum_ms = ms;
+        if (g_stop || !wlan_reenum_again(tries, ms))
+            return false;
+    }
+    g_reenum_ms = (u32)ticks_to_msecs(get_ticks() - t0);
+    if (tries)
+        say("wlan-boot: re-enumeration good at try %u\n", tries + 1);
+    return true;
+}
+/* The console hears what only `wlan log` knows, which the next boot overwrites. A boot in which nothing had to be waited for or done again prints nothing. Otherwise one line with
+ * a fixed beginning, "wlan-boot: retry: found" or "wlan-boot: retry: still missing"; before it, when the hand-over failed, the end of the log with the reason. Line by line: a
+ * printf ends after 511 characters, and each gets one time stamp. */
+static void reenum_report(s64 rc)
+{
+    const char *p, *e;
+
+    if (rc != WLAN_BOOT_OK && g_log) {
+        p = g_log->text + (g_log->len > 1800 ? g_log->len - 1800 : 0);
+        if (p != g_log->text && strchr(p, '\n')) /* a line that begins before the window */
+            p = strchr(p, '\n') + 1;
+        for (; *p; p = e) {
+            e = strchr(p, '\n') ? strchr(p, '\n') + 1 : p + strlen(p);
+            printf("%.*s", (int)(e - p), p);
+        }
+    }
+    if (g_reenum_ran && (g_reenum_bad || g_id_wait))
+        printf("wlan-boot: retry: %s, %u of %u tries failed, %u ms in all, longest wait for an id %u ms\n", rc == WLAN_BOOT_E_REENUM ? "still missing" : "found", g_reenum_bad,
+               WLAN_REENUM_MAX, g_reenum_ms, g_id_wait);
+}
+#endif
+
 static s64 boot(u64 pa, u64 len)
 {
     u64 F = g_ecam + 0x100000, F2 = F + 0x2000, plen = (len + 0x3fff) & ~0x3fffull;
@@ -1578,6 +1680,10 @@ static s64 boot(u64 pa, u64 len)
         return WLAN_BOOT_E_ROM;
 
     /* 2. re-enumeration (CentauriControl::ExecStageChanged(4) -> TriggerReenumeration), the bus, the window and BARs again */
+#ifdef WLAN_REENUM_RETRY
+    if (!reenumerate_bounded(F))
+        return WLAN_BOOT_E_REENUM;
+#else
     if (!port_up(true) || !bus_and_bars())
         return WLAN_BOOT_E_REENUM;
     if (rd(F) != 0x1901106b || rd(F + 0x1000) != 0x1902106b || rd(F2) != 0x1903106b) {
@@ -1594,6 +1700,7 @@ static s64 boot(u64 pa, u64 len)
     say("wlan-boot: 1901/1902/1903 on the bus, exec_stage %u\n", stage);
     if (g_stop || stage != 1)
         return WLAN_BOOT_E_REENUM;
+#endif
 
     /* 3. the secondary memory (createSecondaryFtab): the `2ftb` header at its start, the rest zero, its address and length in 0xf88..0xf90 */
     {
@@ -2009,6 +2116,7 @@ static void ctx_watch(u64 ms, u32 stage_was, u32 ipc_was)
         ctx_say(ms, "ipc_status 2");
 }
 
+
 static void poll_once(u64 now_us)
 {
     u64 ms = (now_us - g_t_up_us) / 1000;
@@ -2183,6 +2291,9 @@ s64 wlan_boot_fw(u64 pa, u64 len, u64 frame)
         }
     }
     say("wlan-boot: hand-over rc %ld in %lu ms\n", rc, ticks_to_msecs(get_ticks() - t0));
+#ifdef WLAN_REENUM_RETRY
+    reenum_report(rc);
+#endif
     if (g_log) {
         g_log->state = g_state;
         dc_civac_range(g_log, sizeof(*g_log) + g_log->len + 1);

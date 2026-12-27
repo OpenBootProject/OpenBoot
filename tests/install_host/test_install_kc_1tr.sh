@@ -27,7 +27,8 @@ cat > "$T/bin/kmutil" <<'X'
 echo "kmutil $*" >> "$LOG"
 X
 chmod +x "$T/bin/md5" "$T/bin/bputil" "$T/bin/kmutil"
-head -c 50331648 /dev/zero > "$T/obj"
+mkobj() { head -c 50331648 /dev/zero > "$T/$1"; [ -z "$2" ] || printf "$2" | dd of="$T/$1" bs=1 seek=${3:-30000000} conv=notrunc 2>/dev/null; }
+mkobj obj 'nvme: build NO_WRITE=1\0'
 SUM=$(md5sum "$T/obj" | cut -d' ' -f1)
 export LOG=$T/log OB_VGID=11111111-2222-3333-4444-555555555555 OB_VOLUME=$T/vol
 fail=0
@@ -57,6 +58,20 @@ chk noenter 4 $?
 head -c 100 /dev/zero > "$T/small"
 MODE=ok DRY=1 run "$T/small" "$(md5sum "$T/small" | cut -d' ' -f1)" < <(echo)
 chk badsize 3 $?
+
+# the last step before the disk: a lab image is refused although its checksum is right, and so is an object in which not even the banner of every image is found
+for w in "lab nvme:\ build\ NO_WRITE=1\\0ob-lab-image:\ 1\\0" "blind text"; do
+    n=${w%% *}; eval "x=${w#* }"; mkobj "$n" "$x"
+    MODE=ok DRY= run "$T/$n" "$(md5sum "$T/$n" | cut -d' ' -f1)" < <(echo)
+    chk "${n}_refused" 3 $?
+    grep -q '^kmutil' "$LOG" && { echo "FAIL $n: kmutil ran"; fail=1; }
+done
+grep -q 'REFUSED: .*cannot be checked' "$T/out" || { echo "FAIL blind: $(cat "$T/out")"; fail=1; }
+MODE=ok DRY=1 run "$T/lab" "$(md5sum "$T/lab" | cut -d' ' -f1)" < <(echo); grep -q 'REFUSED: .*lab image' "$T/out" || { echo "FAIL lab: $(cat "$T/out")"; fail=1; }
+# a grep that fails is no proof that there is no marker
+printf '#!/bin/sh\ncase "$*" in *-acF*) exit 2 ;; esac\nexec %s "$@"\n' "$(command -v grep)" > "$T/grep.bad"; chmod +x "$T/grep.bad"; mv "$T/bin/grep" "$T/grep.good"; cp "$T/grep.bad" "$T/bin/grep"
+MODE=ok DRY= run "$T/obj" "$SUM" < <(echo); chk grep_fails_refused 3 $?; grep -q '^kmutil' "$LOG" && { echo "FAIL broken grep: kmutil ran"; fail=1; }
+rm "$T/bin/grep"; mv "$T/grep.good" "$T/bin/grep"
 
 # the repo template (placeholders) must refuse
 env -i PATH="$T/bin" BPUTIL_MODE=ok LOG="$LOG" "$T/bin/sh" "$S" "$T/obj" "$SUM" < <(echo) > "$T/out" 2>&1

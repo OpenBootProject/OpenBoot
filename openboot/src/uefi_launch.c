@@ -58,6 +58,7 @@ _Static_assert(CPUPERF_HANDOFF_CEIL_IDX == CPUPERF_CEIL_IDX, "handoff CeilingInd
 #endif
 #ifdef SMC_TELEM
 #include "el2_smctelem.h"
+#include "el2_floor_lease.h"
 _Static_assert(SMCT_HANDOFF_WIN_BASE == SMCT_WIN_BASE && SMCT_HANDOFF_WIN_SIZE == SMCT_WIN_SIZE, "handoff SMC telemetry window must equal smc_telem.h");
 #endif
 #ifdef CPUPERF_CPPC
@@ -552,6 +553,27 @@ static int el2_clear_of_window(u64 win_base, u64 win_size)
 
 static int uefi_prepare_once(u64 fd_base, u64 fd_size, u64 entry, u64 fv_base, u64 fv_size, int mode);
 
+#ifdef OB_DCPX
+/* What the dcpext hide plan must never hide: the guest's window (first) and everything EL2 runs from or keeps (el2_owned_ranges); the heap itself is not on that list, the pools and the
+ * DART table pages lie in it. The count, or -1. */
+static int dcpx_forbid(u64 fd_base, struct dcpx_range forbid[OWNED_MAX + 1])
+{
+    struct usbpt_range own[OWNED_MAX];
+    const char *names[OWNED_MAX];
+    int nf = 0, n = el2_owned_ranges_named(own, names, OWNED_MAX);
+
+    if (n < 0) {
+        printf("dcpx: hide refused: EL2 owned ranges do not fit\n");
+        return -1;
+    }
+    forbid[nf++] = (struct dcpx_range){fd_base, g_win};
+    for (int i = 0; i < n; i++)
+        if (strncmp(names[i], "the heap", 8))
+            forbid[nf++] = (struct dcpx_range){own[i].base, own[i].size};
+    return nf;
+}
+#endif
+
 /* The media load inside a prepare runs the UI tick, which can reach a launch (Enter, a click, the armed timer): a prepare that starts
  * while another runs is refused, so the outer one keeps its reservation and its stack. */
 static bool g_preparing;
@@ -1028,8 +1050,11 @@ static int uefi_prepare_once(u64 fd_base, u64 fd_size, u64 entry, u64 fv_base, u
 #ifdef OB_DCPX
     /* The dcpext sessions (dcpx_el2.h): per dcpext a read-only gate, then the attach with the pool reserved above. After the zero-copy swap and
      * before the guest exists; once per boot (a re-prepare finds them attached). Only under OpenBoot's EL2. */
-    if (mode == UEFI_MODE_EL1)
-        dcpx_el2_attach_all();
+    if (mode == UEFI_MODE_EL1) {
+        struct dcpx_range forbid[OWNED_MAX + 1];
+
+        dcpx_el2_attach_all(forbid, dcpx_forbid(fd_base, forbid));
+    }
 #ifdef OB_DCPX_LAB_GOP
     /* W3 A5 (lab only): the zero-copy GOP is the home of display 1. Its stride is the one edk2_zc_swap gave the swap (width * 4). Only when the panel scans it
      * (path zero-copy: g_zc_fb is set); else the lab path has no geometry and refuses nothing, it never runs. */
@@ -1616,25 +1641,13 @@ static int give_dbg_core(void)
 }
 
 #ifdef OB_DCPX
-/* The hide plan of this launch: forbidden to hide are the guest's window and everything EL2 runs from or keeps (el2_owned_ranges); the heap itself is
- * not on that list, the pools and the DART table pages lie in it. */
+/* The hide plan of this launch, for the sessions that latched. */
 static int dcpx_launch_hide(u64 fd_base, bool verbose)
 {
-    struct usbpt_range own[OWNED_MAX];
-    const char *names[OWNED_MAX];
     struct dcpx_range forbid[OWNED_MAX + 1];
-    u32 nf = 0;
-    int n = el2_owned_ranges_named(own, names, OWNED_MAX);
+    int nf = dcpx_forbid(fd_base, forbid);
 
-    if (n < 0) {
-        printf("dcpx: hide refused: EL2 owned ranges do not fit\n");
-        return -1;
-    }
-    forbid[nf++] = (struct dcpx_range){fd_base, g_win};
-    for (int i = 0; i < n; i++)
-        if (strncmp(names[i], "the heap", 8))
-            forbid[nf++] = (struct dcpx_range){own[i].base, own[i].size};
-    return dcpx_el2_hide_prepare(forbid, nf, verbose);
+    return nf < 0 ? -1 : dcpx_el2_hide_prepare(forbid, (u32)nf, verbose);
 }
 #endif
 
@@ -1861,6 +1874,22 @@ int uefi_launch(u64 fd_base, u64 fd_size, u64 entry, u64 fv_base, u64 fv_size, i
                 mb->cpuperf_status = page;
             }
         }
+#endif
+#ifdef SMC_TELEM
+        /* the telemetry page of `monitor power`: el2_smct_prepare filled its header, then the address */
+        {
+            volatile struct dbg_mbox *mb = dbg_main_mbox();
+            u64 page = el2_smct_page_addr();
+
+            if (mb && page) {
+                __atomic_thread_fence(__ATOMIC_RELEASE);
+                mb->smc_telem = page;
+                mb->floor_lease = el2_floor_lease_addr();
+            }
+        }
+#ifdef AGX_GUEST
+        el2_floor_lease_prepare(g_agx_persist_base, g_agx_persist_size); /* the pool of the hand-over; before the guest runs */
+#endif
 #endif
     }
 

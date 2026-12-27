@@ -373,6 +373,17 @@ int dcpx_ib_body_ok(uint32_t op, const void *body, uint32_t blen)
     }
 }
 
+int dcpx_ib_wait_body(uint32_t swap_id, uint32_t body[4])
+{
+    if (!swap_id)
+        return -1;
+    body[0] = 0;
+    body[1] = swap_id;
+    body[2] = 0x80000001u;
+    body[3] = 0;
+    return 0;
+}
+
 int dcpx_pick_mode(const uint8_t *tm, uint32_t tmlen, const uint8_t *cm, uint32_t cmlen, uint32_t w, uint32_t h, uint32_t hz,
                    uint8_t *body, uint32_t *picked)
 {

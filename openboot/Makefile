@@ -91,6 +91,50 @@ endif
 ifeq ($(TSO_GUEST),1)
 DBG_CFG += TSO_GUEST
 endif
+# OB_TB_DISPLAY=1 (default 0): the external displays behind USB-C / Thunderbolt under Windows, as one switch. It only sets defaults (?=) of the switches below, a value on the
+# command line still wins, and it adds no code of its own:
+#   DCP_ZC=1 OB_DCP_FLIP=1                             the zero-copy GOP and the flip service (the display index rides on it)
+#   OB_DCPX=1 OB_DCPX_AUTOMODE=1 OB_DCPX_DISP_XDR2=1   the dcpext sessions, the first mode set by itself at the link, display map 1 = dcpext0, 2 = dcpext2
+#   OB_DCPX_LATCH=1 OB_DCPX_LATCH_DONE=1               a flip ends when the DCP says the frame is out, which 120 Hz needs
+#   OB_DCPX_IRQ=1 (with WLAN_BOOT=1)                   the mailbox interrupt of their DCPs: without it a flip waits for the 10 ms ticks and 2 of 100 miss their refresh at 120 Hz
+#   USBPT=1 TB_SVC_PWR=1 TB_EDGE_P3=1 USBPT_PHY_KICK=0 the TB power / clock services and the interrupt rows of the Windows drivers
+#   AGX_EXT=1 AGX_GUEST=1                              the GPU surface of the guest
+# OB_DCPX excludes OB_DCP_FLIP_FAST and DCP_FLIP_WAIT (R-D7), so the internal panel's commands go one by one; with
+# OB_DCP_FLIP_IRQ=1 (set here with WLAN_BOOT=1) its DCP's mailbox interrupt takes the replies, else the tick. No lab switch (OB_DCPX_LAB_*, TB_MON) belongs to the set. Refused with
+# RELEASE=1 like its members.
+OB_TB_DISPLAY ?= 0
+ifneq ($(filter $(OB_TB_DISPLAY),0 1),$(OB_TB_DISPLAY))
+$(error OB_TB_DISPLAY must be 0 or 1)
+endif
+ifeq ($(OB_TB_DISPLAY),1)
+ifeq ($(RELEASE),1)
+$(error OB_TB_DISPLAY=1 is not allowed in a RELEASE image)
+endif
+DCP_ZC ?= 1
+OB_DCP_FLIP ?= 1
+OB_DCPX ?= 1
+OB_DCPX_AUTOMODE ?= 1
+OB_DCPX_DISP_XDR2 ?= 1
+OB_DCPX_LATCH ?= 1
+OB_DCPX_LATCH_DONE ?= 1
+OB_DCPX_IRQ ?= $(if $(filter 1,$(WLAN_BOOT)),1,0)
+OB_DCP_FLIP_IRQ ?= $(if $(filter 1,$(WLAN_BOOT)),1,0)
+TB_SVC_PWR ?= 1
+TB_EDGE_P3 ?= 1
+USBPT ?= 1
+USBPT_PHY_KICK ?= 0
+AGX_EXT ?= 1
+AGX_GUEST ?= 1
+endif
+# OB_MON_WRITES=0 (default 1): the debug link's monitor of this image refuses its raw writes and test commands (wr8..wr64, call, payload run, the guard's test knobs, the hang and
+# fault tests, `dcpx latch <mode>`) and the gdb stub refuses M / X. Reads, sideload, reboot, altboot and the launch commands stay (src/dbg/dbg_mon.c mon_write_refused).
+OB_MON_WRITES ?= $(if $(filter 1,$(OB_INSTALL)),0,1)
+ifneq ($(filter $(OB_MON_WRITES),0 1),$(OB_MON_WRITES))
+$(error OB_MON_WRITES must be 0 or 1)
+endif
+ifeq ($(OB_MON_WRITES),0)
+DBG_CFG += OB_MON_READONLY
+endif
 # DCP state probe, run with "monitor call <base + dcp_probe> <step>" (src/dcp_probe.c); the default image does not link it
 ifeq ($(DCP_PROBE),1)
 DBG_CFG += DCP_PROBE
@@ -249,6 +293,19 @@ OB_DCP_FLIP := 1
 endif
 DBG_CFG += OB_DCP_FLIP_FAST
 endif
+# OB_DCP_FLIP_IRQ=1 (default 0; part of OB_TB_DISPLAY): the interrupt half of the fast path alone. The commands of a swap are not pipelined; the DCP's mailbox interrupt (AIC 1046) runs the poll that takes a
+# reply and posts the next command, and a "held" of the gone gate is asked again at once. Allowed with OB_DCPX=1 (R-D7): one poll and one command per hold of flip_lock, try-locked, and the dcpext
+# tick takes no flip lock as before. Needs the image's AIC reader, as DCPF_IRQ_PATH. The monitor's `dcpx panel off|on` switches it until the next boot.
+OB_DCP_FLIP_IRQ ?= 0
+ifneq ($(filter $(OB_DCP_FLIP_IRQ),0 1),$(OB_DCP_FLIP_IRQ))
+$(error OB_DCP_FLIP_IRQ must be 0 or 1)
+endif
+ifeq ($(OB_DCP_FLIP_IRQ),1)
+ifneq ($(OB_DCP_FLIP)$(USBPT)$(WLAN_BOOT)$(AGX_GUEST),1111)
+$(error OB_DCP_FLIP_IRQ=1 needs OB_DCP_FLIP=1 and the image's AIC reader: USBPT=1 WLAN_BOOT=1 AGX_GUEST=1)
+endif
+DBG_CFG += OB_DCP_FLIP_IRQ
+endif
 ifeq ($(OB_DCP_VBLANK_PROBE),1)
 ifneq ($(OB_DCP_FLIP),1)
 $(error OB_DCP_VBLANK_PROBE=1 needs OB_DCP_FLIP=1 (its pure half is in dcp_flip_core.c))
@@ -265,6 +322,18 @@ endif
 DBG_CFG += OB_DCP_FLIP
 # the type-29 record carries the flip SPI to GPU0's _CRS (OPENBOOT_AGX_GUEST_F_DCP_FLIP); edk2_handoff.c does not include dbg_cfg.h
 build/edk2_handoff.o build/agx_ext.o: CFLAGS += -DEDK2_HANDOFF_DCP_FLIP
+endif
+# The internal panel's brightness for Windows (src/dcp_flip.h, op 18 of the display FID, capability bit 12): the DCP's own command 0x14 on the flip service's endpoint-0x23 session,
+# 2..400 nits, one command per tick period at most. Without a call of the guest nothing is sent and the panel stays as iBoot left it. Needs OB_DCP_FLIP=1. Off by default; an installed object may carry it.
+OB_PANEL_BRIGHTNESS ?= 0
+ifneq ($(filter $(OB_PANEL_BRIGHTNESS),0 1),$(OB_PANEL_BRIGHTNESS))
+$(error OB_PANEL_BRIGHTNESS must be 0 or 1)
+endif
+ifeq ($(OB_PANEL_BRIGHTNESS),1)
+ifneq ($(OB_DCP_FLIP),1)
+$(error OB_PANEL_BRIGHTNESS=1 needs OB_DCP_FLIP=1: the command goes over the flip service's session)
+endif
+DBG_CFG += OB_PANEL_BRIGHTNESS
 endif
 
 # Compile out every write and flush path to the internal disk (src/nvme.c nvme_write/nvme_flush, the lifeline disk log and
@@ -360,6 +429,18 @@ endif
 endif
 OB_HOLD ?= 1
 build/ob_profile.o build/obslot_boot.o: CFLAGS += -DOB_LAB_HOLD_VAL=$(OB_HOLD)
+# OB_LAB_IMAGE=1 (default 0): a trial image for one boot over the cable. It adds the text `ob-lab-image: 1` (src/ob_profile.c), which tools/install/mkkit.py, install-object.sh and
+# install-kc.sh refuse, and nothing else. Needs the release profile with the lab hold (another profile is not installable anyway).
+OB_LAB_IMAGE ?= 0
+ifneq ($(filter $(OB_LAB_IMAGE),0 1),$(OB_LAB_IMAGE))
+$(error OB_LAB_IMAGE must be 0 or 1)
+endif
+ifeq ($(OB_LAB_IMAGE),1)
+ifneq ($(OB_PROFILE)$(OB_LAB_HOLD)$(OB_HOLD),release11)
+$(error OB_LAB_IMAGE=1 needs OB_PROFILE=release OB_LAB_HOLD=1 OB_HOLD=1)
+endif
+build/ob_profile.o: CFLAGS += -DOB_LAB_IMAGE
+endif
 # OB_SIDELOAD_OWN_PIN=1 (owner decision 2026-12-06; default 0; src/obslot_boot.h): a SIDELOADED release lab image whose parent's slot pins no N1 file takes the N1 pin (n1_size,
 # n1_sha256, esp_guid, nothing else) from its own package slot, when that slot parses and names the same install and volume group; EL2 still checks the blob against the pin.
 # For development boots of the internal Windows only (hw-run --shadow-slot with --write-image-owner-ok). A lab object: needs OB_PROFILE=release OB_LAB_HOLD=1 OB_HOLD=1, so the
@@ -770,6 +851,15 @@ $(error WLAN_FN1=1 needs WLAN_BOOT=1)
 endif
 DBG_CFG += WLAN_FN1
 endif
+# WLAN_REENUM_RETRY=1 (opt-in; not run on hardware yet): the module's re-enumeration waits until its functions answer configuration reads, is done again when it fails (at most
+# three times, wlan_retry.h), and a failed hand-over prints its last lines to the console. Without it one read right after the link decides (WLAN_BOOT_E_REENUM in about 2 % of the boots).
+WLAN_REENUM_RETRY ?= 0
+ifeq ($(WLAN_REENUM_RETRY),1)
+ifneq ($(WLAN_BOOT),1)
+$(error WLAN_REENUM_RETRY=1 needs WLAN_BOOT=1)
+endif
+DBG_CFG += WLAN_REENUM_RETRY
+endif
 # WLAN_DMA_SHIFT=<bytes> (bt10): the guest's window as the module sees it moves up by that much (IOVA = PA - 2^40 + shift); the handoff record carries the offset to the guest's driver
 ifneq ($(WLAN_DMA_SHIFT),)
 DBG_CFG_VAL += WLAN_BOOT_DMA_SHIFT=$(WLAN_DMA_SHIFT)
@@ -902,11 +992,31 @@ endif
 # CPUPERF_GUARD=1 and an FD built from the same tree (handoff record type 30: OPENBOOT_ACPI_SMCTELEM publishes the \_TZ zones). No SMC write exists in any of its files.
 # SMC_TELEM_GPU_PWR_KEY=<4 characters> names the SMC key that carries the GPU rail power (UNKNOWN on the M5 Pro until the discovery run, see SMC-TELEM.md); without it the
 # GPU power channel is never valid.
+ifeq ($(CPUPERF_FANS_GPU),1)
+ifneq ($(SMC_TELEM),1)
+$(error CPUPERF_FANS_GPU=1 needs SMC_TELEM=1)
+endif
+endif
 ifeq ($(SMC_TELEM),1)
 ifneq ($(CPUPERF_GUARD),1)
 $(error SMC_TELEM=1 needs CPUPERF_GUARD=1)
 endif
 DBG_CFG += SMC_TELEM
+# CPUPERF_FANS_GPU=1 (off by default, never run on hardware): the early fan override follows the hottest GPU sensor of the telemetry sampler as well as the CPU guard's
+# temperature (smct_fan_temp). Same curve and thresholds; the CPU guard and its caps do not see the GPU.
+ifeq ($(CPUPERF_FANS_GPU),1)
+ifneq ($(CPUPERF_FANS),1)
+$(error CPUPERF_FANS_GPU=1 needs CPUPERF_FANS=1)
+endif
+DBG_CFG += CPUPERF_FANS_GPU
+endif
+# SMC_TELEM_BATT_CAP=1 (the default): three more read-only rows, B0FC B0DC B0CT (battery full and design capacity, cycles), every 60 s. Without it Windows' battery
+# has no capacity and so no percentage. On for the battery trial (SMC_TELEM_BATT_CAP=0 leaves them out): the byte order of these keys is not confirmed by a capture
+# (smc_telem.c), and a wrong order distorts the mAh figures only, not the percentage (remaining and full come from the same value).
+SMC_TELEM_BATT_CAP ?= 1
+ifeq ($(SMC_TELEM_BATT_CAP),1)
+DBG_CFG += SMC_TELEM_BATT_CAP
+endif
 # SMC_TELEM_DUMP=1: the EL2 console prints every sampled key (`smctelem: dump KEY=value ...`, 8 per line, a pass every 10 s) for the discovery of the GPU power key. Diagnostic, off by default.
 ifeq ($(SMC_TELEM_DUMP),1)
 DBG_CFG += SMC_TELEM_DUMP
@@ -978,6 +1088,16 @@ endif
 DBG_CFG_VAL += CPUPERF_LAUNCH=1u
 else ifneq ($(CPUPERF_LAUNCH),0)
 $(error CPUPERF_LAUNCH must be 0, 1 or 2)
+endif
+# TICK_NOTES_RING=1: the deferred lines of the guard, the fans, the applier and the SMC telemetry (cpuperf_notes_drain on the tick of a guest vCPU) go to the log ring only, not to the
+# serial port. The port is polled at 115200 baud: the telemetry summary every 15 s holds a guest vCPU for 14 ms (seen as single long GPU frames in a game, exactly 15 s apart). The ring, the
+# monitor's `log` and the debug link's console still have every line. Off by default until a hardware run has confirmed it; changes nothing in the svc host.
+TICK_NOTES_RING ?= 0
+ifneq ($(filter-out 0 1,$(TICK_NOTES_RING)),)
+$(error TICK_NOTES_RING must be 0 or 1)
+endif
+ifeq ($(TICK_NOTES_RING),1)
+DBG_CFG += TICK_NOTES_RING
 endif
 # CPUPERF_HOST (design.md 26.6): its default follows the svc-tick branch's INPUT_SVC switch, so one switch selects both hosts there;
 # a tick input service has no service core to host the guard, so INPUT_SVC=tick CPUPERF_HOST=svc is refused.
@@ -1120,6 +1240,19 @@ DBG_CFG += ANS_NATIVE
 ifeq ($(ANS_NATIVE_CRC),1)
 DBG_CFG += ANS_NATIVE_CRC
 endif
+endif
+# ANS_GSTAT_SUM=1 (with ANS_NATIVE=1): the running counts of the native NVMe driver go into the log ring as one line a minute instead of a line for each change (in a game 90 % of
+# the ring's bytes: 64 KB reach back 13 to 19 s). Start, stop, crash with its dump, refused WRITEs, failed commands, late completions, a request that stands and slow READs are still
+# written at once (src/ans_gstat.h). Off by default until a hardware run has confirmed it.
+ANS_GSTAT_SUM ?= 0
+ifneq ($(filter-out 0 1,$(ANS_GSTAT_SUM)),)
+$(error ANS_GSTAT_SUM must be 0 or 1)
+endif
+ifeq ($(ANS_GSTAT_SUM),1)
+ifneq ($(ANS_NATIVE),1)
+$(error ANS_GSTAT_SUM=1 needs ANS_NATIVE=1: the words come from the native NVMe driver)
+endif
+DBG_CFG += ANS_GSTAT_SUM
 endif
 
 # The real ANS and SART pages leave the guest's stage 2 at launch; a guest touch is a synchronous external abort and a counter
@@ -1628,6 +1761,49 @@ $(error OB_DCPX_LAB_GOP=1 is not allowed in a RELEASE image: it is a lab switch)
 endif
 DBG_CFG += OB_DCPX_LAB_GOP
 endif
+# OB_DCPX_LATCH=1 (needs OB_DCPX=1; never RELEASE; part of OB_TB_DISPLAY): while a swap of an external display latches, its session asks the DCP with op 0x13 in the poll form (a question,
+# never the blocking form) whether the swap id is still current or pending, and counts the answers (monitor `dcpx latch`). Per-session lock only, so R-D7 holds as before.
+# OB_DCPX_LATCH_DONE=1 (needs OB_DCPX_LATCH=1): the start value of the second switch: a flip is done on the DCP's "gone" once the answers have proved themselves
+# (dcpx_svc_core.h section 6d), else one period after the commit as before. The monitor's `dcpx latch off|ask|done` changes both until the next boot.
+OB_DCPX_LATCH ?= 0
+OB_DCPX_LATCH_DONE ?= 0
+ifneq ($(filter $(OB_DCPX_LATCH),0 1),$(OB_DCPX_LATCH))
+$(error OB_DCPX_LATCH must be 0 or 1)
+endif
+ifneq ($(filter $(OB_DCPX_LATCH_DONE),0 1),$(OB_DCPX_LATCH_DONE))
+$(error OB_DCPX_LATCH_DONE must be 0 or 1)
+endif
+ifeq ($(OB_DCPX_LATCH_DONE),1)
+ifneq ($(OB_DCPX_LATCH),1)
+$(error OB_DCPX_LATCH_DONE=1 needs OB_DCPX_LATCH=1)
+endif
+CFLAGS += -DOB_DCPX_LATCH_DONE
+endif
+ifeq ($(OB_DCPX_LATCH),1)
+ifneq ($(OB_DCPX),1)
+$(error OB_DCPX_LATCH=1 needs OB_DCPX=1)
+endif
+ifeq ($(RELEASE),1)
+$(error OB_DCPX_LATCH=1 is not allowed in a RELEASE image: it goes with OB_DCPX=1)
+endif
+CFLAGS += -DOB_DCPX_LATCH # a command-line define: dcpx.c does not include the generated config header
+endif
+# OB_DCPX_IRQ=1 (default 0; part of OB_TB_DISPLAY; never RELEASE): EL2 consumes the mailbox interrupt of each dcpext DCP while its display flips (dcpx_el2.h), so a swap's three commands follow each
+# other at once and its end is asked for in step with the panel. Needs the one AIC reader that every build of this shape has (USBPT=1 WLAN_BOOT=1 AGX_GUEST=1, as DCPF_IRQ_PATH): an unmasked level line
+# nobody takes is a storm. The internal panel's DCP is not touched. The monitor's `dcpx irq off|on` switches it until the next boot.
+OB_DCPX_IRQ ?= 0
+ifneq ($(filter $(OB_DCPX_IRQ),0 1),$(OB_DCPX_IRQ))
+$(error OB_DCPX_IRQ must be 0 or 1)
+endif
+ifeq ($(OB_DCPX_IRQ),1)
+ifneq ($(OB_DCPX_LATCH),1)
+$(error OB_DCPX_IRQ=1 needs OB_DCPX=1 and OB_DCPX_LATCH=1)
+endif
+ifneq ($(USBPT)$(WLAN_BOOT)$(AGX_GUEST),111)
+$(error OB_DCPX_IRQ=1 needs USBPT=1 WLAN_BOOT=1 AGX_GUEST=1: the image's AIC reader)
+endif
+DBG_CFG += OB_DCPX_IRQ
+endif
 # OB_DCPX_LAB_NOUNMAP=1 (W3, default 0; needs OB_DCPX=1; never RELEASE; LAB ONLY, a diagnostic): the guest's UNMAP of an external display answers OK without touching
 # the DART or the slot (the slot stays mapped: a leak, no way out but a reboot). It tests whether the DCP crash at boot comes from unmapping a surface the DCP still
 # reads (W2-LOG, 2026-12-08). Unset: no lab code exists in the image.
@@ -1685,6 +1861,23 @@ $(error OB_DCPX_LAB_E1=1 is not allowed in a RELEASE image: it is a lab switch)
 endif
 CFLAGS += -DOB_DCPX_LAB_E1
 endif
+# OB_INSTALL=1 (default 0): an object the maintainer installs for good on his own machine (1TR kit): the release profile with the debug-host hold (OB_LAB_HOLD=1), never published. It
+# adds no code; it refuses every switch that is for one sideloaded boot and every setting that would widen what the object may write, and it demands the services such an object owes.
+OB_INSTALL ?= 0
+ifneq ($(filter $(OB_INSTALL),0 1),$(OB_INSTALL))
+$(error OB_INSTALL must be 0 or 1)
+endif
+ifeq ($(OB_INSTALL),1)
+OB_INSTALL_NEVER := OB_LAB_IMAGE TB_MON TB_MON_WRITE TB_USB_MON TB_DP_VIDEO OB_SIDELOAD_OWN_PIN OB_DCPX_LAB_GOP OB_DCPX_LAB_NOUNMAP OB_DCPX_LAB_E1 WLAN_UP WLAN_S3_SUPER WLAN_MSI_TEST_DEAD KD_VUART \
+	AGX_PWRPROBE AGX_FWBOOT DCP_PROBE OB_DCP_VBLANK_PROBE RSM_DART_TEST DBG_TEST_HANG_MAIN DBG_INLINE SMC_TELEM_DUMP CPUPERF_SMC_POKE PMP_M5B PMP_M5C USBPT_PROBE GUEST_RESET_HOLD TICK_STATUS \
+	ANS_NATIVE_CRC NVME_BENCH NVME_S1_HALT NVME_PROBE_ONLY NVME_REHEARSAL NVME_MED_FAULT OB_SETTINGS_WRITE OB_MON_WRITES
+$(foreach f,$(OB_INSTALL_NEVER),$(if $(filter-out 0,$($(f))),$(error OB_INSTALL=1: $(f)=$($(f)) is not for an installed object)))
+$(foreach f,OB_FAIL_TEST OB_DCPX_LAB_KEEP_PA WLAN_BAR_SEQ OBLLLOG_GUID,$(if $(strip $($(f))),$(error OB_INSTALL=1: $(f) is not for an installed object)))
+$(foreach f,OB_STANDALONE OB_LAB_HOLD OB_HOLD CPUPERF_GUARD CPUPERF_TSENS CPUPERF_GTS_AUTO CPUPERF_FANS WLAN_BOOT NVME_WLATCH EL2_DRAM_XN EL2_DRAM_DENY,$(if $(filter 1,$($(f))),,$(error OB_INSTALL=1 needs $(f)=1)))
+ifneq ($(OB_PROFILE)$(NVME_GPT_POLICY),releaserefuse)
+$(error OB_INSTALL=1 needs OB_PROFILE=release and NVME_GPT_POLICY=refuse)
+endif
+endif
 # USB_SS_DIRECT=1 (default off; never RELEASE): the direct-port USB3 SuperSpeed path of ports 2 and 3. usb.c parks their USB3 PIPE on this SoC's
 # dummy encoding (0x42, NON_SELECTED NPD 2 | NATIVE_RESET) instead of the Asahi 0x22 / 0x9332 (the debug link keeps those), and with TB_MON_WRITE=1 the
 # monitor gets `tb ss <port 2|3> [flags]`: the ATC PHY in USB3 mode (mode 4) and the pipehandler dummy -> USB3 (0x10). Volatile register writes only.
@@ -1718,7 +1911,7 @@ OBJECTS := \
 	$(if $(filter 1,$(PMP_M5B)),$(if $(filter 1,$(RELEASE)),,dbg/dbg_pmp_m5b.o)) \
 	$(if $(filter 1,$(PMP_M5C)),$(if $(filter 1,$(RELEASE)),,dbg/dbg_pmp_m5c.o)) \
 	$(if $(or $(filter 1,$(AGX_PWRPROBE)),$(filter 1,$(AGX_GUEST))),dbg/dbg_agxpwr.o) \
-	$(if $(filter 1,$(CPUPERF_GUARD)),dbg/dbg_cpuperf.o) \
+	$(if $(filter 1,$(CPUPERF_GUARD)),dbg/dbg_cpuperf.o) $(if $(filter 1,$(SMC_TELEM)),dbg/dbg_power.o) \
 	$(if $(filter 1,$(CPUPERF_TSENS)),tsens_gts.o cpuperf_gts_host.o cpuperf_gts_hw.o $(if $(filter 1,$(HWPROBE)),,soc/t6050/tsens_t6050.o)) \
 	$(if $(filter 1,$(DBG_INLINE)),dbg/dbg_inline.o) \
 	dcp.o \
@@ -1758,7 +1951,7 @@ OBJECTS := \
 	memory.o memory_asm.o mmu_pt.o tz_map.o devlayout.o devtopo.o devtable.o devtable_data.o devident.o ob_layout.o earlybuf.o early_logo.o early_logo_core.o \
 	nor_flash.o \
 	nor_write.o \
-	$(if $(filter release,$(OB_PROFILE)),ob_profile.o) nvme.o nvme_tcb.o nvme_gpt.o nvme_s1.o nvme_med.o nvme_med_io.o nvme_med_guard.o $(if $(filter-out 1,$(NVME_NO_WRITE)),nvme_wlatch.o) nvme_med_wlog.o $(if $(filter validate,$(NVME_GPT_POLICY)),nvme_med_gpt.o nvme_gpt_policy.o) $(if $(filter 1,$(NVME_REHEARSAL)),nvme_med_reh.o el2_nvme_reh.o) $(if $(filter 1,$(NVME_MED)),el2_nvme_med.o med_ram.o) $(if $(filter 1,$(NVME_BENCH)),nvme_bench.o nvme_bench_core.o) $(if $(filter 1,$(NVME_HANDOFF_PROBE)),nvme_handoff_probe.o) $(if $(filter 1,$(ANS_NATIVE)),el2_ans_native.o) \
+	$(if $(filter release,$(OB_PROFILE)),ob_profile.o) nvme.o nvme_tcb.o nvme_gpt.o nvme_s1.o nvme_med.o nvme_med_io.o nvme_med_guard.o $(if $(filter-out 1,$(NVME_NO_WRITE)),nvme_wlatch.o) nvme_med_wlog.o $(if $(filter validate,$(NVME_GPT_POLICY)),nvme_med_gpt.o nvme_gpt_policy.o) $(if $(filter 1,$(NVME_REHEARSAL)),nvme_med_reh.o el2_nvme_reh.o) $(if $(filter 1,$(NVME_MED)),el2_nvme_med.o med_ram.o) $(if $(filter 1,$(NVME_BENCH)),nvme_bench.o nvme_bench_core.o) $(if $(filter 1,$(NVME_HANDOFF_PROBE)),nvme_handoff_probe.o) $(if $(filter 1,$(ANS_NATIVE)),el2_ans_native.o) $(if $(filter 1,$(ANS_GSTAT_SUM)),ans_gstat.o) \
 	$(if $(filter 1,$(OBMEDIA)),obmedia.o el2_obmedia.o) \
 	$(if $(filter 1,$(USBPT_PROBE)),usbpt_probe.o) \
 	$(if $(filter 1,$(USBPT) $(ANS_NATIVE)),el2_usbpt.o el2_usbpt_fwd.o) $(if $(filter 1,$(USBPT)),el2_usbpt_kick.o usbpt_phykick.o usbpt_holes.o usbpt_dart.o) \
@@ -1800,7 +1993,7 @@ OBJECTS := \
 	sep.o \
 	sio.o \
 	smc.o \
-	$(if $(or $(filter 1,$(SMC_INIT_PROBE)),$(filter 1,$(CPUPERF_GUARD))),smc_proto.o smc_engine.o smc_value.o cpuperf_guard.o cpuperf_psc.o cpuperf_psc_hw.o soc/t6050/cpuperf_t6050.o cpuperf_policy.o cpuperf_plan.o cpuperf_raise.o cpuperf_greq.o smc_xport_mbox.o smc_session.o smc_probe.o cpuperf_boot.o cpuperf_svc.o cpuperf_tick.o$(if $(filter 1,$(CPUPERF_FANS)), fanctl.o fanctl_hw.o)$(if $(filter 1,$(SMC_RESTART)), smc_restart.o smc_restart_core.o)$(if $(filter 1,$(CPUPERF_SMC_POKE)), smcpoke.o smcpoke_hw.o)$(if $(filter 1,$(SMC_TELEM)), smc_telem.o el2_smctelem.o)) \
+	$(if $(or $(filter 1,$(SMC_INIT_PROBE)),$(filter 1,$(CPUPERF_GUARD))),smc_proto.o smc_engine.o smc_value.o cpuperf_guard.o cpuperf_psc.o cpuperf_psc_hw.o soc/t6050/cpuperf_t6050.o cpuperf_policy.o cpuperf_plan.o cpuperf_raise.o cpuperf_greq.o smc_xport_mbox.o smc_session.o smc_probe.o cpuperf_boot.o cpuperf_svc.o cpuperf_tick.o$(if $(filter 1,$(CPUPERF_FANS)), fanctl.o fanctl_hw.o)$(if $(filter 1,$(SMC_RESTART)), smc_restart.o smc_restart_core.o)$(if $(filter 1,$(CPUPERF_SMC_POKE)), smcpoke.o smcpoke_hw.o)$(if $(filter 1,$(SMC_TELEM)), smc_telem.o el2_smctelem.o floor_lease.o el2_floor_lease.o)) \
 	smp.o \
 	spmi.o \
 	ui_gfx.o \
