@@ -41,7 +41,7 @@ Device Mac17,8 (J716s) (descriptor tier supported):
 
 | Feature | State | Evidence and notes |
 |---|---|---|
-| Internal storage | experimental | Read-only by default. Single read-only runs are recorded in the hardware results, area "Internal storage"; the write path has no published result. |
+| Internal storage | experimental | Read-only by default. Single measured runs are in the hardware results, area "Internal storage"; they only read. The installed Windows runs from this disk, but no separate test of the write path is published. |
 
 Device Mac17,10 (K116c) (descriptor tier experimental):
 
@@ -62,13 +62,15 @@ read-only runs of the driver in its native mode in Windows PE (2026-11-17
 and 2026-11-18): reads of the internal disk that match EL2's own reads,
 2600 MB/s sequential and 18,498 IOPS of 4 KiB random reads at queue depth 1,
 and an installed Windows that starts from the internal disk with `obans` as
-its boot-start driver.
+its boot-start driver. On the M5 Max the standard Windows Setup installed
+Windows 11 to the internal disk (2026-12-26), and Windows starts from it.
 
 ## Not verified or unknown
 
 - The published results are single runs; the stop and reset paths and a
   crash dump were not exercised.
-- The write path is not exercised by any published result and is not
-  something to enable on a machine with data you care about.
+- An installed Windows writes to its disk all the time, but no separate test of
+  the write path is published. Do not enable it on a machine with data you care
+  about.
 - The ANS and SART versions of this SoC were not established from primary
   evidence for this page.

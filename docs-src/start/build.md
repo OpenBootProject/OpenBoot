@@ -53,8 +53,35 @@ The build embeds the output of `git describe --tags --always --dirty`, so
 rebuild after your final commit if you want the image to identify its exact
 source state. The firmware is never part of the repository.
 
-The Makefile has further options for individual subsystems. They are
-documented in the makefile itself and are not needed for a first build.
+### Switches for more hardware
+
+The default image is small on purpose: it starts one CPU for Windows and leaves
+the newer hardware support off. None of these switches is needed for a first
+build. They are off by default unless the table says otherwise.
+
+| Variable | What you get |
+|---|---|
+| `EL2_GUEST_CPUS=0` | Windows gets every CPU core that can be used, not one |
+| `WLAN_BOOT=1 WLAN_FN1=1` | the wireless module is started, for the Wi-Fi and Bluetooth drivers |
+| `SMC_TELEM=1` | battery, charger, lid and temperatures for Windows; needs `CPUPERF_GUARD=1` (see [Battery, lid and brightness](../drivers/power.md)) |
+| `OB_PANEL_BRIGHTNESS=1` | the boot image accepts brightness requests; needs `OB_DCP_FLIP=1` |
+| `OB_TB_DISPLAY=1` | external displays, all needed switches at once; not allowed in a release image (see [TB5 display gate](../testing/tb5-display-gate.md)) |
+| `WLAN_REENUM_RETRY=1` | tries again when the wireless module does not appear at boot; not run on hardware yet |
+| `WLAN_FN1_RESET=1` | lets the Wi-Fi driver ask for a reset of its function; not run on hardware yet |
+| `CPUPERF_FANS_GPU=1` | the fans also follow the GPU temperature; not run on hardware yet |
+
+Switches for images that are installed or examined:
+
+| Variable | What it does |
+|---|---|
+| `OB_INSTALL=1` | checks the switches of an image that is installed for good, and refuses the ones meant for a single trial boot |
+| `OB_MON_WRITES=0` | the debug link can read but not write memory; this is the default with `OB_INSTALL=1` |
+| `OB_LAB_IMAGE=1` | marks a trial image, and the install scripts then refuse it |
+| `OB_FAULT_PANEL=1` | shows an early crash on the built-in panel; useful when you bring up a new board |
+| `TICK_NOTES_RING=1`, `ANS_GSTAT_SUM=1` | shorter logs, so that logging does not disturb Windows |
+
+The comment above each switch in `openboot/Makefile` has the details. The build
+stops with a message when a combination is not allowed.
 
 ## Run the host tests
 

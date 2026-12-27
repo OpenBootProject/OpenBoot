@@ -10,18 +10,21 @@
 ![Code: GPL-2.0-or-later](https://img.shields.io/badge/code-GPL--2.0--or--later-3a3f47)
 ![Docs: CC-BY-4.0](https://img.shields.io/badge/docs-CC--BY--4.0-3a3f47)
 ![Status: bring-up](https://img.shields.io/badge/status-bring--up-e0a030)
-![Target: Apple M5 Pro](https://img.shields.io/badge/target-Apple%20M5%20Pro-3a3f47)
+![Target: Apple M5 Pro and M5 Max](https://img.shields.io/badge/target-Apple%20M5%20Pro%20%7C%20M5%20Max-3a3f47)
 [![Documentation](docs-src/assets/badges/documentation.svg)](https://openbootproject.github.io/OpenBoot/)
 [![Discord](https://img.shields.io/badge/chat-Discord-3a3f47)](https://discord.gg/UFf2WC3HTv)
 
 </div>
 
-OpenBoot is an independent ARM64 bootloader and hardware-interoperability
-project for Apple Silicon. A small supervisor at EL2 owns the hardware, a
-standard UEFI environment runs on top of it, and drivers written for the
-purpose let Windows 11 ARM64 run natively. It is built from observed hardware
-behaviour, not from vendor sources. The current target is the MacBook Pro M5 Pro
-(Mac17,8 / J716s / T6050).
+OpenBoot starts a Mac with Apple Silicon without macOS and runs Windows 11
+ARM64 on the real hardware. It has three parts: a small boot program that owns
+the hardware (it runs at EL2, the hypervisor level of the processor), a standard
+UEFI firmware on top of it, and Windows drivers for the hardware that Windows
+does not know. It is built from observed hardware behaviour, not from vendor
+sources.
+
+It has been run on two laptops: the MacBook Pro with M5 Pro (Mac17,8 / J716s)
+and the MacBook Pro with M5 Max (Mac17,10 / K116c).
 
 <table align="center"><tr>
 <td align="center"><img src="docs-src/assets/screenshots/menu.png" width="320" alt="The OpenBoot boot menu"><br><sub>OpenBoot menu</sub></td>
@@ -30,25 +33,56 @@ behaviour, not from vendor sources. The current target is the MacBook Pro M5 Pro
 
 ## Status
 
-This is bring-up code for one machine, and it moves quickly. Documentation pages are drafts until marked otherwise.
+This is a project for developers. There is no installer and no ready-made
+download, and a mistake can cost you the data on the disk. Everything below was
+seen on one machine of each kind.
 
-| State | What |
-|---|---|
-| Works today (M5 Pro only) | The OpenBoot boot object and its UI; the OBLink debug link; native Windows 11 ARM64 from the internal disk with the project's drivers in development builds |
-| Experimental | GPU driver (Direct3D 11 only), Wi-Fi and Bluetooth, USB-C and Thunderbolt, driver signing chain |
-| Not yet | Other Macs (an unknown machine is reported as such; an analysis mode inspects it but boots nothing), Direct3D 12, an installer |
+| Part | MacBook Pro M5 Pro | MacBook Pro M5 Max |
+|---|---|---|
+| Boot from the internal disk, boot menu | yes | yes |
+| Windows 11 ARM64 from the internal disk | yes | yes |
+| Secure Boot with the project's own keys | yes | yes |
+| Keyboard and trackpad | yes | yes |
+| Wi-Fi | experimental | experimental |
+| Bluetooth | experimental | the radio starts, pairing not tested |
+| Battery, charger and lid in Windows | yes | not checked |
+| Graphics acceleration | experimental, Direct3D 11 only | no: do not install the GPU driver of this tree |
+| External displays | experimental | no |
+| Panel brightness from Windows | boot program only, see below | no |
+
+"Experimental" means that the code is here and has run, but it is unfinished or
+little tested. The full list, with notes, is on the
+[status page](docs-src/m5/status.md), and what was observed is on the
+[hardware results](docs-src/m5/hardware-results.md) page.
+
+### New in the update of 27 December 2026
+
+- **Second machine.** The MacBook Pro M5 Max boots OpenBoot and runs Windows 11, without graphics acceleration.
+- **Battery, charger and lid.** Windows shows the battery percentage and notices the charger and the lid.
+- **External displays.** One display ran at 3840x2160 and 120 Hz, and a pulled cable can be put back without a restart.
+- **Wi-Fi.** The driver goes on with another access point when one refuses, and has new steps to bring back a lost link. Those steps have run only in a simulation so far.
+
+### Not here yet
+
+- **The newer GPU driver.** The one in this tree is older. The Windows side of the brightness control and of the lid with an
+  external display is in the newer driver, and so is the driver that ran the display at 120 Hz.
+- **Direct output** (a game's picture goes to the panel without a copy). It has run only as a lab trial and is not in this tree.
+- An installer, Direct3D 12, HDR, 5K at 120 Hz, and Macs other than the two above.
 
 ## What is in the box
 
 | Part | What it does | Docs |
 |---|---|---|
-| Bootloader | Boot object with an EL2 supervisor, framebuffer UI, boot menu and settings | [Boot flow](docs-src/boot/overview.md), [notes](docs-src/boot/implementation-notes.md) |
-| UEFI | EDK II based firmware (OpenBootPkg) with storage, xHCI and USB mass storage | [Architecture](docs-src/architecture/overview.md) |
+| Bootloader | The boot object: takes over from Apple's firmware, shows the menu, starts Windows and supervises it from EL2 | [Boot flow](docs-src/boot/overview.md), [notes](docs-src/boot/implementation-notes.md) |
+| UEFI | EDK II based firmware (OpenBootPkg): storage, USB and the ACPI tables that describe the machine to Windows | [Architecture](docs-src/architecture/overview.md) |
 | OBLink | Plain-USB debug link: console, monitor, image push | [OBLink](docs-src/oblink/overview.md) |
-| Windows drivers | Input, storage (NVMe), USB-C, GPU (D3D11), Wi-Fi, Bluetooth | [Drivers](docs-src/drivers/index.md) |
+| Windows drivers | Keyboard and trackpad, storage (NVMe), USB-C and Thunderbolt, GPU (Direct3D 11), Wi-Fi, Bluetooth | [Drivers](docs-src/drivers/index.md) |
 | Installer | None yet; help wanted | [Installer findings](docs-src/developers/installer-findings.md) |
 
 ## Quick start
+
+You can build everything and run the tests on a Linux computer, without a Mac.
+New here? Read [the home page of the documentation](docs-src/index.md) first, then [Build](docs-src/start/build.md).
 
 Documentation (HTML into `site/`):
 

@@ -127,11 +127,31 @@ page = "{gen}/drivers/display.md"
 [[feature]]
 id = "display-external"
 group = "coproc"
-name = "External displays (two Studio Display XDR through a dock)"
+name = "External displays"
 page = "{gen}/drivers/display-external.md"
 [feature.status]
-"t6050/j716s" = { state = "experimental", note = "5K at 60 Hz, 8 bpc RGB SDR, one machine, one run; needs OB_DCPX=1 (not in the default release image). 5K120, 10 bpc, HDR, hot-plug and sleep are not done." }
+"t6050/j716s" = { state = "experimental", note = "Studio Display XDR: two at 5120x2880 and 60 Hz, one at 3840x2160 and 120 Hz; a cable put back brings the picture back. 120 Hz was run with a newer GPU driver that is not in this tree. Needs an image built with OB_TB_DISPLAY=1 (not in the default release image). 5K at 120 Hz, 10 bits per channel, HDR and sleep are not done." }
 "t6050/k116c" = { state = "-", note = "Needs the GPU driver, which does not support this machine yet." }
+"t6051/j716s" = { state = "-" }
+
+[[feature]]
+id = "battery-lid"
+group = "platform"
+name = "Battery, charger and lid in Windows"
+page = "{gen}/drivers/power.md"
+[feature.status]
+"t6050/j716s" = { state = "works", evidence = "Battery, lid and brightness", note = "Needs an image built with SMC_TELEM=1 and a firmware from the same tree." }
+"t6050/k116c" = { state = "-", note = "Not checked on this machine." }
+"t6051/j716s" = { state = "-" }
+
+[[feature]]
+id = "panel-brightness"
+group = "platform"
+name = "Panel brightness from Windows"
+page = "{gen}/drivers/power.md"
+[feature.status]
+"t6050/j716s" = { state = "experimental", note = "This tree has the boot image's half only (OB_PANEL_BRIGHTNESS=1). The Windows half is in a newer GPU driver that is not published, so the slider does not work with this tree alone." }
+"t6050/k116c" = { state = "-" }
 "t6051/j716s" = { state = "-" }
 
 [[feature]]
@@ -150,8 +170,8 @@ group = "coproc"
 name = "Built-in trackpad in Windows"
 page = "{gen}/drivers/input.md"
 [feature.status]
-"t6050/j716s" = { state = "experimental", note = "The only evidence is raw EL2 (touch reports and pointer events). There is no result for the trackpad in Windows: the Windows driver's default Collections value (0x1) switches on the keyboard only. The trackpad needs firmware taken from the machine's own macOS." }
-"t6050/k116c" = { state = "experimental", note = "This board sends its touch frames in another format (report 0x5a); the menu and the obhid driver read it on this board only." }
+"t6050/j716s" = { state = "experimental", note = "Works in the boot menu and in the installed Windows. In Windows it must be switched on: the driver's default Collections value (0x1) is the keyboard only, 0x7 is everything. It needs firmware taken from the machine's own macOS." }
+"t6050/k116c" = { state = "experimental", note = "This board sends its touch frames in another format (report 0x5a); the menu and the obhid driver read it on this board only. In Windows it needs Collections set to 0x7." }
 "t6051/j716s" = { state = "-" }
 
 [[feature]]
@@ -160,7 +180,7 @@ group = "coproc"
 name = "Internal storage"
 page = "{gen}/drivers/storage.md"
 [feature.status]
-"t6050/j716s" = { state = "experimental", note = "Read-only by default. Single read-only runs are recorded in the hardware results, area \"Internal storage\"; the write path has no published result." }
+"t6050/j716s" = { state = "experimental", note = "Read-only by default. Single measured runs are in the hardware results, area \"Internal storage\"; they only read. The installed Windows runs from this disk, but no separate test of the write path is published." }
 "t6050/k116c" = { state = "experimental" }
 "t6051/j716s" = { state = "-" }
 
@@ -182,7 +202,7 @@ group = "io"
 name = "USB4 and Thunderbolt"
 page = "{gen}/drivers/usb-c.md"
 [feature.status]
-"t6050/j716s" = { state = "experimental", note = "Opt-in EL2 service and Windows drivers in the tree, not in the default release image. Only display output over a tunnelled DisplayPort link through a dock was seen; USB4 data, PCIe tunnelling, hot-plug and power delivery are not verified." }
+"t6050/j716s" = { state = "experimental", note = "Opt-in EL2 service and Windows drivers in the tree, not in the default release image. Display output works, and five cable replugs in a row came back. USB4 storage and power delivery are not verified." }
 "t6050/k116c" = { state = "-" }
 "t6051/j716s" = { state = "-" }
 

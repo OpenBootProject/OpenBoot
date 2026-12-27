@@ -30,6 +30,10 @@ documentation builder use `tomllib`).
 | Install kit and release chain | `tests/install_host` | `bash tests/install_host/run.sh` | The 1TR install kit generator and its scripts, the release ceremony and signing chain, the firmware extractor on synthetic input, the release-workflow static checks and the install-slot model, all against fake tools and synthetic fixtures. |
 | Documentation | `tests/docs_host` | `python3 -m pytest -q tests/docs_host` | The documentation builder and its gates: output is deterministic, bad pages are rejected, the page sets agree. It needs the pinned dependencies of `tools/docs/requirements.txt` and `pytest`, which the pin file does not contain. |
 
+| Wi-Fi driver | `tests/obwlan_host` | `tests/obwlan_host/run.sh` | The driver's logic, and the whole driver in a simulation: a simulated firmware, access points, Windows and clock, with fixed scenarios and random runs. It needs the Python package `cryptography`. |
+| Thunderbolt | `tests/tb_host` | `tests/tb_host/run.sh` | The Thunderbolt service, the connection manager, replug and eject handling, and the drivers' pure logic. |
+| Device tables | `uefi/tests` | `uefi/test.sh` | The UEFI firmware's own logic and the ACPI tables, including battery, charger and lid. Its last checks need a finished firmware build. |
+
 Other directories under `tests/` hold the host tests of individual
 drivers and tools.
 
@@ -57,6 +61,10 @@ Groups that relate to the topics of these pages:
 | `oblink_usb` | The glue between the USB gadget and the engine. |
 | `boot_policy`, `boot_fail`, `ob_settings`, `ob_settings_write`, `ob_menu` | The [menu and settings](../boot/menu-and-settings.md): the policy decision, the failure counter, parsing of `ob-*` variables and the writer's rules. |
 | `devlayout`, `devtable`, `devident`, `devtopo`, `oblayout` | The device table and layout logic that descriptors feed. |
+| `smctelem`, `power`, `floor_lease` | Reading the battery, charger, lid and temperatures, the monitor's `power` line, and the time limit on the GPU clock floor. |
+| `dcpflip_irq`, `dcpx_replug` | The display code against a model of the display coprocessor: frames driven by its interrupt, and a cable that is pulled and put back. |
+| `mon_readonly` | The debug monitor of an installed image (`OB_MON_WRITES=0`) refuses writes. |
+| `wlan_fnrst` | The reset of the Wi-Fi function, step by step. |
 | `obslot`, `fwpin`, `mtfw_src` | The measured install slot (versions 1 and 2, the pinned firmware and its ESP), the firmware pin check, and where the trackpad firmware comes from. `check_wlan_toctou.sh` and `check_wlanpt_source.sh` hold the firmware loader's ordering and lookup rules; `check_mtfw.sh` the release build's missing trackpad blob. |
 
 The shell checks guard properties that a unit test cannot, for example

@@ -161,9 +161,10 @@ generated: change their inputs and run `gen_ref.py`, never edit the output.
     symptom, stop guessing and make a field-by-field comparison.
 11. **Parity with macOS is the bar.** The hardware works under macOS, so a
     failure under OpenBoot is a bug in OpenBoot, not a hardware limit.
-12. **One supported machine today.** The MacBook Pro with M5 Pro is the only
-    supported device. Other Macs enter through a descriptor in `devices/`
-    and the analysis mode. Put per-device values in descriptors and tables,
+12. **One supported machine, one experimental.** The MacBook Pro with M5 Pro is
+    the supported device. The MacBook Pro with M5 Max has been run and is
+    experimental: the GPU driver of this tree must not be installed on it.
+    Other Macs enter through a descriptor in `devices/` and the analysis mode. Put per-device values in descriptors and tables,
     not in driver code, and do not claim support that was not run.
 13. **No vendor material.** No vendor code, firmware, binaries, captured or
     vendor-compiled programs, or proprietary tables, in the tree or in a

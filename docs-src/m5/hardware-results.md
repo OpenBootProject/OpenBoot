@@ -1,12 +1,14 @@
 +++
 title = "Hardware results"
-summary = "What has been observed on real hardware (Apple M5 Pro MacBook Pro), by area, with the result words used and the raw logs left out."
+summary = "What has been observed on real hardware (MacBook Pro with M5 Pro and with M5 Max), by area, with the result words used and the raw logs left out."
 status = "draft"
 facts_source = "own-hw"
 last_verified = "not verified"
 +++
 
-A summary of what has been verified on real hardware: an Apple M5 Pro MacBook Pro (Mac17,8, T6050).
+A summary of what has been verified on real hardware. Unless a section says otherwise, the machine is a
+MacBook Pro with M5 Pro (Mac17,8, T6050). The results of the MacBook Pro with M5 Max are in
+[their own section](#macbook-pro-m5-max).
 Results are listed by area. "Pass" means the behaviour was observed on the device; "open" means it was
 seen but not explained. Raw logs are not part of this repository.
 
@@ -17,6 +19,7 @@ itself depends on it:
 |---|---|
 | Debug link (OBLink) | The first two rows use the plain-USB link ([OBLink](../oblink/overview.md)); the third row is a 48 MiB image sideloaded and started over that link alone, with no m1n1 proxy. How the image that was running when the link came up got onto the machine is not recorded here. |
 | Boot image at EL2 | As for the debug link rows it cites. |
+| Battery, lid and brightness; External display at 120 Hz; MacBook Pro M5 Max | The image was installed on the internal disk as the machine's boot object (2026-12-26). |
 | All other areas | Not recorded in this summary. The load path of those runs is unknown here; do not infer it from the debug link rows. |
 
 The debug host is a computer on the other end of the USB cable; the summary does not record which
@@ -61,13 +64,14 @@ from the captured behaviour, so a passing host test does not by itself prove a h
 | Item | Result |
 |---|---|
 | Internal trackpad works on raw EL2: touch reports and pointer events with dx/dy, DockChannel desync counter 0 | Pass |
-| Trackpad as a precision touchpad in Windows | No result |
+| The trackpad works in the boot menu and moves the pointer in the installed Windows (2026-12-26) | Pass |
+| Gestures and palm rejection in Windows | Not recorded |
 
 The trackpad needs its firmware. The firmware is never shipped here; the
 build takes it from the machine's own macOS installation; `MTFW_NONE=1` builds an image without the
-trackpad (see the top-level README). The evidence above is from raw EL2 only. The Windows driver's
+trackpad (see the top-level README). The Windows driver's
 default `Collections` value switches on the keyboard only, so the trackpad collection is off unless
-it is set.
+it is set (`Collections` = 7 switches on everything).
 
 ## Virtual GIC and guest interrupts
 
@@ -151,6 +155,47 @@ Windows, driver package 199, 2026-11-28. Direct3D 11 only; Direct3D 12 is not pr
 
 The status is experimental: the driver is under active development and the figures change from
 package to package.
+
+## Battery, lid and brightness
+
+M5 Pro, installed Windows, 2026-12-26, development build `1f90c984`:
+
+| Item | Result |
+|---|---|
+| Windows shows the battery percentage | Pass |
+| Windows notices the charger being connected and removed | Pass |
+| Windows notices the lid closing and opening | Pass |
+| Panel brightness set to 10, 50 and 100 percent from Windows, with a newer GPU driver that is not in this tree | Pass |
+| Capacity in mWh compared with another source | Not run |
+| Sleep on lid close or low battery | Not run |
+
+## External display at 120 Hz
+
+M5 Pro, one Studio Display XDR, 2026-12-26, development build `1f90c984`, with a newer GPU driver that is
+not in this tree:
+
+| Item | Result |
+|---|---|
+| 3840x2160 at 120 Hz: 118 to 120 images a second | Measured |
+| Five cable replugs in a row; the picture came back in 4 to 8 seconds each time (`obtb` 1.2.25.0) | Pass |
+| A refused eject is asked for again (`obtb` 1.2.26.0) | Installed, not tried with a cable |
+| 5120x2880 at 120 Hz | Not built |
+
+## MacBook Pro M5 Max
+
+One machine (Mac17,10, K116c, 64 GB), 2026-12-26, development build `e45e80d2`:
+
+| Item | Result |
+|---|---|
+| OpenBoot starts from the internal disk and shows its menu | Pass |
+| Keyboard and trackpad in the menu; in Windows both devices start (`Collections` = 7) | Pass |
+| Windows 11 installed to the internal disk with the standard Windows Setup, and started from it | Pass |
+| Windows runs with 17 CPUs | Pass |
+| Secure Boot on, test signing off, with drivers signed by the project's own key | Pass |
+| Wi-Fi connects | Pass |
+| Bluetooth: the radio starts | Pass |
+| Bluetooth pairing | Not run |
+| Graphics acceleration, external displays | Not in this tree for this machine |
 
 ## Reading the older run logs
 

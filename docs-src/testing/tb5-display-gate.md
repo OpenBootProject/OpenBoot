@@ -9,7 +9,8 @@ last_verified = "not verified"
 The external displays of a Thunderbolt 5 dock (two Studio Display XDR through one dock) are carried by a set of build switches, one firmware option and
 two guest driver settings. Until a run on hardware has confirmed the whole set, it is **not** the default of any image: it is one profile switch,
 `OB_TB_DISPLAY=1`, and the published release image does not contain it. This page names the set, the commands that build it and the gate that decides
-the flip. Every statement below is about the code in the tree; none of it has been run on hardware by this page. A green host test is not a hardware result.
+the flip. A machine has run the set (see [External displays on the M5 Series](../m5/drivers/display-external.md)), but the gate below has not been completed. A green
+host test is not a hardware result.
 
 ## What the profile sets
 
@@ -21,6 +22,8 @@ the flip. Every statement below is about the code in the tree; none of it has be
 | `OB_DCPX=1` | the `dcpext0..3` sessions under Windows |
 | `OB_DCPX_AUTOMODE=1` | the mode machine runs in the tick: native pick at 60 Hz, one machine at a time |
 | `OB_DCPX_DISP_XDR2=1` | guest display map 1 = `dcpext0`, 2 = `dcpext2` |
+| `OB_DCPX_LATCH=1`, `OB_DCPX_LATCH_DONE=1` | a frame counts as shown when the display coprocessor says so; 120 Hz needs it |
+| `OB_DCPX_IRQ=1`, `OB_DCP_FLIP_IRQ=1` | only with `WLAN_BOOT=1`: the coprocessor's interrupt drives the next step instead of the 10 ms tick |
 | `USBPT=1`, `TB_SVC_PWR=1`, `TB_EDGE_P3=1`, `USBPT_PHY_KICK=0` | the Thunderbolt power and DP clock services of the `obtb` and `obatc` drivers |
 | `AGX_EXT=1`, `AGX_GUEST=1` | the GPU surface of the guest; the display service capability rides on it |
 

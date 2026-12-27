@@ -46,9 +46,11 @@ marketing = "unknown"
 key = "t6050/j716s"
 marketing = "MacBook Pro (M5 Pro)"
 
+# soc_marketing (optional): the SoC name of this device when several products share one chip id.
 [[device]]
 key = "t6050/k116c"
 marketing = "MacBook Pro (M5 Max)"
+soc_marketing = "M5 Max"
 
 [[device]]
 key = "t6051/j716s"

@@ -37,7 +37,8 @@ MODEL_ID = re.compile(r"^(Mac\d+,\d+)\b")
 FAMILY_NAME = "Apple {title}"
 # Driver streams of a generation: (file stem, title). One generic page and one page per generation each.
 DRIVER_STREAMS = (("input", "Input"), ("storage", "Storage"), ("usb-c", "USB-C"), ("wifi", "Wi-Fi"),
-                  ("bluetooth", "Bluetooth"), ("gpu", "GPU"), ("display", "Display"))
+                  ("bluetooth", "Bluetooth"), ("gpu", "GPU"), ("display", "Display"),
+                  ("display-external", "External displays"), ("power", "Battery, lid and brightness"))
 
 
 def rel_link(target, from_page):
@@ -84,6 +85,7 @@ def load(root):
     soc_names = {s["id"]: s["marketing"] for s in hw.get("soc", [])}
     fixtures = {s["id"]: s["adt_fixture"] for s in hw.get("soc", []) if s.get("adt_fixture")}
     dev_names = {d["key"]: d["marketing"] for d in hw.get("device", [])}
+    dev_soc = {d["key"]: d["soc_marketing"] for d in hw.get("device", []) if d.get("soc_marketing")}
     devices = []
     for d in descs:
         key = f"{d['soc']}/{d['board']}"
@@ -93,7 +95,7 @@ def load(root):
             raise ValueError(f"devices/{key}.toml: no marketing entry in hardware.toml")
         m = MODEL_ID.match(d["name"])
         dev = dict(d, key=key, family=soc_fam[d["soc"]], marketing=dev_names[key],
-                   soc_marketing=soc_names[d["soc"]], model_id=m.group(1) if m else "-",
+                   soc_marketing=dev_soc.get(key, soc_names[d["soc"]]), model_id=m.group(1) if m else "-",
                    board_product=d["board"][:1].upper() + d["board"][1:])
         devices.append(dev)
         fams[dev["family"]]["devices"].append(dev)
@@ -225,7 +227,7 @@ def soc_codenames(root):
         fam = data["families"][ds[0]["family"]]["title"]
         ids = sorted({v for d in ds for v in d["chip_ids"]})
         mk = data["socs"][soc]
-        shown = mk
+        shown = ", ".join(dict.fromkeys(d["soc_marketing"] for d in ds))
         if mk == "unknown":
             shown = "unknown"
             notes.append(f"{soc.upper()}: never seen on real hardware, so its marketing name is not known.")
@@ -256,7 +258,7 @@ def _fam_devices(data, fam_id):
 
 
 def _soc_list(f):
-    return ", ".join(f"{d['soc'].upper()} ({d['tier']})" for d in f["devices"])
+    return ", ".join(dict.fromkeys(f"{d['soc'].upper()} ({d['tier']})" for d in f["devices"]))
 
 
 def family_page(root, fam_id):

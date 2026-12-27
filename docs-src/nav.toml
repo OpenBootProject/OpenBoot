@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: CC-BY-4.0
 # SPDX-FileCopyrightText: 2026 Sasha Kot and OpenBoot contributors
 site = "OpenBoot"
-tagline = "Open boot firmware and drivers for Apple silicon, for many devices; the M5 Pro is the first."
+tagline = "Open boot firmware and drivers for Apple silicon; run on the M5 Pro and the M5 Max so far."
 
 [[section]]
 title = "Home"
@@ -36,6 +36,7 @@ pages = [
   "m5/drivers/gpu.md",
   "m5/drivers/display.md",
   "m5/drivers/display-external.md",
+  "m5/drivers/power.md",
   "m5/devices/t6050-j716s.md",
   "m5/devices/t6050-k116c.md",
   "m5/devices/t6051-j716s.md",
@@ -69,6 +70,7 @@ pages = [
   "drivers/gpu.md",
   "drivers/display.md",
   "drivers/display-external.md",
+  "drivers/power.md",
   "drivers/secure-boot.md",
   "drivers/acpi-ids.md",
 ]

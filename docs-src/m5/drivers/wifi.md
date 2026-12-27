@@ -54,12 +54,16 @@ Device T6051 on J716s (unverified) (descriptor tier experimental):
 
 The words are defined in [Status words](../../hardware/status-words.md). The full matrix is on the [status page](../status.md).
 
-The published hardware results contain no entry for Wi-Fi. Nothing about
-scanning, joining or throughput is claimed here.
+The driver connects the installed Windows to a wireless network on the M5 Pro
+and on the M5 Max (2026-12-26). Speed and range were not recorded. The new steps
+that bring back a lost link, and the reset of the Wi-Fi function that the boot
+image offers with `WLAN_FN1_RESET=1`, have run only in the host simulation.
 
 ## Not verified or unknown
 
-- No published hardware result.
+- Speed, range and long-term stability.
+- `WLAN_REENUM_RETRY=1` and `WLAN_FN1_RESET=1` have no result on hardware of their
+  own; both are off by default.
 - Which network types work is not established by any published result; the
   code comments describe open and WPA2-Personal joins and a WPA3 (SAE)
   path, none of it verified here.

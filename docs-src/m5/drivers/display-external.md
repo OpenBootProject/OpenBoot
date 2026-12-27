@@ -1,6 +1,6 @@
 +++
 title = "External displays on the M5 Series"
-summary = "Two Studio Display XDR panels through a Thunderbolt 5 dock on the M5 Pro: the dcpx EL2 service, zero-copy flip, the DART range invalidate that fixed the DCP crash, the EDID, and what is not built."
+summary = "Studio Display XDR panels on the M5 Pro, two through a Thunderbolt 5 dock at 60 Hz and one at 120 Hz: the dcpx EL2 service, zero-copy flip, the DART range invalidate that fixed the DCP crash, the EDID, and what is not built."
 status = "draft"
 facts_source = "own-code"
 last_verified = "not verified"
@@ -67,9 +67,12 @@ supplied by the repository. Build and registry switches:
 
 | Switch | Where | Default |
 |---|---|---|
-| `OB_DCPX` | build (`openboot/Makefile`) | 0; needs `DCP_ZC=1` and `OB_DCP_FLIP=1`; refused in a release image |
+| `OB_TB_DISPLAY` | build (`openboot/Makefile`) | 0; 1 sets this and every other switch the external displays need; refused in a release image |
+| `OB_DCPX_LATCH`, `OB_DCPX_LATCH_DONE` | build | on with `OB_TB_DISPLAY=1`; a frame counts as shown when the display coprocessor says so, which 120 Hz needs |
+| `OB_DCPX_IRQ` | build | on with `OB_TB_DISPLAY=1` and `WLAN_BOOT=1`; the coprocessor's interrupt drives the next step instead of a 10 ms tick |
+| `OB_DCPX` | build | 0; needs `DCP_ZC=1` and `OB_DCP_FLIP=1`; refused in a release image |
 | `OB_DCPX_EDID` | build | 1 when `OB_DCPX=1`; 0 switches the real EDID off |
-| `DisplayExt` | guest registry | 0 |
+| `DisplayExt` | guest registry | 1 |
 | `DisplayExtCopy` | guest registry | 0 |
 | `DisplayExtHzMax` | guest registry | 60 |
 
@@ -82,19 +85,19 @@ Device Mac17,8 (J716s) (descriptor tier supported):
 
 | Feature | State | Evidence and notes |
 |---|---|---|
-| External displays (two Studio Display XDR through a dock) | experimental | 5K at 60 Hz, 8 bpc RGB SDR, one machine, one run; needs OB_DCPX=1 (not in the default release image). 5K120, 10 bpc, HDR, hot-plug and sleep are not done. |
+| External displays | experimental | Studio Display XDR: two at 5120x2880 and 60 Hz, one at 3840x2160 and 120 Hz; a cable put back brings the picture back. 120 Hz was run with a newer GPU driver that is not in this tree. Needs an image built with OB_TB_DISPLAY=1 (not in the default release image). 5K at 120 Hz, 10 bits per channel, HDR and sleep are not done. |
 
 Device Mac17,10 (K116c) (descriptor tier experimental):
 
 | Feature | State | Evidence and notes |
 |---|---|---|
-| External displays (two Studio Display XDR through a dock) | - | Needs the GPU driver, which does not support this machine yet. |
+| External displays | - | Needs the GPU driver, which does not support this machine yet. |
 
 Device T6051 on J716s (unverified) (descriptor tier experimental):
 
 | Feature | State | Evidence and notes |
 |---|---|---|
-| External displays (two Studio Display XDR through a dock) | - | - |
+| External displays | - | - |
 
 The words are defined in [Status words](../../hardware/status-words.md). The full matrix is on the [status page](../status.md).
 
@@ -109,8 +112,19 @@ Observation record (hardware facts, per the
 | Date | 2026-12-09 (commit date; the run date is not recorded separately) |
 | Reproduction | Build with `OB_DCPX=1` (plus `DCP_ZC=1`, `OB_DCP_FLIP=1`), set the guest value `DisplayExt` to 1, boot with both panels attached. No scripted procedure is published; the raw log is not in this repository. |
 
-Supported mode: 5120x2880 at 60 Hz, 8 bits per channel, RGB, SDR. It was seen
-on one machine only.
+A second observation, of 2026-12-26 on the same M5 Pro, with the boot image
+installed on the internal disk: one Studio Display XDR at 3840x2160 and 120 Hz,
+at 118 to 120 images a second, and five cable replugs in a row that each came
+back in 4 to 8 seconds. The guest driver of that run was a newer one that is
+**not in this tree**.
+
+| Mode | State |
+|---|---|
+| 5120x2880 at 60 Hz, two displays | seen with the driver of this tree |
+| 3840x2160 at 120 Hz, one display | seen with a newer driver that is not published |
+| 5120x2880 at 120 Hz | not built |
+
+All of them use 8 bits per channel, RGB, SDR, and all were seen on one machine.
 
 Host tests run for this stream: `dcpx`, `dcpflip`, `dcpx_svc`, `dcpx_hide` and
 `tb_host` (52 of 52 passed in the commit). A host test is not a hardware
@@ -122,11 +136,11 @@ result.
   2560x2880 at 120 Hz with DSC on `dcpext0` and `dcpext1`; one pipe leaves the
   panel dark. The two-pipe route is not implemented.
 - 10 bits per channel and HDR are not done.
-- Hot-plug, sleep and resume, and a second host port are untested.
+- Sleep and resume, and a second host port are untested.
+- The [display gate](../../testing/tb5-display-gate.md) has not been completed, so
+  the switch stays off by default.
+- External displays on the M5 Max are not part of this tree.
 - No boot series was run; the stream was run on one machine only.
 - The DART version gate is not proven, and the inclusive end of the range
   invalidate comes from a third-party reference only.
 - The default release image does not include this stream.
-- Pre-existing failures noted in the commit (`check_mtp_quiet`,
-  `check_ob_dcpx`, `check_wlan_toctou`, `layoutcheck`) were not investigated
-  here.

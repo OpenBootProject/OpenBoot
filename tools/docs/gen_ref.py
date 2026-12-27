@@ -49,7 +49,7 @@ CPU_MEANING = {
 }
 TIER_TEXT = {
     "supported": "The project has run OpenBoot on this board and checked the descriptor on that machine.",
-    "experimental": "The descriptor is accepted by the generator but the board has not been verified.",
+    "experimental": "The descriptor is accepted, but the project has not fully checked it on this board. What has been run, if anything, is on the [status page](../status.md).",
 }
 
 KEY_ROW = re.compile(r"^\|\s*`([^`]+)`\s*\|")

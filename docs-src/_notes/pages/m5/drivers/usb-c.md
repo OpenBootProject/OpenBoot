@@ -61,8 +61,9 @@ behaviour in Windows.
 - USB4 and Thunderbolt: an EL2 Thunderbolt service (`TB_SVC_PWR=1`), the
   firmware nodes `OBTB0001` and `OBAC0001` (`OPENBOOT_ACPI_TB=1`) and the
   drivers `obtb` and `obatc` are in the tree; none is in the default release
-  image. The one observation is display output through a Thunderbolt 5 dock
-  (see [External displays](display-external.md)).
-- Not verified: USB4 data tunnels, PCIe tunnelling, Thunderbolt hot-plug,
-  power delivery, a monitor on a Type-C port without a dock, the second host
-  port, and whether `obtb` and `obatc` were loaded in the display run.
+  image. Display output works, and on 2026-12-26 five cable replugs in a row
+  came back in 4 to 8 seconds with `obtb` 1.2.25.0 on the M5 Pro (see
+  [External displays](display-external.md)). The tree holds 1.2.26.0, which also
+  repeats a refused eject; that part has not been tried with a cable.
+- Not verified: Thunderbolt storage, power delivery, a monitor without
+  Thunderbolt on a Type-C port, and the second host port.

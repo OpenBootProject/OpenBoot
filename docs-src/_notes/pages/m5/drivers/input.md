@@ -58,14 +58,17 @@ Only the hardware results are a source for this section (see the
 - the keyboard types in Windows Setup;
 - the input core sleeps when idle.
 
-The record does not say which Windows driver produced each line. It does not
-cover the Fn layer, the Precision Touchpad reports, palm rejection or the
-mouse fallback, and it has no result for an installed Windows.
+Since 2026-12-26 they also record the keyboard and the trackpad in the boot menu
+and in the installed Windows, on the M5 Pro and on the M5 Max. For the trackpad
+in Windows set the driver's registry value `Collections` to 7 and restart; the
+default is the keyboard only. The M5 Max sends its touches in another format
+(report `0x5a`), which the menu and the driver read on that machine only.
+
+The record does not cover the Fn layer, palm rejection or the mouse fallback.
 
 ## Not verified or unknown
 
-- No published hardware result for the trackpad as a Precision Touchpad in
-  an installed Windows.
+- Gestures and the other details of a Precision Touchpad were not recorded.
 - Pointer scaling and palm-rejection thresholds in the code are marked in
   its comments as inferred, not confirmed.
 - The T6051 descriptor has never been run; nothing here applies to it.

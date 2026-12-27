@@ -40,7 +40,7 @@ def test_device_list_links_device_pages():
 def test_soc_codenames_table():
     page = gen_support.soc_codenames(ROOT)
     assert "| SoC | Chip id | Marketing name | Family | Descriptors |" in page
-    assert "| T6050 | `0x6050` | M5 Pro | M5 Series |" in page
+    assert "| T6050 | `0x6050` | M5 Pro, M5 Max | M5 Series |" in page
     assert "| T6051 | `0x6051` |" in page
     assert "never seen on real hardware" in page
 

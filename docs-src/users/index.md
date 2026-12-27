@@ -6,8 +6,11 @@ facts_source = "own-code"
 last_verified = "n/a"
 +++
 
-OpenBoot is not released and has no installer. This section is a stub: a
-user guide has not been written yet.
+**In short: there is nothing to install yet.** OpenBoot has no installer and no
+ready-made download. It runs on the developers' own machines. If you want to
+follow the project, look at [what works today](../index.md#what-works-today).
+If you want to try the code, start with [Build and host tests](../start/build.md);
+that needs no Mac and changes nothing on your computer.
 
 ## What exists today
 
@@ -36,7 +39,8 @@ a new design; the open GitHub issue "Installer: needs a new design for macOS 26+
   on a machine whose data you cannot lose.
 - Installing Windows on a machine with OpenBoot.
 - Installing the Windows drivers. The [Drivers](../drivers/index.md) pages
-  describe the test-signed contributor path only.
+  describe the test-signed contributor path only. On a MacBook Pro whose
+  GPU the driver was not written for, do not install the GPU driver at all.
 - Updating and removing OpenBoot.
 
 If you need one of these, the [FAQ](../project/faq.md) says where the

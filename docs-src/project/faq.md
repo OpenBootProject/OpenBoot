@@ -9,8 +9,10 @@ last_verified = "n/a"
 ## Which machines are supported?
 
 The machines with a descriptor are in the [Device List](../hardware/device-list.md).
-Today only the M5 Pro (T6050) has been run on real hardware. A descriptor
-for chip id `0x6051` exists and has never been seen on a real machine. Any
+Two have been run: the MacBook Pro with M5 Pro, which is the main machine of
+the project, and the MacBook Pro with M5 Max, which runs Windows without
+graphics acceleration. A descriptor for chip id `0x6051` exists and has never
+been seen on a real machine. Any
 other Mac is unknown to the firmware. See
 [Supported hardware](../hardware/index.md).
 
@@ -21,6 +23,20 @@ descriptor alone only makes the code recognise the machine; see
 [Adding a device](../devices/add-a-device.md) and
 [Help wanted](../developers/help-wanted.md). The project gives no promises
 for particular machines.
+
+## Can I play games on it?
+
+Not with what is in the tree today. The published GPU driver is an early one:
+Direct3D 11 only, for the M5 Pro only, and it fails a part of the conformance
+tests (see [Hardware results](../m5/hardware-results.md#gpu)). A newer driver is
+being worked on and is not published yet.
+
+## Does it show the battery and work with an external display?
+
+Windows shows the battery, the charger and the lid on the M5 Pro; see
+[Battery, lid and brightness](../drivers/power.md). External displays are
+experimental and need special build switches; see
+[External displays](../drivers/display-external.md).
 
 ## When will it be done?
 

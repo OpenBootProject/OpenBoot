@@ -37,7 +37,9 @@ repository.
 
 @status@
 
-The published hardware results contain no entry for Bluetooth.
+On the M5 Pro the driver loads in the installed Windows (the Secure Boot run in
+the [hardware results](../hardware-results.md#secure-boot)). On the M5 Max the
+radio starts. Pairing was not tested there.
 
 ## Not verified or unknown
 

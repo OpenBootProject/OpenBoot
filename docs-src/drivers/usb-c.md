@@ -12,9 +12,9 @@ each generation; the table at the end links them.
 
 USB4 and Thunderbolt: **experimental**. The tree carries a Thunderbolt
 service in the EL2 boot object and Windows driver skeletons for it (see
-[Thunderbolt and USB4](#thunderbolt-and-usb4) below). The only hardware
-observation is display output over a tunnelled DisplayPort link; USB4 data
-tunnels, PCIe tunnelling and the rest are not verified.
+[Thunderbolt and USB4](#thunderbolt-and-usb4) below). The hardware
+observations are display output over a tunnelled DisplayPort link and the return
+of a cable that was pulled; the rest is not verified.
 
 ## What the driver is
 
@@ -53,14 +53,17 @@ all opt-in and none in the default release image:
   connector model; a skeleton that no firmware table emits yet). The packages
   are built by `tools/win/build-tbdrivers.sh`.
 - **Display.** DisplayPort tunnelled through a Thunderbolt 5 dock reaches two
-  external displays on the supported machine; that stream is described on
-  [External displays](display-external.md) and is the only hardware
-  observation for this area.
+  external displays; that stream is described on
+  [External displays](display-external.md).
+- **Replug.** `obtb` brings a port up again after the cable was pulled and put
+  back, also when that happened while the port was busy. A display plugged in
+  directly, without a dock, is accepted too. Five replugs in a row came back on
+  the test machine.
 - **Host tests.** `tests/tb_host` covers the service, the connection manager
   and the drivers' pure logic. A host test is not a hardware result.
 
-Not verified: USB4 or Thunderbolt data tunnels (storage, networking), PCIe
-tunnelling, Thunderbolt hot-plug, power delivery, a monitor connected
+Not verified: Thunderbolt storage, power delivery, the repeated eject request
+after a program refused one, a monitor without Thunderbolt connected
 straight to a Type-C port (designed in `docs/tb5-dp-alt-design.md`, not run on
 a monitor), and the second host port. No published result records which of
 `obtb`, `obatc` or `obusbc` were loaded in the display run.

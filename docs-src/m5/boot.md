@@ -13,8 +13,9 @@ is specific to this generation. What works is on the [status page](status.md).
 
 The firmware reads `chip-id` and `board-id` from `/chosen` and looks the pair up
 in the compiled-in descriptor table. The M5 Pro MacBook Pro reports chip id
-`0x6050` and board id `0xc`; the descriptor for it has tier `supported`. A
-second descriptor claims chip id `0x6051` on the same board id; it has tier
+`0x6050` and board id `0xc`; the descriptor for it has tier `supported`. The
+M5 Max MacBook Pro reports the same chip id with board id `0x6`; its
+[descriptor](devices/t6050-k116c.md) has tier `experimental`. A third descriptor claims chip id `0x6051` on the same board id; it has tier
 `experimental` and no machine that reports it has been used. See the
 [device pages](devices/t6050-j716s.md) for the values.
 
@@ -42,6 +43,7 @@ device-tree fixture. The firmware says on the console when it falls back.
 | Boot image at EL2 | Loaded as a raw EL2 image; a 48 MiB image was sideloaded and started over the debug link. |
 | UEFI and Windows Setup | Windows PE reaches Setup. |
 | Guest SMP | All 16 guest CPUs start. |
+| MacBook Pro M5 Max | Boots from the internal disk; Windows 11 runs with 17 CPUs. |
 
 The same rows, with the evidence area each is recorded under, are in the
 [status matrix](status.md).

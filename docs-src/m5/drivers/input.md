@@ -52,14 +52,14 @@ Device Mac17,8 (J716s) (descriptor tier supported):
 | Feature | State | Evidence and notes |
 |---|---|---|
 | Built-in keyboard | works | [Hardware results, area "Built-in keyboard"](../hardware-results.md#built-in-keyboard). Keyboard reports on raw EL2, and the keyboard types in Windows Setup. |
-| Built-in trackpad in Windows | experimental | The only evidence is raw EL2 (touch reports and pointer events). There is no result for the trackpad in Windows: the Windows driver's default Collections value (0x1) switches on the keyboard only. The trackpad needs firmware taken from the machine's own macOS. |
+| Built-in trackpad in Windows | experimental | Works in the boot menu and in the installed Windows. In Windows it must be switched on: the driver's default Collections value (0x1) is the keyboard only, 0x7 is everything. It needs firmware taken from the machine's own macOS. |
 
 Device Mac17,10 (K116c) (descriptor tier experimental):
 
 | Feature | State | Evidence and notes |
 |---|---|---|
 | Built-in keyboard | experimental | - |
-| Built-in trackpad in Windows | experimental | This board sends its touch frames in another format (report 0x5a); the menu and the obhid driver read it on this board only. |
+| Built-in trackpad in Windows | experimental | This board sends its touch frames in another format (report 0x5a); the menu and the obhid driver read it on this board only. In Windows it needs Collections set to 0x7. |
 
 Device T6051 on J716s (unverified) (descriptor tier experimental):
 
@@ -79,14 +79,17 @@ Only the hardware results are a source for this section (see the
 - the keyboard types in Windows Setup;
 - the input core sleeps when idle.
 
-The record does not say which Windows driver produced each line. It does not
-cover the Fn layer, the Precision Touchpad reports, palm rejection or the
-mouse fallback, and it has no result for an installed Windows.
+Since 2026-12-26 they also record the keyboard and the trackpad in the boot menu
+and in the installed Windows, on the M5 Pro and on the M5 Max. For the trackpad
+in Windows set the driver's registry value `Collections` to 7 and restart; the
+default is the keyboard only. The M5 Max sends its touches in another format
+(report `0x5a`), which the menu and the driver read on that machine only.
+
+The record does not cover the Fn layer, palm rejection or the mouse fallback.
 
 ## Not verified or unknown
 
-- No published hardware result for the trackpad as a Precision Touchpad in
-  an installed Windows.
+- Gestures and the other details of a Precision Touchpad were not recorded.
 - Pointer scaling and palm-rejection thresholds in the code are marked in
   its comments as inferred, not confirmed.
 - The T6051 descriptor has never been run; nothing here applies to it.

@@ -6,9 +6,13 @@ facts_source = "own-code"
 last_verified = "not verified"
 +++
 
+Windows on Arm has no drivers for most Apple silicon hardware, so the project
+writes them. This section has one page per driver: what it does, how it is built
+and where its results are. Start with the table under [Streams](#streams).
+
 OpenBoot hands most of a machine's hardware to the guest operating system
 instead of emulating it. The guest needs drivers for that hardware, and
-Windows on Arm has none for Apple silicon, so the project writes them. The
+Windows on Arm has none for Apple silicon. The
 upper half of each driver is generic: it binds by ACPI or PCI id and reads its
 device through the firmware's tables. The lower half, the hardware it reaches,
 the firmware it needs and the values that apply, belongs to a hardware
@@ -37,9 +41,11 @@ each generation, reached from [Supported hardware](../hardware/index.md).
 | [Bluetooth](bluetooth.md) | built-in Bluetooth function | `win/network/obbt-n1` |
 | [GPU](gpu.md) | Apple GPU | `win/gpu/agxkmd`, `win/gpu/agxumd` |
 | [Display](display.md) | panel output | firmware framebuffer, `win/gpu/agxkmd/dod` |
+| [External displays](display-external.md) | displays behind USB-C and Thunderbolt | `openboot/src/dcpx`, `win/gpu/agxkmd/wddm/agx_wext.c`, `win/usb/obtb` |
+| [Battery, lid and brightness](power.md) | battery, charger, lid, panel brightness | no driver of our own: ACPI tables in `uefi/OpenBootPkg/Drivers/OpenBootAcpiDxe` |
 | [Secure Boot](secure-boot.md) | firmware trust set | `uefi/OpenBootPkg/Drivers/OpenBootSecureBootDxe` |
 
-USB4 and Thunderbolt: experimental. An opt-in EL2 service and the drivers `win/usb/obtb` and `win/usb/obatc` are in the tree, outside the default release image; the only hardware observation is display output through a dock. See [USB-C](usb-c.md).
+USB4 and Thunderbolt: experimental. An opt-in EL2 service and the drivers `win/usb/obtb` and `win/usb/obatc` are in the tree, outside the default release image. Display output and the return of a pulled cable have been seen on hardware. See [USB-C](usb-c.md).
 
 ## Per-device values
 
@@ -51,7 +57,7 @@ analysis code (`devanalyze.c`). The Windows
 side gets its per-device information from the firmware's ACPI tables, from
 PCI ids and from constants in the driver source. Those constants, such as
 the hardware ids a driver binds to and the layout of a register block,
-were taken from the one machine the drivers have been written against; each
+were taken from the machine the drivers were first written against; each
 generation page says which values apply to it. Moving them under the
 descriptors, so that a new device needs no driver edit, is open work (see
 [Help wanted](../developers/help-wanted.md)).

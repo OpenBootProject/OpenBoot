@@ -77,8 +77,8 @@ common code can still bind a new SoC by `compatible`.
 
 The example is an M1 whose SoC id is `ex:t8103`. The table says which steps a
 contributor can do today and which are blocked, and by what. Nothing in it
-means that an M1 is supported: the only supported machine is the one that has
-hardware results.
+means that an M1 is supported: a machine is supported only when the project has
+run it and recorded the results.
 
 | Step | Works today? | Blocked by |
 |---|---|---|

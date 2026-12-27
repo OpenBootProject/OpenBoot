@@ -58,6 +58,13 @@ Nodes that carry a standard id (the passed-through xHCI controllers, the
 processor devices) are not in this registry because they are not OpenBoot
 ids.
 
+## Standard ids
+
+The battery, the AC adapter and the lid use the standard ids `PNP0C0A`,
+`ACPI0003` and `PNP0C0D`, because Windows has drivers for them. They come from
+`SmcBatterySsdt.c`, and only when the hand-off holds the SMC telemetry record
+(an image built with `SMC_TELEM=1`). See [Battery, lid and brightness](power.md).
+
 ## PCI-bound drivers
 
 Two drivers bind a PCI function, not an ACPI node, so they have no id here.

@@ -55,7 +55,9 @@ Device T6051 on J716s (unverified) (descriptor tier experimental):
 
 The words are defined in [Status words](../../hardware/status-words.md). The full matrix is on the [status page](../status.md).
 
-The published hardware results contain no entry for Bluetooth.
+On the M5 Pro the driver loads in the installed Windows (the Secure Boot run in
+the [hardware results](../hardware-results.md#secure-boot)). On the M5 Max the
+radio starts. Pairing was not tested there.
 
 ## Not verified or unknown
 
