@@ -48,6 +48,9 @@
 #include "uefi_launch.h"
 #include "uart.h"
 #include "ui.h"
+#include "el2_obhid.h"
+#define T5A_FN static inline
+#include "../../win/input/obhid/core/obhid_touch5a.h" /* OBHID_CLAIM_F_TOUCH_5A */
 #include "usb.h"
 #include "utils.h"
 #include "wdt.h"
@@ -235,8 +238,15 @@ void openboot_main(void)
 #ifdef USE_FB
         el2_diag_mark(EL2_DIAG_UI_BEGIN, 0, 0);
         fb_set_active(false);
+        ui_board_max = adt_is_compatible(adt, 0, "K116cAP");
+        if (ui_board_max) { /* its trackpad firmware has its own touch format; every other board keeps the old path untouched */
+            ui_mtp_set_touch_5a();
+            el2_obhid_set_board_flags(OBHID_CLAIM_F_TOUCH_5A);
+        }
         ui_boot_start(&cur_boot_args, cur_boot_args.video.base);
         raw_ui_active = ui_ok;
+        if (raw_ui_active)
+            dbg_hold_show();
         el2_diag_mark(EL2_DIAG_UI_DONE, raw_ui_active, 0);
         if (!raw_ui_active)
             fb_set_active(true);

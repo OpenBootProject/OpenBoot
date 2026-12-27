@@ -41,6 +41,12 @@ Device Mac17,8 (J716s) (descriptor tier supported):
 |---|---|---|
 | GPU (Windows display driver and Direct3D) | experimental | Direct3D 11 only. The largest and least finished driver stream; one conformance figure is in the hardware results, area "GPU". |
 
+Device Mac17,10 (K116c) (descriptor tier experimental):
+
+| Feature | State | Evidence and notes |
+|---|---|---|
+| GPU (Windows display driver and Direct3D) | - | The driver of this tree is written for the 20-core GPU of the M5 Pro. Do not install it on this machine. |
+
 Device T6051 on J716s (unverified) (descriptor tier experimental):
 
 | Feature | State | Evidence and notes |

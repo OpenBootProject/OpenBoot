@@ -247,6 +247,8 @@ void ui_d_time(char *out, u32 ms, int decimals);  /* "MM:SS.t" (1) or "MM:SS.mmm
 /* ---- boot integration (ui_fallback.c, ui_boot.c) ----------------------------------------------- */
 extern u32 ui_budget_us, ui_enable;   /* per-loop FB write budget (default 4000 us), master enable */
 extern bool ui_ok, ui_fallback_active;
+/* The M5 Max board (K116c): the machine name on the screen; set once in main.c before ui_boot_start. */
+extern bool ui_board_max;
 int ui_selftest(void);                                          /* 0 = atlas CRC ok and a test glyph renders */
 int ui_selftest_crc(const u8 *data, u32 len, u32 expect);       /* CRC32 check only (tests corrupt a copy) */
 struct boot_args;
@@ -279,6 +281,7 @@ u32 ui_mtp_state_len(void);                                      /* SL_MTP_LIVE:
 bool ui_mtp_pool_kept(void);                                     /* the MTP coprocessor was started and its DART pool lies in the DBG region (DBG_MTP_OFF): the next image can map it again (sideload_rec.h pool_off) */
 u32 ui_mtp_info(u32 sel);                                        /* 0 driver state (1 = off/hold, 6 = running, 7 = failed), 1 keyboard ready, 2 trackpad report count */
 bool ui_mtp_settled(const char **what);                                 /* the MTP driver, the trackpad firmware load, the AFE pulse and the keyboard backlight reached an end state (sideload_gate.h); *what names it */
+void ui_mtp_set_touch_5a(void);                                  /* M5 Max (K116c): the trackpad sends report 0x5a, not 0x75 (obhid_touch5a.h); called before ui_boot_start */
 void ui_mtp_tick(u32 now_ms);                                    /* built-in keyboard driver state machine, called from ui_tick */
 u64 ui_mtp_pool(u32 op, u64 off, u64 val);                          /* proxy 0x2025: pool write/read/clean for the host */
 u64 ui_mtp_tx(u32 iface, u64 flags_len, u64 b0, u64 b1);        /* proxy 0x2024: send one DockChannel message */

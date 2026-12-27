@@ -7,6 +7,8 @@
 #include "ui_mtp.h"
 
 #define UI_STATIC static UI_BX
+#define T5A_FN UI_STATIC
+#include "../../win/input/obhid/core/obhid_touch5a.h" /* the one 0x5a decoder, shared with obhid */
 
 enum { EP_MGMT = 0, EP_CRASHLOG = 1, EP_SYSLOG = 2, EP_DEBUG = 3, EP_IOREPORT = 4, EP_OSLOG = 8 };
 
@@ -373,6 +375,26 @@ UI_STATIC void ev_push(struct mtp_dc *d, u8 kind, const u8 *data, u32 n)
     for (u32 i = 0; i < 11; i++)
         e[5 + i] = i < n ? data[i] : 0;
     d->ev_n++;
+}
+
+/* A touch message in the M5 Max's 0x5a format becomes the 0x75 one in place (p has room for cap bytes). Returns the message size. */
+UI_BX u32 mtp_touch_fix(u32 iface, u8 *p, u32 size, u32 cap)
+{
+    u8 o[T5A_OUT_MAX];
+
+    if (iface != MTP_TOUCH || size < 8 || (p[0] | p[1]) || cap < 8 + T5A_OUT_MAX)
+        return size;
+    u32 len = (u32)p[2] | ((u32)p[3] << 8);
+    if (8 + len > size)
+        return size;
+    u32 n = touch5a_to_75(p + 8, len, o);
+    if (!n)
+        return size;
+    p[2] = (u8)n;
+    p[3] = (u8)(n >> 8);
+    for (u32 i = 0; i < n; i++)
+        p[8 + i] = o[i];
+    return 8 + n;
 }
 
 UI_BX u32 mtp_dc_rx(struct mtp_dc *d, u32 iface, const u8 *p, u32 size, struct ui_event *ev, u32 maxev, u32 *nev)

@@ -66,6 +66,7 @@ struct mtp_dc {
 };
 /* One received frame payload (message header + body). Fills up to maxev UI events, *nev = count; returns MTP_ACT_* bits. */
 u32 mtp_dc_rx(struct mtp_dc *d, u32 iface, const u8 *payload, u32 size, struct ui_event *ev, u32 maxev, u32 *nev);
+u32 mtp_touch_fix(u32 iface, u8 *payload, u32 size, u32 cap); /* 0x5a touch message (M5 Max) -> 0x75 in place; returns the size */
 
 /* Console output of the main core after RTKit is up. The console is synchronous (~87 us per byte on KIS ch-0) and the text
  * fills the 64 KiB lifeline ring that a late host and the post-hang record read, so the running driver must stay quiet. */

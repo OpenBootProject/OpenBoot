@@ -39,6 +39,12 @@ Device Mac17,8 (J716s) (descriptor tier supported):
 |---|---|---|
 | Display output (through the display coprocessor) | works | [Hardware results, area "Display"](../hardware-results.md#display). Zero-copy UEFI graphics output. It needs a build with DCP_ZC=1; the default image does not link it, and zc=0 at launch selects the converter fallback. Whether DCP_ZC_MODE120 (default 0) was set in the evidence run is not recorded. The guest's own GPU driver is a separate row. |
 
+Device Mac17,10 (K116c) (descriptor tier experimental):
+
+| Feature | State | Evidence and notes |
+|---|---|---|
+| Display output (through the display coprocessor) | experimental | The panel is 3472x2266. Without acceleration: the GPU driver of this tree does not support the 40-core GPU. |
+
 Device T6051 on J716s (unverified) (descriptor tier experimental):
 
 | Feature | State | Evidence and notes |

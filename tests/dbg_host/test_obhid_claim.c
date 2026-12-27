@@ -906,3 +906,24 @@ TEST(settle_to_claim_both_worlds) {
     }
     el2_obhid_set_rec_flags(0);
 }
+
+/* The board flags reach x1 of a successful claim only, on top of the record's flags. */
+TEST(test_obhid_claim_board_flags)
+{
+    u64 x0, x1;
+
+    memset(&st, 0, sizeof(st));
+    st.magic = INPUT_STATUS_MAGIC;
+    st.state = INPUT_STATE_OFF;
+    el2_obhid_set_board_flags(0x100);
+    el2_obhid_set_rec_flags(0);
+    el2_obhid_claim_regs(&st, 0, HZ, &x0, &x1);
+    CHECK_EQ(x0, (u64)(s64)OBHID_CLAIM_NOT_READY);
+    CHECK_EQ(x1, 0);
+    el2_obhid_set_rec_flags(OPENBOOT_USBPT_MTP_KBD_READY);
+    el2_obhid_claim_regs(&st, 0, HZ, &x0, &x1);
+    CHECK_EQ(x0, 0);
+    CHECK_EQ(x1, OPENBOOT_USBPT_MTP_KBD_READY | 0x100);
+    el2_obhid_set_board_flags(0);
+    el2_obhid_set_rec_flags(0);
+}

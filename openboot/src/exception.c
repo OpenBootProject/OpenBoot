@@ -448,6 +448,10 @@ void exc_sync(u64 *regs)
     /* before the register dump: the console path is what may be wedged in a handover (the debug core has halted its link) */
     if (sideload_stage_now() && (exc_guard & GUARD_TYPE_MASK) == GUARD_OFF)
         sideload_fault_halt(regs, spsr, elr, esr, in_gl ? mrs(SYS_IMP_APL_FAR_GL1) : (el3 ? mrs(FAR_EL3) : exception_far()));
+#ifdef OB_FAULT_PANEL
+    if ((exc_guard & GUARD_TYPE_MASK) == GUARD_OFF)
+        boot_fault_halt(regs, spsr, elr, esr, exception_far());
+#endif
 
     if (!(exc_guard & GUARD_SILENT))
         print_regs(regs, el12);
@@ -610,6 +614,10 @@ void exc_serr(u64 *regs)
         lifeline_log_write(crash, n);
     }
 
+#ifdef OB_FAULT_PANEL
+    if ((exc_guard & GUARD_TYPE_MASK) == GUARD_OFF)
+        boot_fault_halt(regs, in_gl ? mrs(SYS_IMP_APL_SPSR_GL1) : exception_spsr(), elr, esr, exception_far());
+#endif
     if (!(exc_guard & GUARD_SILENT))
         printf("Exception: SError\n");
 

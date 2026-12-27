@@ -21,10 +21,12 @@ def test_device_list_has_one_row_per_descriptor():
     page = gen_support.device_list(ROOT)
     assert "| Marketing name | Model id | Board product | Board id | SoC | Chip id | Tier |" in page
     rows = [r for r in body_rows(page) if "t6050" in r.lower() or "t6051" in r.lower()]
-    assert len(rows) == 2
-    r50 = next(r for r in rows if "T6050" in r)
+    assert len(rows) == 3
+    r50 = next(r for r in rows if "T6050" in r and "J716s" in r)
     assert "Mac17,8" in r50 and "J716s" in r50 and "`0x0c`" in r50 and "`0x6050`" in r50
     assert "supported" in r50
+    k116 = next(r for r in rows if "K116c" in r)
+    assert "Mac17,10" in k116 and "`0x06`" in k116 and "`0x6050`" in k116 and "experimental" in k116
     r51 = next(r for r in rows if "T6051" in r)
     assert "experimental" in r51 and "| - |" in r51      # model id unknown
 

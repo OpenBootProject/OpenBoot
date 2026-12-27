@@ -20,6 +20,7 @@
 u32 ui_budget_us = 4000;
 u32 ui_enable = 1;
 bool ui_ok;
+bool ui_board_max;
 bool ui_fallback_active;
 static u32 g_clock_slot;
 static u32 g_heartbeat;

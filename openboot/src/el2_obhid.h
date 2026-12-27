@@ -77,9 +77,12 @@ u32 el2_obhid_mtp_flags(const struct mtp_snapshot *m, bool debug_link);
  * trackpad load verdict does not take part: the load and its "mtfw: load ok" line happen in the settle whatever this returns. */
 bool el2_obhid_mtp_records(const struct mtp_snapshot *m, bool debug_link, u32 *flags);
 void el2_obhid_set_rec_flags(u32 flags);
+/* Board facts for obhid (OBHID_CLAIM_F_*, obhid_touch5a.h), added to x1 of a successful claim only: the UEFI firmware refuses a record
+ * with flag bits it does not know. 0 on every board but the ones main.c names. */
+void el2_obhid_set_board_flags(u32 flags);
 /* The hypercall's registers: no page, OBHID_CLAIM_NO_MTP; stored record flags without KBD_READY (no record produced, C8-S1),
  * OBHID_CLAIM_NOT_READY with nothing raised and the state untouched (recorded as a first call); else el2_obhid_claim. *x0 = (u64)rc,
- * *x1 = the stored record flags when rc == 0, else 0. */
+ * *x1 = the stored record flags and the board flags when rc == 0, else 0. */
 void el2_obhid_claim_regs(struct input_status *s, u64 now_ticks, u64 tick_hz, u64 *x0, u64 *x1);
 
 /*

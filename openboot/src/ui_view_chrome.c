@@ -63,7 +63,7 @@ UI_BX void ui_paint_chrome(void)
         ui_d_icon(UII_WORDMARK_OPEN_22, wx, wy, C_FG2, 255);
         ui_d_icon(UII_WORDMARK_BOOT_22, wx, wy, C_BRAND, 255);
     }
-    ui_d_pill(380, 38, "M5 Pro \xc2\xb7 T6050", UIF_SANS12_M, C_MUTED, C_SURF, 44, 20, C_BORDER, 0);
+    ui_d_pill(380, 38, ui_board_max ? "M5 Max \xc2\xb7 T6050" : "M5 Pro \xc2\xb7 T6050", UIF_SANS12_M, C_MUTED, C_SURF, 44, 20, C_BORDER, 0);
 
     const int tw = TAB_W, th = TAB_H;
     for (int g = 0; g < 2; g++) {

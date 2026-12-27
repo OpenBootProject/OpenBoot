@@ -18,10 +18,12 @@ UI_STATIC void copy(char *dst, const char *src, int cap)
 
 UI_BX void ui_boot_start(struct boot_args *ba, u64 fb_va)
 {
-    if (ba->video.width != UI_W || ba->video.height != UI_H || ba->video.stride != UI_W * 4)
-        return; /* unknown panel: leave the screen to the fallback/legacy path */
-    ui_boot_start_raw((volatile u32 *)fb_va, ba->video.width, ba->video.height, ba->video.stride / 4,
-                      (u32)ba->video.depth);
+    u64 w = ba->video.width, h = ba->video.height, stride = ba->video.stride;
+    if (w < UI_W || h < UI_H || (stride & 3) || stride < w * 4)
+        return; /* a panel the fixed layout does not fit, or a stride it cannot use: leave the screen to the fallback/legacy path */
+    /* The layout is UI_W x UI_H. A larger panel (K116c: 3472x2266) shows it centred; the border keeps what iBoot left there. */
+    fb_va += (h - UI_H) / 2 * stride + (w - UI_W) / 2 * 4;
+    ui_boot_start_raw((volatile u32 *)fb_va, UI_W, UI_H, (u32)(stride / 4), (u32)ba->video.depth);
 }
 
 UI_BX void ui_el2_smp_update(u32 cpus_online, u32 cpus_total)

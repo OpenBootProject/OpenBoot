@@ -88,6 +88,21 @@ const char *dbg_hold_summary(void)
     return hold_summary;
 }
 
+void dbg_hold_show(void)
+{
+    char l[UI_LOG_MSG];
+    const char *p = hold_summary;
+
+    while (*p) {
+        u32 n = 0;
+
+        while (*p && n < sizeof l - 1)
+            l[n++] = *p++;
+        l[n] = 0;
+        ui_log(hold_verdict == HOLD_DARK ? UIL_WARN : UIL_INFO, "hold", l);
+    }
+}
+
 #if !OB_HOLD
 
 enum hold_verdict dbg_hold_detect(void)

@@ -133,7 +133,8 @@ el2_guest_sync_fast:
 1:  movz x2, #EL2_PMU_FAST_DRAM_BASE_HI, lsl #32
     cmp x1, x2
     b.lo .Lpmu_miss_pushed              // el2_s2_in_dram
-    movz x2, #EL2_PMU_FAST_DRAM_END_HI, lsl #32
+    adrp x2, el2_pmu_fast_dram_end
+    ldr x2, [x2, :lo12:el2_pmu_fast_dram_end]
     cmp x1, x2
     b.hs .Lpmu_miss_pushed
     ldr w3, [x1]                        // the instruction word, as vector_pmu_undef reads it

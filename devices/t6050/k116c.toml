@@ -1,0 +1,27 @@
+# Mac17,10 (K116c), M5 Max. Same chip-id as the M5 Pro (0x6050), board-id 0x06. The ids were read from the live device tree under macOS 27.3.1.
+# Run on one machine: boot menu with keyboard and trackpad, NVMe, Wi-Fi and Bluetooth, Windows 11 from the internal disk. Not in this tree yet: the GPU
+# driver's support of the 40-core GPU and anything that needs it (external displays, the memory voter), so the desktop runs without acceleration.
+[device]
+name = "Mac17,10 (K116c)"
+soc = "t6050"
+tier = "experimental"
+chip_ids = [0x6050]
+board_ids = [0x06]
+
+# SoC-level data: must equal j716s.toml (shared chip-id). dram_end is the 48 GiB value of that board; the boot uses the window of the live tree (64 GiB here).
+[layout]
+dram_base = 0x10000000000
+dram_end = 0x10C00000000
+island_anchor = 0x10024000000
+lifeline_log_base = 0x10023500000
+dbg_base = 0x10023000000
+
+[cpu]
+mask_stride = 6
+psc_base = 0x210e20020
+psc_cluster_stride = 0x1000000
+psc_clusters = 3
+
+# mcc-adt-carveouts: the MCC compatible and reg and the carveout ids it reads (2, 4) match the M5 Pro tree. pmc-dvfs-voter stays off until probed here.
+[quirks]
+names = ["mcc-adt-carveouts"]

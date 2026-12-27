@@ -3,6 +3,7 @@
 /* The poll: mailbox echoes, DockChannel frames, routing into reports (D§5). Never writes the DockChannel TX registers. */
 #include <string.h>
 #include "obhid.h"
+#include "obhid_touch5a.h"
 
 #define MB_FULL  (1u << 16)  /* A2I_CTRL */
 #define MB_EMPTY (1u << 17)  /* I2A_CTRL */
@@ -154,7 +155,17 @@ static void route(struct obhid_core *c, uint8_t iface, const uint8_t *payload, u
     }
     uint32_t flags = payload[0] | (uint32_t)payload[1] << 8, len = payload[2] | (uint32_t)payload[3] << 8;
     const uint8_t *body = payload + 8;
+    uint8_t as75[T5A_OUT_MAX];
 
+    if ((c->diag.rec_flags & OBHID_CLAIM_F_TOUCH_5A) && iface == IFACE_TOUCH && flags == 0 && 8 + len <= size) {
+        uint32_t n = touch5a_to_75(body, len, as75);   /* the M5 Max only; 0 = not such a frame */
+
+        if (n) {
+            body = as75;
+            len = n;
+            size = 8 + n;
+        }
+    }
     int touch = iface == IFACE_TOUCH && len >= 1 && 8 + len <= size && body[0] == TOUCH_FRAME_ID;
 
     if (flags != 0 || 8 + len > size)

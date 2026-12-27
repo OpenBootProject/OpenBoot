@@ -37,6 +37,7 @@ pages = [
   "m5/drivers/display.md",
   "m5/drivers/display-external.md",
   "m5/devices/t6050-j716s.md",
+  "m5/devices/t6050-k116c.md",
   "m5/devices/t6051-j716s.md",
 ]
 
@@ -87,6 +88,7 @@ pages = [
   "start/build.md",
   "testing/host-tests.md",
   "testing/hw-run-standard.md",
+  "testing/tb5-display-gate.md",
   "devices/add-a-device.md",
   "developers/repo-layout.md",
   "developers/add-a-generation.md",

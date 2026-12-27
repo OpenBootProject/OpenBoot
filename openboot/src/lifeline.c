@@ -153,6 +153,23 @@ u64 lifeline_log_linearize(u64 offset, u64 len)
     return len;
 }
 
+u64 lifeline_log_tail(char *buf, u64 max)
+{
+    lifeline_log_t *h;
+    u64 len;
+
+    if (ob_layout.state != OB_LAYOUT_READY)
+        return 0;
+    h = log_hdr();
+    if (h->magic != LIFELINE_LOG_MAGIC)
+        return 0;
+    len = h->write_off < max ? h->write_off : max;
+    len = len > LIFELINE_LOG_DATA ? LIFELINE_LOG_DATA : len;
+    for (u64 i = 0; i < len; i++)
+        buf[i] = h->data[(h->write_off - len + i) % LIFELINE_LOG_DATA];
+    return len;
+}
+
 void *lifeline_log_bounce(void)
 {
     return ll_log_bounce;

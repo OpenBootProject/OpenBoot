@@ -188,7 +188,7 @@ UI_BX void ui_status_refresh(void)
     /* Machine: this image is built for one board, so these are build-time facts, not probes. */
     set(SYSC_MACHINE, 0, "MacBook Pro 16\xe2\x80\xb3 (Mac17,8)", SC_FG);
     set(SYSC_MACHINE, 1, "J716s", SC_FG);
-    set(SYSC_MACHINE, 2, "Apple M5 Pro \xc2\xb7 T6050", SC_FG);
+    set(SYSC_MACHINE, 2, ui_board_max ? "Apple M5 Max \xc2\xb7 T6050" : "Apple M5 Pro \xc2\xb7 T6050", SC_FG);
     set(SYSC_MACHINE, 3, "m1n1boot (APFS)", SC_FG);
     set(SYSC_MACHINE, 4, "Permissive", SC_FG);
     set(SYSC_MACHINE, 5, "n/a", SC_MUTED);

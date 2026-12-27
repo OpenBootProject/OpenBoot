@@ -84,6 +84,12 @@ Device Mac17,8 (J716s) (descriptor tier supported):
 |---|---|---|
 | External displays (two Studio Display XDR through a dock) | experimental | 5K at 60 Hz, 8 bpc RGB SDR, one machine, one run; needs OB_DCPX=1 (not in the default release image). 5K120, 10 bpc, HDR, hot-plug and sleep are not done. |
 
+Device Mac17,10 (K116c) (descriptor tier experimental):
+
+| Feature | State | Evidence and notes |
+|---|---|---|
+| External displays (two Studio Display XDR through a dock) | - | Needs the GPU driver, which does not support this machine yet. |
+
 Device T6051 on J716s (unverified) (descriptor tier experimental):
 
 | Feature | State | Evidence and notes |

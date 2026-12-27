@@ -117,11 +117,12 @@ _Static_assert(offsetof(struct el2_vcpu, irq_streak) == EL2_VCPU_IRQ_STREAK && s
 _Static_assert(offsetof(struct el2_vcpu, status.pmu_fast) == EL2_VCPU_PMU_FAST && EL2_VCPU_PMU_FAST % 8 == 0 && EL2_VCPU_PMU_FAST < 32760,
                "el2_guest_asm.S: ldr/str x, scaled immediate");
 
-/* The fast path compares the guest's physical address against the window the assembly holds as two movz immediates; with another DRAM window of the
- * boot (ob_layout) it stays off and every PMU trap takes the slow path, which uses the run-time window. */
+/* The fast path compares the guest's physical address against the DRAM window of the boot: the base is a movz immediate of the assembly, the end is
+ * el2_pmu_fast_dram_end. With another base (ob_layout) it stays off and every PMU trap takes the slow path, which uses the run-time window: that is
+ * correct but slow enough, with every core trapping on the shared locks, for Windows to stop with CLOCK_WATCHDOG_TIMEOUT. */
 static bool el2_pmu_fast_window_ok(void)
 {
-    return EL2_S2_DRAM_BASE == EL2_PMU_FAST_DRAM_BASE_HI * (1ULL << 32) && EL2_S2_DRAM_END == EL2_PMU_FAST_DRAM_END_HI * (1ULL << 32);
+    return EL2_S2_DRAM_BASE == EL2_PMU_FAST_DRAM_BASE_HI * (1ULL << 32) && EL2_S2_DRAM_END > EL2_S2_DRAM_BASE;
 }
 _Static_assert(HVC_EL1_VECTOR_15 == HVC_EL1_VECTOR_0 + 15, "el2_guest_asm.S: the four sync vectors are HVC_EL1_VECTOR_0 + 0, 4, 8, 12");
 
@@ -146,6 +147,8 @@ struct el2_fast_vectors el2_fast_vectors;
 /* Read by el2_guest_sync_fast (el2_guest_asm.S): set from the launch of the real guest until its host state is restored. The selftests
  * and the probe harness count their PMU UNDEFs in pmu_emulated and never see the fast path. */
 volatile u8 el2_pmu_fast_on;
+/* The end of the DRAM window of this boot (EL2_S2_DRAM_END), read by the same code: set before el2_pmu_fast_on. */
+u64 el2_pmu_fast_dram_end;
 
 /* The boot core's vCPU. el2_vcpu_ptr[boot] points here, as does the slot of whichever core runs a selftest. */
 struct el2_vcpu el2_state;
@@ -2916,7 +2919,8 @@ void __attribute__((noreturn)) el2_guest_launch_uefi(u64 entry, u64 handoff, u64
 #endif
     if (EL2_GUEST_POLICY & EL2_POLICY_PMU_CATCH) {
         el2_guest_catch_vectors();
-        el2_pmu_fast_on = el2_pmu_fast_window_ok();
+        el2_pmu_fast_dram_end = EL2_S2_DRAM_END;
+        __atomic_store_n(&el2_pmu_fast_on, el2_pmu_fast_window_ok(), __ATOMIC_RELEASE);
     }
 #ifdef OB_DCPX
     {

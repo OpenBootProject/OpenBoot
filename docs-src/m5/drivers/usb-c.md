@@ -46,6 +46,13 @@ Device Mac17,8 (J716s) (descriptor tier supported):
 | USB-C ports | experimental | The obusbc driver has no published hardware result; USB devices work through passed-through xHCI nodes (basic, unstable). |
 | USB4 and Thunderbolt | experimental | Opt-in EL2 service and Windows drivers in the tree, not in the default release image. Only display output over a tunnelled DisplayPort link through a dock was seen; USB4 data, PCIe tunnelling, hot-plug and power delivery are not verified. |
 
+Device Mac17,10 (K116c) (descriptor tier experimental):
+
+| Feature | State | Evidence and notes |
+|---|---|---|
+| USB-C ports | - | - |
+| USB4 and Thunderbolt | - | - |
+
 Device T6051 on J716s (unverified) (descriptor tier experimental):
 
 | Feature | State | Evidence and notes |

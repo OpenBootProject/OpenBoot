@@ -46,6 +46,9 @@ void sideload_stage(u32 stage);
 void sideload_stage_end(void);
 u32 sideload_stage_now(void);
 void sideload_fault_halt(u64 *regs, u64 spsr, u64 elr, u64 esr, u64 far) __attribute__((noreturn));
+#ifdef OB_FAULT_PANEL
+void boot_fault_halt(u64 *regs, u64 spsr, u64 elr, u64 esr, u64 far) __attribute__((noreturn));
+#endif
 
 /* The old image, after the debug core and the host xHCIs are down, before the jump: the MTP coprocessor's shutdown handshake (ui_mtp_handover), then the handover record in
  * the tail of the boot-args page (sideload_rec.h) for the new image, and one console line with what was found. xhci is usb_raw_quiesce_all's result. */

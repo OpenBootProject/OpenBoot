@@ -54,6 +54,13 @@ Device Mac17,8 (J716s) (descriptor tier supported):
 | Built-in keyboard | works | [Hardware results, area "Built-in keyboard"](../hardware-results.md#built-in-keyboard). Keyboard reports on raw EL2, and the keyboard types in Windows Setup. |
 | Built-in trackpad in Windows | experimental | The only evidence is raw EL2 (touch reports and pointer events). There is no result for the trackpad in Windows: the Windows driver's default Collections value (0x1) switches on the keyboard only. The trackpad needs firmware taken from the machine's own macOS. |
 
+Device Mac17,10 (K116c) (descriptor tier experimental):
+
+| Feature | State | Evidence and notes |
+|---|---|---|
+| Built-in keyboard | experimental | - |
+| Built-in trackpad in Windows | experimental | This board sends its touch frames in another format (report 0x5a); the menu and the obhid driver read it on this board only. |
+
 Device T6051 on J716s (unverified) (descriptor tier experimental):
 
 | Feature | State | Evidence and notes |

@@ -10,6 +10,7 @@
 #include "ui_assets.h"
 
 bool sptm_boot;
+bool ui_board_max __attribute__((weak)); /* ui_fallback.c has the real one; not every library here links it */
 void el2_diag_mark(u32 stage, u64 arg, u64 aux) { (void)stage; (void)arg; (void)aux; }
 void openboot_usb_start(void) {}
 void openboot_usb_tick(u32 now_ms) { (void)now_ms; }

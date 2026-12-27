@@ -14,11 +14,13 @@ This is the entry page of everything that is specific to the M5 Series. Generic 
 | SoC | Marketing name | Device | Board id | Tier |
 |---|---|---|---|---|
 | T6050 | M5 Pro | [Mac17,8 (J716s)](devices/t6050-j716s.md) | `0x0c` | supported |
+| T6050 | M5 Pro | [Mac17,10 (K116c)](devices/t6050-k116c.md) | `0x06` | experimental |
 | T6051 | unknown | [T6051 on J716s (unverified)](devices/t6051-j716s.md) | `0x0c` | experimental |
 
 ## State in one line
 
 - Mac17,8 (J716s): 7 works, 12 experimental (19 features). Details on the [status page](status.md).
+- Mac17,10 (K116c): 13 experimental, 6 nothing known (-) (19 features). Details on the [status page](status.md).
 - T6051 on J716s (unverified): 19 nothing known (-) (19 features). Details on the [status page](status.md).
 
 ## Pages of this generation

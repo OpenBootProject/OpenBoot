@@ -125,6 +125,7 @@ s64 el2_obhid_claim(struct input_status *s, u64 now_ticks, u64 tick_hz)
 
 /* Written once before the guest runs (uefi_launch), read by the claim on a guest vCPU after the jump. */
 static u32 g_rec_flags;
+static u32 g_board_flags; /* set once at boot, before any guest runs */
 
 u32 el2_obhid_mtp_flags(const struct mtp_snapshot *m, bool debug_link)
 {
@@ -137,6 +138,11 @@ bool el2_obhid_mtp_records(const struct mtp_snapshot *m, bool debug_link, u32 *f
 
     *flags = go ? el2_obhid_mtp_flags(m, debug_link) : 0;
     return go;
+}
+
+void el2_obhid_set_board_flags(u32 flags)
+{
+    g_board_flags = flags;
 }
 
 void el2_obhid_set_rec_flags(u32 flags)
@@ -161,7 +167,7 @@ void el2_obhid_claim_regs(struct input_status *s, u64 now_ticks, u64 tick_hz, u6
         rc = el2_obhid_claim(s, now_ticks, tick_hz);
     }
     *x0 = (u64)rc;
-    *x1 = rc == 0 ? flags : 0;
+    *x1 = rc == 0 ? flags | g_board_flags : 0;
 }
 
 #ifndef RELEASE

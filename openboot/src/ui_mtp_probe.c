@@ -433,6 +433,7 @@ static u64 g_last_rx, g_last_tx;
 static u32 g_t_start, g_seq, g_fail_what, g_desync, g_events, g_t_counts, g_counts;
 static struct mtp_rtkit g_rk;
 static struct mtp_dc g_dc;
+static bool g_touch_5a; /* this board's trackpad sends 0x5a frames (ui_mtp_set_touch_5a) */
 static u64 g_kbd_ready_ticks; /* get_ticks() when "built-in keyboard ready" was logged, 0 before */
 static u8 g_rx[MTP_MAX_PAYLOAD + 16] __attribute__((aligned(8)));
 /* The input status page (raw report rings, driver state, firmware verdict): written by this driver, read by the debug monitor. */
@@ -619,6 +620,8 @@ UI_STATIC void dc_resync(const char *why)
         drv_fail(5, "driver: dockchannel keeps desyncing");
 }
 
+void ui_mtp_set_touch_5a(void) { g_touch_5a = true; }
+
 UI_STATIC void drv_frames(void)
 {
     u32 rx = rd32(VA_DC_DATA + DC_RX_COUNT); /* read once per call, kept as the high-water mark of the 2 KB FIFO */
@@ -652,6 +655,8 @@ UI_STATIC void drv_frames(void)
         u32 nev = 0;
         g_dc.now_ms = ui_clock_ms();
         g_in.frames++;
+        if (g_touch_5a)
+            f.size = mtp_touch_fix(f.iface, g_rx + 8, f.size, sizeof(g_rx) - 8); /* the M5 Max's touch format -> the M5 Pro's */
         input_capture(&g_in, f.iface, g_rx + 8, f.size, g_dc.now_ms); /* the raw message, before the decoder sees it */
         u32 act = mtp_dc_rx(&g_dc, f.iface, g_rx + 8, f.size, ev, 6, &nev);
         for (u32 i = 0; i < nev; i++) {

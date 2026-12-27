@@ -18,6 +18,7 @@
 #include "errno.h"
 #include "fd_embed.h"
 #include "heapblock.h"
+#include "lifeline.h"
 #include "memory.h"
 #include "native_kis.h"
 #include "smp.h"
@@ -26,6 +27,7 @@
 #include "uefi_launch.h"
 #include "utils.h"
 #include "vsprintf.h"
+#include "wdt.h"
 #include "xnuboot.h"
 #if defined(TB_DP_VIDEO) || defined(OB_DCPX)
 #include "dcpx/dcpx.h"
@@ -85,7 +87,17 @@ static void fault_draw(char lines[][SL_FAULT_LINE_LEN], u32 n)
         return;
     red = s.white == 0x3fcff3fcU ? 0x2c000000U : 0x00b00000U; /* x2r10g10b10 or x8r8g8b8 */
     px = (volatile u32 *)(uintptr_t)s.base;
+#ifdef OB_FAULT_PANEL
+    if (!fb_font(&glyphs, &gw, &gh)) { /* before fb_init: the linked retina font (fb.c) */
+        extern u8 _binary_build_font_retina_bin_start[];
+        glyphs = _binary_build_font_retina_bin_start;
+        gw = 16;
+        gh = 32;
+    }
+    if (!gw || !gh || s.width < gw * 8) {
+#else
     if (!fb_font(&glyphs, &gw, &gh) || !gw || !gh || s.width < gw * 8) {
+#endif
         for (u32 y = 0; y < s.height / 4; y++)
             for (u32 x = 0; x < s.width; x++)
                 px[(u64)y * s.stride + x] = red;
@@ -101,6 +113,10 @@ static void fault_draw(char lines[][SL_FAULT_LINE_LEN], u32 n)
     scale = s.width / (gw * (chars + 2));
     scale = scale < 1 ? 1 : scale > 6 ? 6 : scale;
     pitch = gh * scale + gh * scale / 2;
+#ifdef OB_FAULT_PANEL
+    if ((n + 1) * pitch > s.height)
+        pitch = gh * scale + gh * scale / 8;
+#endif
     bh = (n + 1) * pitch;
     bh = bh > s.height ? s.height : bh;
     for (u32 y = 0; y < bh; y++)
@@ -129,6 +145,75 @@ static void fault_draw(char lines[][SL_FAULT_LINE_LEN], u32 n)
     dc_civac_range((void *)(uintptr_t)s.base, (size_t)bh * s.stride * 4);
     asm volatile("dsb sy" ::: "memory");
 }
+
+#ifdef OB_FAULT_PANEL
+extern const char *const openboot_version;
+#define BF_ROWS 30
+#define BF_COLS 104
+
+/* Diagnostic builds (OB_FAULT_PANEL=1): an unguarded fault outside a handover draws ESR, FAR, ELR, registers and the tail of the boot log, then halts instead of rebooting. */
+void boot_fault_halt(u64 *regs, u64 spsr, u64 elr, u64 esr, u64 far)
+{
+    static char lines[BF_ROWS + 1][SL_FAULT_LINE_LEN];
+    static char fl[SL_FAULT_LINES][SL_FAULT_LINE_LEN];
+    static char tail[4096];
+    static volatile u32 once;
+    struct sl_fault f = {.esr = esr, .far = far, .elr = elr, .spsr = spsr, .sctlr = in_el2() ? mrs(SCTLR_EL2) : mrs(SCTLR_EL1), .sp = (u64)regs + 256,
+                         .lr = regs[30], .x = {regs[0], regs[1], regs[2], regs[3]}, .image_base = (u64)_base, .image_size = (u64)(_end - _base)};
+    u32 n = 0, fn, len = 0, rows = 0, start;
+
+    if (once) /* a fault while drawing: the first panel stays */
+        for (;;)
+            sysop("wfe");
+    once = 1;
+    fn = sl_fault_lines(&f, fl, SL_FAULT_LINES);
+    n += (u32)(snprintf(lines[n], BF_COLS + 1, "OPENBOOT BOOT FAULT: halted, photograph this  cpu %lx  %s", mrs(MPIDR_EL1), openboot_version) > 0);
+    for (u32 i = 2; i < fn; i++, n++)
+        snprintf(lines[n], BF_COLS + 1, "%s", fl[i]);
+    lines[n++][0] = 0;
+    len = (u32)lifeline_log_tail(tail, sizeof(tail) - 1);
+    /* walk back over the rows that fit: a row is a line or a BF_COLS piece of one */
+    start = len;
+    for (u32 col = 0; start; start--) {
+        char c = tail[start - 1];
+
+        if (c == '\n' || ++col > BF_COLS) {
+            if (++rows >= BF_ROWS - n - 2)
+                break;
+            col = c != '\n';
+        }
+    }
+    for (u32 i = start, col = 0; i < len && n < BF_ROWS; i++) {
+        char c = tail[i];
+
+        if (c == '[' && !strncmp(&tail[i], "[uptime ", 8)) {
+            while (i < len && tail[i] != ']')
+                i++;
+            i++; /* and the space */
+            continue;
+        }
+        if (c == '\r')
+            continue;
+        if (c == '\n' || col == BF_COLS) {
+            lines[n++][col] = 0;
+            col = 0;
+            if (c == '\n')
+                continue;
+        }
+        if (n < BF_ROWS) {
+            lines[n][col++] = c;
+            lines[n][col] = 0;
+            if (i + 1 == len)
+                n++;
+        }
+    }
+    fault_draw(lines, n);
+    wdt_disable(); /* else the watchdog iBoot armed takes the panel away; a fault in here ends at `once` */
+    msr(DAIF, 0xf << 6);
+    for (;;)
+        sysop("wfe");
+}
+#endif
 
 void sideload_fault_halt(u64 *regs, u64 spsr, u64 elr, u64 esr, u64 far)
 {

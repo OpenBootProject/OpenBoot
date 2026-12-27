@@ -43,6 +43,12 @@ Device Mac17,8 (J716s) (descriptor tier supported):
 |---|---|---|
 | Internal storage | experimental | Read-only by default. Single read-only runs are recorded in the hardware results, area "Internal storage"; the write path has no published result. |
 
+Device Mac17,10 (K116c) (descriptor tier experimental):
+
+| Feature | State | Evidence and notes |
+|---|---|---|
+| Internal storage | experimental | - |
+
 Device T6051 on J716s (unverified) (descriptor tier experimental):
 
 | Feature | State | Evidence and notes |

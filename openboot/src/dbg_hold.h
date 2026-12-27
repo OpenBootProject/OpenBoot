@@ -29,6 +29,9 @@ const char *dbg_hold_summary(void);
 /* The hold's cfg and diag lines (newline separated, at most 3071 bytes), kept for the debug mailbox (hold_log): the lifeline ring laps them. */
 const char *dbg_hold_log(void);
 
+/* The record above on the Logs page: called after the menu is up, because ui_model_init clears the log the detector wrote into. */
+void dbg_hold_show(void);
+
 extern enum hold_verdict hold_verdict; /* set once by dbg_hold_detect */
 
 #endif

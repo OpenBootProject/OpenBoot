@@ -72,6 +72,7 @@ void lifeline_disk_load(void);
 /* Host-facing log API (proxy ops).  The ring is addressable as a logical
  * stream [0, write_off) for offset/length reads (pagination by the host). */
 u64 lifeline_log_write_off(void);
+u64 lifeline_log_tail(char *buf, u64 max); /* the last bytes of this boot's ring into buf (no bounce buffer) */
 u64 lifeline_log_generation(void);
 u64 lifeline_log_linearize(u64 offset, u64 len); /* -> bounce, count returned */
 void *lifeline_log_bounce(void);

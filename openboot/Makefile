@@ -431,6 +431,11 @@ OB_HOLD ?= 1
 build/ob_profile.o build/obslot_boot.o: CFLAGS += -DOB_LAB_HOLD_VAL=$(OB_HOLD)
 # OB_LAB_IMAGE=1 (default 0): a trial image for one boot over the cable. It adds the text `ob-lab-image: 1` (src/ob_profile.c), which tools/install/mkkit.py, install-object.sh and
 # install-kc.sh refuse, and nothing else. Needs the release profile with the lab hold (another profile is not installable anyway).
+# OB_FAULT_PANEL=1 (default 0): a diagnostic image for a new board: an unguarded fault draws its registers and the boot log's tail on the panel and halts (sideload_main.c boot_fault_halt)
+OB_FAULT_PANEL ?= 0
+ifeq ($(OB_FAULT_PANEL),1)
+CFLAGS += -DOB_FAULT_PANEL
+endif
 OB_LAB_IMAGE ?= 0
 ifneq ($(filter $(OB_LAB_IMAGE),0 1),$(OB_LAB_IMAGE))
 $(error OB_LAB_IMAGE must be 0 or 1)

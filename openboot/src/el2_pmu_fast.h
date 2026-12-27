@@ -20,10 +20,9 @@
 #define EL2_PMU_FAST_KEY_PMEV      0xBE
 /* what a read of PMCR_EL0 returns (LC | LP) */
 #define EL2_PMU_FAST_PMCR 0xC0
-/* the guest IPA window the assembly of the fast path compares against (movz #hi, lsl #32): the M5 Pro's DRAM window. A boot whose DRAM window
- * (EL2_S2_DRAM_BASE/END, derived at run time) is another one keeps the slow path (el2_pmu_fast_window_ok). */
+/* the base of the guest IPA window the assembly of the fast path compares against (movz #hi, lsl #32). The end depends on the memory size of the
+ * laptop (48 GB, 64 GB, ...) and is read from el2_pmu_fast_dram_end, set at the launch. A boot with another base keeps the slow path. */
 #define EL2_PMU_FAST_DRAM_BASE_HI 0x100
-#define EL2_PMU_FAST_DRAM_END_HI  0x10C
 
 /* ESR_EL12.EC of a guest breakpoint: it keeps the slow path, which records it (el1_exception) */
 #define EL2_FAST_EC_BRK 0x3c

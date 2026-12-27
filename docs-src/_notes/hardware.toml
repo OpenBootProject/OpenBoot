@@ -47,5 +47,9 @@ key = "t6050/j716s"
 marketing = "MacBook Pro (M5 Pro)"
 
 [[device]]
+key = "t6050/k116c"
+marketing = "MacBook Pro (M5 Max)"
+
+[[device]]
 key = "t6051/j716s"
 marketing = "unknown"
