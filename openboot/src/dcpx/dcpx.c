@@ -73,7 +73,7 @@ _Static_assert(R_BUSY == DCPX_R_BUSY, "DCPX_R_BUSY of dcpx.h");
 #define DT_TCR_3LVL  BIT(3)
 #define DT_TLB_CMD   0x80
 #define DT_TLB_BUSY  BIT(31)
-#define DT_TLB_START 0x98 /* T8110 v2.2+ range invalidate: first page << 2 */
+#define DT_TLB_START 0x98 /* dart,t8110 v2.2+ range invalidate: first page << 2 */
 #define DT_TLB_END   0xa0 /* last page (inclusive) << 2 */
 #define DART_FLUSH_US   1000
 #define ERR_DCP         0x85c0 /* plan row 30 */
@@ -747,7 +747,7 @@ bool dcpx_crashlog_read(struct dcpx_sess *s, u8 *out, u32 n, u32 off)
 }
 
 #ifdef OB_DCPX_LAB_E1
-/* ---- OB_DCPX_LAB_E1 (LAB ONLY, read only): timestamps and the dart-dispext registers of experiment E1 (MYTHOS-DISPLAY-ALL.md section 9) ---- */
+/* ---- OB_DCPX_LAB_E1 (LAB ONLY, read only): timestamps and the dart-dispext registers of experiment E1 ---- */
 #define E1_NMI_TAG 0xe9cf83fbu /* the '<NMI' marker tag of the crashlog's marker table (report 2.5; the pairing of tag and value is INFERRED there) */
 
 void dcpx_e1_note(struct dcpx_sess *s, u32 kind, u32 a, u32 b)
@@ -2203,7 +2203,7 @@ bool dcpx_dart_flush_post(struct dcpx_sess *s, unsigned which)
 
     if (!d)
         return false;
-    /* dart-dispext gets the T8110 range invalidate of the job's pages (START, END, then CMD; the caller saw the DART idle) */
+    /* dart-dispext gets the dart,t8110 range invalidate of the job's pages (START, END, then CMD; the caller saw the DART idle) */
     if (which == 1 && d->rg_pages) {
         struct dart *m = (struct dart *)d;
         struct dcpx_range_words w;

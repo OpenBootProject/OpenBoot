@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
+/* SPDX-FileCopyrightText: 2026 Sasha Kot */
 /* test_dcpflip.c: dcp_flip_core.c, the pure half of display stage 2B (dcp_flip.h): the hypercall's argument checks, the slot
  * table and the asynchronous swap machine, including the rule that a refused swap never leaves the panel on a half-made swap.
  * Panel numbers are the M5 Pro's (3456 x 2234, stride 13824, the GOP IOVA dcp_zc took on HW: 0x10010000000). */

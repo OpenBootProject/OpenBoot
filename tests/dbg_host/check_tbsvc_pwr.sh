@@ -8,9 +8,9 @@
 #     no line outside such a block names tbsvc_pwr.
 #  3. Default image identity: the default image (USE_CLANG=1 MTFW_NONE=1, no-write) of the series base and of the working tree, both with
 #     the same fixed OPENBOOT_VERSION_TAG (version.sh; `git describe --dirty` would always differ), built in scratch worktrees, must have
-#     the same sha256, and the working tree's default link must hold no tbsvc_pwr / tb_pwr symbol. The base is TBSVC_PWR_BASE, else the
-#     parent of the commit that added src/soc/t6050/tb_ps_word.h (the first commit of the series). If an unrelated change of the default
-#     image lands after that base, set TBSVC_PWR_BASE to a later commit that has it. Without clang, the Python packages of the build
+#     the same sha256, and the working tree's default link must hold no tbsvc_pwr / tb_pwr symbol. The base is TBSVC_PWR_BASE, else
+#     1279b50 while it is in the history. The published history has the series as one commit together with changes of the default image, so there
+#     is no base in it: then the comparison is a SKIP and the symbols of the default link are checked all the same. Without clang, the Python packages of the build
 #     (cairosvg) or git history this part is a SKIP, reported as such.
 # Usage: check_tbsvc_pwr.sh   (TBSVC_PWR_IMAGE=0 skips part 3 on purpose, reported as a skip)
 set -uo pipefail
@@ -68,14 +68,8 @@ else
     if [ -z "$base" ] && git -C "$root" merge-base --is-ancestor 1279b50 HEAD 2>/dev/null; then
         base=1279b50
     fi
-    if [ -z "$base" ]; then
-        first=$(git -C "$root" log --diff-filter=A --format=%H -- openboot/src/soc/t6050/tb_ps_word.h | tail -n 1)
-        [ -n "$first" ] && base=$(git -C "$root" rev-parse "$first^" 2>/dev/null)
-    fi
-    if [ -z "$base" ]; then
-        skipped+=("default image identity: no series base (tb_ps_word.h is not in the history; set TBSVC_PWR_BASE)")
-    elif ! git -C "$root" worktree add -f --detach "$tmp/base" "$base" >/dev/null 2>&1 ||
-         ! git -C "$root" worktree add -f --detach "$tmp/head" HEAD >/dev/null 2>&1; then
+    if ! git -C "$root" worktree add -f --detach "$tmp/head" HEAD >/dev/null 2>&1 ||
+         { [ -n "$base" ] && ! git -C "$root" worktree add -f --detach "$tmp/base" "$base" >/dev/null 2>&1; }; then
         bad "cannot make the scratch worktrees"
     else
         # the working tree: HEAD plus the tracked changes and the untracked files
@@ -83,12 +77,18 @@ else
         (cd "$root" && git ls-files --others --exclude-standard -z) | while IFS= read -r -d '' f; do
             mkdir -p "$tmp/head/$(dirname "$f")" && cp "$root/$f" "$tmp/head/$f"
         done
-        sb=$(build_default "$tmp/base") || bad "the default image of the base $base does not build (see $tmp/base.log)"
+        if [ -z "$base" ]; then
+            skipped+=("default image identity: no series base in the history (set TBSVC_PWR_BASE); the symbols of the default link are checked")
+        else
+            sb=$(build_default "$tmp/base") || bad "the default image of the base $base does not build (see $tmp/base.log)"
+        fi
         sh=$(build_default "$tmp/head") || bad "the default image of the working tree does not build"
-        if [ -n "${sb:-}" ] && [ -n "${sh:-}" ]; then
-            if [ "$sb" = "$sh" ]; then
+        if [ -n "${sh:-}" ]; then
+            if [ -z "$base" ]; then
+                :
+            elif [ "${sb:-}" = "$sh" ]; then
                 echo "check_tbsvc_pwr: default image identical to base ${base:0:12}: $sh"
-            else
+            elif [ -n "${sb:-}" ]; then
                 bad "default image differs from base ${base:0:12}: base $sb, working tree $sh"
             fi
             nm=${LLVM_NM:-llvm-nm}

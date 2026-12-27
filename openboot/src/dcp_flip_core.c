@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
+/* SPDX-FileCopyrightText: 2026 Sasha Kot */
 /* dcp_flip_core.c: see dcp_flip.h. Pure. */
 #include "dcp_flip.h"
 #include <stdio.h>

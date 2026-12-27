@@ -90,7 +90,7 @@ enum tbp_why {
 	TBP_W_FOREIGN, /* an off device outside ATC<n>_ / AUSB<n>_ in the closure */
 	TBP_W_LSTX,    /* LSTX pin missing, outside aop-gpio0 reg 0, or the same as acio0's */
 	TBP_W_ACIO_ON, /* an ACIO gate already on at init: EL2 did not raise it and does not own it */
-	TBP_W_MOVING,  /* a writable closure word neither 0x00 nor 0xff at init (another agent is moving it) */
+	TBP_W_MOVING,  /* a writable closure word neither 0x00 nor 0xff at init (another owner is moving it) */
 	TBP_NWHY
 };
 

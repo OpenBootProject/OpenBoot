@@ -181,7 +181,7 @@ int dcpx_dart_map_nw(struct dcpx_sess *s, unsigned which, u64 iova, u64 pa, u32 
 int dcpx_dart_unmap_nw(struct dcpx_sess *s, unsigned which, u64 iova, u64 pa, u32 n);
 bool dcpx_dart_flush_post(struct dcpx_sess *s, unsigned which);
 bool dcpx_dart_flush_busy(struct dcpx_sess *s, unsigned which);
-/* the pages of the job whose flush is posted next; dart-dispext then gets a T8110 range invalidate instead of the whole-stream word */
+/* the pages of the job whose flush is posted next; dart-dispext then gets a dart,t8110 range invalidate instead of the whole-stream word */
 void dcpx_dart_flush_range(struct dcpx_sess *s, u64 iova, u32 pages);
 int dcpx_dart_probe(struct dcpx_sess *s, unsigned which, u64 iova, u64 pa);
 

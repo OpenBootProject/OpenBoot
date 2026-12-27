@@ -40,6 +40,12 @@ Device Mac17,8 (J716s) (descriptor tier supported):
 |---|---|---|
 | Wi-Fi | experimental | - |
 
+Device Mac17,10 (K116c) (descriptor tier experimental):
+
+| Feature | State | Evidence and notes |
+|---|---|---|
+| Wi-Fi | experimental | - |
+
 Device T6051 on J716s (unverified) (descriptor tier experimental):
 
 | Feature | State | Evidence and notes |

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
+/* SPDX-FileCopyrightText: 2026 Sasha Kot */
 /*
  * Display stage 2B (OB_DCP_FLIP=1, needs DCP_ZC=1): agxkmd flips its own primaries on the panel through EL2. The DCP keeps the
  * endpoint-0x23 session dcp_zc opened before the launch; EL2 maps a guest primary into dart-dcp SID 23 and dart-disp0 SID 0 at a

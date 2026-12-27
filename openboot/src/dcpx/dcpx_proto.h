@@ -146,7 +146,7 @@ const uint8_t *dcpx_mode_entry(const uint8_t *l, uint32_t len, uint32_t i);
 
 /* the DART (dart.c model) TLB command word that flushes one SID (op FLUSH_SID = 1 at [10:8], stream [7:0]) */
 uint32_t dcpx_dart_flush_word(unsigned sid);
-/* The T8110 range invalidate (Linux apple_dart_t8110_hw_tlb_command_range; the iBoot / Glass form): TLB_START (+0x98) = (first_page_iova >> 14) << 2,
+/* The dart,t8110 range invalidate (the range command of Linux' apple-dart driver for dart,t8110; the iBoot / Glass form): TLB_START (+0x98) = (first_page_iova >> 14) << 2,
  * TLB_END (+0xa0) = (last_page_iova >> 14) << 2 (the last page INCLUSIVE), TLB_CMD (+0x80) = 0xe100 | sid (V2 bit 15 | RANGE bit 14 | STT bit 13 | FLUSH_SID bit 8).
  * Pure. 0 and *out filled; -1 and *out untouched for pages 0, an iova not 16 KiB aligned, a range that wraps, or a word that does not fit 32 bits. */
 struct dcpx_range_words {

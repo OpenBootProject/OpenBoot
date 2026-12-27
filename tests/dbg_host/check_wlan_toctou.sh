@@ -24,7 +24,7 @@ lineno() { # text pattern: the first line number holding the fixed string, or em
 
 check() { # file: prints one problem per line, returns 1 when any
     local f=$1 fw copy pol i_copy i_pol i_boot i_out bad=0
-    fw=$(body "$f" 's64 wlan_boot_fw(u64 pa, u64 len)')
+    fw=$(body "$f" 's64 wlan_boot_fw(u64 pa, u64 len, u64 frame)')
     copy=$(body "$f" 'static u64 fw_copy_in(u64 pa, u64 len)')
     pol=$(body "$f" 'static bool fw_policy(u64 cpa, u64 len, const char **why)')
     [ -n "$fw" ] && [ -n "$copy" ] && [ -n "$pol" ] || { echo "wlan_boot_fw, fw_copy_in or fw_policy not found"; return 1; }

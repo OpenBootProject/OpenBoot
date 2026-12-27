@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* SPDX-FileCopyrightText: 2026 Sasha Kot */
 /*
- * The T8110 v2.2+ range invalidate of a DART (Linux apple_dart_t8110_hw_tlb_command_range; the iBoot / Glass form), pure, header only, shared by
+ * The dart,t8110 v2.2+ range invalidate of a DART (the range command of Linux' apple-dart driver for dart,t8110; the iBoot / Glass form), pure, header only, shared by
  * the dcpx sessions (dcpx_proto.c) and the internal-panel flip service (dcp_zc.c). TLB_START (+0x98) = (first page iova >> 14) << 2,
  * TLB_END (+0xa0) = (last page iova >> 14) << 2 (the last page INCLUSIVE), TLB_CMD (+0x80) = 0xe100 | sid (V2 bit 15 | RANGE bit 14 | STT bit 13 | FLUSH_SID bit 8).
  */
