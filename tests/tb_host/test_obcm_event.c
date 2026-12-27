@@ -517,7 +517,9 @@ static void test_stuck(void)
 	CHECK(obcm_ev_post(w.ev, 1, 3, 0) == 1 && obcm_ev_run(w.ev) == 1 && obcm_enum_find(w.e, XDR_ROUTE) != NULL && w.ev->stuck[1][3] == 0);
 	world_done(&w);
 
-	/* 5b: a USB4 v2 router (OS2): no per-port reset, the domain is power-cycled (reason 4) */
+	/* 5b: a USB4 v2 device router: nothing is reset, and an empty port behind it does not end the domain. The order of the events is the
+	 * one of the display that was plugged in directly (2026-12-25): both lanes of its downstream port go, lane 1 comes back, lane 0 comes
+	 * back without a link. The tunnels to the display stay. */
 	world_init(&w, NULL);
 	r = obcm_enum_find(w.e, 1);
 	CHECK(r != NULL);
@@ -525,11 +527,24 @@ static void test_stuck(void)
 	CHECK(open_all(&w) == 4);
 	CHECK(fabsim_unplug(w.sim, w.ts5, 3) == TB_OK);
 	obcm_ev_post(w.ev, 1, 3, 1);
-	obcm_ev_run(w.ev);
-	obcm_ev_post(w.ev, 1, 3, 0);
-	CHECK(obcm_ev_run(w.ev) == 1);
-	CHECK(w.hk.npd == 1 && w.hk.pd_reason[0] == OBCM_PD_RESET_CHILD && w.ev->down && w.ev->st.dprs == 0);
-	CHECK(tun_count(w.t) == 0 && obcm_enum_find(w.e, 1) == NULL);
+	obcm_ev_post(w.ev, 1, 4, 1);
+	obcm_ev_post(w.ev, 1, 4, 0);
+	CHECK(obcm_ev_run(w.ev) == 3);
+	{
+		int left = tun_count(w.t);
+		unsigned k;
+
+		CHECK(left > 0); /* those that end at the first router */
+		for (k = 0; k < 4; k++) {
+			obcm_ev_post(w.ev, 1, 3, 0);
+			CHECK(obcm_ev_run(w.ev) == 1);
+		}
+		CHECK(w.hk.npd == 0 && !w.ev->down && w.ev->st.dprs == 0 && w.ev->st.stuck_giveup == 4);
+		CHECK((int)tun_count(w.t) == left && obcm_enum_find(w.e, 1) != NULL);
+	}
+	/* the port is not given up for good: a link that comes later is found */
+	CHECK(fabsim_replug(w.sim, w.ts5, 3) == TB_OK);
+	CHECK(obcm_ev_post(w.ev, 1, 3, 0) == 1 && obcm_ev_run(w.ev) == 1 && obcm_enum_find(w.e, XDR_ROUTE) != NULL);
 	world_done(&w);
 
 	/* 5c: the host router itself is OS2 too */

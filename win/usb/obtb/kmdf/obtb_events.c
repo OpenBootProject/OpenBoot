@@ -14,7 +14,8 @@
  *   RX ring 0: drain (side() hands plug events and notifications to obcm_event), obcm_ev_run (the hooks of core/obtb_ev.c forget or open link
  *     tunnels), then what the hooks left: the first tunnels (late cable / LabNoTunnels), a PCI rescan (RCON(1) = bus check of PCI1), a teardown
  *     (power-down request, e.g. host primary lane unplug).
- *   teardown here (not a PnP callback): RX0 disarmed, PCI1 ejected with RCST = 0 as the signal (30 s failure bound), then the old full teardown.
+ *   teardown here (not a PnP callback): RX0 disarmed, PCI1 ejected with RCST = 0 as the signal (30 s failure bound; a stop of the worker ends the wait at once,
+ *     R-UNPLUG: the removal that joins this thread is the PnP action the eject is queued behind), then the old full teardown.
  * Lab control (diagnosis only; service Parameters, LabCtl=1 arms a registry-change notification): DWORD LabCmd = op << 28 | route, the worker reads
  * and deletes it. route = the CHILD router's route (its parent and the parent's lane adapter follow from it). op 1 downstream port reset pulse
  * (PORT_CS_19 bit 0, the macOS 100 ms hold), 2 lane disable (LANE_ADP_CS_1 bit 14, the lane adapter and its dual), 3 lane enable, 4 PCI rescan
@@ -26,7 +27,6 @@
 #include "obtb_el2_km.h"
 
 #define LOG(fmt, ...) OBTB_DLOG(dev, fmt, __VA_ARGS__)
-#define OBTB_EV_STOP_MS 120000u      /* failure bound of the join: the longest bring-up / teardown step chain plus margin */
 #define OBTB_EV_EJECT_US 30000000u   /* failure bound of the PCI1 eject in an event teardown (as the deferred teardown) */
 #define OBTB_EV_RUNS 8u              /* obcm_ev_run calls per wake-up before the worker looks at its other events (fairness) */
 #define OBTB_LANE1_LD (1u << 14)     /* LANE_ADP_CS_1 Lane Disable (USB4 spec; Linux LANE_ADP_CS_1_LD) */
@@ -151,6 +151,9 @@ static VOID Arm(POBTB_DEVICE dev)
     o.hs = &dev->hs;
     if (dev->enm && !dev->cm.ev)
         dev->cm.ev = obcm_ev_create(dev->enm, dev->tun, &hk, &o);
+#ifdef OBTB_DP
+    w->topo.need_dp_scan = 1; /* events that arrived between the bring-up's DP scan and here had no consumer: look for sinks once more (idempotent) */
+#endif
     ObtbIrqArm(dev);
     dev->cmio.wait_rx = CmWaitRx;
     LOG("TBV EVENTS ARMED port=%lu rx_gsiv=%lu hpm_gsiv=%lu hpm_enabled=%d cm_ev=%d tunnels=%d u3 links=%u pcie links=%u", dev->port, dev->irq.gsiv_rx0,
@@ -218,6 +221,10 @@ static enum obtb_ev_act DoRing(POBTB_DEVICE dev)
             w->events += (ULONG)n;
         obtb_cm_drain(&dev->cm);
     }
+    /* The run asked for the port's teardown: no tunnel is built, no sink looked for and no bus check of PCI1 sent under it (HP-polish item b); the eject of the
+     * teardown is the only PCI action. Tunnels built here would also start the root complex object anew while the old one is still powered. */
+    if (obtb_ev_settle(&w->topo))
+        LOG("TBV EV BUILD skipped port=%lu: the port is being torn down", dev->port);
     if (w->topo.need_tunnels) {
         w->topo.need_tunnels = 0;
         LOG("ev: building the tunnels after a plug event (late cable / LabNoTunnels)%s", "");
@@ -226,12 +233,6 @@ static enum obtb_ev_act DoRing(POBTB_DEVICE dev)
         LOG("TBV LATE %s port=%lu source=ring0 u3=%d pcie=%d u3 links=%u pcie links=%u shown=%d", w->topo.tunnels ? "PASS" : "FAIL", dev->port,
             (int)dev->u3.enabled, (int)dev->pcie.enabled, dev->u3.nx, dev->pcie.nx, (int)dev->pcie_shown);
         w->topo.pci_changed = 0; /* the reveal of StepPcie is the bus check */
-    }
-    if (w->topo.pci_changed && w->topo.pd_reason) {
-        /* The same run asked for the port's teardown (the host primary lane went: everything under it is going away). A bus check of PCI1 now would put
-         * an enumeration of a dead link in front of the eject request that follows at once (HP-polish item b): the eject is the only PCI action. */
-        w->topo.pci_changed = 0;
-        LOG("TBV EV RESCAN skipped port=%lu: the port is being torn down, the eject follows", dev->port);
     }
     if (w->topo.pci_changed) {
         w->topo.pci_changed = 0;
@@ -249,7 +250,7 @@ static enum obtb_ev_act DoRing(POBTB_DEVICE dev)
         w->topo.dp_down = 0;
         ObtbDpDown(dev, mask);
     }
-    if (w->topo.need_dp_scan && !w->topo.pd_reason) { /* a teardown asked in the same run: no new tunnel under a dying port */
+    if (w->topo.need_dp_scan) {
         w->topo.need_dp_scan = 0;
         ObtbDpScan(dev);
     }
@@ -275,7 +276,9 @@ static enum obtb_ev_act DoHpm(POBTB_DEVICE dev, ULONG force)
             KeSetEvent(&w->hpm_ev, IO_NO_INCREMENT, FALSE); /* the event is still pending at EL2 (busy bus): ask again on the next turn */
         return OBTB_EV_ACT_NONE;
     }
-    a = obtb_ev_hpm(&w->sm, word);
+    a = obtb_ev_hpm_plug(&w->sm, word, dev->irq.hpm_plugs);
+    if (was == OBTB_EV_UP && w->sm.st == OBTB_EV_TEARDOWN && w->sm.cable == OBTB_EV_CABLE_CIO)
+        LOG("TBV EV MOVED port=%lu plugs=%lu: the cable was out and in while the port was busy, down and up again (%u so far)", dev->port, dev->irq.hpm_plugs, w->sm.n_moved);
     LOG("TBV EV HPM port=%lu events=%lu word=0x%08lx cable=%s state %s -> %s action=%d", dev->port, n, word, obtb_ev_cable_name(w->sm.cable),
         obtb_ev_state_name(was), obtb_ev_state_name(w->sm.st), (int)a);
     return a;
@@ -481,6 +484,8 @@ static VOID ObtbEvWorker(PVOID ctx)
     for (;;) {
         if (act == OBTB_EV_ACT_BRINGUP) {
             act = DoBringUp(dev);
+            if (act == OBTB_EV_ACT_NONE && dev->up)
+                act = DoRing(dev); /* what the arming left to do: frames received meanwhile, the second look for sinks */
             continue;
         }
         if (act == OBTB_EV_ACT_TEARDOWN) {
@@ -582,7 +587,8 @@ VOID ObtbEvStart(POBTB_DEVICE dev)
 #endif
     InitializeObjectAttributes(&oa, NULL, OBJ_KERNEL_HANDLE, NULL, NULL);
     w->running = TRUE; /* before the thread exists: the HPM DPC hands events to it from now on (the event stays set until the worker waits) */
-    st = PsCreateSystemThread(&h, THREAD_ALL_ACCESS, &oa, NULL, NULL, ObtbEvWorker, dev);
+    /* the I/O manager's variant: it keeps the driver image loaded until the thread ends, also when the stop gave up waiting for it */
+    st = IoCreateSystemThread(WdfDriverWdmGetDriverObject(WdfGetDriver()), &h, THREAD_ALL_ACCESS, &oa, NULL, NULL, ObtbEvWorker, dev);
     if (NT_SUCCESS(st)) {
         st = ObReferenceObjectByHandle(h, SYNCHRONIZE, *PsThreadType, KernelMode, (PVOID *)&w->thread, NULL);
         ZwClose(h);

@@ -68,6 +68,30 @@ static void t_late_cable(void)
 	CHECK(obtb_ev_start(&sm, 1, W_NONE) == OBTB_EV_ACT_NONE && obtb_ev_stop(&sm) == OBTB_EV_ACT_NONE && sm.st == OBTB_EV_OFF);
 }
 
+/* two replugs in a row: the second one falls into the bring-up of the first, and one drain with a CIO word is all that is left of it */
+static void t_moved(void)
+{
+	struct obtb_ev_sm sm;
+
+	CHECK(obtb_ev_start(&sm, 1, W_TS5) == OBTB_EV_ACT_BRINGUP && obtb_ev_bringup_done(&sm, 1) == OBTB_EV_ACT_NONE);
+	/* the first event of the worker may be the boot's own plug: not judged */
+	CHECK(obtb_ev_hpm_plug(&sm, W_TS5, 1) == OBTB_EV_ACT_NONE && sm.st == OBTB_EV_UP);
+	CHECK(obtb_ev_hpm_plug(&sm, W_NONE, 1) == OBTB_EV_ACT_TEARDOWN && obtb_ev_teardown_done(&sm) == OBTB_EV_ACT_NONE);
+	CHECK(obtb_ev_hpm_plug(&sm, W_USB, 1) == OBTB_EV_ACT_NONE && sm.st == OBTB_EV_WAIT_CABLE);
+	CHECK(obtb_ev_hpm_plug(&sm, W_TS5, 0) == OBTB_EV_ACT_BRINGUP && obtb_ev_bringup_done(&sm, 1) == OBTB_EV_ACT_NONE);
+	/* the data status events that follow a plug on the machine carry no plug bit: nothing */
+	CHECK(obtb_ev_hpm_plug(&sm, W_TS5, 0) == OBTB_EV_ACT_NONE && sm.st == OBTB_EV_UP);
+	/* out and in while the bring-up ran */
+	CHECK(obtb_ev_hpm_plug(&sm, W_TS5, 1) == OBTB_EV_ACT_TEARDOWN && !sm.cable_gone && sm.n_moved == 1);
+	CHECK(obtb_ev_teardown_done(&sm) == OBTB_EV_ACT_BRINGUP && obtb_ev_bringup_done(&sm, 1) == OBTB_EV_ACT_NONE && sm.st == OBTB_EV_UP);
+	/* and it ends there */
+	CHECK(obtb_ev_hpm_plug(&sm, W_TS5, 0) == OBTB_EV_ACT_NONE);
+	/* the bring-up under the pulled cable failed: the word alone starts the next one */
+	CHECK(obtb_ev_hpm_plug(&sm, W_NONE, 1) == OBTB_EV_ACT_TEARDOWN && obtb_ev_teardown_done(&sm) == OBTB_EV_ACT_NONE);
+	CHECK(obtb_ev_hpm_plug(&sm, W_TS5, 1) == OBTB_EV_ACT_BRINGUP && obtb_ev_bringup_done(&sm, 0) == OBTB_EV_ACT_NONE);
+	CHECK(obtb_ev_hpm_plug(&sm, W_TS5, 1) == OBTB_EV_ACT_BRINGUP);
+}
+
 static void t_power_down(void)
 {
 	struct obtb_ev_sm sm;
@@ -165,14 +189,183 @@ static void t_dp_hooks(void)
 	CHECK(t.need_dp_scan == 1 && t.need_tunnels == 1);
 }
 
+/* sleep1 / drop2, 2026-12-25: the power-down request and the plug event behind it come out of one run: the tunnels were built again under the dying port */
+static void t_settle(void)
+{
+	struct obtb_cm m;
+	struct obtb_cm_io io;
+	struct obcm_enum en;
+	struct obtb_dp dp;
+	struct obtb_ev_topo t;
+	struct obcm_ev_hooks hk;
+
+	memset(&m, 0, sizeof m);
+	memset(&io, 0, sizeof io);
+	memset(&en, 0, sizeof en);
+	memset(&dp, 0, sizeof dp);
+	memset(&t, 0, sizeof t);
+	io.log = io_log;
+	m.io = &io;
+	t.m = &m; t.e = &en; t.dp = &dp;
+	obtb_ev_hooks(&hk, &t);
+	hk.topology(hk.ctx, 0, 1, 0);
+	CHECK(obtb_ev_settle(&t) == 0 && t.need_tunnels && t.need_dp_scan); /* no request: the work stays */
+	CHECK(hk.power_down(hk.ctx, OBCM_PD_RESET_CHILD) == 0);
+	t.pci_changed = 1;
+	t.dp_down = 2;
+	CHECK(obtb_ev_settle(&t) == 1 && !t.need_tunnels && !t.need_dp_scan && !t.pci_changed);
+	CHECK(t.dp_down == 2 && t.pd_reason == OBCM_PD_RESET_CHILD); /* the display's release and the teardown still run */
+	CHECK(obtb_ev_settle(&t) == 0);
+}
+
+/* ---- R-UNPLUG: the PCI eject wait of the event teardown must end at once on a stop (a PnP removal that joins the worker is itself what keeps the eject,
+ * a PnP action, from running). A scripted world: virtual clock, RCST, the eject notification that arrives at `eject_at` (0 = never), a stop at `stop_at` (0 = never). ---- */
+struct ejw {
+	uint64_t now, eject_at, stop_at;
+	uint64_t held_until, took; /* a program refuses the removal until then; a request after that ejects `took` later */
+	int armed, waits, asked;
+	uint32_t rcst;
+};
+
+static uint32_t ejw_revealed(void *c)
+{
+	struct ejw *w = c;
+
+	if (w->eject_at && w->now >= w->eject_at)
+		w->rcst = 0;
+	return w->rcst;
+}
+
+static uint64_t ejw_now(void *c) { return ((struct ejw *)c)->now; }
+
+static enum obtb_ev_wake ejw_wait(void *c, uint64_t timeout_us)
+{
+	struct ejw *w = c;
+	uint64_t t_stop = w->stop_at && w->stop_at > w->now ? w->stop_at - w->now : (w->stop_at ? 0 : UINT64_MAX);
+	uint64_t t_ej = w->eject_at && w->eject_at > w->now ? w->eject_at - w->now : (w->eject_at ? 0 : UINT64_MAX);
+
+	w->waits++;
+	if (t_stop <= timeout_us && t_stop <= t_ej) {
+		w->now += t_stop;
+		return OBTB_EV_WAKE_STOP;
+	}
+	if (t_ej <= timeout_us) {
+		w->now += t_ej;
+		return OBTB_EV_WAKE_EJECT;
+	}
+	w->now += timeout_us;
+	return OBTB_EV_WAKE_TIMEOUT;
+}
+
+static uint32_t ejw_run(struct ejw *w, uint64_t ceiling, int *stopped)
+{
+	struct obtb_ev_eject_io io = {w, ejw_revealed, ejw_now, ejw_wait, w->armed, NULL};
+
+	return obtb_ev_eject_wait(&io, w->now + ceiling, stopped);
+}
+
+static void ejw_again(void *ctx)
+{
+	struct ejw *w = (struct ejw *)ctx;
+
+	w->asked++;
+	if (w->now >= w->held_until && !w->eject_at)
+		w->eject_at = w->now + w->took;
+}
+
+static uint32_t ejw_run_again(struct ejw *w, uint64_t ceiling, int *stopped)
+{
+	struct obtb_ev_eject_io io = {w, ejw_revealed, ejw_now, ejw_wait, w->armed, ejw_again};
+
+	return obtb_ev_eject_wait(&io, w->now + ceiling, stopped);
+}
+
+/* 2026-12-27, dock unplugged: a mouse utility refused the removal after 5.6 s, its device went by surprise removal at 6.2 s, and the worker sat out the 30 s
+ * bound before it served the cable that was back long ago */
+static void t_eject_again(void)
+{
+	struct ejw w;
+	int stopped;
+
+	memset(&w, 0, sizeof w); w.armed = 1; w.rcst = 1; w.held_until = 6200000u; w.took = 300000u;
+	CHECK(ejw_run_again(&w, 30000000u, &stopped) == 0 && !stopped && w.asked == 1 && w.now == 7300000u);
+	/* the handle is closed later: every further request is 2 s after the last one */
+	memset(&w, 0, sizeof w); w.armed = 1; w.rcst = 1; w.held_until = 10000000u; w.took = 300000u;
+	CHECK(ejw_run_again(&w, 30000000u, &stopped) == 0 && w.asked == 3 && w.now == 11300000u);
+	/* nobody refuses: one request, as before */
+	memset(&w, 0, sizeof w); w.armed = 1; w.rcst = 1; w.eject_at = 6800000u;
+	CHECK(ejw_run_again(&w, 30000000u, &stopped) == 0 && w.asked == 0 && w.now == 6800000u);
+	/* never let go: the bound holds, nothing is torn down */
+	memset(&w, 0, sizeof w); w.armed = 1; w.rcst = 1; w.held_until = UINT64_MAX;
+	CHECK(ejw_run_again(&w, 30000000u, &stopped) == 1 && !stopped && w.now == 30000000u && w.asked == 12);
+	/* a stop between two requests ends it at once */
+	memset(&w, 0, sizeof w); w.armed = 1; w.rcst = 1; w.held_until = UINT64_MAX; w.stop_at = 8000000u;
+	CHECK(ejw_run_again(&w, 30000000u, &stopped) == 1 && stopped && w.now == 8000000u);
+	/* a bound shorter than the first repeat, and no notification registered: one request */
+	memset(&w, 0, sizeof w); w.armed = 1; w.rcst = 1;
+	CHECK(ejw_run_again(&w, 2000000u, &stopped) == 1 && w.asked == 0 && w.now == 2000000u);
+	memset(&w, 0, sizeof w); w.rcst = 1;
+	CHECK(ejw_run_again(&w, 30000000u, &stopped) == 1 && w.asked == 0 && w.waits == 0);
+}
+
+static void t_eject_wait(void)
+{
+	struct ejw w;
+	int stopped;
+	struct obtb_ev_sm sm;
+
+	/* already ejected: no wait at all */
+	memset(&w, 0, sizeof w); w.armed = 1; w.rcst = 0;
+	CHECK(ejw_run(&w, 30000000u, &stopped) == 0 && !stopped && w.waits == 0);
+	/* the notification arrives: the wait ends there, not at the ceiling */
+	memset(&w, 0, sizeof w); w.armed = 1; w.rcst = 1; w.eject_at = 2000000u;
+	CHECK(ejw_run(&w, 30000000u, &stopped) == 0 && !stopped && w.now == 2000000u);
+	/* the eject never runs (it is queued behind the removal that joins us) and a stop arrives: end at the stop, not at the 30 s ceiling */
+	memset(&w, 0, sizeof w); w.armed = 1; w.rcst = 1; w.stop_at = 10u;
+	CHECK(ejw_run(&w, 30000000u, &stopped) == 1 && stopped && w.now == 10u);
+	/* a stop that is already requested: no blocking wait beyond the first look */
+	memset(&w, 0, sizeof w); w.armed = 1; w.rcst = 1; w.stop_at = 1; w.now = 5;
+	CHECK(ejw_run(&w, 30000000u, &stopped) == 1 && stopped && w.now == 5u);
+	/* the eject and the stop race: the last look wins, the device is gone */
+	memset(&w, 0, sizeof w); w.armed = 1; w.rcst = 1; w.stop_at = 100; w.eject_at = 100;
+	CHECK(ejw_run(&w, 30000000u, &stopped) == 0);
+	/* neither: the failure bound */
+	memset(&w, 0, sizeof w); w.armed = 1; w.rcst = 1;
+	CHECK(ejw_run(&w, 30000000u, &stopped) == 1 && !stopped && w.now == 30000000u);
+	/* no ACPI notification: one look only */
+	memset(&w, 0, sizeof w); w.armed = 0; w.rcst = 1;
+	CHECK(ejw_run(&w, 30000000u, &stopped) == 1 && !stopped && w.waits == 0);
+	/* the whole removal: a teardown waiting for the eject is stopped -> BLOCKED (nothing torn down), the stop then asks for the platform's own (deferred)
+	 * teardown, and the machine is off */
+	CHECK(obtb_ev_start(&sm, 1, W_TS5) == OBTB_EV_ACT_BRINGUP && obtb_ev_bringup_done(&sm, 1) == OBTB_EV_ACT_NONE);
+	CHECK(obtb_ev_hpm(&sm, W_NONE) == OBTB_EV_ACT_TEARDOWN);
+	CHECK(obtb_ev_teardown_blocked(&sm) == OBTB_EV_ACT_NONE && sm.st == OBTB_EV_BLOCKED);
+	CHECK(obtb_ev_stop(&sm) == OBTB_EV_ACT_TEARDOWN && sm.st == OBTB_EV_OFF);
+}
+
+/* 0x9F DRIVER_POWER_STATE_FAILURE type 4 (args 4, 0x12c): a power IRP waited 300 s for the PnP lock. The removal / stop of every obtb device joins its worker in a PnP
+ * callback, so the sum of the join bounds of the devices (ports 2 and 3 today, up to OBTB_EV_MAX_DEVICES) plus the other bounded steps of a stop must stay far under
+ * that limit, whatever the worker is doing. */
+static void t_pnp_budget(void)
+{
+	CHECK(OBTB_PNP_LOCK_LIMIT_MS == 300000u);
+	CHECK(OBTB_EV_STOP_MS * OBTB_EV_MAX_DEVICES + OBTB_EV_STOP_OTHER_MS <= OBTB_PNP_LOCK_LIMIT_MS / 2);
+	CHECK(OBTB_EV_STOP_MS >= 15000u); /* longer than the longest stop-unaware worker step (a DP release, 2 x 6.5 s) */
+}
+
 int main(void)
 {
 	t_dp_hooks();
+	t_settle();
 	t_classify();
 	t_boot_cable();
 	t_late_cable();
+	t_moved();
 	t_power_down();
 	t_blocked();
+	t_eject_wait();
+	t_eject_again();
+	t_pnp_budget();
 	if (fails)
 		printf("test_obtb_ev: %d failure(s)\n", fails);
 	else

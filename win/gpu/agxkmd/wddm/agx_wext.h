@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
 /* W3 part B4 (WIN-DP-IMPL.md "W3 plan v2"): the external displays of the full display path, the WDDM glue. Sources / children 1..4 are displays 1..4 of the EL2 flip service
- * (dcpext0..3, core/agx_xdisp.h decides what each PROBE(d) means). Everything here is behind the registry switch DisplayExt (default 0) AND DisplayMode 3 AND PROBE(0) CAP_DISPLAYS:
+ * (dcpext0..3, core/agx_xdisp.h decides what each PROBE(d) means). Everything here is behind the registry switch DisplayExt (default 1) AND DisplayMode 3 AND PROBE(0) CAP_DISPLAYS:
  * with DisplayExt 0 AGX_WDISP.ext stays NULL and no function of this file runs; the display-0 code of wddm/agx_wdisp.c only dispatches here through `d->ext` checks
  * (tests/agxkmd_host/check_wext_gated.sh pins that).
  *

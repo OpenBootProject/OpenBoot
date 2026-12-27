@@ -474,6 +474,38 @@ TEST(xdisp_display_0_is_untouched)
     CHECK(!agx_xdisp_edid((uint8_t[128]){0}, 0, 1920, 1080, 60));
 }
 
+/* DisplayExt defaults to 1: with no dock every external display answers ABSENT / ATTACHED (no link): the four children stay disconnected whatever the number of
+ * PROBEs, no SET_MODE is asked, nothing is logged, and display 0 (the internal panel) is not changed by any of it */
+TEST(xdisp_no_dock_children_stay_disconnected_and_ask_nothing)
+{
+    struct agx_xdisp x, y;
+    struct agx_xdisp_act a;
+    struct agx_dflip_xprobe absent = pr(AGX_DFLIP_XS_ABSENT, 0, 0, 0, AGX_DFLIP_MM_IDLE, 0);
+    struct agx_dflip_xprobe attached = pr(AGX_DFLIP_XS_ATTACHED, 0, 0, 0, AGX_DFLIP_MM_IDLE, 0);
+    uint32_t d, i;
+
+    agx_xdisp_init(&x);
+    agx_xdisp_init(&y);
+    for (i = 0; i < 50; i++)
+        for (d = 0; d <= 4; d++) {
+            agx_xdisp_update(&x, d, i & 1 ? &attached : &absent, 1000u + i, &a);
+            CHECK(!a.connect && !a.disconnect && !a.set_mode && !a.mode_changed);
+            CHECK_EQ(a.log, AGX_XDISP_LOG_NONE);
+        }
+    for (d = 1; d <= 4; d++) {
+        CHECK(!agx_xdisp_child(&x, d)->connected);
+        CHECK(!agx_xdisp_child(&x, d)->linked);
+        CHECK_EQ(agx_xdisp_child(&x, d)->n_connect, 0);
+        CHECK_EQ(agx_xdisp_child(&x, d)->n_set, 0);
+    }
+    CHECK(agx_xdisp_child(&x, 0) == NULL); /* the internal panel has no child of ours */
+    /* a refused PROBE (the image has no pipe for the display) is also no event while nothing was connected */
+    agx_xdisp_update(&x, 1, NULL, 9000, &a);
+    CHECK(!a.disconnect && !a.connect && !a.set_mode);
+    CHECK(!agx_xdisp_child(&x, 1)->connected);
+    (void)y;
+}
+
 TEST(xdisp_log_line_is_cut_at_the_buffer)
 {
     struct agx_xdisp_act a;

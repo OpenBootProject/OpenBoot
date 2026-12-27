@@ -31,6 +31,7 @@ extern "C" {
 #endif
 
 #define OBTB_DP_MAX 4u              /* tunnels: the SoC has four display pipes (dcpext0..3) */
+#define OBTB_DP_MAX_TUNNELS_DEFAULT 2u /* DpMaxTunnels default: the two XDR of the dock (was 1, the lab value of the first run); the registry value still overrides */
 #define OBTB_DP_CAPID 4u
 #define OBTB_DP_VE (1u << 31)
 #define OBTB_DP_AE (1u << 30)
@@ -90,6 +91,8 @@ int obtb_dp_close(struct obtb_cm *m, struct obtb_dp *d, unsigned slot);
 /* Every DP OUT that shows a sink (CS_2 HPD) and has no tunnel gets one, nearest first, while fewer than `limit` tunnels exist. Returns the number
  * opened (a failing one is undone and does not stop the rest). Idempotent: run it on every router attach / DP hot-plug event. */
 int obtb_dp_scan(struct obtb_cm *m, struct obcm_enum *e, struct obtb_dp *d, unsigned limit);
+/* the limit the scan is given: the tunnels already bound plus the pipes EL2 has free, at most `max` (DpMaxTunnels) and OBTB_DP_MAX */
+unsigned obtb_dp_limit(unsigned used, unsigned free_pipes, unsigned max);
 /* The router at index `root` and everything below it are going away (obcm_event invalidate hook, before the model drops them): every tunnel
  * whose DP OUT is there is forgotten (its paths go with obcm_tun_router_lost), its host DP-IN disabled best effort. Returns the number.
  * *dropped_displays (may be NULL) gets bit d for the display d (1..4) of every dropped tunnel that was bound, so the worker can send DPX_TUNNEL down;

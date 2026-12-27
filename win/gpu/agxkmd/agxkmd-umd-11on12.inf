@@ -77,6 +77,7 @@ AddReg        = agxkmd_Params
 [agxkmd_Params]
 HKR,Parameters,StartMode,0x00010003,1
 HKR,Parameters,DisplayMode,0x00010003,0   ;; DISPLAY.md: 0 = render-only (Basic Display keeps the panel); 1 = agxkmd drives the panel (POST framebuffer, copy flips). NOCLOBBER: set it with reg add -f, then remove-device + scan or reboot
+HKR,Parameters,DisplayExt,0x00010003,1   ;; W3 B4: the external displays (TB5 dock) when DisplayMode is 3 and the image has CAP_DISPLAYS; inert otherwise (agx_wext_start refuses). NOCLOBBER
 HKR,Parameters,DdiVersion,0x00010003,0xE003
 HKR,Parameters,HybridDiscrete,0x00010003,0   ;; 004: 0 as in the proven agxkmd.inf (1 = INIT6A: dxgkrnl stopped the adapter right after DRIVERCAPS)
 HKR,Parameters,ComputeOnly,0x00010003,0

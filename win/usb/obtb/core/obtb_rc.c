@@ -40,6 +40,14 @@ void obtb_rc_init(struct obtb_rc *rc, const struct obtb_rc_io *io)
 	rc->io = io;
 }
 
+int obtb_rc_renew(struct obtb_rc *rc, const struct obtb_rc_io *io)
+{
+	if (rc->gate || rc->dart || rc->port || rc->msi)
+		return OBTB_RC_E_STATE;
+	obtb_rc_init(rc, io);
+	return 0;
+}
+
 /* poll until (rd() & mask) == want, ceiling us; returns the elapsed time or -1 */
 static int64_t wait_bits(struct obtb_rc *rc, uint32_t (*rd)(struct obtb_rc *, uint32_t), uint32_t off, uint32_t mask, uint32_t want, uint32_t us)
 {

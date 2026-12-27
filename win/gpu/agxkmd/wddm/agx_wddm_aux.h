@@ -33,7 +33,7 @@
  *   DisplayMpo3Vsync  MPO3.md, per start: 1 (default) = once a flip came through MPO3, the vsync is DXGK_INTERRUPT_CRTC_VSYNC_WITH_MULTIPLANE_OVERLAY2 (layer 0, its PresentId); 0 = CRTC_VSYNC with
  *                   the address as before (dxgmms2 completes only non-MPO flip entries by address).
  *   DisplayExt      W3 B4 (WIN-DP-IMPL.md), DisplayMode 3 only, per start: 1 = 1 + 4 sources / children (the external displays 1..4 of the flip service, wddm/agx_wext.c) when PROBE(0) has CAP_DISPLAYS;
- *                   0 (default) = one source, one child, every code path as without it.  DisplayExtCopy: 1 = every frame of an external display goes through the CPU copy into its home buffer
+ *                   0 = one source, one child, every code path as without it. Default 1 (TB5 default plan): the sources appear only when DisplayMode is 3 and the image has CAP_DISPLAYS, so a machine without them runs as with 0.  DisplayExtCopy: 1 = every frame of an external display goes through the CPU copy into its home buffer
  *                   (default 0 = zero copy when the primary qualifies); both need DisplayMode 3.
  *   DisplayCopyHz   DISPLAY.md 8 (048), DisplayMode 1 only, per start: the most copies a second of the shown frame into the POST buffer (default 10, 0 = default, clamped to 1..60). The simulated vsync stays at
  *                   60 Hz; frames in between are skipped, never queued. A copy above 100 ms drops the rate to 10 Hz for the rest of the start.
@@ -176,7 +176,7 @@ struct agx_params {
     unsigned long display_fb_clean; /* DISPLAY.md 8 (055): DisplayFbClean (0 = off, the default) */
     unsigned long display_full_fence, display_full_clean; /* DISPLAY.md 12 (084), DisplayMode 3: DisplayFullFence (default 1), DisplayFullClean (default 0) */
     unsigned long display_direct_flip; /* PRIMARYLOSS.md, DisplayMode 3: DisplayDirectFlip (default 1) = DRIVERCAPS.SupportDirectFlip */
-    unsigned long display_ext, display_ext_copy; /* W3 B4: DisplayExt, DisplayExtCopy (default 0, DisplayMode 3 only, per start) */
+    unsigned long display_ext, display_ext_copy; /* W3 B4: DisplayExt (default 1), DisplayExtCopy (default 0), DisplayMode 3 only, per start */
     unsigned long display_ext_hz_max; /* DisplayExtHzMax (default 60): the highest refresh the external displays offer; 120 needs two pipes (MODE120-DIFF.md) and is not served yet */
     unsigned long display_mpo3, display_mpo3_vsync; /* MPO3.md, DisplayMode 3: DisplayMpo3 (default 1, read at DriverEntry), DisplayMpo3Vsync (default 1, per start) */
     unsigned long display_only; /* DISPLAY.md 8 (055): DisplayOnly (0 = off, the default) */

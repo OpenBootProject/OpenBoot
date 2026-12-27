@@ -28,6 +28,7 @@
 #define OBTB_TBSVC_PENDING 1
 #define OBTB_TBSVC_E_HW (-9)
 #define OBTB_TBSVC_E_BUSY (-7)
+#define OBTB_HPM_INT_PLUG 2u /* bit 1 of the port controller's event word: a plug went in or out (EL2 counts it as plug_count) */
 #define OBTB_HPM_JOB_MS 3000 /* failure bound of one HPM job (EL2's own bound is 500 ms) */
 #define OBTB_HPM_F_DONE 1u   /* LOWER answer: the line was the completion of a job */
 #define OBTB_HPM_F_EVENT 2u  /* LOWER answer: a chip event is pending */
@@ -208,6 +209,7 @@ ULONG ObtbHpmService(POBTB_DEVICE dev, ULONG force, ULONG *word)
     st = HpmOp(dev, OBTB_HPM_OP_SERVICE, force ? 1u : 0u, r);
     dev->irq.hpm_svc++;
     dev->irq.hpm_svc_st = st;
+    dev->irq.hpm_plugs = 0;
     if (st == OBTB_TBSVC_E_BUSY) {
         dev->irq.hpm_busy++;
         LOG("TBV HPMEV service port=%lu busy (SPMI bus lock held past the EL2 bound), run %lu of %lu", dev->port, dev->irq.hpm_busy_run + 1,
@@ -222,6 +224,8 @@ ULONG ObtbHpmService(POBTB_DEVICE dev, ULONG force, ULONG *word)
             break;
         dev->irq.hpm_events++;
         got++;
+        if ((r[1] >> 16) & OBTB_HPM_INT_PLUG)
+            dev->irq.hpm_plugs++;
         if (word)
             *word = (ULONG)r[3];
         LOG("TBV HPMEV event port=%lu seq=%llu int=0x%06llx plug_count=%llu data=0x%08llx", dev->port, r[2], (r[1] >> 16) & 0xffffff, r[1] >> 48, r[3]);
@@ -354,7 +358,7 @@ VOID ObtbIrqArm(POBTB_DEVICE dev)
     unsigned i, ok = 0;
     NTSTATUS w = STATUS_TIMEOUT;
 
-    if (!dev->irq.rx0 || !dev->up)
+    if (!dev->irq.rx0 || !dev->up || dev->evw.stuck) /* stuck: the stop gave up on this worker, the interrupt objects may be gone */
         return;
     WdfInterruptAcquireLock(dev->irq.rx0);
     dev->irq.live = TRUE; /* the RX0 ISR may read the NHI from here on */
@@ -392,7 +396,7 @@ VOID ObtbIrqArm(POBTB_DEVICE dev)
 /* before ACIO goes (PASSIVE): the RX0 enable bit is cleared while the NHI is still powered, the ISR stops reading */
 VOID ObtbIrqDisarm(POBTB_DEVICE dev)
 {
-    if (!dev->irq.rx0)
+    if (!dev->irq.rx0 || (dev->evw.stuck && KeGetCurrentThread() == dev->evw.self))
         return;
     WdfInterruptAcquireLock(dev->irq.rx0);
     if (dev->irq.nhi_en && dev->irq.live) /* the NHI is still powered here: the RX0 enable bit goes before the teardown */

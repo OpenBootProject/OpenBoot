@@ -34,6 +34,14 @@ enum obtb_ev_act { OBTB_EV_ACT_NONE = 0, OBTB_EV_ACT_BRINGUP, OBTB_EV_ACT_TEARDO
 /* what an HPM data status word says about the port */
 enum obtb_ev_cable { OBTB_EV_CABLE_NONE = 0, OBTB_EV_CABLE_OTHER = 1, OBTB_EV_CABLE_CIO = 2 };
 
+/* The stop of a device joins its worker inside a PnP callback (D0ExitPreInterruptsDisabled), i.e. with the PnP lock held. A power IRP that waits for that lock
+ * longer than 300 s bugchecks (0x9F type 4, args 4 and 0x12c), so every device's join is short and the sum over all devices stays far below it. A worker that does
+ * not end within the bound is left running ("stuck", nothing torn down under it); the teardown is then the deferred one or none. */
+#define OBTB_PNP_LOCK_LIMIT_MS 300000u
+#define OBTB_EV_STOP_MS 25000u       /* join of one worker: > the longest step that does not watch the stop (a DP release, 2 x 6.5 s) */
+#define OBTB_EV_MAX_DEVICES 4u       /* ports 2 and 3 today */
+#define OBTB_EV_STOP_OTHER_MS 20000u /* the other bounded steps of a stop (HPM disable 3 s, DP finish, ACPI eject request) per stop, generous */
+
 #define OBTB_EV_RETRIES 1u /* bring-ups tried again without a new HPM event (our own bound: no loop on a dead link) */
 
 struct obtb_ev_sm {
@@ -42,7 +50,7 @@ struct obtb_ev_sm {
 	enum obtb_ev_cable cable;
 	unsigned retries;      /* bring-ups left without a new HPM event */
 	unsigned cable_gone;   /* the teardown in progress was caused by the cable going away */
-	unsigned n_bringup, n_up, n_fail, n_teardown, n_hpm, n_other, n_ignored, n_pd, n_blocked;
+	unsigned n_bringup, n_up, n_fail, n_teardown, n_hpm, n_other, n_ignored, n_pd, n_blocked, n_moved;
 };
 
 /* raw HPM data status word -> none / not a CIO partner / CIO (TBT or USB4 transport) */
@@ -54,6 +62,10 @@ const char *obtb_ev_cable_name(enum obtb_ev_cable c);
 enum obtb_ev_act obtb_ev_start(struct obtb_ev_sm *sm, int have_word, uint32_t raw);
 /* one HPM event (the newest word of a SERVICE drain) */
 enum obtb_ev_act obtb_ev_hpm(struct obtb_ev_sm *sm, uint32_t raw);
+/* the same with the number of events of the drain that carried the port controller's plug bit. In UP a CIO word with a plug event behind it is a cable
+ * that was out and in again while the worker was busy (a bring-up, a DP release): only the newest word is left of it, and what the bring-up built belongs to
+ * the link before. The port goes down and comes up again. The first event of a worker is not judged: it can be older than the snapshot it started from. */
+enum obtb_ev_act obtb_ev_hpm_plug(struct obtb_ev_sm *sm, uint32_t raw, unsigned plugs);
 /* the connection manager asked for the domain to go down (obcm_event power_down hook, reason enum obcm_pd_reason) */
 enum obtb_ev_act obtb_ev_power_down(struct obtb_ev_sm *sm, unsigned reason);
 /* the bring-up the worker ran finished: ok != 0 = up */
@@ -67,7 +79,39 @@ enum obtb_ev_act obtb_ev_kick(struct obtb_ev_sm *sm);
 /* stop of the worker: UP and BLOCKED need the teardown (the platform's own, D0Exit), everything else just stops */
 enum obtb_ev_act obtb_ev_stop(struct obtb_ev_sm *sm);
 
+/* ---- the PCI eject wait of a teardown (R-UNPLUG). The wake-ups are the ACPI eject notification of the node and the stop of the worker; the timeout is the
+ * failure bound. A stop ends the wait at once: the removal that asked for it is a PnP action, and the eject (also a PnP action) cannot run until that removal
+ * returns, so waiting on through it only burns the bound. The caller treats a stopped wait like an eject that did not happen: nothing is torn down, the
+ * platform's own (deferred) teardown follows the stop. ---- */
+enum obtb_ev_wake { OBTB_EV_WAKE_EJECT = 0, OBTB_EV_WAKE_STOP, OBTB_EV_WAKE_TIMEOUT };
+
+struct obtb_ev_eject_io {
+	void *ctx;
+	uint32_t (*revealed)(void *ctx);                                     /* RCST: 0 = the bridge is hidden again (_EJ0 ran) */
+	uint64_t (*now_us)(void *ctx);                                       /* a monotonic clock, for the bound only */
+	enum obtb_ev_wake (*wait)(void *ctx, uint64_t timeout_us);           /* blocks on {eject notification, stop}, with the bound as timeout */
+	int armed;                                                           /* the ACPI notification is registered; without it RCST is read once */
+	void (*again)(void *ctx);                                            /* sends the eject request once more; NULL = one request only */
+};
+
+/* An eject request is answered once: a program that holds a handle on a device of the dock (seen: a mouse utility) refuses the removal of the whole bridge,
+ * and Windows tells nobody. With the cable out the USB controller is found dead and its devices, the one with the handle too, go by surprise removal within a
+ * second after that refusal, so the same request then passes. An eject nobody refuses takes up to 7 s with the cable out (the timeouts of the dead USB
+ * controller); the refusal came after 5.6 s, the surprise removals after 6.2 s. A request sent while one is still running is queued by Windows for the same
+ * device object, which is gone when its turn comes. */
+#define OBTB_EV_EJECT_AGAIN_FIRST_US 7000000u
+#define OBTB_EV_EJECT_AGAIN_US       2000000u
+
+/* wait until RCST = 0, a stop, or now_us() >= end_us; returns the last RCST; *stopped = the stop ended the wait. RCST is read before the first wait and
+ * after every wake. With io->again the request is repeated while the bridge stays revealed: first after OBTB_EV_EJECT_AGAIN_FIRST_US, then every
+ * OBTB_EV_EJECT_AGAIN_US; end_us stays the bound. */
+uint32_t obtb_ev_eject_wait(const struct obtb_ev_eject_io *io, uint64_t end_us, int *stopped);
+
 /* ---- the obcm_event hooks ---- */
+struct obtb_ev_topo;
+/* After a run, before the worker does what the hooks left: with a power-down request nothing is built, scanned or rescanned under the dying port (the
+ * teardown takes everything); what must still be released (dp_down) stays. Returns 1 when something was dropped. */
+int obtb_ev_settle(struct obtb_ev_topo *t);
 struct obtb_ev_topo {
 	struct obtb_cm *m;
 	struct obcm_enum *e;
@@ -78,14 +122,14 @@ struct obtb_ev_topo {
 	/* flags for the worker, cleared by it */
 	int pci_changed;        /* a PCIe link tunnel went or came: the worker asks for a PCI rescan */
 	int need_tunnels;       /* a plug arrived while there are no first tunnels (late cable, lab LabNoTunnels): the worker builds them */
-	int need_dp_scan;       /* a router arrived (plug / topology) and dp is set: the worker runs obtb_dp_scan and binds the new tunnels */
+	int need_dp_scan;       /* a router arrived (plug / topology) or a DP OUT got a sink, and dp is set: the worker runs obtb_dp_scan and binds the new tunnels */
 	unsigned dp_down;       /* bit d = display d (1..4) whose DP tunnel the invalidate hook dropped: the worker sends DPX_TUNNEL down for it */
 	unsigned pd_reason;     /* a power-down request (0 = none): the worker tears the port down */
 	/* counters */
-	unsigned n_inval, n_plug, n_unplug, n_acks, n_lost, n_added, n_pd;
+	unsigned n_inval, n_plug, n_unplug, n_acks, n_lost, n_added, n_pd, n_dp_out;
 };
 
-/* fill hk with the four hooks on ctx t (ctx = t) */
+/* fill hk with the five hooks on ctx t (ctx = t) */
 void obtb_ev_hooks(struct obcm_ev_hooks *hk, struct obtb_ev_topo *t);
 
 #ifdef __cplusplus

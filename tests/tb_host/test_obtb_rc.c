@@ -197,6 +197,23 @@ static void t_up_down(void)
 	CHECK(obtb_rc_down(&rc) == 0 && !has("dart 2") && !has("rc 1 0"));
 }
 
+/* sleep1 / drop2, 2026-12-25: a second build began while the root complex was up; its state was wiped, down did nothing and EL2 kept the gate on, so
+ * RELEASE_PORT answered order for ever */
+static void t_renew(void)
+{
+	struct obtb_rc rc;
+	unsigned k;
+
+	reset(&rc);
+	for (k = 0; k < 3; k++) {
+		CHECK(obtb_rc_renew(&rc, &IO) == 0 && rc.ncfg == 0);
+		CHECK(obtb_rc_up(&rc) == 0 && gate_up && dart_up && msi_up);
+		CHECK(obtb_rc_renew(&rc, &IO) == OBTB_RC_E_STATE && rc.gate && rc.dart && rc.port && rc.msi);
+		nev = 0;
+		CHECK(obtb_rc_down(&rc) == 0 && !gate_up && !dart_up && !msi_up);
+	}
+}
+
 static void t_failures(void)
 {
 	struct obtb_rc rc;
@@ -277,6 +294,7 @@ int main(void)
 	CHECK(tbp0_ctx_check(&ctx) == TBP0_OK);
 	t_parse();
 	t_up_down();
+	t_renew();
 	t_failures();
 	t_allowlist();
 	if (fails)

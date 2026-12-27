@@ -3027,6 +3027,29 @@ TEST(w3_native_pick_takes_the_biggest_mode_within_the_refresh_cap)
     CHECK_EQ(dcpx_pick_mode_rgb(tm, sizeof tm, cm, sizeof cm, 5120, 0, 60, body, NULL), 3);
 }
 
+/* the native pick's area bound (DCPX_NATIVE_MAX_PX = 5120 x 2880, what one slot maps and what the hardware runs proved): a valid entry above it is never the
+ * pick, even when it is the monitor's biggest; an entry at the bound is; 4K stays a candidate below it */
+TEST(w3_native_pick_skips_modes_above_the_area_bound)
+{
+    u8 tm[12 + 3 * 24], cm[12 + 24], body[DCPX_MODE_BODY];
+    u32 picked = 99;
+
+    CHECK_EQ(DCPX_NATIVE_MAX_PX, 5120u * 2880u);
+    memset(tm, 0, sizeof tm);
+    mm_st32(tm + 8, 3);
+    mm_entry(tm + 12, 1, 6016, 3384, 60u << 16);      /* biggest, valid, above the bound */
+    mm_entry(tm + 36, 1, 3840, 2160, 60u << 16);
+    mm_entry(tm + 60, 1, 5120, 2880, 60u << 16);      /* at the bound */
+    memset(cm, 0, sizeof cm);
+    mm_st32(cm + 8, 1);
+    mm_color(cm + 12, 1, 1, 1, 1, 0x20);
+    CHECK_EQ(dcpx_pick_mode_rgb(tm, sizeof tm, cm, sizeof cm, 0, 0, 60, body, &picked), 0);
+    CHECK_EQ(picked, 2);
+    mm_entry(tm + 60, 0, 5120, 2880, 60u << 16);      /* the entry at the bound goes invalid: 4K is the pick, never the 6K entry */
+    CHECK_EQ(dcpx_pick_mode_rgb(tm, sizeof tm, cm, sizeof cm, 0, 0, 60, body, &picked), 0);
+    CHECK_EQ(picked, 1);
+}
+
 /* MODE120: the guest's SET_MODE hz picks the refresh of the sink's list. The list is the XDR's as logged by run tb5-dp-w3 (idx 16 60.000, 24 59.999, 26 120.041,
  * then 59.940 / 50 / 47.999 / 47.952 and 33 120.000), padded with other sizes: the EDID's preferred 120 timing (1903.24 MHz = 120.042 Hz) is idx 26 */
 TEST(w3_guest_pick_120_takes_the_edid_preferred_entry_and_60_the_first_60)

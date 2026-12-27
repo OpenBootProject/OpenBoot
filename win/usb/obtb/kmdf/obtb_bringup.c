@@ -78,7 +78,7 @@ VOID ObtbLogFlush(POBTB_DEVICE dev)
     KeAcquireSpinLock(&dev->log_lock, &irql);
     n = oblog_multisz(&dev->log, buf, cap);
     KeReleaseSpinLock(&dev->log_lock, irql);
-    if (n && dev->td_pending) { /* the deferred teardown: the WDFDEVICE may be gone, the PDO's key is not */
+    if (n && (dev->td_pending || dev->evw.stuck)) { /* the deferred teardown, or a worker that outlived the stop: the WDFDEVICE may be gone, the PDO's key is not */
         HANDLE h;
 
         if (NT_SUCCESS(IoOpenDeviceRegistryKey(dev->pdo, PLUGPLAY_REGKEY_DEVICE, KEY_SET_VALUE, &h))) {
@@ -793,7 +793,7 @@ static VOID StepUsb3(POBTB_DEVICE dev) { UNREFERENCED_PARAMETER(dev); }
  * k must be 0 and FWD stays off in W2 (EL2 refuses the rest): a tunnel on another DP-IN is closed again and the line says why. No wait here but the bounded
  * polls of the core and the retry policy of obtb_el2.c. NOT BUILT OR RUN on hardware at the time of writing. ---- */
 #define OBTB_DP_RATE_NONE 0u
-#define OBTB_DP_MAX_DEFAULT 1u
+#define OBTB_DP_MAX_DEFAULT OBTB_DP_MAX_TUNNELS_DEFAULT /* 2: both XDR of the dock; without a dock or with one XDR the scan binds what exists (obtb_dp_limit) */
 
 #ifdef OBTB_BRINGUP
 static VOID ObtbDcpxProbe(POBTB_DEVICE dev);
@@ -1193,11 +1193,7 @@ VOID ObtbDpScan(POBTB_DEVICE dev)
 #endif
     for (s = 0; s < OBTB_DP_MAX; s++)
         used += dev->dp.tun[s].used != 0;
-    limit = used + free_pipes;
-    if (limit > max)
-        limit = max;
-    if (limit > OBTB_DP_MAX)
-        limit = OBTB_DP_MAX;
+    limit = obtb_dp_limit(used, free_pipes, max);
     LOG("step=dp scan free=%u max=%u used=%u limit=%u", free_pipes, max, used, limit);
     (void)obtb_dp_scan(&dev->cm, dev->enm, &dev->dp, limit);
     for (s = 0; s < OBTB_DP_MAX; s++) {
@@ -1409,24 +1405,42 @@ VOID ObtbAcpiNotifyUnregister(POBTB_DEVICE dev)
 
 /* RCST == 0 (the OS removed the dock's PCIe devices and ran _EJ0), waited for on the ACPI eject notification of this node with `end` (KeQueryInterruptTime) as the
  * failure bound. RCST is read before the first wait (the eject may be done already) and after every wake, never on a clock. Without the notification (the
- * ACPI interface was not available) it is read once. The event is cleared by whoever sends the eject request (ObtbEjectRequest). Returns the last RCST. */
-static ULONG WaitEjected(POBTB_DEVICE dev, ULONGLONG end)
+ * ACPI interface was not available) it is read once. The event is cleared by whoever sends the eject request (ObtbEjectRequest). Returns the last RCST.
+ * stoppable (the event worker only): the stop of the worker also ends the wait (obtb_ev_eject_wait, R-UNPLUG): the removal that sets it is the PnP action the
+ * eject is queued behind. *stopped says that the stop ended it. */
+typedef struct _OBTB_EJW {
+    POBTB_DEVICE dev;
+    BOOLEAN stoppable;
+    ULONG again; /* how often the request was repeated */
+} OBTB_EJW;
+
+static uint32_t EjwRevealed(void *ctx)
 {
+    return RcAcpiInt(((OBTB_EJW *)ctx)->dev, OBTB_NAME_RCST, FALSE, 0);
+}
+
+static uint64_t EjwNow(void *ctx)
+{
+    UNREFERENCED_PARAMETER(ctx);
+    return KeQueryInterruptTime() / 10; /* 100 ns -> us */
+}
+
+static enum obtb_ev_wake EjwWait(void *ctx, uint64_t timeout_us)
+{
+    OBTB_EJW *j = (OBTB_EJW *)ctx;
     LARGE_INTEGER t;
-    ULONG v;
+    PVOID objs[2];
+    ULONG n = 0;
+    NTSTATUS st;
 
-    while ((v = RcAcpiInt(dev, OBTB_NAME_RCST, FALSE, 0)) != 0 && dev->evw.acpi_reg) {
-        ULONGLONG now = KeQueryInterruptTime();
-
-        if (now >= end)
-            break;
-        t.QuadPart = -(LONGLONG)(end - now); /* the failure bound, relative; the wake is the notification */
-        if (KeWaitForSingleObject(&dev->evw.eject_ev, Executive, KernelMode, FALSE, &t) == STATUS_TIMEOUT)
-            break;
-    }
-    if (v != 0)
-        v = RcAcpiInt(dev, OBTB_NAME_RCST, FALSE, 0); /* the last look: the notification and the ceiling may have raced */
-    return v;
+    t.QuadPart = -(LONGLONG)(timeout_us * 10u); /* the failure bound, relative; the wake is the notification or the stop */
+    objs[n++] = &j->dev->evw.eject_ev;
+    if (j->stoppable)
+        objs[n++] = &j->dev->evw.stop_ev;
+    st = KeWaitForMultipleObjects(n, objs, WaitAny, Executive, KernelMode, FALSE, &t, NULL);
+    if (st == STATUS_TIMEOUT)
+        return OBTB_EV_WAKE_TIMEOUT;
+    return (j->stoppable && st == (NTSTATUS)(STATUS_WAIT_0 + 1)) ? OBTB_EV_WAKE_STOP : OBTB_EV_WAKE_EJECT;
 }
 
 /* RCON(0): the eject request. The notification event is cleared first: a signal of an earlier eject is not this one's. */
@@ -1434,6 +1448,35 @@ static ULONG EjectRequest(POBTB_DEVICE dev)
 {
     KeClearEvent(&dev->evw.eject_ev);
     return RcAcpiInt(dev, OBTB_NAME_RCON, TRUE, 0);
+}
+
+static void EjwAgain(void *ctx)
+{
+    OBTB_EJW *j = (OBTB_EJW *)ctx;
+    POBTB_DEVICE dev = j->dev;
+
+    j->again++;
+    LOG("ev: PCI%lu is still revealed, a program may hold a device of the dock: eject request %lu", dev->port - 1, j->again + 1);
+    (void)EjectRequest(dev);
+}
+
+static ULONG WaitEjected(POBTB_DEVICE dev, ULONGLONG end, BOOLEAN stoppable, BOOLEAN *stopped)
+{
+    OBTB_EJW j = {dev, stoppable, 0};
+    struct obtb_ev_eject_io io;
+    int st = 0;
+    ULONG v;
+
+    io.ctx = &j;
+    io.revealed = EjwRevealed;
+    io.now_us = EjwNow;
+    io.wait = EjwWait;
+    io.armed = dev->evw.acpi_reg ? 1 : 0;
+    io.again = stoppable ? EjwAgain : NULL; /* the event worker only: a removal of this device itself asks once */
+    v = obtb_ev_eject_wait(&io, end / 10, &st);
+    if (stopped)
+        *stopped = st != 0;
+    return v;
 }
 
 /* the page-0 trap counters of EL2 (TB_RC P0STAT): accesses accepted and refused by the allowlist, and the last refusal (offset, -rc) */
@@ -1455,7 +1498,7 @@ static VOID PcieUndo(POBTB_DEVICE dev)
         ULONG v;
 
         (void)EjectRequest(dev);
-        v = WaitEjected(dev, end);
+        v = WaitEjected(dev, end, FALSE, NULL);
         LOG("pcie: RCON(0) sent, PCI%lu revealed=%lu (0 = devices removed)", dev->port - 1, v);
         if (v != 0) {
             LOG("TBV PCIE DOWN FAIL stage=removal: the bridge is still revealed; root complex, DART and tunnel stay up (dma contained, never torn under live devices)%s", "");
@@ -1489,12 +1532,14 @@ ULONG ObtbRcon(POBTB_DEVICE dev, ULONG arg)
 BOOLEAN ObtbPciEject(POBTB_DEVICE dev, ULONG ceiling_us)
 {
     ULONGLONG t0 = KeQueryInterruptTime(), end = t0 + (ULONGLONG)ceiling_us * 10;
+    BOOLEAN stopped = FALSE;
     ULONG v;
 
     (void)EjectRequest(dev);
-    v = WaitEjected(dev, end);
-    LOG("ev: PCI%lu eject: revealed=%lu after %llu ms (0 = the dock's PCIe devices are gone; wait on the ACPI eject notification %s)", dev->port - 1, v,
-        (KeQueryInterruptTime() - t0) / 10000, dev->evw.acpi_reg ? "armed" : "NOT armed: one look only");
+    v = WaitEjected(dev, end, TRUE, &stopped);
+    LOG("ev: PCI%lu eject: revealed=%lu after %llu ms (0 = the dock's PCIe devices are gone; wait on the ACPI eject notification %s%s)", dev->port - 1, v,
+        (KeQueryInterruptTime() - t0) / 10000, dev->evw.acpi_reg ? "armed" : "NOT armed: one look only",
+        stopped ? "; ended by the stop of the worker: the platform's deferred teardown follows" : "");
     if (v == 0)
         dev->pcie_shown = FALSE;
     return v == 0;
@@ -1517,11 +1562,17 @@ static VOID StepPcie(POBTB_DEVICE dev)
         LOG("step=pcie skipped: %s", !obtb_port_lookup(dev->port) || !obtb_port_lookup(dev->port)->pcie ? "no PCIe root service for this port" : "no page-0 row");
         return;
     }
+    if (dev->pcie_shown || dev->rc_up)
+        PcieUndo(dev); /* a second build (the tunnels were lost under a port that stays up): the old bridge and root complex go first */
+    if (dev->pcie_shown || obtb_rc_renew(&dev->rc, &dev->rcio)) {
+        LOG("TBV PCIE FAIL stage=renew: the old root complex is still up (gate=%d dart=%d port=%d msi=%d): kept for the teardown", dev->rc.gate, dev->rc.dart,
+            dev->rc.port, dev->rc.msi);
+        return;
+    }
     dsd = ExAllocatePool2(POOL_FLAG_NON_PAGED, OBTB_DSD_CAP, OBTB_TAG);
     if (!dsd)
         return;
     got = ObtbEvalDsd(dev, dsd, OBTB_DSD_CAP);
-    obtb_rc_init(&dev->rc, &dev->rcio);
     if (!got || obtb_dsd_buf(dsd, got, "rc-config-tunables", &b, &len) || obtb_rc_parse_tunables(b, len, dev->rc.cfg, OBTB_RC_MAX_TUN, &dev->rc.ncfg) ||
         obtb_dsd_buf(dsd, got, "rc-rp-tunables", &b, &len) || obtb_rc_parse_tunables(b, len, dev->rc.rp, OBTB_RC_MAX_TUN, &dev->rc.nrp) ||
         obtb_dsd_buf(dsd, got, "rc-ecam", &b, &len) || len != 8) {
@@ -1849,7 +1900,7 @@ VOID ObtbTeardownAll(POBTB_DEVICE dev)
 
 /* ---- the deferred teardown (P2e). The eject of PCI1's devices is a PnP action: it runs only after the PnP action that removes this device returns (a disable
  * removes the stack and deletes the WDFDEVICE), so a removal that waited for it here would block for the whole ceiling and then leave the tunnel and PHY
- * up. Instead the removal asks for the eject (RCON(0) only notifies) and returns; a driver-level work item waits for RCST = 0 (PCI1 hidden by its _EJ0:
+ * up. Instead the removal returns; a driver-level work item asks for the eject (RCON(0) only notifies) and waits for RCST = 0 (PCI1 hidden by its _EJ0:
  * the devices are gone) and then tears down the rest, on the OBTB_DEVICE pool memory that outlives the WDFDEVICE. ---- */
 #define OBTB_TD_GONE_US 30000000u /* failure bound of the wait for the dock's devices to go away */
 #define OBTB_TD_SLOTS 4
@@ -1924,6 +1975,8 @@ BOOLEAN ObtbHoldMaps(POBTB_DEVICE dev)
     hold = dev->td_pending;
     if (hold)
         dev->maps_held = TRUE;
+    if (dev->evw.stuck)
+        hold = TRUE; /* the worker still runs a step on these rows: they stay mapped */
     KeReleaseSpinLock(&g_td_lock, irql);
     return hold;
 }
@@ -1946,7 +1999,7 @@ VOID ObtbDeviceGone(POBTB_DEVICE dev)
     if (pending)
         dev->orphan = TRUE; /* the work item frees it */
     KeReleaseSpinLock(&g_td_lock, irql);
-    if (!pending)
+    if (!pending && !dev->evw.stuck) /* a worker that did not stop in time still uses it: kept (a leak until the reboot, not a use after free) */
         ObtbFree(dev);
 }
 
@@ -1977,7 +2030,9 @@ static VOID ObtbTeardownWork(WDFWORKITEM item)
     BOOLEAN held, orphan;
 
 #ifdef OBTB_PCIE
-    v = WaitEjected(dev, end); /* the eject request went out in ObtbBringDown, before this item was queued: its notification may be here already */
+    /* the request is sent here and not in ObtbBringDown: the ACPI evaluation has no timeout, and the PnP callback that queued this item holds the PnP lock */
+    (void)EjectRequest(dev);
+    v = WaitEjected(dev, end, FALSE, NULL);
     LOG("teardown: PCI%lu revealed=%lu after %llu ms (0 = the dock's devices are gone)", dev->port - 1, v, (KeQueryInterruptTime() - t0) / 10000);
     if (v == 0) {
         dev->pcie_shown = FALSE;
@@ -2016,7 +2071,7 @@ VOID ObtbBringDown(POBTB_DEVICE dev, BOOLEAN defer)
 #ifdef OBTB_PCIE
     if (defer && dev->pcie_shown && dev->pdo) {
         KIRQL irql;
-        ULONG i, v = EjectRequest(dev);
+        ULONG i;
 
         for (i = 0; i < OBTB_TD_SLOTS; i++) {
             POBTB_TDCTX tc = ObtTdCtx(g_td_wi[i]);
@@ -2033,7 +2088,7 @@ VOID ObtbBringDown(POBTB_DEVICE dev, BOOLEAN defer)
             KeReleaseSpinLock(&g_td_lock, irql);
             if (got) {
                 tc->dev = dev;
-                LOG("teardown: PCI%lu eject requested (RCON(0) -> %lu); the rest is deferred until the dock's devices are gone (work item %lu)", dev->port - 1, v, i);
+                LOG("teardown: PCI%lu eject and the rest of the teardown are deferred until the PCIe devices are gone (work item %lu)", dev->port - 1, i);
 #ifdef OBTB_BRINGUP
                 ObtbLogFlush(dev);
 #endif

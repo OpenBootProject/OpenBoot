@@ -101,6 +101,7 @@ test: all
 	@bash ./check_avd_start_path.sh
 	@bash ./check_dflip_abi.sh
 	@bash ./check_wext_gated.sh
+	@bash ./check_displayext_default.sh
 	@bash ./check_no_dcp.sh
 	@bash ./check_no_dcp_selftest.sh
 	@bash ./check_no_fw_payload.sh

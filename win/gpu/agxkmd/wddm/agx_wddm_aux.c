@@ -379,7 +379,7 @@ void agx_params_read(struct agx_params *p, agx_os *os)
     p->display_full_clean = 0;     /* 084: 1 = DC CIVAC over the whole primary before every SHOW (A/B) */
     p->display_direct_flip = 1;    /* PRIMARYLOSS.md: SupportDirectFlip in DisplayMode 3 (d3d12core strips ALLOW_DISPLAY without it) */
     p->display_mpo3 = 1;           /* MPO3.md: DxgkDdiSetVidPnSourceAddressWithMultiPlaneOverlay3 in the DisplayMode 3 table (dxgkrnl calls it without a NULL check) */
-    p->display_ext = 0;            /* W3 B4: DisplayExt 1 = the external displays (DisplayMode 3, CAP_DISPLAYS) */
+    p->display_ext = 1;            /* W3 B4: DisplayExt 1 (default since the TB5 default plan) = the external displays, only with DisplayMode 3 and CAP_DISPLAYS; else one source */
     p->display_ext_copy = 0;       /* W3 B4: 1 = every external frame through the CPU copy */
     p->display_ext_hz_max = 60;    /* the 5K120 mode needs the two-pipe route (dcpext0+1), not built: only up to 60 Hz is offered unless this is raised */
     p->display_mpo3_vsync = 1;     /* MPO3.md: the vsync of an MPO3 flip as CRTC_VSYNC_WITH_MULTIPLANE_OVERLAY2 (layer 0, PresentId) */

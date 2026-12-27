@@ -83,6 +83,9 @@ struct obtb_rc {
 /* Parse ADT tunable records (24 bytes each: u32 offset, u32 size = 4, u64 mask, u64 value; both 64-bit values must fit 32 bits). 0 or OBTB_RC_E_ARG. */
 int obtb_rc_parse_tunables(const uint8_t *b, uint32_t len, struct obtb_rc_rec *out, unsigned max, unsigned *n);
 void obtb_rc_init(struct obtb_rc *rc, const struct obtb_rc_io *io);
+/* init of an object that was used before (or is zeroed): OBTB_RC_E_STATE, nothing changed, while down still owes something. A forgotten root complex stays
+ * powered at EL2, which then refuses RELEASE_PORT (order) and every later bring-up of the port. */
+int obtb_rc_renew(struct obtb_rc *rc, const struct obtb_rc_io *io);
 /* 0, or OBTB_RC_E_*: the state that was reached stays recorded, obtb_rc_down undoes it. Logs "TBV RC PASS" / "TBV RC FAIL stage=...". */
 int obtb_rc_up(struct obtb_rc *rc);
 /* Always runs every step it owes; returns the first failure of a hypercall (0 if none). Logs "TBV RC DOWN ...". */

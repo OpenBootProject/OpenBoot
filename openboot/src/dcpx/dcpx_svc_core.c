@@ -1095,10 +1095,6 @@ int dcpx_color_is_rgb8_sdr(const uint8_t *e)
 
 /* The RGB entry is an HW candidate (word 3 == 1, 8 bpc, SDR) inferred from the XDR A list (no enc-0 entry) and the DCP's YCbCr444 label for enc 3; to be
  * confirmed by the DCP `is_rgb` line after SET_MODE. */
-#ifndef DCPX_NATIVE_MAX_PX
-#define DCPX_NATIVE_MAX_PX 14745600u
-#endif
-
 #define DCPX_PICK_TIE(want) ((want) / 1667u) /* 600 ppm: the 120.041 and 120.000 entries are 342 apart and one refresh; 48.000 and 47.952 are 1000 apart and two */
 
 int dcpx_pick_mode_rgb(const uint8_t *tm, uint32_t tmlen, const uint8_t *cm, uint32_t cmlen, uint32_t w, uint32_t h, uint32_t hz, uint8_t *body,
@@ -1127,7 +1123,7 @@ int dcpx_pick_mode_rgb(const uint8_t *tm, uint32_t tmlen, const uint8_t *cm, uin
 
             if (!a || f > want + 0x8000u)
                 continue;
-            if (a > DCPX_NATIVE_MAX_PX) /* EXPERIMENT (G2w): 4K at 60 Hz makes the DCP take DSC and crash after two swaps; find the biggest mode that stays up */
+            if (a > DCPX_NATIVE_MAX_PX) /* above the bound (the XDR's 6K entries) is never the native pick: the hardware runs proved 5120x2880 and nothing bigger (tests: w3_native_pick_skips_modes_above_the_area_bound) */
                 continue;
             if ((((uint64_t)ld32(e + 4) * 4u + 63u) & ~63ull) * ld32(e + 8) > (uint64_t)DCPF_MAX_PAGES * DCPF_PAGE) /* a slot maps at most DCPF_MAX_PAGES pages: 5120x2880 does not fit (EL2 follow-up) */
                 continue;

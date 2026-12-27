@@ -48,7 +48,7 @@ extern "C" {
 enum obcm_pd_reason {
 	OBCM_PD_NOTIFY_PLUG_DISABLED = 2,   /* notification 0xe from the host router */
 	OBCM_PD_HOST_PRIMARY_UNPLUG = 3,    /* unplug of the host router's primary lane adapter */
-	OBCM_PD_RESET_CHILD = 4             /* stuck downstream link below a USB4 v2 router (or the host) */
+	OBCM_PD_RESET_CHILD = 4             /* stuck downstream link of the host router */
 };
 
 /* Notification event code "plug event disabled" (LX name TB_CFG_ERROR_PLUG_EVENT_DIS) PROVEN. */
@@ -83,6 +83,9 @@ struct obcm_ev_hooks {
 	/* After a plug / unplug event was applied to the model (macOS posts HPD events 0x2000001 and 0x200000c).
 	 * This is where obtb creates tunnels for a new device. */
 	void (*topology)(void *ctx, uint64_t route, unsigned adapter, int unplug);
+	/* A plug / unplug event of a DP OUT adapter (its HPD changed; INFERRED from the USB4 specification, no captured frame). The model has no state
+	 * for it and nothing is read or written; the platform looks for sinks again. NULL = counted as stale, as every other non-lane adapter. */
+	void (*dp_out)(void *ctx, uint64_t route, unsigned adapter, int unplug);
 	/* Domain power-down request (reason enum obcm_pd_reason). Returns TB_OK when the platform accepted it. The
 	 * platform powers the TB domain off asynchronously and calls obcm_ev_domain_up later. */
 	int (*power_down)(void *ctx, unsigned reason);
@@ -174,8 +177,8 @@ int obcm_ev_run(struct obcm_ev *ev);
 unsigned obcm_ev_pending(const struct obcm_ev *ev);
 
 /* Stuck downstream link (a port that was plugged but never trained, or any caller's own decision):
- * router is USB4 v2 or the host -> power-down reason 4 (OS2 resetChild, INFERRED to be the M5 / TS5 case);
- * otherwise Downstream Port Reset on the router's port (PORT_CS_19 bit 0 for 100 ms). Bounded by the per-port
+ * the host router -> power-down reason 4 (OS2 resetChild); a USB4 v2 device router -> nothing is reset and nothing is torn down
+ * (OUR OWN RULE: the rest of the domain works; counted in stuck_giveup, TB_ERR_TIMEOUT); otherwise Downstream Port Reset on the router's port (PORT_CS_19 bit 0 for 100 ms). Bounded by the per-port
  * budget. TB_OK when a recovery was started, TB_ERR_TIMEOUT when the budget is spent, TB_ERR_INVAL for an unknown
  * port. The new link shows up as a plug event; nothing waits for it here. */
 int obcm_ev_link_stuck(struct obcm_ev *ev, uint64_t route, unsigned adapter);

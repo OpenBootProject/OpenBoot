@@ -55,6 +55,11 @@ enum obtb_ev_act obtb_ev_start(struct obtb_ev_sm *sm, int have_word, uint32_t ra
 
 enum obtb_ev_act obtb_ev_hpm(struct obtb_ev_sm *sm, uint32_t raw)
 {
+	return obtb_ev_hpm_plug(sm, raw, 0);
+}
+
+enum obtb_ev_act obtb_ev_hpm_plug(struct obtb_ev_sm *sm, uint32_t raw, unsigned plugs)
+{
 	enum obtb_ev_cable c = obtb_ev_cable_of(raw);
 
 	sm->n_hpm++;
@@ -68,6 +73,10 @@ enum obtb_ev_act obtb_ev_hpm(struct obtb_ev_sm *sm, uint32_t raw)
 	case OBTB_EV_FAILED:
 		return c == OBTB_EV_CABLE_CIO ? go_bringup(sm) : OBTB_EV_ACT_NONE;
 	case OBTB_EV_UP:
+		if (c == OBTB_EV_CABLE_CIO && plugs && sm->n_hpm > 1) {
+			sm->n_moved++;
+			return go_teardown(sm, 0); /* teardown_done brings it up again: the word says CIO, the budget is fresh */
+		}
 		if (c == OBTB_EV_CABLE_CIO) {
 			sm->n_ignored++; /* still a CIO partner (a data status change of the same cable): the ring-0 events carry the topology */
 			return OBTB_EV_ACT_NONE;
@@ -150,6 +159,46 @@ enum obtb_ev_act obtb_ev_stop(struct obtb_ev_sm *sm)
 	return was == OBTB_EV_UP || was == OBTB_EV_BLOCKED ? OBTB_EV_ACT_TEARDOWN : OBTB_EV_ACT_NONE;
 }
 
+uint32_t obtb_ev_eject_wait(const struct obtb_ev_eject_io *io, uint64_t end_us, int *stopped)
+{
+	uint64_t next = io->again ? io->now_us(io->ctx) + OBTB_EV_EJECT_AGAIN_FIRST_US : UINT64_MAX;
+	uint32_t v;
+
+	*stopped = 0;
+	while ((v = io->revealed(io->ctx)) != 0 && io->armed) {
+		uint64_t now = io->now_us(io->ctx);
+		enum obtb_ev_wake w;
+
+		if (now >= end_us)
+			break;
+		if (now >= next) {
+			io->again(io->ctx);
+			next = now + OBTB_EV_EJECT_AGAIN_US;
+		}
+		w = io->wait(io->ctx, (next < end_us ? next : end_us) - now);
+		if (w == OBTB_EV_WAKE_STOP) {
+			*stopped = 1;
+			break;
+		}
+		if (w == OBTB_EV_WAKE_TIMEOUT && next >= end_us)
+			break;
+	}
+	if (v != 0)
+		v = io->revealed(io->ctx); /* the last look: the notification, the stop or the bound may have raced it */
+	return v;
+}
+
+int obtb_ev_settle(struct obtb_ev_topo *t)
+{
+	int n;
+
+	if (!t->pd_reason)
+		return 0;
+	n = t->need_tunnels || t->need_dp_scan || t->pci_changed;
+	t->need_tunnels = t->need_dp_scan = t->pci_changed = 0;
+	return n;
+}
+
 /* ---- hooks ---- */
 
 static void h_invalidate(void *ctx, uint64_t route, unsigned adapter)
@@ -212,6 +261,18 @@ static void h_topology(void *ctx, uint64_t route, unsigned adapter, int unplug)
 	LOG(t->m, "obtb: ev: plug r%llx a%u: usb3 links +%d, pcie links +%d", (unsigned long long)route, adapter, a, b);
 }
 
+/* HPD of a DP OUT changed: a display that woke after the bring-up scan gets its tunnel now. A lost HPD tears nothing down (a sleeping panel drops it;
+ * the router's own unplug ends the tunnel). */
+static void h_dp_out(void *ctx, uint64_t route, unsigned adapter, int unplug)
+{
+	struct obtb_ev_topo *t = (struct obtb_ev_topo *)ctx;
+
+	t->n_dp_out++;
+	if (t->dp && !unplug)
+		t->need_dp_scan = 1;
+	LOG(t->m, "obtb: ev: dp-out r%llx a%u %s", (unsigned long long)route, adapter, unplug ? "hpd gone" : "hpd");
+}
+
 static int h_power_down(void *ctx, unsigned reason)
 {
 	struct obtb_ev_topo *t = (struct obtb_ev_topo *)ctx;
@@ -238,6 +299,7 @@ void obtb_ev_hooks(struct obcm_ev_hooks *hk, struct obtb_ev_topo *t)
 	hk->ctx = t;
 	hk->invalidate = h_invalidate;
 	hk->topology = h_topology;
+	hk->dp_out = h_dp_out;
 	hk->power_down = h_power_down;
 	hk->plug_ack = h_plug_ack;
 }

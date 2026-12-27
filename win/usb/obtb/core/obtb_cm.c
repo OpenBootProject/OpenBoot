@@ -189,6 +189,9 @@ static void side(struct obtb_cm *m, const uint8_t *f, size_t n, unsigned pdf)
 	m->nother++;
 	LOG(m, "obtb: enum: frame pdf=%u len=%u %08x %08x %08x", pdf, (unsigned)n, n >= 4 ? be32(f) : 0u, n >= 8 ? be32(f + 4) : 0u,
 	    n >= 12 ? be32(f + 8) : 0u);
+	if (pdf == OBCM_PDF_INTER_DOMAIN_REQ && n >= 32) /* a host behind a downstream port asks (route, sequence, request type; its UUID is not logged); not answered */
+		LOG(m, "obtb: enum: inter-domain request from route 0x%llx seq=%u type=%u",
+		    (unsigned long long)(((uint64_t)be32(f) << 32 | be32(f + 4)) & ~OBCM_ROUTE_CM), (unsigned)(be32(f + 8) >> 27) & 3u, be32(f + 28));
 }
 
 void obtb_cm_drain(struct obtb_cm *m)
@@ -358,6 +361,40 @@ void obtb_cm_release(struct obtb_cm *m, struct obcm_enum *e)
 		obcm_enum_destroy(e);
 }
 
+int obtb_cm_topo_ok(const struct obcm_enum *e)
+{
+	unsigned i;
+
+	for (i = 1; i < e->nrt && i < OBCM_ENUM_MAX_ROUTERS; i++)
+		if (e->rt[i].used && !e->rt[i].is_host && e->rt[i].parent == 0 && e->rt[i].configured)
+			return 1;
+	return 0;
+}
+
+/* " <name>=<adapter>,<adapter>" of one adapter type, nothing when the router has none */
+static void adps_into(char *s, size_t cap, size_t *l, const struct obcm_router *r, uint32_t type, const char *name)
+{
+	unsigned a, n = 0;
+
+	for (a = 1; a <= r->max_adapter && a < OBCM_ENUM_MAX_ADAPTERS; a++) {
+		if (!r->ad[a].present || (r->ad[a].type & OBCM_ADP_TYPE_MASK) != type)
+			continue;
+		if (!n++) {
+			const char *p;
+
+			ch_into(s, cap, l, ' ');
+			for (p = name; *p; p++)
+				ch_into(s, cap, l, *p);
+			ch_into(s, cap, l, '=');
+		} else {
+			ch_into(s, cap, l, ',');
+		}
+		if (a >= 10)
+			ch_into(s, cap, l, (char)('0' + a / 10));
+		ch_into(s, cap, l, (char)('0' + a % 10));
+	}
+}
+
 int obtb_cm_enum(struct obtb_cm *m, const struct obcm_host_static *hs, int have_hpm, uint32_t hpm_raw, struct obcm_enum **out_e,
 		 struct obtb_cm_res *res)
 {
@@ -511,10 +548,20 @@ int obtb_cm_enum(struct obtb_cm *m, const struct obcm_host_static *hs, int have_
 				ch_into(res->ids, sizeof res->ids, &l, ':');
 				hex_into(res->ids, sizeof res->ids, &l, rt->did, 4);
 				res->devs++;
+				if (rt->parent == 0) { /* the router at the port: the tunnel ends come from these types, whatever the device is */
+					char t[96];
+					size_t tl = 0;
+
+					t[0] = 0;
+					adps_into(t, sizeof t, &tl, rt, OBCM_ADP_PCIE_UP, "pcie-up");
+					adps_into(t, sizeof t, &tl, rt, OBCM_ADP_USB3_UP, "usb3-up");
+					adps_into(t, sizeof t, &tl, rt, OBCM_ADP_DP_OUT, "dp-out");
+					LOG(m, "obtb: enum: router %u adapters%s", i, tl ? t : " none");
+				}
 			}
 		}
 	}
-	res->h8 = res->devs >= 3;
+	res->h8 = obtb_cm_topo_ok(e);
 	if (!res->h8)
 		res->stage = "routers";
 	LOG(m, "obtb: TBV H7 PASS route=0x1 vid=%04x did=%04x; TBV H8 %s routers=%u%s r=%d", res->vid, res->did, res->h8 ? "PASS" : "FAIL", res->devs,

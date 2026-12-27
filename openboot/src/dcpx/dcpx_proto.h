@@ -117,6 +117,9 @@ int dcpx_has_str(const uint8_t *d, uint32_t size, const char *s);
  * whose fps (16.16) is within 0.5 Hz of hz (an exact hz << 16 is preferred), with the first valid colour entry. 0 = ok, else
  * 1 no timing list, 2 no valid colour entry, 3 no match (body untouched). *picked = the timing entry's index. */
 #define DCPX_MODE_BODY 48
+/* the native pick (SET_MODE with w = h = 0) takes the biggest valid entry whose area is at most this: 5120 x 2880 (the Studio Display XDR's native size, the largest mode
+ * the hardware runs proved: one slot maps it, both XDR hold it with zero-copy swaps). It was the lab cap of the W3/W5 experiments; it is now the pick's fixed rule. */
+#define DCPX_NATIVE_MAX_PX 14745600u
 int dcpx_pick_mode(const uint8_t *tm, uint32_t tmlen, const uint8_t *cm, uint32_t cmlen, uint32_t w, uint32_t h, uint32_t hz,
                    uint8_t *body, uint32_t *picked);
 /* The iBoot-interface commands the no-wait post (dcpx_ib_post) may send on disp0-service: SET_POWER 2, GET_HPD 3, GET_TIMING 4, GET_COLOR 5,

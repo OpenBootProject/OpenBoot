@@ -238,13 +238,20 @@ static int stuck_router(struct obcm_ev *ev, struct obcm_router *r, unsigned a)
 	unsigned ri = (unsigned)(r - ev->e->rt);
 	int rc;
 
+	if (!r->is_host && r->v2) {
+		/* No per-port reset is known for an OS2 device router, and a power-down of the domain would end every working tunnel (the picture of
+		 * a display) for one empty port behind it. The port stays without a child; its next plug event scans it again. */
+		ev->st.stuck_giveup++;
+		LOG(ev, "obcm_event: port %u of route 0x%llx has no link after a plug event, left alone", a, (unsigned long long)r->route);
+		return TB_ERR_TIMEOUT;
+	}
 	if (ev->stuck[ri][a] >= ev->opt.stuck_budget) {
 		ev->st.stuck_giveup++;
 		LOG(ev, "obcm_event: port %u of route 0x%llx stays stuck, giving up", a, (unsigned long long)r->route);
 		return TB_ERR_TIMEOUT;
 	}
 	ev->stuck[ri][a]++;
-	if (r->is_host || r->v2)
+	if (r->is_host)
 		return request_power_down(ev, OBCM_PD_RESET_CHILD);   /* OS2: no per-port reset */
 	if (!r->ad[a].cap_usb4)
 		return TB_ERR_INVAL;
@@ -273,6 +280,11 @@ static void process_plug(struct obcm_ev *ev, uint64_t route, unsigned a, int unp
 	struct obcm_router *r = obcm_enum_find(ev->e, route);
 	unsigned ri;
 
+	if (ev->hk.dp_out && r && a && a < OBCM_ENUM_MAX_ADAPTERS && a <= r->max_adapter && r->ad[a].present &&
+	    (r->ad[a].type & OBCM_ADP_TYPE_MASK) == OBCM_ADP_DP_OUT) {
+		ev->hk.dp_out(ev->hk.ctx, route, a, unplug);
+		return;
+	}
 	if (!r || a == 0 || a >= OBCM_ENUM_MAX_ADAPTERS || a > r->max_adapter || !is_lane(&r->ad[a])) {
 		ev->st.stale++;
 		return;

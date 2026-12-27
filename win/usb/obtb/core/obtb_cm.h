@@ -16,7 +16,7 @@
  * V is set the host answers router space only and sends no plug event); the Apple VSE cable word (host router VSE + 1) from the port
  * controller's data status word (tbcore/cable_word.h); host lane adapters 1 and 2 logged and unlocked; link wait on host adapter 1
  * (lane state CL0..up, or a plug event for it; ceiling 5 s, poll interval 1 ms); route 0x1 CS 0..4 = H7; obcm_enum_run = H8 (PASS
- * with three device routers). Every wait is bounded; the event alternative is the ring-0 RX interrupt, not armed yet. Config space
+ * when the router at the port is configured: obtb_cm_topo_ok; a display plugged in directly is one router, the TS5 chain three). Every wait is bounded; the event alternative is the ring-0 RX interrupt, not armed yet. Config space
  * writes are volatile.
  */
 #ifndef OBTB_CM_H
@@ -106,6 +106,10 @@ int obtb_cm_enum(struct obtb_cm *m, const struct obcm_host_static *hs, int have_
 void obtb_cm_release(struct obtb_cm *m, struct obcm_enum *e);
 /* The capability of id on an adapter: *off = its config offset, 0 when absent; 0 or a negative code. */
 int obtb_cm_find_cap(struct obtb_cm *m, uint64_t route, unsigned adp, unsigned id, unsigned *off);
+
+/* The topology is usable: a device router sits directly behind the host and is configured (CV done). Deeper routers are optional: a chain that
+ * lost one, or a display or dock alone, still gets its tunnels, and plug events bring what comes later. */
+int obtb_cm_topo_ok(const struct obcm_enum *e);
 
 /* Pieces exposed for tests. */
 int obtb_cm_xfer(void *ctx, const uint8_t *req, size_t reqlen, uint8_t pdf, uint8_t *resp, size_t cap, size_t *resplen,

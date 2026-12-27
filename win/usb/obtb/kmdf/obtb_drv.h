@@ -67,6 +67,7 @@ struct obtb_irq {
     volatile LONG rx_isr, rx_claimed, rx_none, rx_dpc, hpm_isr;
     volatile ULONG rx_status;
     ULONG hpm_svc, hpm_events, hpm_live, gsiv_rx0, gsiv_hpm;
+    ULONG hpm_plugs;     /* events of the last SERVICE drain with the plug bit */
     ULONG hpm_busy;      /* SERVICE / ENABLE answered E_BUSY (EL2 waited its bound for the SPMI bus lock) */
     ULONG hpm_busy_run;  /* consecutive busy SERVICE answers: the event is asked for again up to OBTB_HPM_BUSY_RETRIES */
     LONG64 hpm_svc_st;   /* the last SERVICE status */

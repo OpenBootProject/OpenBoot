@@ -712,13 +712,13 @@ static bool tick_mode(unsigned n, struct dcpx_sess *s, u64 now, bool acted)
     }
 #ifdef OB_DCPX_AUTOMODE
     if (!e->auto_done) {
-        /* EXPERIMENT (W5): one mode machine at a time: both DCPs setting a 5K DSC mode at once crashed the first (g2an, g2ap) */
+        /* one mode machine at a time: both DCPs setting a 5K DSC mode at once crashed the first (HW runs g2an, g2ap); the later session waits for the earlier one's machine */
         for (unsigned j = 0; j < DCPX_NSESS; j++)
             if (j != n && es[j].ss.link.bound && es[j].ss.link.stage == DCPX_LK_LINKED && (!es[j].auto_done || (es[j].mm.stage >= DCPX_MM_HPD && es[j].mm.stage <= DCPX_MM_MODE)) && (j < n || es[j].auto_done)) {
                 publish_mode(n, e);
                 return false;
             }
-        s32 rc = dcpx_mm_start(m, l, 0, 0, 60, 0, now); /* EXPERIMENT: the native pick (capped by DCPX_NATIVE_MAX_PX) in the AUTOMODE flow */
+        s32 rc = dcpx_mm_start(m, l, 0, 0, 60, 0, now); /* the AUTOMODE flow: the native pick at 60 Hz (w = h = 0; area bound DCPX_NATIVE_MAX_PX) */
 
         e->auto_done = true; /* once per edge, a failed machine is not restarted until the link has left LINKED and come back */
         e->t_mode_us = 0;

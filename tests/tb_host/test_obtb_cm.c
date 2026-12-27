@@ -283,6 +283,21 @@ static void t_pcie(struct obtb_cm *m, struct obcm_enum *e)
 	}
 }
 
+/* TB5 default plan: DpMaxTunnels defaults to 2 (both XDR of the dock); the scan limit is what the EL2 display service has free on top of what is bound, capped by
+ * DpMaxTunnels and by the four pipes. With no dock / one XDR / one free pipe nothing more is asked for than exists. */
+static void t_dp_limit(void)
+{
+	CHECK(OBTB_DP_MAX_TUNNELS_DEFAULT == 2u);
+	CHECK(obtb_dp_limit(0, 4, OBTB_DP_MAX_TUNNELS_DEFAULT) == 2); /* two XDR: both tunnels, though four pipes are free */
+	CHECK(obtb_dp_limit(0, 1, OBTB_DP_MAX_TUNNELS_DEFAULT) == 1); /* one free pipe: one tunnel */
+	CHECK(obtb_dp_limit(0, 0, OBTB_DP_MAX_TUNNELS_DEFAULT) == 0); /* no pipe: nothing */
+	CHECK(obtb_dp_limit(1, 3, OBTB_DP_MAX_TUNNELS_DEFAULT) == 2); /* one bound already: the limit counts it */
+	CHECK(obtb_dp_limit(2, 2, OBTB_DP_MAX_TUNNELS_DEFAULT) == 2); /* both bound: the same limit, nothing new opens */
+	CHECK(obtb_dp_limit(0, 4, 1) == 1);                           /* the old default, still reachable by the lab value */
+	CHECK(obtb_dp_limit(0, 9, 99) == OBTB_DP_MAX);                /* never above the four pipes */
+	CHECK(obtb_dp_limit(3, 9, 99) == OBTB_DP_MAX);
+}
+
 /* the DP tunnels of obtb_dp on the enumerated chain (plan WIN-DP 3): host DP-INs 5, 6, 9, 10; DP OUTs nearest first; a tunnel only to a DP OUT
  * that shows a sink; CMHS and the capability exchange before the paths; HPD at the DP-IN bounded, a missing HPD undoes the tunnel; a busy
  * DP-IN is skipped; a stuck CMHS opens no paths; the scan is idempotent and honours the limit; a lost router forgets its tunnel. */
@@ -443,6 +458,7 @@ static void t_chain(void)
 	CHECK(has_line("enum: tmu host_cap "));
 	t_u3(&m, e);
 	t_pcie(&m, e);
+	t_dp_limit();
 	t_dp(&m, e);
 	obtb_cm_release(&m, e);
 	fabsim_destroy(sim);
@@ -623,9 +639,117 @@ static void t_events(void)
 	fabsim_destroy(sim);
 }
 
+/* A Studio Display XDR plugged into the laptop with no dock: ONE device router (the display's own, route 0x1). The words and the expected log lines
+ * are those of the recorded run of 2026-12-25 on port 3 (data status 0x98800011, router 8087:5786 up=1 max=23), where the bring-up was undone because
+ * H8 wanted the dock's three routers. All three tunnels end on that router: PCIe a3 > a9, USB3 a4 > a20, DP a5 > a11, two hops each, no link tunnels. */
+static void t_direct(void)
+{
+	struct obtb_cm m;
+	struct obcm_host_static hs;
+	struct obcm_enum *e = NULL;
+	struct obtb_cm_res res;
+	struct obcm_tun_opts o;
+	struct obcm_tun *t;
+	struct obtb_u3 u;
+	struct obtb_pcie p;
+	struct obtb_dp d;
+	struct obtb_ev_topo tp;
+	struct obcm_ev_hooks hk;
+	struct obcm_ev *ev;
+	struct obcm_plug pl;
+	uint8_t f[16];
+	unsigned i, a, stale;
+	int host = 0, xdr, n;
+
+	world(0);
+	xdr = fabsim_preset_xdr(sim, host, 1);
+	CHECK(xdr == 1);
+	fabsim_link_lanes(sim, host, 1, xdr, 1, 2);
+	fabsim_link_lanes(sim, host, 2, xdr, 2, 2);
+	host_static(&hs);
+	obtb_cm_init(&m, &IO_W, &OPS, page, IOVA, 0x00010001u);
+	CHECK(obtb_cm_enum(&m, &hs, 1, 0x98800011u, &e, &res) == 0);
+	CHECK(e && res.h7 && res.h8 && res.devs == 1 && res.stage == NULL && !strcmp(res.ids, " 1=8087:5786"));
+	CHECK(has_line("TBV H7 PASS route=0x1 vid=8087 did=5786; TBV H8 PASS routers=1 1=8087:5786 r=0"));
+	CHECK(has_line("router 1 route=0x1 depth=1 vid=8087 did=5786 up=1 max=23 v2=1 drom=1") && has_line("configured=1"));
+	CHECK(has_line("router 1 adapters pcie-up=9 usb3-up=20 dp-out=11,12,19"));
+	/* a router that did not reach the configured state is no topology */
+	CHECK(obtb_cm_topo_ok(e) == 1);
+	e->rt[1].configured = 0;
+	CHECK(obtb_cm_topo_ok(e) == 0);
+	e->rt[1].configured = 1;
+
+	fabsim_add_adapter_cap(sim, 0, 3, 4, 0x20);
+	fabsim_add_adapter_cap(sim, 0, 4, 4, 0x20);
+	fabsim_add_adapter_cap(sim, 1, 9, 4, 0x20);
+	fabsim_add_adapter_cap(sim, 1, 20, 4, 0x20);
+	for (a = 5; a <= 6; a++)
+		fabsim_add_dp_cap(sim, 0, a, DPC);
+	fabsim_add_dp_cap(sim, 1, 11, DPC);
+	fabsim_add_dp_cap(sim, 1, 12, DPC);
+	fabsim_add_dp_cap(sim, 1, 19, DPC);
+	memset(&o, 0, sizeof o);
+	t = obcm_tun_create(e, &o);
+	CHECK(t != NULL);
+	/* the driver's order: USB3, DP, PCIe, on one model */
+	CHECK(obtb_u3_open(&m, e, t, &u) == 0 && u.ha == 4 && u.da == 20 && u.dev_route == 0x1 && u.nx == 0);
+	obtb_dp_init(&d, t);
+	d.timeout_us[0] = d.timeout_us[1] = 20000;
+	nlines = 0;
+	CHECK(obtb_dp_scan(&m, e, &d, 2) == 0 && has_line("obtb: dp: scan outs=3 without-tunnel=3 sinks=0 opened=0")); /* the panel is still asleep */
+	CHECK(obtb_pcie_open(&m, e, t, &p) == 0 && p.ha == 3 && p.da == 9 && p.dev_route == 0x1 && p.nx == 0);
+
+	memset(&tp, 0, sizeof tp);
+	tp.m = &m; tp.e = e; tp.u3 = &u; tp.pcie = &p; tp.dp = &d; tp.tunnels = 1;
+	obtb_ev_hooks(&hk, &tp);
+	ev = obcm_ev_create(e, t, &hk, NULL);
+	CHECK(ev != NULL);
+	m.ev = ev;
+	/* the panel wakes: its HPD comes as a plug event of the DP OUT adapter, not of a lane */
+	sim->r[1].ad[11].cs[DPC + 2] = OBTB_DP_HPD;
+	sim->r[0].ad[5].cs[DPC + 2] = OBTB_DP_HPD;
+	pl.route = 1 | OBCM_ROUTE_CM; pl.adapter = 11; pl.unplug = 0;
+	n = obcm_encode_plug(f, sizeof f, &pl);
+	CHECK(n > 0);
+	queue(f, (size_t)n, OBCM_PDF_PLUG_EVENT);
+	deliver();
+	obtb_cm_drain(&m);
+	stale = ev->st.stale;
+	CHECK(obcm_ev_run(ev) == 1 && tp.need_dp_scan == 1 && tp.n_dp_out == 1 && tp.n_plug == 0 && !tp.pd_reason && ev->st.stale == stale);
+	CHECK(obtb_dp_scan(&m, e, &d, 2) == 1 && has_line("in=a5 out=1:ab hpd=1") && obtb_dp_count(&d) == 1);
+	CHECK(d.tun[0].k == 0 && d.tun[0].dpin == 5 && d.tun[0].out_route == 0x1 && d.tun[0].out_adp == 11);
+	for (i = 0; i < 3; i++) { /* video, AUX Tx, AUX Rx: host and display only */
+		const struct obcm_path *pp = &t->tun[d.tun[0].id].path[i];
+
+		CHECK(pp->nhops == 2 && pp->hop[0].router + pp->hop[1].router == 1 && pp->hop[0].out_adp == 1 && pp->hop[1].in_adp == 1);
+	}
+	CHECK(t->tun[d.tun[0].id].path[0].hop[0].nfc == 5 && t->tun[d.tun[0].id].path[0].hop[1].nfc == 14); /* source and last hop credits, no middle hop */
+	CHECK(obtb_dp_scan(&m, e, &d, 2) == 0 && obtb_dp_count(&d) == 1); /* the second look after the arming opens nothing twice */
+	/* HPD gone (a sleeping panel): no scan, no teardown; another non-lane adapter stays a stale event */
+	tp.need_dp_scan = 0;
+	CHECK(obcm_ev_post(ev, 1, 11, 1) == 1 && obcm_ev_run(ev) == 1 && !tp.need_dp_scan && obtb_dp_count(&d) == 1);
+	CHECK(obcm_ev_post(ev, 1, 20, 0) == 1 && obcm_ev_run(ev) == 1 && ev->st.stale == stale + 1 && tp.n_dp_out == 2);
+
+	/* the cable is pulled: every tunnel forgotten, the bound display reported, the port's teardown asked for */
+	d.tun[0].display = 1;
+	CHECK(fabsim_unplug(sim, 0, 1) == TB_OK);
+	deliver();
+	obtb_cm_drain(&m);
+	CHECK(obcm_ev_run(ev) >= 1 && tp.pd_reason == OBCM_PD_HOST_PRIMARY_UNPLUG && tp.dp_down == (1u << 1));
+	CHECK(!u.enabled && !p.enabled && obtb_dp_count(&d) == 0 && tp.n_lost == 3 && !tp.tunnels);
+	m.ev = NULL;
+	obcm_ev_destroy(ev);
+	CHECK(obtb_u3_close(&m, &u) == 0 && obtb_pcie_close(&m, &p) == 0);
+	obcm_tun_destroy(t);
+	obtb_cm_release(&m, e);
+	fabsim_destroy(sim);
+	CHECK(allocs == frees);
+}
+
 int main(void)
 {
 	t_chain();
+	t_direct();
 	t_events();
 	t_no_device();
 	t_stuck();

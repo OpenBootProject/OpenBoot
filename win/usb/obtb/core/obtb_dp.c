@@ -347,6 +347,7 @@ int obtb_dp_scan(struct obtb_cm *m, struct obcm_enum *e, struct obtb_dp *d, unsi
 {
 	struct obtb_dp_out c[16];
 	unsigned n = obtb_dp_outs(e, c, 16), i, s;
+	unsigned looked = 0, sinks = 0;
 	int opened = 0;
 
 	if (limit > OBTB_DP_MAX)
@@ -361,11 +362,14 @@ int obtb_dp_scan(struct obtb_cm *m, struct obcm_enum *e, struct obtb_dp *d, unsi
 			break;
 		if (obtb_dp_find(d, c[i].idx, c[i].adp) >= 0)
 			continue;
+		looked++;
 		if (adp_rd(m, c[i].route, c[i].adp, 2, &cs2) || !(cs2 & OBTB_DP_HPD))
 			continue; /* no sink behind this DP OUT (or no DP capability) */
+		sinks++;
 		if (!obtb_dp_open(m, e, d, c[i].idx, c[i].adp, &s))
 			opened++;
 	}
+	LOG(m, "obtb: dp: scan outs=%u without-tunnel=%u sinks=%u opened=%d", n, looked, sinks, opened);
 	return opened;
 }
 
@@ -408,4 +412,15 @@ unsigned obtb_dp_drop_below(struct obtb_cm *m, const struct obcm_enum *e, struct
 		n++;
 	}
 	return n;
+}
+
+unsigned obtb_dp_limit(unsigned used, unsigned free_pipes, unsigned max)
+{
+	unsigned limit = used + free_pipes;
+
+	if (limit > max)
+		limit = max;
+	if (limit > OBTB_DP_MAX)
+		limit = OBTB_DP_MAX;
+	return limit;
 }
