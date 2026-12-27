@@ -9,6 +9,8 @@
  */
 DefinitionBlock ("", "SSDT", 2, "OPENBT", "SMCTEL  ", 1)
 {
+    External (\_SB.BPOL, MethodObj)    // SmcBattery.asl
+
     Scope (\_SB)
     {
         OperationRegion (STLM, SystemMemory, 0x1F001300000, 0x1000)
@@ -48,7 +50,16 @@ DefinitionBlock ("", "SSDT", 2, "OPENBT", "SMCTEL  ", 1)
     {
         ThermalZone (TZCP)
         {
-            Method (_TMP, 0, NotSerialized) { Return (\_SB.STMP (\_SB.TCPU, 0x0001)) }
+            Method (_TMP, 0, NotSerialized)
+            {
+                // Windows polls this zone every 5 s: the battery table (SmcBattery.asl), when installed and the EL2 signals nothing itself, tells it of
+                // changes from here
+                If (CondRefOf (\_SB.BPOL))
+                {
+                    \_SB.BPOL ()
+                }
+                Return (\_SB.STMP (\_SB.TCPU, 0x0001))
+            }
             Name (_TSP, 20)
             Name (_TZP, 50)          // polling period 5 s (0.1 s units): the OS re-evaluates _TMP only with a trip point present (see _PSV)
             Name (_PSV, 4032)        // passive trip at 130 C (deci-Kelvin): above the CPU guard HARD 110 C, never fires; exists only so the OS polls _TMP

@@ -222,6 +222,12 @@ EFI_STATUS EFIAPI SmcTelemSsdtBuild(IN CONST OPENBOOT_SMCTELEM_EXTENSION *Telem,
     return EFI_UNSUPPORTED;
 }
 
+EFI_STATUS EFIAPI SmcBatterySsdtBuild(IN CONST OPENBOOT_SMCTELEM_EXTENSION *Telem, OUT EFI_ACPI_DESCRIPTION_HEADER **Table)
+{
+    assert(!"SmcBatterySsdtBuild without an smctelem record");
+    return EFI_UNSUPPORTED;
+}
+
 // The virtual-GIC build: the guest timers are PPIs of the EL2 vGIC (spec 6.5),
 // CNTP PPI 30 and CNTV PPI 27, level-triggered and active-high (flags 0). The
 // GTDT is published whatever the AIC extension carries: no AIC line is named.

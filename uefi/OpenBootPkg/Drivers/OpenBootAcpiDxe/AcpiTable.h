@@ -91,7 +91,7 @@ SsdtAgxBuildEx3 (
 // SMCTELEM_ADDR_OFFSET (checked against iasl output by uefi/tests/test_smctelem_ssdt.c). EFI_NOT_FOUND for a NULL record, EFI_INVALID_PARAMETER for a malformed one
 // (type, size, version, page version, a window that is not 4 KiB, unaligned or wrapping), *Table NULL on any error.
 //
-#define SMCTELEM_ADDR_OFFSET  52U
+#define SMCTELEM_ADDR_OFFSET  68U
 
 EFI_STATUS
 EFIAPI
@@ -100,5 +100,19 @@ SmcTelemSsdtBuild (
   OUT EFI_ACPI_DESCRIPTION_HEADER       **Table
   );
 
+//
+// The battery, AC adapter and lid over the same window (SmcBatterySsdt.c): \_SB.BAT0 (PNP0C0A), \_SB.AC0 (ACPI0003) and \_SB.LID0 (PNP0C0D). Table "SMCBAT  " (OemId "OPENBT", revision 2), source
+// SmcBattery.asl, installed with the thermal zones; \_SB.BNTF of this table is called by their TZCP._TMP. Same record rules and return values as SmcTelemSsdtBuild.
+//
+#define SMCBAT_ADDR_OFFSET  52U
+// The interrupt of the Generic Event Device \_SB.GEDB in SmcBattery.asl: openboot/src/smc_telem.h SMCT_EV_INTID (the reason it is free is there).
+#define SMCBAT_GED_INTID    149U
+
+EFI_STATUS
+EFIAPI
+SmcBatterySsdtBuild (
+  IN CONST OPENBOOT_SMCTELEM_EXTENSION  *Telem,
+  OUT EFI_ACPI_DESCRIPTION_HEADER       **Table
+  );
 
 #endif

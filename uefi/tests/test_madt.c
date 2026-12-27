@@ -133,6 +133,13 @@ EFI_STATUS EFIAPI SmcTelemSsdtBuild(IN CONST OPENBOOT_SMCTELEM_EXTENSION *Telem,
     assert(!"SmcTelemSsdtBuild without an smctelem record");
     return EFI_UNSUPPORTED;
 }
+EFI_STATUS EFIAPI SmcBatterySsdtBuild(IN CONST OPENBOOT_SMCTELEM_EXTENSION *Telem, OUT EFI_ACPI_DESCRIPTION_HEADER **Table)
+{
+    (void)Telem;
+    (void)Table;
+    assert(!"SmcBatterySsdtBuild without an smctelem record");
+    return EFI_UNSUPPORTED;
+}
 
 VOID *EFIAPI ZeroMem(VOID *Buffer, UINTN Length) { return memset(Buffer, 0, Length); }
 VOID *EFIAPI CopyMem(VOID *Dest, CONST VOID *Src, UINTN Length) { return memmove(Dest, Src, Length); }

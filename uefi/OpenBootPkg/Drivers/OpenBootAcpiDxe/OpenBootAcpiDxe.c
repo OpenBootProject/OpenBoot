@@ -177,6 +177,27 @@ InstallSmcTelemSsdt (
   DEBUG ((DEBUG_INFO, "OpenBootAcpiDxe: smc telemetry ssdt window 0x%lx+0x%lx (8 thermal zones)\n", Telem->Base, Telem->Size));
   return AcpiInstall (Acpi, Table);   // frees the pool buffer
 }
+
+// The battery and AC adapter (SmcBatterySsdt.c) from the same record. No record, no table: an image without SMC_TELEM has no battery.
+STATIC
+EFI_STATUS
+InstallSmcBatterySsdt (
+  IN EFI_ACPI_TABLE_PROTOCOL  *Acpi
+  )
+{
+  CONST OPENBOOT_SMCTELEM_EXTENSION  *Telem;
+  EFI_STATUS                         Status;
+  EFI_ACPI_DESCRIPTION_HEADER        *Table;
+
+  Telem = (CONST VOID *)OpenBootHandoffFindExtension (OpenBootHandoffGet (), OPENBOOT_EXT_SMCTELEM);
+  if (Telem == NULL) {
+    return EFI_SUCCESS;
+  }
+  Status = SmcBatterySsdtBuild (Telem, &Table);
+  if (EFI_ERROR (Status)) return Status;
+  DEBUG ((DEBUG_INFO, "OpenBootAcpiDxe: smc battery ssdt window 0x%lx+0x%lx (BAT0, AC0, LID0)\n", Telem->Base, Telem->Size));
+  return AcpiInstall (Acpi, Table);   // frees the pool buffer
+}
 #endif
 
 #if defined(OPENBOOT_ACPI_CPUS) && !defined(OPENBOOT_ACPI_MADT)
@@ -329,6 +350,12 @@ OpenBootAcpiInitialize (
   Status = InstallSmcTelemSsdt (mAcpi);
   if (EFI_ERROR (Status)) {
     DEBUG ((DEBUG_WARN, "OpenBootAcpiDxe: smc telemetry ssdt: %r, no thermal zones\n", Status));
+  }
+
+  // The battery and AC adapter of the same window, never fatal either.
+  Status = InstallSmcBatterySsdt (mAcpi);
+  if (EFI_ERROR (Status)) {
+    DEBUG ((DEBUG_WARN, "OpenBootAcpiDxe: smc battery ssdt: %r, no battery\n", Status));
   }
 
 #if defined(OPENBOOT_ACPI_CPUS)

@@ -19,6 +19,7 @@
   Ssdt.c
   SsdtAgx.c
   SmcTelemSsdt.c
+  SmcBatterySsdt.c
   CpuSsdt.c
   Pptt.c
   WlanPt.c

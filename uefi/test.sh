@@ -243,6 +243,18 @@ clang "${CFLAGS[@]}" -I"$EDK2/MdeModulePkg/Include" -I"$EDK2/DynamicTablesPkg/In
   "$ROOT/uefi/tests/amllib_host_shim.c" "${AML_OBJS[@]}" \
   "$ROOT/uefi/tests/test_smctelem_ssdt.c" -o "$OUT/test_smctelem_ssdt"
 "$OUT/test_smctelem_ssdt"
+# The battery and AC adapter of the same window (SmcBatterySsdtBuild): the blob, and its methods run by acpiexec over scripted page contents (ACPIEXEC or PATH;
+# skipped with a message when absent).
+clang "${CFLAGS[@]}" -I"$EDK2/MdeModulePkg/Include" -I"$EDK2/DynamicTablesPkg/Include" \
+  -DOPENBOOT_ACPI_MADT \
+  -DSMCBAT_ASL_PATH="\"$ROOT/uefi/OpenBootPkg/Drivers/OpenBootAcpiDxe/SmcBattery.asl\"" \
+  -I"$ROOT/uefi/OpenBootPkg/Drivers/OpenBootAcpiDxe" \
+  "$ROOT/uefi/OpenBootPkg/Drivers/OpenBootAcpiDxe/AcpiTable.c" \
+  "$ROOT/uefi/OpenBootPkg/Drivers/OpenBootAcpiDxe/SmcBatterySsdt.c" \
+  "$ROOT/uefi/tests/amllib_host_shim.c" "${AML_OBJS[@]}" \
+  "$ROOT/uefi/tests/test_smcbat_ssdt.c" -o "$OUT/test_smcbat_ssdt"
+"$OUT/test_smcbat_ssdt"
+python3 -I "$ROOT/uefi/tests/test_smcbat_aml.py"
 # The Thunderbolt SSDT driver (OpenBootTbAcpiDxe, OPENBOOT_ACPI_TB FDs): header check, refusal without SMP/AIC records, one install, failed install
 # not fatal, and TbAcpi.asl compiled by iasl equal to the blob from offset 36 on (iasl from IASL or PATH; skipped with a message when absent).
 clang "${CFLAGS[@]}" -I"$EDK2/MdeModulePkg/Include" \
