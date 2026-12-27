@@ -44,7 +44,7 @@ for f in dcpx/dcpx.c dcpx/dcpx_proto.c dcpx/dcpx_leaf.c tbcore/dp_phyclk.c; do
 done
 # tbmon_dp.c: the function each primitive sits in (a top-level function starts at column 0 with `static` or a type and an open paren)
 fnof() { # FILE REGEX: prints "function:line" for each match
-    awk -v re="$2" '/^[a-z].*\(/ && !/;[ \t]*$/ { fn = $0; sub(/\(.*/, "", fn); n = split(fn, w, /[ \t*]+/); fn = w[n] }
+    awk -v re="${2//\\/\\\\}" '/^[a-z].*\(/ && !/;[ \t]*$/ { fn = $0; sub(/\(.*/, "", fn); n = split(fn, w, /[ \t*]+/); fn = w[n] }
                     { line = $0; sub(/\/\/.*$/, "", line); gsub(/\/\*[^*]*\*\//, "", line); if (line ~ re) print fn ":" NR }' "$1"
 }
 dp=$src/soc/t6050/tbmon_dp.c
@@ -115,7 +115,7 @@ callers=$(grep -rnE '\buefi_launch[ \t]*\(' "$src" --include=*.c | grep -vc ':in
 echo "check_tbdp_access: uefi_launch() has $callers call sites; each passes the latch at the entry"
 ifdef_only() { # FILE REGEX [IFDEF [COMBINED]]: lines matching outside an #ifdef TB_DP_VIDEO block (or outside a block of the one IFDEF alternative given); COMBINED=1 also
     # accepts `#if defined(TB_DP_VIDEO) || defined(OB_DCPX)` (the latch sites of proxy.c and sideload_main.c: an OB_DCPX image links the sessions too, check_dcpx_hide.sh pins them)
-    awk -v re="$2" -v alt="${3:-TB_DP_VIDEO}" -v comb="${4:-0}" '/^[ \t]*#[ \t]*if/ { depth++; st[depth] = ($0 ~ ("^[ \t]*#[ \t]*ifdef[ \t]+(TB_DP_VIDEO|" alt ")([ \t]|$)") || (comb == 1 && $0 ~ /^[ \t]*#[ \t]*if[ \t]+defined\(TB_DP_VIDEO\)[ \t]*\|\|[ \t]*defined\(OB_DCPX\)[ \t]*$/)) ? 1 : 0; next }
+    awk -v re="${2//\\/\\\\}" -v alt="${3:-TB_DP_VIDEO}" -v comb="${4:-0}" '/^[ \t]*#[ \t]*if/ { depth++; st[depth] = ($0 ~ ("^[ \t]*#[ \t]*ifdef[ \t]+(TB_DP_VIDEO|" alt ")([ \t]|$)") || (comb == 1 && $0 ~ /^[ \t]*#[ \t]*if[ \t]+defined\(TB_DP_VIDEO\)[ \t]*\|\|[ \t]*defined\(OB_DCPX\)[ \t]*$/)) ? 1 : 0; next }
          /^[ \t]*#[ \t]*endif/ { if (depth) depth--; next }
          /^[ \t]*#[ \t]*(else|elif)/ { if (depth) st[depth] = 0; next }
          $0 ~ re { ok = 0; for (i = 1; i <= depth; i++) if (st[i]) ok = 1; if (!ok) print FILENAME ":" NR ": " $0 }' "$1"

@@ -30,7 +30,7 @@ bad() { echo "check_dcpx_hide: $1" >&2; fail=1; }
 strip() { sed -e 's://.*$::' -e 's:/\*.*\*/::g' "$1"; }
 # lines (number: text) of FILE matching RE that are NOT inside an #ifdef/#if whose condition matches COND (nesting counted; #else/#elif end it)
 outside() { # FILE COND RE
-    awk -v cond="$2" -v re="$3" '
+    awk -v cond="${2//\\/\\\\}" -v re="${3//\\/\\\\}" '
         /^[ \t]*#[ \t]*if/ { depth++; st[depth] = ($0 ~ cond) ? 1 : 0; next }
         /^[ \t]*#[ \t]*endif/ { if (depth) depth--; next }
         /^[ \t]*#[ \t]*(else|elif)/ { if (depth) st[depth] = 0; next }
@@ -39,7 +39,7 @@ outside() { # FILE COND RE
 }
 # the line numbers of lines matching RE inside an #ifdef/#if whose condition matches COND
 inside() { # FILE COND RE
-    awk -v cond="$2" -v re="$3" '
+    awk -v cond="${2//\\/\\\\}" -v re="${3//\\/\\\\}" '
         /^[ \t]*#[ \t]*if/ { depth++; st[depth] = ($0 ~ cond) ? 1 : 0; next }
         /^[ \t]*#[ \t]*endif/ { if (depth) depth--; next }
         /^[ \t]*#[ \t]*(else|elif)/ { if (depth) st[depth] = 0; next }

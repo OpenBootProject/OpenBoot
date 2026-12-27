@@ -38,7 +38,7 @@ strip() {
 # Tracks one level of INPUT_SVC_TICK conditionals; prints the offending line numbers.
 guarded() {
     local f=$1 pat=$2 want=$3
-    awk -v pat="$pat" -v want="$want" '
+    awk -v pat="${pat//\\/\\\\}" -v want="$want" '
         /^#[[:space:]]*ifdef[[:space:]]+INPUT_SVC_TICK/  { st = "tick"; next }
         /^#[[:space:]]*ifndef[[:space:]]+INPUT_SVC_TICK/ { st = "core"; next }
         /^#[[:space:]]*else/  { if (st == "tick") st = "core"; else if (st == "core") st = "tick"; next }

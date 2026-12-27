@@ -123,7 +123,7 @@ done
 
 # hooks inside #ifdef OB_DCPX (generic form of hooks(): the ifdef name and the pattern are arguments)
 ifdef_hooks() { # FILE IFDEF REGEX: lines matching REGEX outside an #ifdef IFDEF block (nesting counted)
-    awk -v name="$2" -v re="$3" '/^[ \t]*#[ \t]*if/ { depth++; st[depth] = ($0 ~ ("^[ \t]*#[ \t]*ifdef[ \t]+" name "([ \t]|$)")) ? 1 : 0; next }
+    awk -v name="$2" -v re="${3//\\/\\\\}" '/^[ \t]*#[ \t]*if/ { depth++; st[depth] = ($0 ~ ("^[ \t]*#[ \t]*ifdef[ \t]+" name "([ \t]|$)")) ? 1 : 0; next }
          /^[ \t]*#[ \t]*endif/ { if (depth) depth--; next }
          /^[ \t]*#[ \t]*(else|elif)/ { if (depth) st[depth] = 0; next }
          $0 ~ re { ok = 0; for (i = 1; i <= depth; i++) if (st[i]) ok = 1; if (!ok) print FILENAME ":" NR ": " $0 }' "$1"
@@ -139,7 +139,7 @@ done
 el2c=$root/openboot/src/dcpx/dcpx_el2.c
 sripc() { sed -e 's://.*$::' -e 's:/\*.*\*/::g' "$1"; }
 fnof() { # FILE REGEX: "function:line" of each match (a top-level function starts at column 0)
-    awk -v re="$2" '/^[a-z].*\(/ && !/;[ \t]*$/ { fn = $0; sub(/\(.*/, "", fn); n = split(fn, w, /[ \t*]+/); fn = w[n] }
+    awk -v re="${2//\\/\\\\}" '/^[a-z].*\(/ && !/;[ \t]*$/ { fn = $0; sub(/\(.*/, "", fn); n = split(fn, w, /[ \t*]+/); fn = w[n] }
                     { line = $0; sub(/\/\/.*$/, "", line); gsub(/\/\*[^*]*\*\//, "", line); if (line ~ re) print fn ":" NR }' "$1"
 }
 prims='(^|[^>.a-zA-Z0-9_])(read32|write32|read64|write64|set32|clear32|mask32|poll32|writeread32|writeread64|read16|write16|read8|write8)[ \t]*\('
