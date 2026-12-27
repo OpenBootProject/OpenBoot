@@ -23,6 +23,11 @@
  *   Device restart   (disable / enable, a driver update, a change on the Advanced page) The firmware's transport cannot be stopped and started again without a
  *                    function reset, so it is left running: ReleaseHardware parks it (the link is left, the data-tx rings closed, the rings' state written
  *                    into the buffer: obwlan_core.h, struct obw_keep) and the next device instance takes the buffer and the transport over (ObwStart).
+ *   Supervision      (core/obwlan_sup.h) The driver is never left without a next step: a refused join is repeated or goes to another access point inside the
+ *                    task; a link the firmware calls up and that carries nothing is given up; without a link the watchdog asks Windows for a connect (through the
+ *                    IHV extension), restarts the firmware's interface, then the device, with pauses that grow. While Windows has its network over a cable it
+ *                    leaves Wi-Fi alone on purpose: the extension says so, and nothing is restarted. A chip that no longer answers comes back only
+ *                    when EL2 offers the function's reset (the vendor capability, ObwChipReset); without it the driver keeps asking and says so.
  *   Work item        (PASSIVE_LEVEL, one at a time under f->lock) queued by the interrupt's DPC, by EvtWifiDeviceSendCommand and by the watchdog timer: takes the
  *                    queued WDI requests, consumes the rings, ends an overdue scan.
  *   Rings            cmd-response carries the responses AND most events (type byte 0x41 / 0x43: aciw 27.0.1 sends ScanComplete and ScanChannelComplete on the
@@ -30,7 +35,10 @@
  *   WDI              WDI_TASK_SCAN -> AciStartScanNew (passive only until a country is set: nothing is transmitted), every management message ->
  *                    WDI_INDICATION_BSS_ENTRY_LIST, AciEventScanComplete -> WDI_INDICATION_SCAN_COMPLETE; radio state, reset and the plain "set" messages answered.
  * Registry (the device's hardware key, Device Parameters): REG_SZ L000.. the log, REG_SZ Counters; REG_DWORD RawSeq + REG_BINARY RawCmd (u32 command id, then
- * the body after the ACI header): when RawSeq changes the command is sent and RawRsp (REG_BINARY, the whole response) and a log line are written. */
+ * the body after the ACI header): when RawSeq changes the command is sent and RawRsp (REG_BINARY, the whole response) and a log line are written;
+ * REG_DWORD Supervise (OBW_SUP_* bits, default OBW_SUP_DEFAULT) and SupTest (OBW_ST_*, trials of the supervision), both looked at every second.
+ * HKLM\SYSTEM\CurrentControlSet\Control\OpenBootLog, obwlan.000 .. obwlan.255: the ring (obw_ring_line). It stays over reboots, device restarts and driver updates and
+ * has numbers only: no network name, no address, no key. */
 #include <ntddk.h>
 #include <wdf.h>
 #include <initguid.h>
@@ -46,6 +54,7 @@
 #include <TLVGeneratorParser.hpp>
 #include "obwlan_wpa.h"
 #include "obwlan_ihv.h"
+#include "obwlan_sup.h"
 
 /* the allocator the TLV parser / generator library (WificxTLVGenParse.lib) calls */
 void *__cdecl operator new(size_t n, ULONG_PTR) throw() { return ExAllocatePool2(POOL_FLAG_NON_PAGED, n ? n : 1, 'tbOW'); }
@@ -58,9 +67,10 @@ void __cdecl operator delete(void *p, size_t) throw() { operator delete(p); }
 void __cdecl operator delete[](void *p) throw() { operator delete(p); }
 void __cdecl operator delete[](void *p, size_t) throw() { operator delete(p); }
 
-#define OBW_VERSION "0.6.4"
+#define OBW_VERSION "0.6.6"
 #define OBW_NMSG 16u /* the MSI messages of the function (INF MessageNumberLimit) */
-#define OBW_VERSION_NUM 0x000604u
+#define OBW_VERSION_NUM 0x000606u
+#define OBW_VERSION_DEC 606u /* in the ring's start lines */
 /* 1 = the experiment values and the raw command of the device key are read (ObwKnobs, RawCmd): a debug facility, never in a build called final */
 #ifndef OBW_DEBUG_KNOBS
 #define OBW_DEBUG_KNOBS 1 /* 0.6.4.1 is a bring-up build (the IHV extension): back to 0 for a build that stays */
@@ -104,20 +114,47 @@ void __cdecl operator delete[](void *p, size_t) throw() { operator delete(p); }
 #define OBW_REQ_N 16u                   /* WDI requests waiting for the work item */
 #define OBW_HW_CH 64u
 #define OBW_DWELL_MS 110u
-#define OBW_PREF_SKIP_MS 60000u
+#define OBW_FAIL_MS 60000u /* how long an access point that refused a join is tried last */
+#define OBW_LEAVE_MS 1000u /* the firmware says DisconnComplete a few ms after a disconnect; a new join waits for it at most this long */
+#define OBW_LOST_CMDS 2u   /* commands in a row without a response (3 s each; none in 12000 saved ones, the slowest took 432 ms): the firmware is gone */
+#define OBW_SEEN_MS 180000u /* a network counts as there this long after its last beacon (Windows scans about once a minute without a link) */
+#define OBW_AIR_MS 300000u
+/* REG_DWORD SupTest of the device key: the supervision's steps by hand, for a trial on the machine. The lower bits act once when the value changes; the upper ones last */
+#define OBW_ST_DEAD 1u    /* the link is treated as dead */
+#define OBW_ST_ASK 2u     /* Windows is asked for a connect */
+#define OBW_ST_IFACE 4u   /* the firmware's interface is restarted (without a link) */
+#define OBW_ST_DEVICE 8u  /* the device restarts */
+#define OBW_ST_RESET 16u  /* the device restarts and the chip's function is reset on the way (when EL2 offers it) */
+#define OBW_ST_REFUSE 0x100u /* every join is counted as refused with 802.11 status 37 and none is sent: a driver that never connects, to try the way back to the last one */
 #define OBW_CAND_N 16u
 #define OBW_INJ_N 4u
 #define OBW_BCN_MAX 1536u
 
 #define OBW_MSK_N 8u        /* PMKs of Windows' own profiles the IHV extension has handed over (the firmware needs them at the connect) */
-#define OBW_SEC_MS 30000u   /* how long a key given ahead of a connect is kept for it */
+#define OBW_SEC_MS 90000u   /* how long a key given ahead of a connect is kept for it: two connect tasks with the scan between them */
+#define OBW_RING_Q 32u      /* ring lines that wait for the registry */
+/* the vendor capability EL2 shows (wlan_vcfg.h): the control dword of the function's reset. Written OBW_CAP_CTL_RESET: do it. Read: bits 0..7 the state, 8.. how often it was done */
+#define OBW_CAP 0x60u
+#define OBW_CAP_CTL 0x18u
+#define OBW_CAP_CTL_RESET 0x54535252u /* "RRST" */
+#define OBW_CAP_CTL_BUSY 1u
+#define OBW_CAP_CTL_DONE 2u
+#define OBW_CAP_CTL_FAILED 3u
+#define OBW_CAP_CTL_MS 8000u
+
 #define OBW_RSN_N 64u
 typedef struct _OBW_RSN_ENT { /* the RSN element an access point really sends (Windows may be shown another: obw_frame_as_wpa2) */
     u8 bssid[6], len, used;
     u8 body[100];
 } OBW_RSN_ENT;
 
-enum { OBW_C_IDLE, OBW_C_START, OBW_C_WAIT_KEY, OBW_C_JOINING, OBW_C_UP, OBW_C_LEAVING };
+typedef struct _OBW_CAND_FR { /* what a join needs of a candidate: struct obw_cand has the rest */
+    u32 chan, bcnLen;
+    u8 bcn[OBW_BCN_MAX];
+} OBW_CAND_FR;
+
+enum { OBW_C_IDLE, OBW_C_START, OBW_C_WAIT_KEY, OBW_C_JOINING, OBW_C_UP, OBW_C_LEAVING,
+       OBW_C_NEXT }; /* the next join waits: for the DisconnComplete of what the firmware is still leaving, and for the pause after the last refusal (startAt) */
 typedef struct _OBW_CONN {
     ULONG state;
     u16 port, discPort;
@@ -128,11 +165,13 @@ typedef struct _OBW_CONN {
     u32 wdiAuth, failStage;         /* wdiAuth: the algorithm the association result reports */
     u32 opWidth, opCenter, linkWidth, linkCenter; /* the BSS's operating channel by its beacon (MHz, center channel); the link's by the firmware's status (0 = not read yet) */
     BOOLEAN eht, he;                /* the beacon has EHT / HE capabilities */
-    BOOLEAN picked;                 /* the BSS is the preferred band's, not the first of Windows' candidates */
     struct obw_rsn ap;              /* what the access point's own RSN element offers */
     u8 bssid[6], ssid[32], rsnOut[20], bcn[OBW_BCN_MAX]; /* bcn: the beacon / probe response body (from the time stamp) Windows chose the network by */
     struct obw_rsn rsn;
     ULONGLONG deadline, assocAt;
+    ULONGLONG startAt;              /* OBW_C_NEXT: not before this */
+    u32 tries;                      /* the joins of this task so far */
+    struct obw_jp jp;               /* the join plan: jp.start = the task's start, jp.cand = the candidate being joined */
 } OBW_CONN;
 typedef struct _OBW_DTX { /* one data-tx transfer ring: elements [done, head) are in flight */
     u32 id, ac;
@@ -149,7 +188,7 @@ typedef struct _OBW_RX { /* a module-to-host ring: buffer k is queued with the t
 
 typedef struct _OBW_FDO {
     WDFDEVICE device;
-    WDFTIMER timer, fast;
+    WDFTIMER timer, fast, wake; /* wake: one-shot, runs the work item when a join is due */
     WDFWORKITEM work;
     WDFWAITLOCK lock; /* the transport and everything below it: PASSIVE_LEVEL */
     WDFINTERRUPT intr;            /* the first interrupt object while a message interrupt is assigned (prepare .. release), else NULL */
@@ -232,11 +271,36 @@ typedef struct _OBW_FDO {
     ULONGLONG scanDeadline, scanAt;
     NTSTATUS scanStatus;
     u32 scanFirst[3]; /* ms from the scan's start to its first BSS of 2.4 / 5 / 6 GHz (0xffffffff = none) */
-    /* the "Preferred Band" advanced property (REG_SZ PreferredBand of the driver key, OBW_PREF_*): read at the start; a preferred pick that failed is
-     * left to Windows' order for OBW_PREF_SKIP_MS */
+    /* the "Preferred Band" advanced property (REG_SZ PreferredBand of the driver key, OBW_PREF_*): read at the start */
     ULONG prefBand;
-    u8 prefSkip[6];
-    ULONGLONG prefSkipUntil;
+    struct obw_fail fail[OBW_FAIL_N]; /* the access points that refused a join in the last OBW_FAIL_MS */
+    /* supervision (under the lock): core/obwlan_sup.h */
+    struct obw_sup sup;
+    struct obw_lw lw;
+    ULONG supAllow, supTest;
+    ULONGLONG leaveEnd;   /* the firmware is leaving a network: its DisconnComplete clears this; after the time it is not waited for any more (0: nothing to leave) */
+    u32 cmdLost, lastCmd; /* commands in a row without a response */
+    BOOLEAN fault, probing, restarting, left, ifaceDown, resetOffer; /* fault: the firmware is gone (ObwFault); left: Windows asked for the last disconnect; ifaceDown: a
+                                                                      * restart of the firmware's interface failed half way; resetOffer: EL2 resets the function on request */
+    BOOLEAN askReset;     /* the next device restart resets the chip's function too */
+    BOOLEAN barDead;      /* a reset of the function has failed: nobody may answer at its registers, and an unanswered read is a fault. Not touched until a reset is done */
+    BOOLEAN timed;        /* the watchdog has read the registry values once */
+    BOOLEAN keyBad;       /* the key given ahead was wiped after a failed handshake and no other one has come: a task without a key is the same failure again */
+    u32 supHand, staleRings; /* supHand: SupTest's steps to do once; staleRings: data-tx rings the firmware still has open from before a fault (bits) */
+    u32 wantTag, provenTag, bootNo; /* wantTag: a tag of the wanted network's name; provenTag: of the name and key that brought the last link up */
+    u32 nTaskFail, nAsk, nFlap;     /* for the ring: connect tasks that failed since the last link, questions to Windows, links since the last one that lasted */
+    u32 nWired;                     /* and answers that Windows has its network over a cable */
+    ULONGLONG wantAt, airAt;                                /* when the wanted network, and any, was last heard */
+    ULONG devs;                                             /* device restarts since the last good link: kept for the next instance in the volatile key (ObwSupSave) */
+    ULONGLONG devAt;
+    struct obw_rec ringQ[OBW_RING_Q];                       /* ring lines on their way to the registry (logLock) */
+    ULONG ringHead, ringTail, ringSeq, ringLost;
+    ULONGLONG ringFlushAt;
+    BOOLEAN ringOpen, ringDirty, sysDown; /* sysDown: Windows is shutting down or going to sleep and writes the registry itself: no flush of ours in between */
+    /* Windows' candidates of the connect task in progress */
+    u32 nCand;
+    struct obw_cand cand[OBW_CAND_N];
+    OBW_CAND_FR candFr[OBW_CAND_N];
     /* from the chip */
     u8 hwCh[OBW_HW_CH][2];
     u32 nHwCh;
@@ -266,7 +330,7 @@ EVT_WDF_DEVICE_PREPARE_HARDWARE ObwPrepareHardware;
 EVT_WDF_DEVICE_RELEASE_HARDWARE ObwReleaseHardware;
 EVT_WDF_DEVICE_D0_ENTRY ObwD0Entry;
 EVT_WDF_DEVICE_D0_EXIT ObwD0Exit;
-EVT_WDF_TIMER ObwTimer, ObwFast;
+EVT_WDF_TIMER ObwTimer, ObwFast, ObwWake;
 EVT_WDF_WORKITEM ObwWork;
 EVT_WDF_INTERRUPT_ISR ObwIsr;
 EVT_WDF_INTERRUPT_DPC ObwDpc;
@@ -281,6 +345,8 @@ EVT_PACKET_QUEUE_CANCEL ObwTxCancel, ObwRxCancel;
 EVT_WDF_OBJECT_CONTEXT_DESTROY ObwQueueDestroy;
 EVT_WDF_OBJECT_CONTEXT_CLEANUP ObwDeviceCleanup;
 static VOID ObwNotifyQueues(POBW_FDO f, BOOLEAN force);
+static VOID ObwRing(POBW_FDO f, u32 ev, u32 code, u32 a, u32 b, BOOLEAN ap);
+static NTSTATUS ObwDataOpen(POBW_FDO f, BOOLEAN again);
 static VOID ObwEvent(POBW_FDO f, const u8 *m, u32 len, const char *ring);
 static VOID ObwMgmt(POBW_FDO f, const u8 *m, u32 len);
 
@@ -330,6 +396,99 @@ static VOID ObwDump(POBW_FDO f, const char *what, const u8 *p, u32 len)
     }
 }
 
+/* ---- the ring (core/obwlan_sup.h) ---- */
+/* a line for the ring: numbers only. ap: the connection's access point belongs to it (its tag, band, channel, signal). Up to DISPATCH_LEVEL */
+static VOID ObwRing(POBW_FDO f, u32 ev, u32 code, u32 a, u32 b, BOOLEAN ap)
+{
+    struct obw_rec *r;
+    LARGE_INTEGER t;
+    TIME_FIELDS tf;
+    KIRQL irql;
+
+    KeQuerySystemTimePrecise(&t);
+    RtlTimeToTimeFields(&t, &tf);
+    KeAcquireSpinLock(&f->logLock, &irql);
+    if (f->ringHead - f->ringTail >= OBW_RING_Q)
+        f->ringLost++;
+    else {
+        r = &f->ringQ[f->ringHead % OBW_RING_Q];
+        RtlZeroMemory(r, sizeof *r);
+        r->ev = ev;
+        r->code = code;
+        r->a = a;
+        r->b = b;
+        r->band = ap ? f->conn.band : 0xffu;
+        r->chan = f->conn.chan;
+        r->ap = obw_ap_tag(f->conn.bssid);
+        r->rssi = f->conn.rssi;
+        r->ms = ObwMs();
+        r->y = (u32)tf.Year;
+        r->mo = (u32)tf.Month;
+        r->d = (u32)tf.Day;
+        r->h = (u32)tf.Hour;
+        r->mi = (u32)tf.Minute;
+        r->s = (u32)tf.Second;
+        f->ringHead++;
+    }
+    KeReleaseSpinLock(&f->logLock, irql);
+}
+
+/* the lines about one device instance's life: the first restarts without a good link, then the 8th, 16th .. only */
+static VOID ObwRingDev(POBW_FDO f, u32 ev, u32 code, u32 a, u32 b)
+{
+    if (!f->devs || obw_ring_nth(f->devs))
+        ObwRing(f, ev, code, a, b, FALSE);
+}
+
+/* the waiting lines go to the registry (PASSIVE_LEVEL, from ObwFlush only), and to the disk at most every 10 s (force: now): a power cut a moment after a loss must not
+ * take its line along. The key is outside the device's and the driver's own keys, which an uninstall removes. */
+static VOID ObwRingFlush(POBW_FDO f, BOOLEAN force)
+{
+    DECLARE_CONST_UNICODE_STRING(keyName, L"\\Registry\\Machine\\SYSTEM\\CurrentControlSet\\Control\\OpenBootLog");
+    DECLARE_CONST_UNICODE_STRING(nextName, L"obwlan.Next");
+    DECLARE_CONST_UNICODE_STRING(bootName, L"obwlan.Boot");
+    char line[OBW_RING_LEN];
+    WCHAR name[16], text[OBW_RING_LEN + 4];
+    UNICODE_STRING un, ut;
+    struct obw_rec r;
+    ULONGLONG now = ObwMs();
+    WDFKEY key;
+    ULONG v = 0;
+    KIRQL irql;
+
+    if (f->ringHead == f->ringTail && !(f->ringDirty && !f->sysDown && (force || now >= f->ringFlushAt)))
+        return;
+    if (!NT_SUCCESS(WdfRegistryCreateKey(NULL, &keyName, KEY_READ | KEY_WRITE, REG_OPTION_NON_VOLATILE, NULL, WDF_NO_OBJECT_ATTRIBUTES, &key)))
+        return; /* the lines wait */
+    if (!f->ringOpen) { /* this device instance's first lines: the numbers go on where the last instance stopped */
+        (void)WdfRegistryQueryULong(key, &nextName, &v);
+        f->ringSeq = v;
+        f->ringOpen = TRUE;
+    }
+    while (f->ringTail != f->ringHead) {
+        KeAcquireSpinLock(&f->logLock, &irql);
+        r = f->ringQ[f->ringTail++ % OBW_RING_Q];
+        KeReleaseSpinLock(&f->logLock, irql);
+        r.seq = ++f->ringSeq;
+        r.boot = f->bootNo;
+        (void)obw_ring_line(line, sizeof line, &r);
+        (void)RtlStringCbPrintfW(name, sizeof name, L"obwlan.%03lu", r.seq % OBW_RING_LINES);
+        (void)RtlStringCbPrintfW(text, sizeof text, L"%S", line);
+        RtlInitUnicodeString(&un, name);
+        RtlInitUnicodeString(&ut, text);
+        (void)WdfRegistryAssignUnicodeString(key, &un, &ut);
+        f->ringDirty = TRUE;
+    }
+    (void)WdfRegistryAssignULong(key, &nextName, f->ringSeq);
+    (void)WdfRegistryAssignULong(key, &bootName, f->bootNo);
+    if (f->ringDirty && !f->sysDown && (force || now >= f->ringFlushAt)) {
+        (void)ZwFlushKey(WdfRegistryWdmGetHandle(key));
+        f->ringFlushAt = now + 10000;
+        f->ringDirty = FALSE;
+    }
+    WdfRegistryClose(key);
+}
+
 static VOID ObwFlush(POBW_FDO f)
 {
     WDFKEY key;
@@ -338,6 +497,7 @@ static VOID ObwFlush(POBW_FDO f)
     UNICODE_STRING un, ut;
     ULONG i;
 
+    ObwRingFlush(f, f->stopping || !f->bar);
     if (!NT_SUCCESS(WdfDeviceOpenRegistryKey(f->device, PLUGPLAY_REGKEY_DEVICE, KEY_SET_VALUE | KEY_QUERY_VALUE, WDF_NO_OBJECT_ATTRIBUTES, &key)))
         return;
     for (i = f->logFlushed; i < f->logN; i++) {
@@ -380,6 +540,19 @@ static VOID ObwSleep1(POBW_FDO f)
         f->nWaitTimeout++;
 }
 
+/* the function's stage; another one than the os stage is believed when four reads over some milliseconds say so: one bad read must not end a healthy transport */
+static ULONG ObwStage(POBW_FDO f)
+{
+    ULONG ex = ObwRd(f, OBW_R_EXEC_STAGE);
+    u32 i;
+
+    for (i = 0; i < 3 && ex != OBW_EXEC_OS; i++) {
+        ObwSleep1(f);
+        ex = ObwRd(f, OBW_R_EXEC_STAGE);
+    }
+    return ex;
+}
+
 /* the new host head of transfer ring `slot`: the index, then the control doorbell with the constant 1 (spec 1.6) */
 static VOID ObwKick(POBW_FDO f, ULONG slot, u16 head)
 {
@@ -409,7 +582,8 @@ static BOOLEAN ObwWaitStatus(POBW_FDO f, const char *step, ULONG want, ULONG ms)
     }
 }
 
-/* one message on the MTR and its completion on the MCR (spec 1.4) */
+/* one message on the MTR and its completion on the MCR (spec 1.4). A completion that is not this message's (one that came after its message had been given up, or
+ * something the module says by itself) is dropped: taken for this one's, it would put every later message one off. */
 static NTSTATUS ObwMsg(POBW_FDO f, const char *what, const u8 *msg, u32 len)
 {
     u16 i = f->mtrHead, h;
@@ -417,6 +591,8 @@ static NTSTATUS ObwMsg(POBW_FDO f, const char *what, const u8 *msg, u32 len)
     ULONGLONG t0 = ObwMs();
     struct obw_cd cd;
 
+    if (f->fault)
+        return STATUS_DEVICE_NOT_READY;
     RtlZeroMemory(buf, OBW_MSG_SZ);
     RtlCopyMemory(buf, msg, len);
     obw_td(f->va + OBW_MTR + i * 16u, len, f->dev + OBW_MSG + i * OBW_MSG_SZ, i);
@@ -424,8 +600,20 @@ static NTSTATUS ObwMsg(POBW_FDO f, const char *what, const u8 *msg, u32 len)
     ObwKick(f, 0, f->mtrHead);
     for (;;) {
         h = *ObwIdx(f, OBW_IDX_CR_HEAD, 0);
-        if (h != f->mcrTail)
-            break;
+        if (h >= OBW_MSG_N)
+            return STATUS_DEVICE_PROTOCOL_ERROR;
+        if (h != f->mcrTail) {
+            KeMemoryBarrier();
+            obw_cd(f->va + OBW_MCR + f->mcrTail * 16u, &cd);
+            f->mcrTail = obw_next(f->mcrTail, OBW_MSG_N);
+            *ObwIdx(f, OBW_IDX_CR_TAIL, 0) = f->mcrTail;
+            KeMemoryBarrier();
+            ObwLog(f, "%s: completion after %llu ms: flags %02x status %02x ring %u tag %u len %u word 0x%x%s", what, ObwMs() - t0, cd.flags, cd.status, cd.ring, cd.tag,
+                   cd.len, cd.word, cd.ring || cd.tag != i ? " (not this message's: dropped)" : "");
+            if (cd.ring || cd.tag != i)
+                continue;
+            return obw_cd_ok(&cd) ? STATUS_SUCCESS : STATUS_DEVICE_PROTOCOL_ERROR;
+        }
         if (ObwMs() - t0 > 1000) {
             ObwLog(f, "%s: no completion in 1 s; ipc_status %lu exec_stage %lu mtr tail %u", what, ObwRd(f, OBW_R_IPC_STATUS), ObwRd(f, OBW_R_EXEC_STAGE),
                    *ObwIdx(f, OBW_IDX_TR_TAIL, 0));
@@ -433,16 +621,6 @@ static NTSTATUS ObwMsg(POBW_FDO f, const char *what, const u8 *msg, u32 len)
         }
         ObwSleep1(f);
     }
-    if (h >= OBW_MSG_N)
-        return STATUS_DEVICE_PROTOCOL_ERROR;
-    KeMemoryBarrier();
-    obw_cd(f->va + OBW_MCR + f->mcrTail * 16u, &cd);
-    ObwLog(f, "%s: completion after %llu ms: flags %02x status %02x ring %u tag %u len %u word 0x%x", what, ObwMs() - t0, cd.flags, cd.status, cd.ring, cd.tag,
-           cd.len, cd.word);
-    f->mcrTail = obw_next(f->mcrTail, OBW_MSG_N);
-    *ObwIdx(f, OBW_IDX_CR_TAIL, 0) = f->mcrTail;
-    KeMemoryBarrier();
-    return obw_cd_ok(&cd) && cd.tag == i ? STATUS_SUCCESS : STATUS_DEVICE_PROTOCOL_ERROR;
 }
 
 /* queue buffer b of a receive ring empty at the ring's head */
@@ -560,8 +738,14 @@ static VOID ObwEvent(POBW_FDO f, const u8 *m, u32 len, const char *ring)
     } else if (id == OBW_EVT_CONNECTION_LOSS) {
         f->evLoss = TRUE;
         f->lossReason = len > 0x18 ? m[0x18] : 0;
-    } else if (id == OBW_EVT_DISCONN_COMPLETE)
-        f->evDisc = TRUE;
+    } else if (id == OBW_EVT_DISCONN_COMPLETE) {
+        /* the end of a leave of ours (ObwLeave): it says nothing about a join or a link that came after it */
+        if (f->leaveEnd && f->conn.state != OBW_C_LEAVING)
+            f->leaveEnd = 0;
+        else
+            f->evDisc = TRUE;
+    } else if (id == OBW_EVT_BMM)
+        ObwRing(f, OBW_RE_BEACON, obw_g16(m + 0x0e), 0, 0, TRUE); /* beacon-miss management: 411 active, 412.. its end (419 the link is lost) */
 }
 
 /* a management message: a beacon or probe response becomes one WDI_INDICATION_BSS_ENTRY_LIST */
@@ -634,6 +818,14 @@ static VOID ObwMgmt(POBW_FDO f, const u8 *m, u32 len)
     if (!n)
         return;
     f->nBss++;
+    {
+        const u8 *sb = NULL;
+        int sl = obw_ssid(fr, fl, &sb);
+
+        f->airAt = ObwMs();
+        if (sl > 0 && sl <= 32 && f->wantTag && obw_net_tag(sb, (u32)sl) == f->wantTag)
+            f->wantAt = f->airAt;
+    }
     if (f->scanActive && band < 3 && f->scanFirst[band] == 0xffffffffu)
         f->scanFirst[band] = (u32)(ObwMs() - f->scanAt);
     if (f->nBss <= 6)
@@ -665,7 +857,11 @@ static VOID ObwPump(POBW_FDO f)
             ObwLog(f, "request completion: status %02x ring %u tag %u len %u", cd.status, cd.ring, cd.tag, cd.len);
     }
     while ((m = ObwRxNext(f, &f->rs, &len, &b)) != NULL) {
-        if (len >= OBW_ACI_HDR && m[0] == OBW_ACI_RSP && !(f->settle && obw_g16(m + 0x12) != f->seq)) {
+        if (len >= OBW_ACI_HDR && m[0] == OBW_ACI_RSP && obw_g16(m + 0x12) != f->seq) { /* the answer to a command that was given up: not the waiting one's */
+            f->nStale++;
+            if (!f->settle)
+                ObwLog(f, "a late response: cmd 0x%x seq %u status %u (the last command has seq %u): dropped", obw_g32(m + 0x14), obw_g16(m + 0x12), obw_g16(m + 0x0e), f->seq);
+        } else if (len >= OBW_ACI_HDR && m[0] == OBW_ACI_RSP) {
             f->nRsp++;
             if (!f->rspGot) {
                 RtlCopyMemory(f->rsp, m, len);
@@ -708,9 +904,10 @@ static NTSTATUS ObwCmd(POBW_FDO f, const char *what, u32 cmd, const u8 *body, u3
 
     *rlen = 0;
     *status = 0xffff;
-    if (!f->up)
+    if (!f->up || ((f->fault || f->cmdLost >= OBW_LOST_CMDS) && !f->probing)) /* nobody waits 3 s for a firmware that is gone; the watchdog sees to it (ObwSupervise) */
         return STATUS_DEVICE_NOT_READY;
     ObwPump(f);
+    f->lastCmd = cmd;
     if (++f->seq == 0)
         f->seq = 1;
     n = obw_aci_req(buf, cmd, f->seq, body, blen);
@@ -730,12 +927,14 @@ static NTSTATUS ObwCmd(POBW_FDO f, const char *what, u32 cmd, const u8 *body, u3
                        obw_g16(f->rsp + 0x12), f->seq, obw_g32(f->rsp + 0x14));
             if (cmd == 0x20000)
                 RtlSecureZeroMemory(buf, n); /* the request held the PMK */
+            f->cmdLost = 0;
             return STATUS_SUCCESS;
         }
         if (ObwMs() - t0 > 3000) {
             if (cmd == 0x20000)
                 RtlSecureZeroMemory(buf, n);
-            ObwLog(f, "%s (0x%x): no response in 3 s; exec_stage %lu ipc_status %lu", what, cmd, ObwRd(f, OBW_R_EXEC_STAGE), ObwRd(f, OBW_R_IPC_STATUS));
+            f->cmdLost++;
+            ObwLog(f, "%s (0x%x): no response in 3 s (%u in a row); exec_stage %lu ipc_status %lu", what, cmd, f->cmdLost, ObwRd(f, OBW_R_EXEC_STAGE), ObwRd(f, OBW_R_IPC_STATUS));
             return STATUS_IO_TIMEOUT;
         }
         ObwSleep1(f);
@@ -769,15 +968,15 @@ static BOOLEAN ObwDrxPost(POBW_FDO f)
     return any;
 }
 
-/* data-tx (txLock held): the completions of CR 76. A completion of an in-order ring ends every transfer up to its tag. */
-static VOID ObwDtxReap(POBW_FDO f)
+/* data-tx (txLock held): the completions of CR 76; TRUE: there were some. A completion of an in-order ring ends every transfer up to its tag. */
+static BOOLEAN ObwDtxReap(POBW_FDO f)
 {
     u16 h = *ObwIdx(f, OBW_IDX_CR_HEAD, OBW_SLOT_DTX_CR);
     struct obw_cd cd;
     BOOLEAN any = FALSE;
 
     if (!f->txCrOpen || h >= OBW_DTX_CRN)
-        return;
+        return FALSE;
     while (f->dtxCrTail != h) {
         OBW_DTX *r;
         u32 st;
@@ -823,16 +1022,26 @@ static VOID ObwDtxReap(POBW_FDO f)
         KeMemoryBarrier();
         ObwWr(f, OBW_R_DB_TX, 1);
     }
+    return any;
 }
 
-/* at the start (under the lock): the data-rx pair with its buffers posted, and the data-tx completion ring. The transfer rings of data-tx belong to a link. */
-static NTSTATUS ObwDataOpen(POBW_FDO f)
+/* at the start (under the lock): the data-rx pair with its buffers posted, and the data-tx completion ring. The transfer rings of data-tx belong to a link. again: it failed
+ * before, and what the firmware may have open of it is closed first */
+static NTSTATUS ObwDataOpen(POBW_FDO f, BOOLEAN again)
 {
     static const u8 client[10] = {0};
     u8 m[0x40];
     NTSTATUS s;
     KIRQL irql;
     u32 i;
+
+    if (again) {
+        s = ObwMsg(f, "close data-tx CR 76", m, obw_ring_close(m, 4, OBW_ID_DTX_CR));
+        if (s == STATUS_IO_TIMEOUT || s == STATUS_DEVICE_NOT_READY) /* no answer at all: each message would take its second, with Windows waiting */
+            return s;
+        (void)ObwMsg(f, "close data-rx TR 12", m, obw_ring_close(m, 3, OBW_ID_DRX_TR));
+        (void)ObwMsg(f, "close data-rx CR 15", m, obw_ring_close(m, 4, OBW_ID_DRX_CR));
+    }
 
     *ObwIdx(f, OBW_IDX_CR_HEAD, OBW_SLOT_DRX_CR) = 0;
     *ObwIdx(f, OBW_IDX_CR_TAIL, OBW_SLOT_DRX_CR) = 0;
@@ -865,7 +1074,7 @@ static NTSTATUS ObwDataOpen(POBW_FDO f)
         s = ObwMsg(f, "open data-tx CR 76", m, i);
     }
     if (!NT_SUCCESS(s)) {
-        ObwLog(f, "data rings: 0x%08x: no data path in this boot", s);
+        ObwLog(f, "data rings: 0x%08x: no data path yet: the next connect tries again", s);
         return s;
     }
     KeAcquireSpinLock(&f->txLock, &irql);
@@ -885,6 +1094,18 @@ static NTSTATUS ObwDataOpen(POBW_FDO f)
     KeReleaseSpinLock(&f->rxLock, irql);
     ObwLog(f, "data rings: data-rx open with %u buffers posted, data-tx completion ring open", f->drxN - f->rxFreeN);
     return STATUS_SUCCESS;
+}
+
+/* opens one data-tx transfer ring; one the firmware still has open (a link that ended while it did not answer) is closed first */
+static NTSTATUS ObwDtxRingOpen(POBW_FDO f, const char *what, const u8 *m, u32 n, u32 id)
+{
+    NTSTATUS s = ObwMsg(f, what, m, n);
+    u8 c[4];
+
+    if (NT_SUCCESS(s) || s == STATUS_IO_TIMEOUT || s == STATUS_DEVICE_NOT_READY)
+        return s;
+    (void)ObwMsg(f, "close it first", c, obw_ring_close(c, 3, id));
+    return ObwMsg(f, what, m, n);
 }
 
 /* a link came up (under the lock): the data-tx transfer rings as macOS opens them for a station (spec 3.2): the group ring, and one unicast ring per access
@@ -909,8 +1130,8 @@ static NTSTATUS ObwDataTxOpen(POBW_FDO f)
     client[3] = (u8)(f->tune & OBW_TUNE_MC_BE ? 0 : 3);
     if (id0 == OBW_ID_DTX_MC)
         RtlFillMemory(client + 4, 6, 0xff); /* the eapol ring's peer is 00:00:00:00:00:00 (spec 3.2) */
-    s = ObwMsg(f, id0 == OBW_ID_DTX_MC ? "open data-tx TR 25 (group)" : "open eapol TR 24", m,
-               obw_data_tr_open(m, id0, id0, f->dev + OBW_DTX_TR, OBW_DTX_N, OBW_ID_DTX_CR, 18, f->trFlags, 3, 4, client));
+    n = obw_data_tr_open(m, id0, id0, f->dev + OBW_DTX_TR, OBW_DTX_N, OBW_ID_DTX_CR, 18, f->trFlags, 3, 4, client);
+    s = ObwDtxRingOpen(f, id0 == OBW_ID_DTX_MC ? "open data-tx TR 25 (group)" : "open eapol TR 24", m, n, id0);
     opened[0] = NT_SUCCESS(s);
     for (i = 0; NT_SUCCESS(s) && i < 4; i++) {
         u32 id = OBW_ID_DTX_UC + i;
@@ -929,7 +1150,7 @@ static NTSTATUS ObwDataTxOpen(POBW_FDO f)
             m[k] ^= f->trXor[k];
         if (!i)
             ObwDump(f, "open data-tx TR 26", m, n);
-        so = ObwMsg(f, i == 0 ? "open data-tx TR 26 (unicast, BE)" : i == 1 ? "open data-tx TR 27 (unicast, BK)" : i == 2 ? "open data-tx TR 28 (unicast, VI)" : "open data-tx TR 29 (unicast, VO)", m, n);
+        so = ObwDtxRingOpen(f, i == 0 ? "open data-tx TR 26 (unicast, BE)" : i == 1 ? "open data-tx TR 27 (unicast, BK)" : i == 2 ? "open data-tx TR 28 (unicast, VI)" : "open data-tx TR 29 (unicast, VO)", m, n, id);
         opened[1 + i] = NT_SUCCESS(so);
         if (!i)
             s = so; /* the best-effort ring carries everything the others cannot */
@@ -976,7 +1197,10 @@ static VOID ObwDataTxClose(POBW_FDO f)
         f->dtx[i].open = FALSE;
     }
     KeReleaseSpinLock(&f->txLock, irql);
-    if (!was || !f->up)
+    for (i = 0; i < OBW_DTX_RINGS; i++)
+        if (opened[i] && f->fault) /* they are closed when the firmware answers again (ObwProbe) */
+            f->staleRings |= 1u << i;
+    if (!was || !f->up || f->fault)
         return;
     for (i = OBW_DTX_RINGS; i-- > 0;)
         if (opened[i])
@@ -1039,6 +1263,9 @@ static VOID ObwKeepRecord(POBW_FDO f)
         ObwLog(f, "the buffer's address is not kept (0x%08x): a device restart will need a reboot", st);
 }
 
+#ifndef OBW_KVA_OK /* a kernel address; the host simulation (tests/obwlan_host/test_sim.cpp) runs this file outside the kernel */
+#define OBW_KVA_OK(va) (((va) >> 48) == 0xffffu)
+#endif
 /* the buffer an earlier device instance of this boot left: taken only when the address is mapped kernel memory at the recorded physical address and carries
  * its own record */
 static BOOLEAN ObwKeepFind(POBW_FDO f)
@@ -1058,7 +1285,7 @@ static BOOLEAN ObwKeepFind(POBW_FDO f)
     if (!NT_SUCCESS(st) || len != sizeof r || type != REG_BINARY || r.magic != OBW_KEEP_MAGIC)
         return FALSE;
     va = (PUCHAR)(ULONG_PTR)r.va;
-    if (r.ver != OBW_KEEP_VER || r.total != OBW_TOTAL || (r.va >> 48) != 0xffffu || (r.va & (PAGE_SIZE - 1)) || !MmIsAddressValid(va) || !MmIsAddressValid(va + OBW_KEEP) ||
+    if (r.ver != OBW_KEEP_VER || r.total != OBW_TOTAL || !OBW_KVA_OK(r.va) || (r.va & (PAGE_SIZE - 1)) || !MmIsAddressValid(va) || !MmIsAddressValid(va + OBW_KEEP) ||
         (u64)MmGetPhysicalAddress(va).QuadPart != r.pa || (u64)MmGetPhysicalAddress(va + OBW_KEEP).QuadPart != r.pa + OBW_KEEP) {
         ObwLog(f, "a kept buffer is recorded (version %u, 0x%x bytes) and is not this build's or not there: not used", r.ver, r.total);
         return FALSE;
@@ -1072,6 +1299,76 @@ static BOOLEAN ObwKeepFind(POBW_FDO f)
     f->pa = r.pa;
     f->dev = k->dev;
     return TRUE;
+}
+
+/* What the supervision keeps for the next device instance of this boot, next to the buffer's address: the boot's number, the restarts so far, the counts of the ring */
+#define OBW_SUP_MAGIC 0x5057424fu /* "OBWP" */
+#define OBW_SUP_F_IFACE 1u /* the firmware's interface was left down */
+#define OBW_SUP_F_RESET 2u /* the next instance resets the chip's function first */
+typedef struct _OBW_SUP_REC {
+    u32 magic, ver, boot, devs, flags, nTaskFail, nAsk, nFlap;
+    u64 devAt;
+} OBW_SUP_REC;
+
+static VOID ObwSupSave(POBW_FDO f, BOOLEAN reset)
+{
+    DECLARE_CONST_UNICODE_STRING(val, L"obwlan.Sup");
+    OBW_SUP_REC r;
+    WDFKEY key;
+
+    RtlZeroMemory(&r, sizeof r);
+    r.magic = OBW_SUP_MAGIC;
+    r.ver = 1;
+    r.boot = f->bootNo;
+    r.devs = f->devs;
+    r.devAt = f->devAt;
+    if (f->va) {
+        obw_p32(f->va + OBW_KEEP_WANT, OBW_KEEP_WANT_MAGIC);
+        obw_p32(f->va + OBW_KEEP_WANT + 4, f->wantTag);
+    }
+    r.nTaskFail = f->nTaskFail; /* the ring's lines stay few over a night of restarts */
+    r.nAsk = f->nAsk;
+    r.nFlap = f->nFlap;
+    r.flags = (f->ifaceDown ? OBW_SUP_F_IFACE : 0u) | (reset ? OBW_SUP_F_RESET : 0u);
+    if (NT_SUCCESS(ObwKeepKey(TRUE, &key))) {
+        (void)WdfRegistryAssignValue(key, &val, REG_BINARY, sizeof r, &r);
+        WdfRegistryClose(key);
+    }
+}
+
+/* returns whether the last instance asked for a reset of the chip's function. Without a record this is the boot's first instance: the boot gets the next number */
+static BOOLEAN ObwSupLoad(POBW_FDO f)
+{
+    DECLARE_CONST_UNICODE_STRING(val, L"obwlan.Sup");
+    DECLARE_CONST_UNICODE_STRING(logName, L"\\Registry\\Machine\\SYSTEM\\CurrentControlSet\\Control\\OpenBootLog");
+    DECLARE_CONST_UNICODE_STRING(bootName, L"obwlan.Boot");
+    OBW_SUP_REC r;
+    WDFKEY key;
+    ULONG len = 0, type = 0, v = 0;
+    NTSTATUS st = STATUS_NOT_FOUND;
+
+    RtlZeroMemory(&r, sizeof r);
+    if (NT_SUCCESS(ObwKeepKey(FALSE, &key))) {
+        st = WdfRegistryQueryValue(key, &val, sizeof r, &r, &len, &type);
+        WdfRegistryClose(key);
+    }
+    if (NT_SUCCESS(st) && len == sizeof r && type == REG_BINARY && r.magic == OBW_SUP_MAGIC && r.ver == 1) {
+        f->bootNo = r.boot;
+        f->devs = r.devs;
+        f->devAt = r.devAt;
+        f->nTaskFail = r.nTaskFail;
+        f->nAsk = r.nAsk;
+        f->nFlap = r.nFlap;
+        f->ifaceDown = (r.flags & OBW_SUP_F_IFACE) != 0;
+        return (r.flags & OBW_SUP_F_RESET) != 0;
+    }
+    if (NT_SUCCESS(WdfRegistryOpenKey(NULL, &logName, KEY_READ, WDF_NO_OBJECT_ATTRIBUTES, &key))) {
+        (void)WdfRegistryQueryULong(key, &bootName, &v);
+        WdfRegistryClose(key);
+    }
+    f->bootNo = v + 1;
+    ObwSupSave(f, FALSE);
+    return FALSE;
 }
 
 /* The device instance goes (release hardware, under the lock; the link is left and the timers are stopped since D0 exit): the data-tx rings are closed and the
@@ -1090,6 +1387,7 @@ static VOID ObwPark(POBW_FDO f)
     ex = ObwRd(f, OBW_R_EXEC_STAGE);
     ipc = ex == OBW_EXEC_OS ? ObwRd(f, OBW_R_IPC_STATUS) : 0xff;
     if (ex != OBW_EXEC_OS || ipc != 2) {
+        ObwRingDev(f, OBW_RE_STAGE, ex, ipc, 0);
         ObwLog(f, "the transport is not parked: exec_stage %lu ipc_status %lu (the function needs a reset)", ex, ipc);
         return;
     }
@@ -1215,18 +1513,100 @@ static VOID ObwAdopt(POBW_FDO f)
            k->parks, f->mtrHead, f->mcrTail, f->rqHead, f->rqCrTail, nMcr, nRx, nTx, f->dataOk ? "open" : "not open");
 }
 
+/* the firmware's station interface gets the machine's address and starts */
+static NTSTATUS ObwIfaceUp(POBW_FDO f)
+{
+    static const u8 startif[5] = {0, 0x0b, 0, 0, 0};
+    u8 body[6];
+    u32 rl, st;
+    NTSTATUS s;
+
+    RtlCopyMemory(body, f->mac, 6);
+    body[0] &= 0xfc;
+    s = ObwCmd(f, "AciConfigureInterface", 0x0001, body, 6, &rl, &st);
+    if (NT_SUCCESS(s) && !st)
+        s = ObwCmd(f, "AciStartInterface", 0x0002, f->startIfLen ? f->startIf : startif, f->startIfLen ? f->startIfLen : sizeof startif, &rl, &st);
+    if (st == 322) /* it is started: an earlier try got that far */
+        st = 0;
+    f->ifaceDown = !NT_SUCCESS(s) || st;
+    return NT_SUCCESS(s) && st ? STATUS_DEVICE_PROTOCOL_ERROR : s;
+}
+
+/* the regulatory country (spec 2.5): REG_SZ Country of the device key, "US" without one (the maintainer's setting; Windows gives a driver none). Only with a country
+ * do scans probe actively and does the firmware use that country's channel set. */
+static VOID ObwCountry(POBW_FDO f)
+{
+    u8 body[3] = {(u8)f->country[0], (u8)f->country[1], 1};
+    u32 rl, st;
+
+    f->active = NT_SUCCESS(ObwCmd(f, "AciSetRegDomainCountry", 0x0009, body, 3, &rl, &st)) && st == 0 && !(f->tune & OBW_TUNE_PASSIVE);
+}
+
+/* Without a link: the firmware's station interface is stopped, configured and started again (spec 2.4: macOS does this whenever the address changes), which clears what
+ * the firmware remembers of networks, and the country is set again. TRUE: it is up. */
+static BOOLEAN ObwIfaceRestart(POBW_FDO f)
+{
+    static const u8 stop[5] = {0, 0, 0, 0, 0};
+    u32 rl, st = 0xffff;
+    NTSTATUS s;
+
+    f->ifaceDown = TRUE; /* until it is up again, whoever finds it */
+    ObwSupSave(f, FALSE);
+    s = ObwCmd(f, "AciStopInterface", 0x0003, stop, sizeof stop, &rl, &st);
+    f->leaveEnd = 0;
+    if (NT_SUCCESS(s))
+        s = ObwIfaceUp(f);
+    if (NT_SUCCESS(s))
+        ObwCountry(f);
+    ObwLog(f, "the firmware's interface was restarted: stop status %u, then 0x%08x", st, s);
+    ObwSupSave(f, FALSE);
+    return NT_SUCCESS(s);
+}
+
+/* The reset of the chip's Wi-Fi function, which only EL2 can do (Windows sees neither its PCIe capability nor the words 0xf80.. the reset needs): the vendor
+ * capability's flags bit 1 says that it is offered, the dword at +0x18 takes the request and shows its state (wlan_vcfg.h). TRUE: the function is fresh (exec_stage 2,
+ * ipc_status 0); every address it had is gone, the buffer may be used for a cold start. Bounded; polled, because nothing raises an interrupt here. */
+static BOOLEAN ObwChipReset(POBW_FDO f)
+{
+    BUS_INTERFACE_STANDARD bus;
+    u8 c[4];
+    ULONGLONG t0 = ObwMs();
+    u32 v = 0, n0;
+    ULONG ex, ipc;
+    LARGE_INTEGER t;
+
+    if (!f->resetOffer || !NT_SUCCESS(WdfFdoQueryForInterface(f->device, &GUID_BUS_INTERFACE_STANDARD, (PINTERFACE)&bus, sizeof bus, 1, NULL)))
+        return FALSE;
+    (void)bus.GetBusData(bus.Context, PCI_WHICHSPACE_CONFIG, c, OBW_CAP + OBW_CAP_CTL, 4);
+    n0 = obw_g32(c) >> 8;
+    f->up = f->attached = f->dataOk = FALSE;
+    obw_p32(c, OBW_CAP_CTL_RESET);
+    (void)bus.SetBusData(bus.Context, PCI_WHICHSPACE_CONFIG, c, OBW_CAP + OBW_CAP_CTL, 4);
+    t.QuadPart = -100000; /* 10 ms */
+    do {
+        (void)KeDelayExecutionThread(KernelMode, FALSE, &t);
+        (void)bus.GetBusData(bus.Context, PCI_WHICHSPACE_CONFIG, c, OBW_CAP + OBW_CAP_CTL, 4);
+        v = obw_g32(c);
+    } while (((v & 0xffu) == OBW_CAP_CTL_BUSY || v >> 8 == n0) && ObwMs() - t0 < OBW_CAP_CTL_MS);
+    bus.InterfaceDereference(bus.Context);
+    f->barDead = (v & 0xffu) != OBW_CAP_CTL_DONE || v >> 8 == n0;
+    ex = f->barDead ? 0xff : ObwRd(f, OBW_R_EXEC_STAGE);
+    ipc = ex == OBW_EXEC_OS ? ObwRd(f, OBW_R_IPC_STATUS) : 0xff;
+    ObwLog(f, "chip reset: EL2 says 0x%x after %llu ms; exec_stage %lu ipc_status %lu", v, ObwMs() - t0, ex, ipc);
+    ObwRingDev(f, OBW_RE_RESET, v & 0xffu, ex, ipc);
+    return ex == OBW_EXEC_OS && ipc == 0;
+}
+
 /* The start (under the lock; polled: the interrupt is connected later). A fresh function (ipc_status 0): main-stage start, the control rings, and the commands
  * that bring the station interface up. A function whose transport an earlier device instance left running and parked (ipc_status 2, a device restart: disable /
  * enable, a driver update, a change on the Advanced page): the transport is taken over as it is; the interface is still configured and started, so only the
- * country and the channel queries are sent again. Anything else (a transport nobody parked, exec_stage 3) needs the function's reset, which this driver cannot do. */
-static NTSTATUS ObwStart(POBW_FDO f)
+ * country and the channel queries are sent again. Anything else (a transport nobody parked, exec_stage 3) needs the function's reset (ObwStart). */
+static NTSTATUS ObwStartCmds(POBW_FDO f, u32 mode);
+static NTSTATUS ObwStart1(POBW_FDO f, u32 *how)
 {
-    static const u8 policy[14] = {0x54, 0x01, 0x0a, 0x00, 8, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 1, 1};
-    static const u8 startif[5] = {0, 0x0b, 0, 0, 0};
-    static const u8 one[1] = {1};
     struct obw_keep *k = ObwKeep(f);
-    u8 m[OBW_TR_OPEN_LEN], body[8];
-    u32 id, rl, st, ex, ipc, chk, mode;
+    u8 m[OBW_TR_OPEN_LEN];
+    u32 id, ex, ipc, chk, mode;
     NTSTATUS s;
 
     ex = ObwRd(f, OBW_R_EXEC_STAGE);
@@ -1234,7 +1614,8 @@ static NTSTATUS ObwStart(POBW_FDO f)
     chk = obw_keep_check(k, f->va);
     mode = obw_start_mode(ex, ipc, chk);
     ObwLog(f, "start: exec_stage %lu ipc_status %lu; the buffer's record: state %u, check %u: %s", ex, ipc, k->state, chk,
-           mode == OBW_START_COLD ? "main-stage start" : mode == OBW_START_WARM ? "the transport is taken over" : "no start (the function needs a reset: reboot)");
+           mode == OBW_START_COLD ? "main-stage start" : mode == OBW_START_WARM ? "the transport is taken over" : "no start (the function needs a reset)");
+    *how = mode;
     if (mode == OBW_START_NONE)
         return STATUS_DEVICE_NOT_READY;
     if (!f->macOk) {
@@ -1285,6 +1666,23 @@ static NTSTATUS ObwStart(POBW_FDO f)
         f->up = TRUE;
         f->attached = TRUE;
     }
+    /* nobody starts the device again after a failed start (problem code 10): the commands get three tries */
+    for (id = 1;; id++) {
+        s = ObwStartCmds(f, mode);
+        if (NT_SUCCESS(s) || id == 3 || ObwStage(f) != OBW_EXEC_OS)
+            return s;
+        ObwLog(f, "start: try %u of 3 failed (0x%08x)", id, s);
+        f->cmdLost = 0;
+    }
+}
+
+/* the commands of a start, on a transport that runs */
+static NTSTATUS ObwStartCmds(POBW_FDO f, u32 mode)
+{
+    static const u8 policy[14] = {0x54, 0x01, 0x0a, 0x00, 8, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 1, 1};
+    static const u8 one[1] = {1};
+    u32 rl, st;
+    NTSTATUS s;
 
     s = ObwCmd(f, "AciGetVersion", 0x0000, NULL, 0, &rl, &st);
     if (!NT_SUCCESS(s) || st || rl < 0xa8)
@@ -1293,24 +1691,14 @@ static NTSTATUS ObwStart(POBW_FDO f)
     ObwLog(f, "chip 0x%x api %u.%u fw \"%s\" phy \"%s\" core \"%s\"", obw_g32(f->rsp + 0x18), obw_g16(f->rsp + 0x1c), obw_g16(f->rsp + 0x1e), (char *)f->rsp + 0x20,
            (char *)f->rsp + 0x48, (char *)f->rsp + 0x80);
     (void)RtlStringCbCopyA(f->fwVersion, sizeof f->fwVersion, (char *)f->rsp + 0x20);
-    if (mode == OBW_START_COLD) {
+    if (mode == OBW_START_COLD)
         (void)ObwCmd(f, "AciSetHostRatePolicy", 0x0034, policy, sizeof policy, &rl, &st);
-        RtlCopyMemory(body, f->mac, 6);
-        body[0] &= 0xfc;
-        s = ObwCmd(f, "AciConfigureInterface", 0x0001, body, 6, &rl, &st);
-        if (!NT_SUCCESS(s) || st)
-            return NT_SUCCESS(s) ? STATUS_DEVICE_PROTOCOL_ERROR : s;
-        s = ObwCmd(f, "AciStartInterface", 0x0002, f->startIfLen ? f->startIf : startif, f->startIfLen ? f->startIfLen : sizeof startif, &rl, &st);
-        if (!NT_SUCCESS(s) || st)
-            return NT_SUCCESS(s) ? STATUS_DEVICE_PROTOCOL_ERROR : s;
+    if (mode == OBW_START_COLD || f->ifaceDown) { /* ifaceDown: the last instance could not start the interface again */
+        s = ObwIfaceUp(f);
+        if (!NT_SUCCESS(s))
+            return s;
     }
-    /* the regulatory country (spec 2.5): REG_SZ Country of the device key, "US" without one (the maintainer's setting; Windows gives a driver none). Only with a
-     * country do scans probe actively and does the firmware use that country's channel set. */
-    body[0] = (u8)f->country[0];
-    body[1] = (u8)f->country[1];
-    body[2] = 1;
-    s = ObwCmd(f, "AciSetRegDomainCountry", 0x0009, body, 3, &rl, &st);
-    f->active = NT_SUCCESS(s) && st == 0 && !(f->tune & OBW_TUNE_PASSIVE);
+    ObwCountry(f);
     s = ObwCmd(f, "AciGetHwSupportedChannels", 0x0013, one, 1, &rl, &st);
     if (!NT_SUCCESS(s) || st)
         return NT_SUCCESS(s) ? STATUS_DEVICE_PROTOCOL_ERROR : s;
@@ -1331,9 +1719,9 @@ static NTSTATUS ObwStart(POBW_FDO f)
     }
     if (NT_SUCCESS(ObwCmd(f, "AciGetRegDomainCountry", 0x000a, NULL, 0, &rl, &st)) && rl >= OBW_ACI_HDR + 2)
         ObwLog(f, "country \"%c%c\", scans %s", f->rsp[0x18], f->rsp[0x19], f->active ? "active" : "passive");
-    if (mode == OBW_START_COLD)
-        f->dataOk = NT_SUCCESS(ObwDataOpen(f));
-    else {
+    if (!f->dataOk) /* a cold start, or an instance before this one could not open them */
+        f->dataOk = NT_SUCCESS(ObwDataOpen(f, mode != OBW_START_COLD));
+    if (mode != OBW_START_COLD) {
         /* the notes the dropped events could have left are cleared with them */
         ObwLog(f, "start: %lu message(s) the last device instance left in the control rings were dropped", f->nStale);
         f->settle = FALSE;
@@ -1341,6 +1729,39 @@ static NTSTATUS ObwStart(POBW_FDO f)
     }
     f->radioOn = TRUE;
     return f->nHwCh ? STATUS_SUCCESS : STATUS_DEVICE_PROTOCOL_ERROR;
+}
+
+/* the start, and when it fails or cannot be tried (or the last instance asked for it) and EL2 offers the function's reset: a reset and one more start, from cold */
+static NTSTATUS ObwStart(POBW_FDO f, BOOLEAN reset)
+{
+    u32 how = OBW_START_NONE;
+    NTSTATUS s = STATUS_DEVICE_NOT_READY;
+
+    f->fault = f->probing = FALSE;
+    f->cmdLost = 0;
+    if (f->barDead) /* since an earlier instance: only another reset can help */
+        reset = TRUE;
+    if (!reset || !f->resetOffer)
+        s = ObwStart1(f, &how);
+    if ((!NT_SUCCESS(s) || !f->dataOk) && f->resetOffer) {
+        if (!reset)
+            ObwRingDev(f, OBW_RE_STARTFAIL, (u32)s, how, 0);
+        f->settle = FALSE;
+        f->cmdLost = 0;
+        if (ObwChipReset(f)) {
+            f->ifaceDown = FALSE;
+            ObwKeepInit(f);
+            s = ObwStart1(f, &how);
+        } else if (NT_SUCCESS(s))
+            s = STATUS_DEVICE_NOT_READY;
+    }
+    if (NT_SUCCESS(s))
+        ObwRingDev(f, OBW_RE_START, OBW_VERSION_DEC, how, f->devs);
+    else {
+        ObwLog(f, "start failed (0x%08x) and %s: the machine has to be rebooted", s, f->resetOffer ? "the function's reset did not help" : "EL2 offers no reset of the function");
+        ObwRing(f, OBW_RE_STARTFAIL, (u32)s, f->barDead ? 0xffu : ObwRd(f, OBW_R_EXEC_STAGE), f->barDead ? 0xffu : ObwRd(f, OBW_R_IPC_STATUS), FALSE);
+    }
+    return s;
 }
 
 /* RawSeq changed: RawCmd = u32 command id + body; the response goes to RawRsp */
@@ -1393,6 +1814,28 @@ static VOID ObwKnobs(POBW_FDO f, WDFKEY key)
     }
 }
 
+/* the supervision's two values of the device key, at the start and every second */
+static VOID ObwSupKnobs(POBW_FDO f, WDFKEY key)
+{
+    DECLARE_CONST_UNICODE_STRING(supName, L"Supervise");
+    DECLARE_CONST_UNICODE_STRING(testName, L"SupTest");
+    ULONG v = OBW_SUP_DEFAULT, t = 0;
+
+    if (!NT_SUCCESS(WdfRegistryQueryULong(key, &supName, &v)))
+        v = OBW_SUP_DEFAULT;
+    if (v != f->supAllow) {
+        ObwLog(f, "supervision 0x%lx -> 0x%lx (1 link watch, 2 ask Windows, 4 interface restart, 8 device restart, 0x10 also after a disconnect by Windows)", f->supAllow, v);
+        f->supAllow = v;
+    }
+    if (!OBW_DEBUG_KNOBS || !NT_SUCCESS(WdfRegistryQueryULong(key, &testName, &t)))
+        t = 0;
+    if (t != f->supTest) {
+        ObwLog(f, "SupTest 0x%lx -> 0x%lx", f->supTest, t);
+        f->supHand = f->timed ? t & 0xffu : 0; /* a step is done when the value changes, not because it is still there after a restart */
+        f->supTest = t;
+    }
+}
+
 static VOID ObwRaw(POBW_FDO f)
 {
     DECLARE_CONST_UNICODE_STRING(seqName, L"RawSeq");
@@ -1414,8 +1857,10 @@ static VOID ObwRaw(POBW_FDO f)
             f->tune = t;
         }
     }
+    ObwSupKnobs(f, key);
     ObwKnobs(f, key);
-    if (OBW_DEBUG_KNOBS && NT_SUCCESS(WdfRegistryQueryULong(key, &seqName, &seq)) && seq != f->rawSeq) {
+    f->timed = TRUE;
+    if (OBW_DEBUG_KNOBS && f->up && NT_SUCCESS(WdfRegistryQueryULong(key, &seqName, &seq)) && seq != f->rawSeq) {
         f->rawSeq = seq;
         if (NT_SUCCESS(WdfRegistryQueryValue(key, &cmdName, sizeof raw, raw, &got, &type)) && got >= 4 && got - 4 <= OBW_CMD_SZ - OBW_ACI_HDR) {
             if (NT_SUCCESS(ObwCmd(f, "raw", obw_g32(raw), raw + 4, got - 4, &rl, &st))) {
@@ -1653,6 +2098,7 @@ static u32 ObwIhvRequest(POBW_FDO f, const u8 *m, u32 len, u8 *out)
                 st = OBW_IHV_ST_BAD;
             else {
                 f->sec.valid = TRUE;
+                f->keyBad = FALSE;
                 f->sec.kind = s.kind;
                 f->sec.ssidLen = s.ssidLen;
                 f->sec.passLen = s.passLen;
@@ -1683,6 +2129,14 @@ static u32 ObwIhvRequest(POBW_FDO f, const u8 *m, u32 len, u8 *out)
                (const char *)s.ssid, s.id, s.kind, s.passLen, st, c->state, f->keyId);
         RtlSecureZeroMemory(&s, sizeof s);
         return obw_ihv_put_reply(out, code, st);
+    case OBW_IHV_ELSEWHERE:
+        ObwLog(f, "ihv: Windows has its network over a cable and leaves Wi-Fi alone: nothing is asked or restarted for now");
+        if (obw_ring_nth(++f->nWired))
+            ObwRing(f, OBW_RE_WIRED, 0, f->nWired, 0, FALSE);
+        f->left = FALSE; /* it was Windows' policy, not the user: when the cable goes, the driver may ask again */
+        if (f->conn.state == OBW_C_IDLE) /* an answer that comes after a connect task has begun says nothing any more */
+            obw_sup_elsewhere(&f->sup, ObwMs());
+        return obw_ihv_put_reply(out, code, 0);
     case OBW_IHV_CLEAR:
         ObwLog(f, "ihv: clear (a key given ahead was %s)", f->sec.valid ? "held" : "not held");
         ObwSecWipe(f);
@@ -1711,6 +2165,9 @@ static VOID ObwConnReset(POBW_FDO f)
     KeReleaseSpinLock(&f->txLock, irql);
     f->conn.state = OBW_C_IDLE;
     f->evConn = f->ev4way = f->evLoss = f->evDisc = FALSE;
+    if (obw_sup_good(&f->sup, ObwMs()))
+        f->nFlap = 0;
+    obw_sup_link(&f->sup, ObwMs(), 0);
 }
 
 static VOID ObwSetLinkState(POBW_FDO f, BOOLEAN up)
@@ -1727,16 +2184,123 @@ static VOID ObwSetLinkState(POBW_FDO f, BOOLEAN up)
     NetAdapterSetLinkState(f->adapter, &ls);
 }
 
-/* the firmware leaves the network, quietly toward Windows (the caller indicates what Windows has to hear) */
-static VOID ObwLeave(POBW_FDO f)
+/* the firmware leaves the network, quietly toward Windows (the caller indicates what Windows has to hear). TRUE: it had something to leave, a DisconnComplete
+ * follows; FALSE: it was idle (status 326, seen after every refused join) or did not take the command */
+static BOOLEAN ObwLeave(POBW_FDO f)
 {
     u8 body[0x10];
     u32 rl, st;
+    NTSTATUS s;
 
     f->linkUp = FALSE;
-    (void)ObwCmd(f, "AciDisconnect", 0x20001, body, obw_disconnect_body(body, 3), &rl, &st);
+    f->evDisc = FALSE;
+    s = ObwCmd(f, "AciDisconnect", 0x20001, body, obw_disconnect_body(body, 3), &rl, &st);
+    if (NT_SUCCESS(s) && st == 0) /* its DisconnComplete may have come inside the command's wait already (evDisc) */
+        f->leaveEnd = f->evDisc ? 0 : ObwMs() + OBW_LEAVE_MS;
     ObwDataTxClose(f);
     ObwSetLinkState(f, FALSE);
+    return NT_SUCCESS(s) && st == 0;
+}
+
+/* the work item runs again in `ms` (one-shot; a join is due, or a leave has had its time) */
+static VOID ObwWakeIn(POBW_FDO f, ULONGLONG ms)
+{
+    WdfTimerStart(f->wake, WDF_REL_TIMEOUT_IN_MS(ms ? ms : 1));
+}
+
+/* candidate `idx` of the connect task becomes the BSS to join: its address, channel, beacon and what follows from them */
+static NTSTATUS ObwConnTake(POBW_FDO f, u32 idx)
+{
+    OBW_CONN *c = &f->conn;
+    const OBW_CAND_FR *fr = &f->candFr[idx];
+    const u8 *b = NULL;
+    int k;
+    u32 i;
+
+    c->jp.cand = idx;
+    RtlCopyMemory(c->bssid, f->cand[idx].bssid, 6);
+    c->chan = fr->chan;
+    c->band = f->cand[idx].band < 3 ? f->cand[idx].band : 2u;
+    c->rssi = f->cand[idx].rssi;
+    c->bcnLen = fr->bcnLen;
+    RtlCopyMemory(c->bcn, fr->bcn, fr->bcnLen);
+    c->opWidth = 20;
+    c->opCenter = c->chan;
+    c->linkWidth = c->linkCenter = 0;
+    c->he = c->eht = FALSE;
+    c->failStage = 0;
+    if (c->bcnLen > 12) {
+        const u8 *ies = c->bcn + 12, *eb;
+        u32 il = c->bcnLen - 12, eo;
+
+        /* at most 160 MHz: the firmware joined a 320 MHz BSS on its primary 160 (run ihv-c1), macOS's channel table ends there, and the chip's own EHT
+         * capabilities did not claim 320 MHz (seen in a 5 GHz association). ConnCh can name anything for a trial. */
+        obw_bss_width(ies, il, c->chan, c->band, 160, &c->opWidth, &c->opCenter);
+        for (eo = 0; eo + 2 <= il && eo + 2 + ies[eo + 1] <= il; eo += 2 + ies[eo + 1]) {
+            eb = ies + eo;
+            if (eb[0] == 255 && eb[1] >= 1 && eb[2] == 35)
+                c->he = TRUE;
+            else if (eb[0] == 255 && eb[1] >= 1 && eb[2] == 108)
+                c->eht = TRUE;
+        }
+    }
+    if (!c->secure)
+        return STATUS_SUCCESS;
+    /* what Windows chose by: its group cipher is what the association result reports */
+    k = c->bcnLen > 12 ? obw_ie(c->bcn + 12, c->bcnLen - 12, 0x30, &b) : -1;
+    if (k < 0 || !obw_rsn_parse(b, (u32)k, &c->rsn))
+        return STATUS_NOT_SUPPORTED;
+    /* what the access point really sends (the same, unless Tune 0x20000000 shows Windows another element) decides how the firmware joins */
+    for (i = 0; i < OBW_RSN_N; i++)
+        if (f->rsnTab[i].used && !memcmp(f->rsnTab[i].bssid, c->bssid, 6)) {
+            b = f->rsnTab[i].body;
+            k = f->rsnTab[i].len;
+        }
+    if (!(k > 0 && obw_rsn_parse(b, (u32)k, &c->ap) && c->ap.ccmp && (c->ap.psk || c->ap.psk256 || c->ap.sae))) {
+        ObwLog(f, "connect: the network's RSN element (%d bytes) offers no CCMP with PSK or SAE", k);
+        return STATUS_NOT_SUPPORTED;
+    }
+    return STATUS_SUCCESS;
+}
+
+/* a tag of the network's name and key: has this key brought a link up in this boot? In memory only */
+static u32 ObwKeyTag(POBW_FDO f)
+{
+    u32 h = obw_tag(obw_tag(OBW_TAG0, f->conn.ssid, f->conn.ssidLen), f->auth.pmk, sizeof f->auth.pmk);
+
+    return h ? h : 1u;
+}
+static BOOLEAN ObwKeyProven(POBW_FDO f) { return f->conn.secure && f->provenTag && f->provenTag == ObwKeyTag(f); }
+
+/* A join of the connect task failed: does the task go on (obw_jp_next: the same access point after a pause, another candidate, a second pass)? Windows would come back
+ * only after its own pause (10 s, then more than a minute), and with a list whose first entry may be the same access point. The next join waits for the end of what
+ * the firmware is still leaving (OBW_C_NEXT). Windows hears nothing of the failed join. */
+static BOOLEAN ObwConnNext(POBW_FDO f, u32 code, const char *why)
+{
+    OBW_CONN *c = &f->conn;
+    ULONGLONG now = ObwMs();
+    u32 wait = 0, was = c->jp.cand, stage = c->failStage;
+    u32 k = stage == OBW_IHV_STAGE_4WAY && obw_join_class(code) != OBW_JF_KEY ? 362u : code; /* whatever ends the handshake counts as one */
+
+    c->jp.joins++;
+    if (obw_ring_nth(f->nTaskFail + 1) && c->jp.joins <= 6)
+        ObwRing(f, OBW_RE_JOIN, code, c->tries, stage, TRUE);
+    if (obw_jp_note(k))
+        obw_fail_note(f->fail, c->bssid, now + OBW_FAIL_MS);
+    if (f->fault || f->cmdLost || !f->up || ObwRd(f, OBW_R_EXEC_STAGE) != OBW_EXEC_OS)
+        return FALSE;
+    do {
+        if (obw_jp_next(&c->jp, f->cand, f->nCand, f->fail, now, k, ObwKeyProven(f), &wait) != OBW_JN_JOIN) {
+            c->failStage = stage;
+            return FALSE;
+        }
+        k = 0;
+    } while (!NT_SUCCESS(ObwConnTake(f, c->jp.cand))); /* a candidate that cannot be joined at all: the one after it */
+    ObwLog(f, "join %u failed: %s (code %u); %s candidate %u of %u in %u ms, %llu ms after the task's start", c->tries, why, code, c->jp.cand == was ? "again" : "next", c->jp.cand,
+           f->nCand, wait, now - c->jp.start);
+    c->state = OBW_C_NEXT;
+    c->startAt = now + wait;
+    return TRUE;
 }
 
 /* the connect task ends without a link: its association result and its completion */
@@ -1744,18 +2308,20 @@ static VOID ObwConnFail(POBW_FDO f, WDI_ASSOC_STATUS status, u32 code, const cha
 {
     u32 stage = f->conn.failStage ? f->conn.failStage : OBW_IHV_STAGE_OTHER;
     BOOLEAN key = f->conn.secure && (stage == OBW_IHV_STAGE_4WAY || (stage == OBW_IHV_STAGE_ASSOC && code == 15)); /* 15: the handshake timed out */
+    BOOLEAN proven = ObwKeyProven(f);
 
-    ObwLog(f, "connect failed: %s (status %u, code %u, stage %u%s)", why, status, code, stage, key ? ", the key is the likely cause" : "");
-    if (f->conn.picked && status != WDI_ASSOC_STATUS_ABORTED && f->conn.state != OBW_C_WAIT_KEY) {
-        /* the preferred band's BSS did not join: Windows' own order for a while (its retry then takes its first candidate). Not when the attempt was
-         * cancelled or ended only because the key was still on its way */
-        RtlCopyMemory(f->prefSkip, f->conn.bssid, 6);
-        f->prefSkipUntil = ObwMs() + OBW_PREF_SKIP_MS;
+    ObwLog(f, "connect failed after %u join(s) and %llu ms: %s (status %u, code %u, stage %u%s)", f->conn.tries, ObwMs() - f->conn.jp.start, why, status, code, stage,
+           key ? proven ? ", the handshake, with a key that has worked in this boot" : ", the key is the likely cause" : "");
+    if (f->conn.state != OBW_C_WAIT_KEY && (status != WDI_ASSOC_STATUS_ABORTED || f->conn.jp.joins)) { /* not when Windows took it back before anything had failed */
+        obw_sup_task_failed(&f->sup, ObwMs(), key && !proven);
+        if (obw_ring_nth(++f->nTaskFail))
+            ObwRing(f, OBW_RE_TASKFAIL, code, f->conn.tries, f->nTaskFail, TRUE);
     }
-    if (key) {
+    if (key && !proven) {
         u32 i;
 
         ObwSecWipe(f);
+        f->keyBad = TRUE;
         for (i = 0; i < OBW_MSK_N; i++) /* a profile's key that failed is asked for again */
             if (!f->conn.ihv && f->msk[i].used && f->msk[i].ssidLen == f->conn.ssidLen && !memcmp(f->msk[i].ssid, f->conn.ssid, f->conn.ssidLen))
                 RtlSecureZeroMemory(&f->msk[i], sizeof f->msk[i]);
@@ -1783,6 +2349,13 @@ static VOID ObwJoin(POBW_FDO f)
     u32 bl, rl, st;
     NTSTATUS s;
 
+    if (f->supTest & OBW_ST_REFUSE) {
+        c->tries++;
+        c->failStage = OBW_IHV_STAGE_ASSOC;
+        if (!ObwConnNext(f, 137, "SupTest: every join is refused"))
+            ObwConnFail(f, WDI_ASSOC_STATUS_ASSOC_EXCHANGE_FAILURE, 137, "SupTest: every join is refused");
+        return;
+    }
     if (c->secure) {
         /* How the firmware joins. With a passphrase and an access point that offers SAE: SAE for a key from the IHV extension (the firmware adds its EHT
          * capabilities for SAE AKMs only), WPA2-PSK first for a profile with Microsoft's security, as before 0.6.0 (Tune 0x800 / 0x80000000 turn each around).
@@ -1799,7 +2372,8 @@ static VOID ObwJoin(POBW_FDO f)
                 got = obw_rsn_build(&c->ap, !(f->tune & OBW_TUNE_NOMFP), c->rsnOut, &c->akm);
         }
         if (got != 20) {
-            ObwConnFail(f, WDI_ASSOC_STATUS_FAILURE, 0, "the access point offers nothing the key fits (SAE needs the passphrase, a raw key is WPA2 only)");
+            if (!ObwConnNext(f, 0, "the access point offers nothing the key fits"))
+                ObwConnFail(f, WDI_ASSOC_STATUS_FAILURE, 0, "the access point offers nothing the key fits (SAE needs the passphrase, a raw key is WPA2 only)");
             return;
         }
         c->wdiAuth = c->ihv && c->wantSae && (c->sae || !c->wantPsk) ? WDI_AUTH_ALGO_WPA3_SAE : WDI_AUTH_ALGO_RSNA_PSK;
@@ -1826,9 +2400,9 @@ static VOID ObwJoin(POBW_FDO f)
         RtlCopyMemory(body + bl, f->connTlv, f->connTlvLen);
         bl += f->connTlvLen;
     }
-    RtlSecureZeroMemory(f->pass, sizeof f->pass); /* the passphrase of a WPA3 network is needed for this one command only */
-    f->passLen = 0;
+    c->tries++; /* the passphrase stays for another candidate; it is wiped when the task ends (ObwLinkUp, ObwConnReset) */
     f->evConn = f->ev4way = f->evLoss = f->evDisc = FALSE;
+    f->leaveEnd = 0; /* a DisconnComplete from here on is this join's */
     c->assoc = c->keyed = FALSE;
     if (f->preConnLen >= 4) {
         if (NT_SUCCESS(ObwCmd(f, "PreConn", obw_g32(f->preConn), f->preConn + 4, f->preConnLen - 4, &rl, &st)))
@@ -1842,11 +2416,15 @@ static VOID ObwJoin(POBW_FDO f)
     RtlSecureZeroMemory(body, sizeof body);
     if (!NT_SUCCESS(s) || st) {
         c->failStage = OBW_IHV_STAGE_REFUSED;
-        ObwConnFail(f, WDI_ASSOC_STATUS_FAILURE, st, "the firmware refused AciConnect");
+        if (!NT_SUCCESS(s) || obw_join_class(st) == OBW_JF_BUSY) /* it may have taken the command all the same, or have something left from before */
+            (void)ObwLeave(f);
+        if (NT_SUCCESS(s) && ObwConnNext(f, st, "the firmware refused AciConnect"))
+            return;
+        ObwConnFail(f, WDI_ASSOC_STATUS_FAILURE, st, NT_SUCCESS(s) ? "the firmware refused AciConnect" : "no answer to AciConnect");
         return;
     }
     c->state = OBW_C_JOINING;
-    c->deadline = ObwMs() + 20000;
+    c->deadline = obw_jp_until(&c->jp, ObwMs(), OBW_JP_JOIN_MS);
 }
 
 /* the RSN element (and RSNXE) of the beacon as Windows saw them: message 3 repeats them */
@@ -1891,9 +2469,12 @@ static VOID ObwLinkUp(POBW_FDO f)
     }
     if (!NT_SUCCESS(ObwDataTxOpen(f))) {
         ObwLeave(f);
-        ObwConnFail(f, WDI_ASSOC_STATUS_FAILURE, 0, "no data-tx rings");
+        if (!ObwConnNext(f, 0, "no data-tx rings"))
+            ObwConnFail(f, WDI_ASSOC_STATUS_FAILURE, 0, "no data-tx rings");
         return;
     }
+    RtlSecureZeroMemory(f->pass, sizeof f->pass);
+    f->passLen = 0;
     if (!(f->tune & OBW_TUNE_ROAM)) /* Windows roams (WDI's model); the firmware would otherwise move between access points behind its back */
         (void)ObwCmd(f, "WctRoamSuspendCmd", 0x20016, NULL, 0, &rl, &st);
     f->linkUp = TRUE;
@@ -1901,6 +2482,15 @@ static VOID ObwLinkUp(POBW_FDO f)
     WdfTimerStart(f->fast, WDF_REL_TIMEOUT_IN_MS(5));
     ObwSetLinkState(f, TRUE);
     c->state = OBW_C_UP;
+    obw_fail_clear(f->fail, c->bssid);
+    f->leaveEnd = 0;
+    f->provenTag = c->secure ? ObwKeyTag(f) : 0;
+    f->nAsk = 0;
+    if (obw_ring_nth(++f->nFlap))
+        ObwRing(f, OBW_RE_UP, 0, (u32)(ObwMs() - c->jp.start), c->tries, TRUE);
+    f->nTaskFail = 0;
+    obw_sup_link(&f->sup, ObwMs(), 1);
+    obw_lw_start(&f->lw, ObwMs(), f->nTxFrames, f->nTxDone, f->nTxFail, f->nRxFrames);
     ObwLog(f, "link up: %02x:%02x:%02x:%02x:%02x:%02x channel %u band %u, %s", c->bssid[0], c->bssid[1], c->bssid[2], c->bssid[3], c->bssid[4], c->bssid[5], c->chan,
            c->band, !c->secure ? "open" : c->ihv ? (c->sae ? "WPA3-SAE, the firmware holds the keys (IHV profile)" : "WPA2-PSK, the firmware holds the keys (IHV profile)") :
            c->sae ? "WPA3-SAE on the air, WPA2-Personal and a local handshake toward Windows" : "WPA2-PSK, the firmware holds the keys, a local handshake toward Windows");
@@ -1962,19 +2552,19 @@ static VOID ObwHsStep(POBW_FDO f)
     }
 }
 
-/* the signal of the link (spec 2.9), every few seconds while it is up */
-static VOID ObwRssi(POBW_FDO f)
+/* the signal of the link (spec 2.9), every few seconds while it is up; and whether the firmware still has one (OBW_LW_*) */
+static u32 ObwRssi(POBW_FDO f)
 {
     u32 rl, st, o = 0x20, type, vl;
     const u8 *v;
+    BOOLEAN ok = NT_SUCCESS(ObwCmd(f, "AciGetInterfaceStatus", 0x0014, NULL, 0, &rl, &st)), link = FALSE;
 
-    if (!NT_SUCCESS(ObwCmd(f, "AciGetInterfaceStatus", 0x0014, NULL, 0, &rl, &st)) || st || rl < 0x20)
-        return;
-    while (obw_tlv_next(f->rsp, rl, &o, &type, &v, &vl))
+    while (ok && !st && rl >= 0x20 && obw_tlv_next(f->rsp, rl, &o, &type, &v, &vl))
         if (type == 0x010c && vl >= 3) {
             int dbm = (int)(signed char)v[1];
             BOOLEAN news = FALSE;
 
+            link = TRUE;
             if (vl >= 0x14 && (f->conn.linkCenter != v[0x10] || f->conn.linkWidth != obw_aci_mhz(v[0x12]))) { /* the AciChannel the link runs on */
                 f->conn.linkCenter = v[0x10];
                 f->conn.linkWidth = obw_aci_mhz(v[0x12]);
@@ -1990,6 +2580,23 @@ static VOID ObwRssi(POBW_FDO f)
             if (news)
                 ObwIndLink(f);
         }
+    return obw_lw_poll(&f->lw, ObwMs(), obw_lp_answer(ok, st, link));
+}
+
+/* the link is over and Windows did not ask for it. why: 1 ConnectionLoss, 2 DisconnComplete, 3 the firmware has no link any more, 4 it completes no frame, 5 no
+ * frame gets through (2 + OBW_LW_*), 6 the firmware is gone, 7 by hand (SupTest) */
+static VOID ObwLinkGone(POBW_FDO f, u32 why, u32 code)
+{
+    ULONGLONG ms = ObwMs() - f->sup.upAt;
+
+    ObwLog(f, "link lost after %llu s: %s, reason %u; tx %lu done %lu failed %lu, rx %lu, %d dBm", ms / 1000,
+           why == 1 ? "ConnectionLoss" : why == 2 ? "DisconnComplete" : why == 3 ? "the firmware's status names no link" : why == 4 ? "the chip completes no frame" :
+           why == 5 ? "no frame is acknowledged and none is received" : why == 6 ? "the firmware is gone" : "by hand", code, f->nTxFrames, f->nTxDone, f->nTxFail, f->nRxFrames, f->conn.rssi);
+    if (obw_ring_nth(f->nFlap))
+        ObwRing(f, OBW_RE_LOST, code, (u32)(ms / 1000), why, TRUE);
+    (void)ObwLeave(f);
+    ObwIndDisassoc(f, why == 1 && code ? WDI_ASSOC_STATUS_PEER_DEAUTHENTICATED : WDI_ASSOC_STATUS_DISASSOCIATE_NOT_VISIBLE);
+    ObwConnReset(f);
 }
 
 /* one step of the connection: what the events, the IHV extension, Windows' supplicant and the clock ask for */
@@ -2004,7 +2611,7 @@ static VOID ObwStep(POBW_FDO f)
         ObwLog(f, "ihv: the key given ahead was not used in time: wiped");
         ObwSecWipe(f);
     }
-    for (round = 0; round < 4; round++) {
+    for (round = 0; round < 8; round++) {
         before = c->state;
         switch (c->state) {
         case OBW_C_START:
@@ -2022,13 +2629,15 @@ static VOID ObwStep(POBW_FDO f)
                 if (f->connStatus == 0 || f->connStatus == 0x1a7) {
                     c->assoc = TRUE;
                     c->assocAt = ObwMs();
+                    c->deadline = obw_jp_until(&c->jp, c->assocAt, 7000); /* the handshake has a time of its own, inside the task's */
                 }
                 else {
                     u32 code = f->connStatus;
 
                     c->failStage = OBW_IHV_STAGE_ASSOC; /* 15 on a secured network: the handshake timed out, the access point did not accept message 2 */
-                    ObwLeave(f);
-                    ObwConnFail(f, WDI_ASSOC_STATUS_ASSOC_EXCHANGE_FAILURE, code, "ConnectComplete with an error");
+                    (void)ObwLeave(f);
+                    if (!ObwConnNext(f, code, "ConnectComplete with an error"))
+                        ObwConnFail(f, WDI_ASSOC_STATUS_ASSOC_EXCHANGE_FAILURE, code, "ConnectComplete with an error");
                     break;
                 }
             }
@@ -2040,14 +2649,18 @@ static VOID ObwStep(POBW_FDO f)
                     u32 code = f->hsStatus;
 
                     c->failStage = OBW_IHV_STAGE_4WAY;
-                    ObwLeave(f);
-                    ObwConnFail(f, WDI_ASSOC_STATUS_AUTH_EXCHANGE_FAILURE, code, "the firmware's 4-way handshake failed (a wrong key?)");
+                    (void)ObwLeave(f);
+                    if (!ObwConnNext(f, code, "the firmware's 4-way handshake failed"))
+                        ObwConnFail(f, WDI_ASSOC_STATUS_AUTH_EXCHANGE_FAILURE, code, "the firmware's 4-way handshake failed (a wrong key?)");
                     break;
                 }
             }
             if (f->evLoss || f->evDisc) {
-                ObwLeave(f);
-                ObwConnFail(f, WDI_ASSOC_STATUS_FAILURE, f->lossReason, "the link went away while joining");
+                u32 code = f->evLoss ? f->lossReason : 0;
+
+                (void)ObwLeave(f);
+                if (!ObwConnNext(f, code, "the link went away while joining"))
+                    ObwConnFail(f, WDI_ASSOC_STATUS_FAILURE, code, "the link went away while joining");
             } else if (c->assoc && (c->keyed || !c->secure))
                 ObwLinkUp(f);
             else if (c->assoc && ObwMs() > c->assocAt + 6000) {
@@ -2056,22 +2669,37 @@ static VOID ObwStep(POBW_FDO f)
                 ObwLinkUp(f);
             }
             else if (ObwMs() > c->deadline) {
-                ObwLeave(f);
-                ObwConnFail(f, WDI_ASSOC_STATUS_NO_ASSOC_RESPONSE, 0, c->assoc ? "no 4-way handshake result in time" : "no ConnectComplete in time");
+                const char *why = c->assoc ? "no 4-way handshake result in time" : "no ConnectComplete in time";
+
+                (void)ObwLeave(f);
+                if (!ObwConnNext(f, 0, why))
+                    ObwConnFail(f, WDI_ASSOC_STATUS_NO_ASSOC_RESPONSE, 0, why);
             }
             break;
+        case OBW_C_NEXT: { /* what the firmware is leaving ends with DisconnComplete (an event); the pause after a refusal with the one-shot timer */
+            ULONGLONG now = ObwMs();
+
+            if (f->leaveEnd && now < f->leaveEnd)
+                ObwWakeIn(f, f->leaveEnd - now);
+            else if (now < c->startAt)
+                ObwWakeIn(f, c->startAt - now);
+            else
+                c->state = OBW_C_START;
+            break;
+        }
         case OBW_C_UP:
             if (f->evLoss || f->evDisc) {
-                ObwLog(f, "link lost: %s, reason %u", f->evLoss ? "ConnectionLoss" : "DisconnComplete", f->lossReason);
-                ObwLeave(f);
-                ObwIndDisassoc(f, f->evLoss && f->lossReason ? WDI_ASSOC_STATUS_PEER_DEAUTHENTICATED : WDI_ASSOC_STATUS_DISASSOCIATE_NOT_VISIBLE);
-                ObwConnReset(f);
+                ObwLinkGone(f, f->evLoss ? 1 : 2, f->evLoss ? f->lossReason : 0);
                 break;
             }
             ObwHsStep(f);
             if (f->pollRssi) {
+                u32 why;
+
                 f->pollRssi = FALSE;
-                ObwRssi(f);
+                why = ObwRssi(f);
+                if (why && (f->supAllow & OBW_SUP_WATCH))
+                    ObwLinkGone(f, 2 + why, f->rspGot ? obw_g16(f->rsp + 0x0e) : 0);
             }
             break;
         case OBW_C_LEAVING:
@@ -2081,6 +2709,8 @@ static VOID ObwStep(POBW_FDO f)
                 ObwIndDisassoc(f, WDI_ASSOC_STATUS_DISASSOCIATED_BY_HOST);
                 ObwIndicate(f, WDI_INDICATION_DISCONNECT_COMPLETE, c->discPort, c->discTx, STATUS_SUCCESS, NULL, 0);
                 ObwLog(f, "disconnected (%s)", f->evDisc ? "DisconnComplete" : "no DisconnComplete in time");
+                if (!f->evDisc)
+                    f->leaveEnd = ObwMs() + OBW_LEAVE_MS; /* it may still come */
                 ObwConnReset(f);
             }
             break;
@@ -2089,8 +2719,9 @@ static VOID ObwStep(POBW_FDO f)
             break;
         }
         if (c->state == before)
-            break;
+            return;
     }
+    ObwWakeIn(f, 1); /* still moving: the rest in the next pass, so that Windows' requests get their turn */
 }
 
 /* any connection ends without a word to Windows (a reset, the radio going off, a new connect, D0 exit) */
@@ -2099,7 +2730,7 @@ static VOID ObwDrop(POBW_FDO f, const char *why)
     if (f->conn.state == OBW_C_IDLE)
         return;
     ObwLog(f, "connection dropped in state %lu: %s", f->conn.state, why);
-    if (f->conn.state == OBW_C_START || f->conn.state == OBW_C_WAIT_KEY || f->conn.state == OBW_C_JOINING) {
+    if (f->conn.state == OBW_C_START || f->conn.state == OBW_C_WAIT_KEY || f->conn.state == OBW_C_JOINING || f->conn.state == OBW_C_NEXT) {
         if (f->conn.state == OBW_C_JOINING)
             ObwLeave(f);
         ObwConnFail(f, WDI_ASSOC_STATUS_ABORTED, 0, why);
@@ -2109,8 +2740,11 @@ static VOID ObwDrop(POBW_FDO f, const char *why)
         ObwLeave(f);
     else
         ObwDataTxClose(f);
-    if (f->conn.state == OBW_C_LEAVING)
+    if (f->conn.state == OBW_C_LEAVING) {
+        if (!f->evDisc)
+            f->leaveEnd = ObwMs() + OBW_LEAVE_MS; /* the next join waits for the end of this leave too */
         ObwIndicate(f, WDI_INDICATION_DISCONNECT_COMPLETE, f->conn.discPort, f->conn.discTx, STATUS_SUCCESS, NULL, 0);
+    }
     ObwConnReset(f);
 }
 
@@ -2122,14 +2756,20 @@ static NTSTATUS ObwWdiConnect(POBW_FDO f, const u8 *in, u32 inLen)
     TLV_CONTEXT ctx = {0, f->wdiVersion};
     NTSTATUS st = STATUS_SUCCESS;
     WDI_AUTH_ALGORITHM auth = WDI_AUTH_ALGO_UNKNOWN;
-    const u8 *b = NULL;
     BOOLEAN open = FALSE;
-    u32 i;
-    int k;
+    u32 i, pick = 0;
 
-    if (!f->radioOn || !f->dataOk)
+    if (!f->radioOn)
         return STATUS_DEVICE_NOT_READY;
     ObwDrop(f, "a new connect");
+    obw_sup_task(&f->sup, ObwMs());
+    f->left = FALSE;
+    if (!f->fault && !f->dataOk)
+        f->dataOk = NT_SUCCESS(ObwDataOpen(f, TRUE));
+    if (f->fault || !f->dataOk) {
+        obw_sup_task_failed(&f->sup, ObwMs(), 0);
+        return STATUS_DEVICE_NOT_READY;
+    }
     if (ParseWdiTaskConnectToIhv(inLen - OBW_WDI_HDR, in + OBW_WDI_HDR, &ctx, &cp) != NDIS_STATUS_SUCCESS) {
         ObwLog(f, "connect: the TLV parser refused the task (%u bytes)", inLen);
         ObwDump(f, "connect", in, inLen < 0x100 ? inLen : 0x100);
@@ -2139,67 +2779,42 @@ static NTSTATUS ObwWdiConnect(POBW_FDO f, const u8 *in, u32 inLen)
     if (cp.ConnectParameters.SSIDList.ElementCount < 1 || cp.ConnectParameters.SSIDList.pElements[0].ElementCount > 32 || cp.PreferredBSSEntryList.ElementCount < 1)
         st = STATUS_INVALID_PARAMETER;
     else {
-        /* Windows' candidates in its order of preference; the one that is joined: its first, or the preferred band's strongest (obw_pick_cand) */
-        struct obw_cand cand[OBW_CAND_N];
-        u32 nc = cp.PreferredBSSEntryList.ElementCount < OBW_CAND_N ? cp.PreferredBSSEntryList.ElementCount : OBW_CAND_N, pick;
-        BOOLEAN skip = ObwMs() < f->prefSkipUntil;
-
-        for (i = 0; i < nc; i++) {
+        /* Windows' candidates in its order of preference; the first one that is joined: obw_pick_cand. They are kept: the task goes on with another one when a
+         * join fails (ObwConnNext) */
+        f->nCand = cp.PreferredBSSEntryList.ElementCount < OBW_CAND_N ? cp.PreferredBSSEntryList.ElementCount : OBW_CAND_N;
+        for (i = 0; i < f->nCand; i++) {
             const WDI_CONNECT_BSS_ENTRY_CONTAINER *ce = &cp.PreferredBSSEntryList.pElements[i];
+            const WDI_BYTE_BLOB *fr = ce->Optional.ProbeResponseFrame_IsPresent ? &ce->ProbeResponseFrame : &ce->BeaconFrame;
+            struct obw_cand *cd = &f->cand[i];
             u32 cb = (u32)ce->ChannelInfo.BandId;
 
-            RtlCopyMemory(cand[i].bssid, ce->BSSID.Address, 6);
-            cand[i].band = (u8)(cb == OBW_WDI_BAND_2400 ? 0u : cb == OBW_WDI_BAND_5000 ? 1u : cb == OBW_WDI_BAND_6000 ? 2u : 0xffu);
-            cand[i].rssi = ce->SignalInfo.RSSI;
+            RtlCopyMemory(cd->bssid, ce->BSSID.Address, 6);
+            cd->band = (u8)(cb == OBW_WDI_BAND_2400 ? 0u : cb == OBW_WDI_BAND_5000 ? 1u : cb == OBW_WDI_BAND_6000 ? 2u : 0xffu);
+            cd->rssi = ce->SignalInfo.RSSI;
+            f->candFr[i].chan = ce->ChannelInfo.ChannelNumber;
+            f->candFr[i].bcnLen = 0;
+            if (fr->ElementCount && fr->ElementCount <= OBW_BCN_MAX) {
+                f->candFr[i].bcnLen = fr->ElementCount;
+                RtlCopyMemory(f->candFr[i].bcn, fr->pElements, fr->ElementCount);
+            }
             if (i < 8)
-                ObwLog(f, "connect: candidate %u: %02x:%02x:%02x:%02x:%02x:%02x channel %u band %u %d dBm quality %u flags 0x%x", i, cand[i].bssid[0], cand[i].bssid[1],
-                       cand[i].bssid[2], cand[i].bssid[3], cand[i].bssid[4], cand[i].bssid[5], ce->ChannelInfo.ChannelNumber, cand[i].band, cand[i].rssi,
-                       ce->SignalInfo.LinkQuality, ce->Optional.BSSSelectionParameters_IsPresent ? ce->BSSSelectionParameters.SelectionFlags : 0);
+                ObwLog(f, "connect: candidate %u: %02x:%02x:%02x:%02x:%02x:%02x channel %u band %u %d dBm quality %u flags 0x%x%s", i, cd->bssid[0], cd->bssid[1],
+                       cd->bssid[2], cd->bssid[3], cd->bssid[4], cd->bssid[5], ce->ChannelInfo.ChannelNumber, cd->band, cd->rssi,
+                       ce->SignalInfo.LinkQuality, ce->Optional.BSSSelectionParameters_IsPresent ? ce->BSSSelectionParameters.SelectionFlags : 0,
+                       obw_fail_is(f->fail, cd->bssid, ObwMs()) ? ", refused in the last minute" : "");
         }
-        pick = obw_pick_cand(cand, nc, f->prefBand, skip ? f->prefSkip : NULL);
-        ObwLog(f, "connect: preferred band %lu: candidate %u of %u is joined%s", f->prefBand, pick, cp.PreferredBSSEntryList.ElementCount,
-               skip ? " (a preferred one failed in the last minute and is left out)" : "");
-        const WDI_CONNECT_BSS_ENTRY_CONTAINER *e = &cp.PreferredBSSEntryList.pElements[pick];
-        const WDI_BYTE_BLOB *fr = e->Optional.ProbeResponseFrame_IsPresent ? &e->ProbeResponseFrame : &e->BeaconFrame;
-        u32 bid = (u32)e->ChannelInfo.BandId;
-
-        c->picked = pick != 0;
-
+        pick = obw_pick_cand(f->cand, f->nCand, f->prefBand, f->fail, ObwMs());
+        ObwLog(f, "connect: preferred band %lu: candidate %u of %u is joined first", f->prefBand, pick, cp.PreferredBSSEntryList.ElementCount);
         c->ssidLen = cp.ConnectParameters.SSIDList.pElements[0].ElementCount;
         RtlCopyMemory(c->ssid, cp.ConnectParameters.SSIDList.pElements[0].pElements, c->ssidLen);
-        RtlCopyMemory(c->bssid, e->BSSID.Address, 6);
-        c->chan = e->ChannelInfo.ChannelNumber;
-        c->band = bid == OBW_WDI_BAND_2400 ? 0u : bid == OBW_WDI_BAND_5000 ? 1u : 2u;
-        c->rssi = e->SignalInfo.RSSI;
-        if (fr->ElementCount && fr->ElementCount <= OBW_BCN_MAX) {
-            c->bcnLen = fr->ElementCount;
-            RtlCopyMemory(c->bcn, fr->pElements, c->bcnLen);
-        }
-        c->opWidth = 20;
-        c->opCenter = c->chan;
-        if (c->bcnLen > 12) {
-            const u8 *ies = c->bcn + 12, *eb;
-            u32 il = c->bcnLen - 12, eo;
-
-            /* at most 160 MHz: the firmware joined a 320 MHz BSS on its primary 160 (run ihv-c1), macOS's channel table ends there, and the chip's own EHT
-             * capabilities did not claim 320 MHz (seen in a 5 GHz association). ConnCh can name anything for a trial. */
-            obw_bss_width(ies, il, c->chan, c->band, 160, &c->opWidth, &c->opCenter);
-            for (eo = 0; eo + 2 <= il && eo + 2 + ies[eo + 1] <= il; eo += 2 + ies[eo + 1]) {
-                eb = ies + eo;
-                if (eb[0] == 255 && eb[1] >= 1 && eb[2] == 35)
-                    c->he = TRUE;
-                else if (eb[0] == 255 && eb[1] >= 1 && eb[2] == 108)
-                    c->eht = TRUE;
-            }
-        }
+        f->wantTag = obw_net_tag(c->ssid, c->ssidLen);
+        f->wantAt = ObwMs(); /* Windows names access points of it: it is there */
         if (cp.ConnectParameters.AuthenticationAlgorithms.ElementCount)
             auth = cp.ConnectParameters.AuthenticationAlgorithms.pElements[0];
-        ObwLog(f, "connect: ssid[%u] \"%.*s\" %02x:%02x:%02x:%02x:%02x:%02x channel %u band %u %d dBm, auth %u (%u) cipher %u (%u) mfp %u, %u candidates, frame %u bytes",
-               c->ssidLen, (int)c->ssidLen, (const char *)c->ssid, c->bssid[0], c->bssid[1], c->bssid[2], c->bssid[3], c->bssid[4], c->bssid[5], c->chan, c->band,
-               c->rssi, auth, cp.ConnectParameters.AuthenticationAlgorithms.ElementCount,
+        ObwLog(f, "connect: ssid[%u] \"%.*s\" auth %u (%u) cipher %u (%u) mfp %u, %u candidates", c->ssidLen, (int)c->ssidLen, (const char *)c->ssid, auth,
+               cp.ConnectParameters.AuthenticationAlgorithms.ElementCount,
                cp.ConnectParameters.UnicastCipherAlgorithms.ElementCount ? cp.ConnectParameters.UnicastCipherAlgorithms.pElements[0] : 0,
-               cp.ConnectParameters.UnicastCipherAlgorithms.ElementCount, cp.ConnectParameters.ConnectionSettings.MFPEnabled, cp.PreferredBSSEntryList.ElementCount,
-               c->bcnLen);
+               cp.ConnectParameters.UnicastCipherAlgorithms.ElementCount, cp.ConnectParameters.ConnectionSettings.MFPEnabled, cp.PreferredBSSEntryList.ElementCount);
         for (i = 0; i < cp.ConnectParameters.AuthenticationAlgorithms.ElementCount; i++) {
             WDI_AUTH_ALGORITHM a = cp.ConnectParameters.AuthenticationAlgorithms.pElements[i];
 
@@ -2216,21 +2831,9 @@ static NTSTATUS ObwWdiConnect(POBW_FDO f, const u8 *in, u32 inLen)
             st = STATUS_NOT_SUPPORTED;
     }
     CleanupParsedWdiTaskConnectToIhv(&cp);
+    if (NT_SUCCESS(st))
+        st = ObwConnTake(f, pick);
     if (NT_SUCCESS(st) && c->secure) {
-        /* what Windows chose by: its group cipher is what the association result reports */
-        k = c->bcnLen > 12 ? obw_ie(c->bcn + 12, c->bcnLen - 12, 0x30, &b) : -1;
-        if (k < 0 || !obw_rsn_parse(b, (u32)k, &c->rsn))
-            st = STATUS_NOT_SUPPORTED;
-        /* what the access point really sends (the same, unless Tune 0x20000000 shows Windows another element) decides how the firmware joins */
-        for (i = 0; i < OBW_RSN_N; i++)
-            if (f->rsnTab[i].used && !memcmp(f->rsnTab[i].bssid, c->bssid, 6)) {
-                b = f->rsnTab[i].body;
-                k = f->rsnTab[i].len;
-            }
-        if (NT_SUCCESS(st) && !(k > 0 && obw_rsn_parse(b, (u32)k, &c->ap) && c->ap.ccmp && (c->ap.psk || c->ap.psk256 || c->ap.sae))) {
-            ObwLog(f, "connect: the network's RSN element (%d bytes) offers no CCMP with PSK or SAE", k);
-            st = STATUS_NOT_SUPPORTED;
-        }
         if (NT_SUCCESS(st)) {
             if (f->sec.valid && ObwMs() - f->sec.at <= OBW_SEC_MS && f->sec.ssidLen == c->ssidLen && !memcmp(f->sec.ssid, c->ssid, c->ssidLen)) {
                 /* a profile with <IHV><security>: the extension gave the key in its pre-association. It stays for Windows' retries (ObwSecWipe has the ends). */
@@ -2247,13 +2850,18 @@ static NTSTATUS ObwWdiConnect(POBW_FDO f, const u8 *in, u32 inLen)
             ObwLog(f, "connect: %s; Windows names%s%s", c->ihv ? "the key came ahead from the IHV extension" : "no key from the IHV extension: it is asked for the profile's",
                    c->wantPsk ? " WPA2-PSK" : "", c->wantSae ? " WPA3-SAE" : "");
     }
-    if (!NT_SUCCESS(st)) {
+    if (!NT_SUCCESS(st)) { /* a task that cannot even start is a failed one for the ladder */
+        obw_sup_task_failed(&f->sup, ObwMs(), f->keyBad);
+        if (obw_ring_nth(++f->nTaskFail))
+            ObwRing(f, OBW_RE_TASKFAIL, (u32)st, 0, f->nTaskFail, FALSE);
         RtlSecureZeroMemory(c, sizeof *c);
         return st;
     }
     c->port = (u16)obw_g16(in);
     c->tx = obw_g32(in + 8);
-    c->state = OBW_C_START; /* the step joins, after M3 */
+    c->jp.start = ObwMs();
+    c->jp.pref = f->prefBand;
+    c->state = OBW_C_NEXT; /* the step joins, after M3 and after the end of what the firmware may still be leaving */
     if (c->secure && !c->ihv) {
         c->state = OBW_C_WAIT_KEY;
         for (i = 0; i < OBW_MSK_N; i++)
@@ -2261,7 +2869,7 @@ static NTSTATUS ObwWdiConnect(POBW_FDO f, const u8 *in, u32 inLen)
                 RtlCopyMemory(f->auth.pmk, f->msk[i].pmk, 32);
                 RtlCopyMemory(f->pass, f->msk[i].pass, sizeof f->pass);
                 f->passLen = f->msk[i].passLen;
-                c->state = OBW_C_START;
+                c->state = OBW_C_NEXT;
             }
     }
     return STATUS_SUCCESS;
@@ -2350,6 +2958,9 @@ static VOID ObwWdi(POBW_FDO f, WIFIREQUEST req)
             u8 body[0x10];
             u32 rl, cs;
 
+            f->left = TRUE;
+            if (obw_ring_nth(f->nFlap))
+                ObwRing(f, OBW_RE_LEFT, 0, (u32)((ObwMs() - f->sup.upAt) / 1000), 0, TRUE);
             f->linkUp = FALSE;
             f->evDisc = FALSE;
             (void)ObwCmd(f, "AciDisconnect", 0x20001, body, obw_disconnect_body(body, 3), &rl, &cs);
@@ -2378,6 +2989,7 @@ static VOID ObwWdi(POBW_FDO f, WIFIREQUEST req)
                 ObwDrop(f, "radio off");
             }
             f->radioOn = on;
+            ObwRing(f, OBW_RE_RADIO, 0, on, 0, FALSE);
             obw_tlv(tlv, OBW_TLV_RADIO_STATE, 2);
             tlv[4] = 1;
             tlv[5] = on;
@@ -2400,7 +3012,7 @@ static VOID ObwWdi(POBW_FDO f, WIFIREQUEST req)
             if (type == 0x2b && vl >= 8 && f->scanActive && obw_g32(v) == WDI_TASK_SCAN && obw_g32(v + 4) == f->scanTx)
                 ObwStopScan(f, STATUS_NDIS_REQUEST_ABORTED);
             else if (type == 0x2b && vl >= 8 && obw_g32(v) == WDI_TASK_CONNECT && obw_g32(v + 4) == f->conn.tx &&
-                     (f->conn.state == OBW_C_START || f->conn.state == OBW_C_WAIT_KEY || f->conn.state == OBW_C_JOINING))
+                     (f->conn.state == OBW_C_START || f->conn.state == OBW_C_WAIT_KEY || f->conn.state == OBW_C_JOINING || f->conn.state == OBW_C_NEXT))
                 ObwDrop(f, "the connect task was aborted");
         st = STATUS_SUCCESS;
         break;
@@ -2518,10 +3130,185 @@ VOID ObwDpc(WDFINTERRUPT intr, WDFOBJECT device)
     WdfWorkItemEnqueue(f->work);
 }
 
-/* the watchdog, once a second at PASSIVE_LEVEL: a lost interrupt, an overdue scan, the function's stage, the log, the raw command */
+/* ---- supervision (core/obwlan_sup.h has the rules; under the lock, from the watchdog) ---- */
+/* The firmware is gone: it left its os stage, or two commands in a row without a response. What waits for it ends, and Windows hears that there is no link. */
+static VOID ObwFault(POBW_FDO f, ULONG ex)
+{
+    ULONG ipc = ObwRd(f, OBW_R_IPC_STATUS);
+
+    f->fault = TRUE;
+    ObwLog(f, "the firmware is gone: exec_stage %lu ipc_status %lu, %u command(s) without a response, the last 0x%x; a reset of the function is %s", ex, ipc, f->cmdLost, f->lastCmd,
+           f->resetOffer ? "offered" : "not offered: only a reboot brings it back unless it answers again");
+    ObwRingDev(f, OBW_RE_FAULT, ex, ipc, f->lastCmd);
+    ObwScanEnd(f, STATUS_UNSUCCESSFUL, "the firmware is gone");
+    if (f->conn.state == OBW_C_UP)
+        ObwLinkGone(f, 6, ex);
+    else
+        ObwDrop(f, "the firmware is gone");
+    f->leaveEnd = 0;
+    if (ex != OBW_EXEC_OS) {
+        f->up = FALSE;
+        if (f->adapter)
+            ObwIndicate(f, WDI_INDICATION_FIRMWARE_STALLED, f->portId, 0, STATUS_SUCCESS, NULL, 0);
+    }
+}
+
+/* Does the firmware answer again? One command, when its stage is the os stage (again) and it still runs this instance's transport (ipc_status 2); then what it still has of
+ * the old link is closed and its interface starts anew. */
+static VOID ObwProbe(POBW_FDO f)
+{
+    BOOLEAN was = f->up;
+    u32 rl, st, i;
+    u8 m[4];
+
+    if (!f->attached || ObwRd(f, OBW_R_EXEC_STAGE) != OBW_EXEC_OS || ObwRd(f, OBW_R_IPC_STATUS) != 2)
+        return;
+    f->up = f->probing = TRUE;
+    if (NT_SUCCESS(ObwCmd(f, "AciGetVersion", 0x0000, NULL, 0, &rl, &st))) {
+        f->fault = FALSE;
+        ObwLog(f, "the firmware answers again");
+        ObwRing(f, OBW_RE_ANSWERS, st, f->sup.probes, 0, FALSE);
+        (void)ObwLeave(f);
+        for (i = 0; i < OBW_DTX_RINGS; i++)
+            if (f->staleRings >> i & 1)
+                (void)ObwMsg(f, "close a data-tx ring of the old link", m, obw_ring_close(m, 3, f->dtx[i].id));
+        f->staleRings = 0;
+        (void)ObwIfaceRestart(f);
+    } else
+        f->up = was;
+    f->probing = FALSE;
+}
+
+/* Once a second: is the link alive, and without one, what is the next step (OBW_SA_*)? TRUE: the device has to restart (ObwRestart, without the lock). */
+static BOOLEAN ObwSupervise(POBW_FDO f)
+{
+    ULONGLONG now = ObwMs();
+    struct obw_sup_in in;
+    u32 act, hand = f->supHand, why, fly, done, fail;
+    KIRQL irql;
+
+    f->supHand = 0;
+    if (f->stopping || !f->bar)
+        return FALSE;
+    if (f->restarting) {
+        if (now - f->devAt < 60000)
+            return FALSE;
+        f->restarting = FALSE; /* this instance is still here: Windows did not restart it. Everything else goes on */
+        ObwLog(f, "the restart of the device did not come");
+        ObwRingDev(f, OBW_RE_DEVICE, 2, f->devs, 0);
+    }
+    if (!f->fault && f->up) {
+        ULONG ex = ObwStage(f);
+
+        if (ex != OBW_EXEC_OS || f->cmdLost >= OBW_LOST_CMDS)
+            ObwFault(f, ex);
+    }
+    if (f->conn.state == OBW_C_UP && f->up) {
+        BOOLEAN took;
+        u32 sent;
+
+        KeAcquireSpinLock(&f->txLock, &irql);
+        took = ObwDtxReap(f); /* what the chip has completed counts, also while Windows runs no queue */
+        fly = f->txOpen ? OBW_DTX_BUFS - f->txFreeN : 0;
+        sent = f->nTxFrames;
+        done = f->nTxDone;
+        fail = f->nTxFail;
+        KeReleaseSpinLock(&f->txLock, irql);
+        if (took) /* a queue that waits for room hears of it: the completions it would have seen in the ring are gone from there */
+            ObwNotifyQueues(f, TRUE);
+        why = obw_lw_tick(&f->lw, now, fly, sent, done, fail, f->nRxFrames);
+        if (hand & OBW_ST_DEAD)
+            ObwLinkGone(f, 7, 0);
+        else if (why && (f->supAllow & OBW_SUP_WATCH))
+            ObwLinkGone(f, 2 + why, fly);
+    }
+    if (f->devs && obw_sup_good(&f->sup, now)) { /* the restarts have helped */
+        f->devs = 0;
+        ObwSupSave(f, FALSE);
+    }
+    RtlZeroMemory(&in, sizeof in);
+    in.now = now;
+    in.devs = f->devs;
+    in.devAt = f->devAt;
+    in.busy = f->conn.state != OBW_C_IDLE || f->scanActive;
+    in.radio = f->radioOn;
+    in.left = f->left;
+    in.known = f->wantTag != 0;
+    in.seen = f->wantTag && f->wantAt && now - f->wantAt < OBW_SEEN_MS;
+    in.air = f->airAt && now - f->airAt < OBW_AIR_MS;
+    in.fault = f->fault;
+    if (f->fault) /* offered by EL2, or done by whoever: a fresh function under this instance */
+        in.reset = f->resetOffer || (ObwRd(f, OBW_R_EXEC_STAGE) == OBW_EXEC_OS && ObwRd(f, OBW_R_IPC_STATUS) == 0);
+    act = obw_sup_tick(&f->sup, &in, f->supAllow);
+    if (hand & (OBW_ST_DEVICE | OBW_ST_RESET)) {
+        f->askReset = (hand & OBW_ST_RESET) != 0;
+        act = OBW_SA_DEVICE;
+    } else if (act == OBW_SA_DEVICE && !f->fault) {
+        /* the next instance can only start with a firmware that answers. One that does not is a fault, and the next seconds find that out */
+        if (!NT_SUCCESS(ObwCmd(f, "AciGetVersion", 0x0000, NULL, 0, &fly, &done)))
+            act = OBW_SA_NONE;
+    } else if ((hand & OBW_ST_IFACE) && f->conn.state == OBW_C_IDLE)
+        act = OBW_SA_IFACE;
+    else if (hand & OBW_ST_ASK)
+        act = OBW_SA_ASK;
+    switch (act) {
+    case OBW_SA_ASK:
+        f->nAsk++;
+        ObwLog(f, "no link and no connect task from Windows for %llu s: Windows is asked for one (%u)", (now - f->sup.taskAt) / 1000, f->nAsk);
+        if (obw_ring_nth(f->nAsk))
+            ObwRing(f, OBW_RE_ASK, 0, f->nAsk, (u32)((now - f->sup.downAt) / 1000), FALSE);
+        ObwIhvEvent(f, OBW_IHV_EV_RECONNECT, 0, 0, 0);
+        break;
+    case OBW_SA_WHY:
+        ObwLog(f, "Windows ended the link: the extension is asked whether a cable is the reason");
+        ObwIhvEvent(f, OBW_IHV_EV_RECONNECT, 0, 0, OBW_IHV_R_LEFT);
+        break;
+    case OBW_SA_IFACE:
+        ObwLog(f, "no link for %llu s, %u connect task(s) failed: the firmware's interface is restarted", (now - f->sup.downAt) / 1000, f->sup.fails);
+        fail = !ObwIfaceRestart(f);
+        if (obw_ring_nth(f->sup.ifaces))
+            ObwRing(f, OBW_RE_IFACE, fail, f->sup.fails, (u32)((now - f->sup.downAt) / 1000), FALSE);
+        break;
+    case OBW_SA_PROBE:
+        ObwProbe(f);
+        break;
+    default:
+        break;
+    }
+    return act == OBW_SA_DEVICE;
+}
+
+/* The device restarts (without the lock): the framework has pci.sys take the device away and find it again, D0 exit and release hardware park the transport, and the next
+ * instance takes it over. With a dead firmware, on the third restart without a link, or by hand, the next instance resets the chip's function when EL2 offers it. */
+static VOID ObwRestart(POBW_FDO f)
+{
+    BOOLEAN reset;
+
+    WdfWaitLockAcquire(f->lock, NULL);
+    f->restarting = TRUE;
+    f->devs++;
+    f->devAt = ObwMs();
+    reset = f->fault || f->askReset || f->devs >= 3;
+    ObwLog(f, "the device is restarted (%lu since the last good link)%s: %llu s without a link, %u connect task(s) failed, %u question(s) to Windows", f->devs,
+           reset && f->resetOffer ? " with a reset of the chip's function" : "", (f->devAt - f->sup.downAt) / 1000, f->sup.fails, f->sup.asks);
+    ObwRingDev(f, OBW_RE_DEVICE, f->fault, f->devs, (u32)((f->devAt - f->sup.downAt) / 1000));
+    ObwSupSave(f, reset);
+    WdfWaitLockRelease(f->lock);
+    ObwFlush(f);
+    WdfDeviceSetFailed(f->device, WdfDeviceFailedAttemptRestart);
+}
+
+/* a join or a leave has had its time: the work item looks at the connection */
+VOID ObwWake(WDFTIMER timer)
+{
+    WdfWorkItemEnqueue(ObwGet((WDFDEVICE)WdfTimerGetParentObject(timer))->work);
+}
+
+/* the watchdog, once a second at PASSIVE_LEVEL: a lost interrupt, an overdue scan, the supervision, the log, the raw command */
 VOID ObwTimer(WDFTIMER timer)
 {
     POBW_FDO f = ObwGet((WDFDEVICE)WdfTimerGetParentObject(timer));
+    BOOLEAN restart;
 
     f->ticks++;
     if (f->ticks % 5 == 0)
@@ -2529,20 +3316,11 @@ VOID ObwTimer(WDFTIMER timer)
     ObwNotifyQueues(f, TRUE); /* a lost interrupt must not stall the data path */
     WdfWorkItemEnqueue(f->work);
     WdfWaitLockAcquire(f->lock, NULL);
-    if (f->up) {
-        ULONG ex = ObwRd(f, OBW_R_EXEC_STAGE);
-
-        if (ex != OBW_EXEC_OS) {
-            ObwLog(f, "exec_stage %lu: the function left its os stage; transport stopped", ex);
-            f->up = FALSE;
-            ObwScanEnd(f, STATUS_UNSUCCESSFUL, "transport stopped");
-            f->linkUp = FALSE;
-            if (f->adapter)
-                ObwIndicate(f, WDI_INDICATION_FIRMWARE_STALLED, f->portId, 0, STATUS_SUCCESS, NULL, 0);
-        } else
-            ObwRaw(f);
-    }
+    ObwRaw(f);
+    restart = ObwSupervise(f);
     WdfWaitLockRelease(f->lock);
+    if (restart)
+        ObwRestart(f);
     ObwFlush(f);
     if (!f->stopping)
         WdfTimerStart(timer, WDF_REL_TIMEOUT_IN_MS(1000));
@@ -2582,14 +3360,18 @@ NTSTATUS ObwD0Entry(WDFDEVICE device, WDF_POWER_DEVICE_STATE previous)
             WdfWaitLockAcquire(f->lock, NULL);
             f->up = f->attached = FALSE;
             f->linkUp = FALSE;
-            st = ObwStart(f);
+            st = ObwStart(f, FALSE);
             f->settle = FALSE;
-            if (!NT_SUCCESS(st))
+            if (!NT_SUCCESS(st)) {
                 f->up = FALSE;
+                f->fault = TRUE; /* the watchdog goes on from here */
+            }
             WdfWaitLockRelease(f->lock);
             ObwLog(f, "d0 entry: start 0x%08x, transport %s", st, f->up ? "up" : "down");
         }
     }
+    obw_sup_start(&f->sup, ObwMs());
+    f->left = f->restarting = f->sysDown = FALSE;
     f->stopping = FALSE;
     WdfTimerStart(f->timer, WDF_REL_TIMEOUT_IN_MS(1000));
     return STATUS_SUCCESS;
@@ -2598,17 +3380,30 @@ NTSTATUS ObwD0Entry(WDFDEVICE device, WDF_POWER_DEVICE_STATE previous)
 NTSTATUS ObwD0Exit(WDFDEVICE device, WDF_POWER_DEVICE_STATE target)
 {
     POBW_FDO f = ObwGet(device);
+    ULONGLONG t0;
 
+    f->sysDown = WdfDeviceGetSystemPowerAction(device) != PowerActionNone;
     f->stopping = TRUE;
     WdfTimerStop(f->timer, TRUE);
     WdfTimerStop(f->timer, TRUE); /* a callback that was running may have armed it once more before it saw the flag */
     WdfTimerStop(f->fast, TRUE);
     WdfTimerStop(f->fast, TRUE);
+    WdfTimerStop(f->wake, TRUE);
     WdfWorkItemFlush(f->work);
+    WdfTimerStop(f->wake, TRUE); /* the last step may have armed it */
     WdfWaitLockAcquire(f->lock, NULL);
+    t0 = ObwMs();
     ObwStopScan(f, STATUS_SUCCESS);
     ObwScanEnd(f, STATUS_SUCCESS, "d0 exit");
+    ObwRingDev(f, OBW_RE_STOP, (u32)target, f->conn.state, f->restarting);
     ObwDrop(f, "d0 exit");
+    /* the leave is given its time before the power goes. It does not spare the next join a refusal: an access point answered with status 30 ten seconds after a leave that had been
+     * completed (driver log of 2026-11-17); what helps is asking again (obw_jp_*) */
+    while (f->leaveEnd && f->up && !f->fault && ObwMs() - t0 < 500) {
+        ObwSleep1(f);
+        ObwPump(f);
+    }
+    ObwSupSave(f, f->restarting && (f->fault || f->askReset || f->devs >= 3));
     WdfWaitLockRelease(f->lock);
     ObwLog(f, "d0 exit to %d", target); /* the rings stay as they are: the function is not reset, and its interrupts wait in the rings until D0 */
     ObwFlush(f);
@@ -3192,22 +3987,26 @@ static VOID ObwReadPref(POBW_FDO f, WDFDEVICE device)
 static VOID ObwReadCap(POBW_FDO f)
 {
     BUS_INTERFACE_STANDARD bus;
-    u8 c[0x18];
+    u8 c[0x18], ctl[4] = {0};
     NTSTATUS st = WdfFdoQueryForInterface(f->device, &GUID_BUS_INTERFACE_STANDARD, (PINTERFACE)&bus, sizeof bus, 1, NULL);
     ULONG got = 0;
 
     RtlZeroMemory(c, sizeof c);
     if (NT_SUCCESS(st)) {
-        got = bus.GetBusData(bus.Context, PCI_WHICHSPACE_CONFIG, c, 0x60, sizeof c);
+        got = bus.GetBusData(bus.Context, PCI_WHICHSPACE_CONFIG, c, OBW_CAP, sizeof c);
+        (void)bus.GetBusData(bus.Context, PCI_WHICHSPACE_CONFIG, ctl, OBW_CAP + OBW_CAP_CTL, sizeof ctl); /* zero on an EL2 without the reset */
         bus.InterfaceDereference(bus.Context);
     }
     if (got == sizeof c && c[0] == 0x09 && c[3] == 1 && !memcmp(c + 4, "OBWL", 4)) {
         f->dmaOffset = obw_g32(c + 8) | (u64)obw_g32(c + 12) << 32;
         RtlCopyMemory(f->mac, c + 0x10, 6);
         f->macOk = (c[0x16] & 1) != 0;
+        f->resetOffer = c[2] >= OBW_CAP_CTL + 4 && (c[0x16] & 2); /* long enough for the control dword, and flags bit 1 */
+        f->barDead = f->resetOffer && (ctl[0] == OBW_CAP_CTL_FAILED || ctl[0] == OBW_CAP_CTL_BUSY);
     }
     ObwLog(f, "vendor capability: query 0x%08x read %lu id %02x: dma offset 0x%llx, address %02x:%02x:%02x:%02x:%02x:%02x (%s)", st, got, c[0], f->dmaOffset, f->mac[0],
            f->mac[1], f->mac[2], f->mac[3], f->mac[4], f->mac[5], f->macOk ? "valid" : "absent");
+    ObwLog(f, "the chip's function reset is %s by EL2", f->resetOffer ? "offered" : "not offered");
 }
 
 /* 6 MiB whose device addresses have bit 32 clear: tried from the top 8 GiB-aligned device range down (as obbt) */
@@ -3240,7 +4039,7 @@ NTSTATUS ObwPrepareHardware(WDFDEVICE device, WDFCMRESLIST raw, WDFCMRESLIST tra
 {
     POBW_FDO f = ObwGet(device);
     ULONG i, n = WdfCmResourceListGetCount(translated);
-    BOOLEAN kept = FALSE;
+    BOOLEAN kept = FALSE, reset;
     NTSTATUS st;
 
     for (i = 0; i < n; i++) {
@@ -3276,6 +4075,7 @@ NTSTATUS ObwPrepareHardware(WDFDEVICE device, WDFCMRESLIST raw, WDFCMRESLIST tra
             if (!NT_SUCCESS(WdfRegistryQueryULong(key, &tuneName, &f->tune)))
                 f->tune = 0;
             ObwKnobs(f, key);
+            ObwSupKnobs(f, key);
             us.Buffer = cc;
             us.Length = 0;
             us.MaximumLength = sizeof cc - sizeof(WCHAR);
@@ -3289,12 +4089,15 @@ NTSTATUS ObwPrepareHardware(WDFDEVICE device, WDFCMRESLIST raw, WDFCMRESLIST tra
         }
     }
     ObwReadPref(f, device);
+    reset = ObwSupLoad(f);
     st = f->bar && f->dmaOffset ? STATUS_SUCCESS : STATUS_DEVICE_CONFIGURATION_ERROR;
     if (NT_SUCCESS(st) && !f->va) {
         /* the buffer of an earlier device instance of this boot (the firmware may still use it), or a new one whose address is kept for the next instance */
-        if (ObwKeepFind(f))
+        if (ObwKeepFind(f)) {
             kept = TRUE;
-        else {
+            if (obw_g32(f->va + OBW_KEEP_WANT) == OBW_KEEP_WANT_MAGIC)
+                f->wantTag = obw_g32(f->va + OBW_KEEP_WANT + 4);
+        } else {
             st = ObwAlloc(f);
             if (NT_SUCCESS(st)) {
                 ObwKeepInit(f);
@@ -3324,11 +4127,12 @@ NTSTATUS ObwPrepareHardware(WDFDEVICE device, WDFCMRESLIST raw, WDFCMRESLIST tra
     }
     if (NT_SUCCESS(st) && !f->up) {
         WdfWaitLockAcquire(f->lock, NULL);
-        st = ObwStart(f);
+        st = ObwStart(f, reset);
         f->settle = FALSE;
         if (!NT_SUCCESS(st))
             f->up = FALSE;
         WdfWaitLockRelease(f->lock);
+        ObwSupSave(f, FALSE); /* a reset that was asked for is done or cannot be done */
         ObwLog(f, "start: 0x%08x, transport %s", st, f->up ? "up" : "down");
     }
     if (NT_SUCCESS(st) && !f->capsSet) {
@@ -3380,6 +4184,7 @@ VOID ObwDeviceCleanup(WDFOBJECT device)
     RtlSecureZeroMemory(&f->auth, sizeof f->auth);
     RtlSecureZeroMemory(f->pass, sizeof f->pass);
     RtlSecureZeroMemory(f->msk, sizeof f->msk);
+    f->provenTag = 0;
     ObwSecWipe(f);
 }
 
@@ -3455,6 +4260,11 @@ NTSTATUS ObwDeviceAdd(WDFDRIVER driver, PWDFDEVICE_INIT init)
     tc.UseHighResolutionTimer = WdfTrue;
     attr.ExecutionLevel = WdfExecutionLevelDispatch;
     st = WdfTimerCreate(&tc, &attr, &f->fast);
+    if (!NT_SUCCESS(st))
+        return st;
+    WDF_TIMER_CONFIG_INIT(&tc, ObwWake);
+    tc.AutomaticSerialization = FALSE;
+    st = WdfTimerCreate(&tc, &attr, &f->wake);
     if (!NT_SUCCESS(st))
         return st;
     f->wdiVersion = WifiDeviceGetOsWdiVersion(device);

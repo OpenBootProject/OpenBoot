@@ -22,10 +22,14 @@
 #define OBW_IHV_STATE 1u  /* -> OBW_IHV_STATE_LEN bytes */
 #define OBW_IHV_SECRET 2u /* the key of one network -> status */
 #define OBW_IHV_CLEAR 3u  /* the key given ahead of a connect is wiped -> status */
+#define OBW_IHV_ELSEWHERE 4u /* the answer to RECONNECT when Windows has its network over a cable and leaves Wi-Fi alone on purpose: nothing was asked -> status (an older driver: ST_BAD) */
 #define OBW_IHV_REPLY 0x40u /* a reply's code = the request's | this; then u32 status (0 = done, OBW_IHV_ST_*) */
 /* events */
 #define OBW_IHV_EV_NEED_KEY 0x81u /* a connect without a key from the DLL (a profile with Microsoft's security): the DLL looks Windows' profile up and answers with SECRET */
 #define OBW_IHV_EV_RESULT 0x82u   /* a connect ended */
+#define OBW_IHV_EV_RECONNECT 0x83u /* no link, and Windows gives the driver no connect task: the DLL asks Windows to connect with a saved profile (obwlan_sup.h, ASK).
+                                    * {hdr, u32 id, u32 flags}; an older DLL ignores the event */
+#define OBW_IHV_R_LEFT 8u         /* flags of RECONNECT: Windows ended the link itself. The DLL only says whether a cable is the reason (ELSEWHERE) and asks Windows for nothing */
 
 #define OBW_IHV_ST_STALE 1u /* (0.6.0 only) an answer to a question that is over */
 #define OBW_IHV_ST_BAD 2u   /* a request that does not parse */
@@ -60,6 +64,7 @@ struct obw_ihv_secret { u32 id, kind, ssidLen, passLen; u8 ssid[32], pmk[32], pa
 #define OBW_IHV_STAGE_4WAY 3u    /* the firmware's handshake */
 #define OBW_IHV_STAGE_OTHER 4u   /* timeout, abort, link loss while joining */
 #define OBW_IHV_R_KEY 4u /* flags: the key is the likely cause (handshake failed or timed out) */
+#define OBW_IHV_RECON_LEN 16u
 struct obw_ihv_event { u32 code, id, flags, status, stage, ssidLen, akm, chan, band; u8 ssid[32], bssid[6]; };
 
 OBW_INLINE void obw_ihv_hdr(u8 *m, u32 code)
@@ -127,6 +132,13 @@ OBW_INLINE u32 obw_ihv_put_event(u8 *m, const struct obw_ihv_event *e)
 {
     u32 n = e->code == OBW_IHV_EV_NEED_KEY ? OBW_IHV_NEED_LEN : OBW_IHV_RESULT_LEN, o = e->code == OBW_IHV_EV_NEED_KEY ? 16u : 20u;
 
+    if (e->code == OBW_IHV_EV_RECONNECT) {
+        memset(m, 0, OBW_IHV_RECON_LEN);
+        obw_ihv_hdr(m, e->code);
+        obw_p32(m + 8, e->id);
+        obw_p32(m + 12, e->flags);
+        return OBW_IHV_RECON_LEN;
+    }
     memset(m, 0, n);
     obw_ihv_hdr(m, e->code);
     if (e->code == OBW_IHV_EV_NEED_KEY) {
@@ -150,6 +162,12 @@ OBW_INLINE int obw_ihv_get_event(const u8 *m, u32 len, struct obw_ihv_event *e)
     u32 code = obw_ihv_code(m, len), o;
 
     memset(e, 0, sizeof *e);
+    if (code == OBW_IHV_EV_RECONNECT && len >= OBW_IHV_RECON_LEN) {
+        e->code = code;
+        e->id = obw_g32(m + 8);
+        e->flags = obw_g32(m + 12);
+        return 1;
+    }
     if (code == OBW_IHV_EV_NEED_KEY && len >= OBW_IHV_NEED_LEN) {
         e->id = obw_g32(m + 8);
         e->flags = obw_g32(m + 12);
@@ -193,6 +211,75 @@ OBW_INLINE int obw_ihv_key_kind(const u8 *key, u32 len, u8 *pmk)
         pmk[i] = (u8)(a << 4 | b);
     }
     return 1;
+}
+
+/* When is the key of a saved profile not used, and the user asked for another one? A handshake can fail or time out with the right key (a weak signal, a busy access
+ * point), and the question waits two minutes for somebody at the machine: asked after every single failure it leaves a machine nobody sits at without a network for
+ * good. So: a key the user has just typed is asked for again after its first failure; a stored one after 3 failures in a row, one that has worked since the DLL was
+ * loaded after 8; and a question nobody answered gives the stored key its tries again. */
+#define OBW_IHV_KEYS 4u
+struct obw_ihv_key { u8 ssid[32]; u32 len, fails; u8 typed, good; };
+OBW_INLINE struct obw_ihv_key *obw_ihv_key_find(struct obw_ihv_key *t, const u8 *ssid, u32 len, int add)
+{
+    u32 i, at = OBW_IHV_KEYS;
+
+    if (!len || len > 32)
+        return 0;
+    for (i = 0; i < OBW_IHV_KEYS; i++) {
+        if (t[i].len == len && !memcmp(t[i].ssid, ssid, len))
+            return &t[i];
+        if (!t[i].len && at == OBW_IHV_KEYS)
+            at = i;
+    }
+    if (!add)
+        return 0;
+    if (at == OBW_IHV_KEYS) { /* full: the oldest one goes */
+        memmove(t, t + 1, (OBW_IHV_KEYS - 1) * sizeof *t);
+        at = OBW_IHV_KEYS - 1;
+    }
+    memset(&t[at], 0, sizeof t[at]);
+    memcpy(t[at].ssid, ssid, len);
+    t[at].len = len;
+    return &t[at];
+}
+OBW_INLINE void obw_ihv_key_typed(struct obw_ihv_key *t, const u8 *ssid, u32 len)
+{
+    struct obw_ihv_key *k = obw_ihv_key_find(t, ssid, len, 1);
+
+    if (k) {
+        k->typed = 1;
+        k->good = 0;
+        k->fails = 0;
+    }
+}
+/* a connect with this network's key ended: ok, or a sign that the key is wrong (any other failure says nothing about it and does not come here) */
+OBW_INLINE void obw_ihv_key_result(struct obw_ihv_key *t, const u8 *ssid, u32 len, int ok)
+{
+    struct obw_ihv_key *k = obw_ihv_key_find(t, ssid, len, 1);
+
+    if (!k)
+        return;
+    if (ok) {
+        k->good = 1;
+        k->typed = 0;
+        k->fails = 0;
+    } else
+        k->fails++;
+}
+OBW_INLINE void obw_ihv_key_unanswered(struct obw_ihv_key *t, const u8 *ssid, u32 len)
+{
+    struct obw_ihv_key *k = obw_ihv_key_find(t, ssid, len, 0);
+
+    if (k) {
+        k->fails = 0;
+        k->typed = 0;
+    }
+}
+OBW_INLINE int obw_ihv_key_ask(struct obw_ihv_key *t, const u8 *ssid, u32 len) /* 1: ask the user, 0: use the stored key */
+{
+    const struct obw_ihv_key *k = obw_ihv_key_find(t, ssid, len, 0);
+
+    return k && k->fails >= (k->typed ? 1u : k->good ? 8u : 3u);
 }
 
 /* The profile fragments. Windows keeps them as text inside <IHV><connectivity> and <IHV><security> and hands them back unread; their elements have to live in a

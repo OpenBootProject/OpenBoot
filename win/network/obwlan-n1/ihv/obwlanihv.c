@@ -11,16 +11,21 @@
  *                                 algorithms are set (WPA2-PSK or WPA3-SAE, CCMP), a typed key is put into the profile (Dot11ExtSetCurrentProfile), and the
  *                                 pre-association completes. The driver joins; the firmware runs the handshake.
  *   Post-association              the driver indicates the association only when the firmware's handshake is done, so the port is opened at once.
- *   A wrong key                   the driver's RESULT event names the firmware's failure; the network is remembered and its next connect asks for the key again.
+ *   A wrong key                   the driver's RESULT event names the firmware's failure. A key the user has just typed is asked for again at the next connect; a stored
+ *                                 one only after several failures in a row, and it is used again when nobody answers (core/obwlan_ihv.h, obw_ihv_key_ask).
+ *   No link and no connect task   the driver's RECONNECT event: Windows is asked to connect with a saved profile that connects by itself (reconnect), unless it has its
+ *                                 network over a cable: then it leaves Wi-Fi alone on purpose, and the driver is told so.
  *   Profiles with Microsoft's security (netsh, Settings "Add network", policy) never reach the calls above. For those the driver sends NEED_KEY and plays its
  *   local handshake toward Windows; this DLL reads Windows' saved profile (it runs as the WLAN service's own host) and answers with the PMK.
  * Nothing here logs, stores or sends a key anywhere but to the driver and into the protected blob; every buffer that held one is wiped. The log
  * (%SystemRoot%\Temp\obwlanihv.log) has calls, lengths and results only.
  * Registry, HKLM\SOFTWARE\OpenBoot\obwlanihv (REG_DWORD, read at every pre-association): Mode 1 = log only (discovery and the key box run, the key is dropped and
  * the pre-association fails: gate G0); UiTimeoutMs (default 120000); NoUi 1 = never ask; SaeOff 1 = WPA2-PSK toward Windows even when the network offers SAE;
- * DummyKeys 1 = random keys are plumbed before the port is opened; NoLog 1. */
+ * DummyKeys 1 = random keys are plumbed before the port is opened; NoLog 1; AskWired 1 = Windows is asked for a connection also while it has its network over a cable. */
 #define WIN32_LEAN_AND_MEAN
+#include <winsock2.h>
 #include <windows.h>
+#include <iphlpapi.h>
 #include <wlanapi.h>
 #include <wlanihv.h>
 #include <bcrypt.h>
@@ -28,15 +33,16 @@
 #include <strsafe.h>
 #include "obwlan_ihv.h"
 
-#define OBWI_VERSION "0.6.1"
+#define OBWI_VERSION "0.6.6"
 C_ASSERT(FIELD_OFFSET(DOT11_BSS_ENTRY, ucBuffer) == OBW_IHV_BSS_HDR);
 C_ASSERT(FIELD_OFFSET(DOT11_BSS_ENTRY, uBufferLength) == 60);
 C_ASSERT(sizeof(WCHAR) == sizeof(obw_wc));
 
-enum { J_HELLO = 1, J_PRE, J_KEY, J_UI_FAIL, J_POST, J_NEED, J_RESULT, J_CLEAR };
-typedef struct { int type; struct obw_ihv_event ev; DWORD reason, error; } JOB;
+enum { J_HELLO = 1, J_PRE, J_KEY, J_UI_FAIL, J_POST, J_NEED, J_RESULT, J_CLEAR, J_RECON };
+typedef struct { int type; HANDLE h; struct obw_ihv_event ev; DWORD reason, error; } JOB; /* h: the adapter instance it belongs to */
 typedef struct {
     BOOL used;
+    HANDLE h; /* what Windows calls this instance; never given twice */
     HANDLE hSvc;
     GUID id;
     /* the connect session (under g_cs) */
@@ -53,11 +59,15 @@ static DOT11EXT_APIS g_api;
 static CRITICAL_SECTION g_cs, g_logCs;
 static HANDLE g_evt, g_thread, g_log = INVALID_HANDLE_VALUE;
 static volatile LONG g_stop;
-static ADP g_adp; /* one adapter: the machine has one */
+static ADP g_adp; /* the machine has one adapter. When Windows restarts the device it announces the new instance before it takes the old one away: the newest one is served, and what
+                   * still comes for the old one, by its handle, is ignored */
+static ULONG_PTR g_instances;
+static __declspec(thread) HANDLE t_h; /* a worker's own: the instance the job it is at belongs to. Windows may replace that one meanwhile (compared with ADP.h under g_cs) */
+static volatile LONG g_workers;       /* the number of the worker that counts: one that was still in a call when the service stopped ends as soon as it is back */
 static JOB g_job[16];
 static ULONG g_jobHead, g_jobTail;
-static struct { ULONG len; UCHAR ssid[32]; } g_bad[4]; /* networks whose key the firmware's handshake refused */
-static DWORD g_mode, g_uiTimeout = 120000, g_noUi, g_saeOff, g_dummyKeys, g_noLog;
+static struct obw_ihv_key g_keys[OBW_IHV_KEYS]; /* how the networks' keys have done (under g_cs) */
+static DWORD g_mode, g_uiTimeout = 120000, g_noUi, g_saeOff, g_dummyKeys, g_noLog, g_askWired;
 
 /* ---- log ---- */
 static void olog(const char *fmt, ...)
@@ -120,7 +130,8 @@ static const char *ssidtext(const UCHAR *ssid, ULONG len, char *out)
 static void knobs(void)
 {
     static const struct { const WCHAR *name; DWORD *v; DWORD def; } k[] = {{L"Mode", &g_mode, 0}, {L"UiTimeoutMs", &g_uiTimeout, 120000}, {L"NoUi", &g_noUi, 0},
-                                                                          {L"SaeOff", &g_saeOff, 0}, {L"DummyKeys", &g_dummyKeys, 0}, {L"NoLog", &g_noLog, 0}};
+                                                                          {L"SaeOff", &g_saeOff, 0}, {L"DummyKeys", &g_dummyKeys, 0}, {L"NoLog", &g_noLog, 0},
+                                                                          {L"AskWired", &g_askWired, 0}};
     ULONG i;
 
     for (i = 0; i < ARRAYSIZE(k); i++) {
@@ -131,7 +142,7 @@ static void knobs(void)
 }
 
 /* ---- jobs ---- */
-static void job(int type, const struct obw_ihv_event *ev, DWORD reason, DWORD error)
+static void job(int type, HANDLE h, const struct obw_ihv_event *ev, DWORD reason, DWORD error)
 {
     EnterCriticalSection(&g_cs);
     if (g_jobHead - g_jobTail < ARRAYSIZE(g_job)) {
@@ -139,6 +150,7 @@ static void job(int type, const struct obw_ihv_event *ev, DWORD reason, DWORD er
 
         ZeroMemory(j, sizeof *j);
         j->type = type;
+        j->h = h;
         j->reason = reason;
         j->error = error;
         if (ev)
@@ -237,33 +249,27 @@ static ULONG unprotect(const UCHAR *blob, ULONG blobLen, const UCHAR *ssid, ULON
     LocalFree(out.pbData);
     return n;
 }
-static BOOL bad_is(const UCHAR *ssid, ULONG len, BOOL remove)
+enum { K_TYPED, K_OK, K_FAILED, K_USELESS, K_UNANSWERED };
+/* something has happened to a network's key (obw_ihv_key_*) */
+static void key_note(const UCHAR *ssid, ULONG len, int what)
 {
-    ULONG i;
-    BOOL hit = FALSE;
-
     EnterCriticalSection(&g_cs);
-    for (i = 0; i < ARRAYSIZE(g_bad); i++)
-        if (g_bad[i].len && g_bad[i].len == len && !memcmp(g_bad[i].ssid, ssid, len)) {
-            hit = TRUE;
-            if (remove)
-                g_bad[i].len = 0;
-        }
+    if (what == K_TYPED || what == K_USELESS)
+        obw_ihv_key_typed(g_keys, ssid, len);
+    if (what == K_UNANSWERED)
+        obw_ihv_key_unanswered(g_keys, ssid, len);
+    if (what == K_OK || what == K_FAILED || what == K_USELESS) /* useless: the stored key is none at all, so the next connect asks */
+        obw_ihv_key_result(g_keys, ssid, len, what == K_OK);
     LeaveCriticalSection(&g_cs);
-    return hit;
 }
-static void bad_add(const UCHAR *ssid, ULONG len)
+static BOOL key_ask(const UCHAR *ssid, ULONG len)
 {
-    static ULONG next;
-    ULONG i;
+    BOOL r;
 
-    if (!len || len > 32 || bad_is(ssid, len, FALSE))
-        return;
     EnterCriticalSection(&g_cs);
-    i = next++ % ARRAYSIZE(g_bad);
-    g_bad[i].len = len;
-    memcpy(g_bad[i].ssid, ssid, len);
+    r = obw_ihv_key_ask(g_keys, ssid, len);
     LeaveCriticalSection(&g_cs);
+    return r;
 }
 
 /* ---- Windows' own profiles (the key of a profile with Microsoft's security) ---- */
@@ -428,6 +434,125 @@ static int lookup(struct obw_ihv_secret *s, HANDLE hPush)
     return found;
 }
 
+/* does the profile connect by itself? A profile that does not say does */
+static BOOL connects_itself(HANDLE h, const GUID *id, const WCHAR *name)
+{
+    DWORD flags = 0, access = 0;
+    WCHAR *xml = NULL;
+    const WCHAR *t;
+    size_t n = 0;
+    BOOL r;
+
+    if (WlanGetProfile(h, id, name, NULL, &xml, &flags, &access) != ERROR_SUCCESS || !xml)
+        return FALSE;
+    t = element(xml, xml + wcslen(xml), L"connectionMode", &n);
+    r = !t || (n == 4 && !wcsncmp(t, L"auto", 4));
+    WlanFreeMemory(xml);
+    return r;
+}
+/* Does Windows have its network over a cable? With its usual policy (fMinimizeConnections 1) it then starts no Wi-Fi connection by itself and lets an existing one go. TRUE: an adapter
+ * of the Ethernet type is up and has a gateway. */
+static BOOL wired(void)
+{
+    IP_ADAPTER_ADDRESSES *a = NULL, *p;
+    ULONG n = 32 * 1024, e = ERROR_BUFFER_OVERFLOW;
+    BOOL r = FALSE;
+    int k;
+
+    for (k = 0; k < 3 && e == ERROR_BUFFER_OVERFLOW; k++) {
+        if (a)
+            HeapFree(GetProcessHeap(), 0, a);
+        a = (IP_ADAPTER_ADDRESSES *)HeapAlloc(GetProcessHeap(), 0, n);
+        if (!a)
+            return FALSE;
+        e = GetAdaptersAddresses(AF_UNSPEC, GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER | GAA_FLAG_SKIP_FRIENDLY_NAME | GAA_FLAG_INCLUDE_GATEWAYS, NULL, a, &n);
+    }
+    for (p = e == NO_ERROR ? a : NULL; p; p = p->Next)
+        if (p->IfType == IF_TYPE_ETHERNET_CSMACD && p->OperStatus == IfOperStatusUp && p->FirstGatewayAddress)
+            r = TRUE;
+    HeapFree(GetProcessHeap(), 0, a);
+    return r;
+}
+/* The driver has no link and Windows gives it no connect task (core/obwlan_sup.h, ASK). Windows is asked to connect with a saved profile: the first one in Windows' own
+ * order that connects by itself and whose network is there. Without one Windows gets a scan, after which it looks for itself. Nothing is asked while Windows is at it. */
+static void reconnect(ADP *a, BOOL left)
+{
+    HANDLE h = NULL;
+    DWORD ver = 0, i, k, e;
+    WLAN_INTERFACE_INFO_LIST *il = NULL;
+    WLAN_PROFILE_INFO_LIST *pl = NULL;
+    WLAN_AVAILABLE_NETWORK_LIST *nl = NULL;
+    WLAN_INTERFACE_INFO *wi = NULL;
+    GUID id;
+    HANDLE hSvc;
+    BOOL busy, cable;
+
+    EnterCriticalSection(&g_cs);
+    busy = a->prePending || a->uiPending;
+    id = a->id;
+    hSvc = a->used ? a->hSvc : NULL;
+    LeaveCriticalSection(&g_cs);
+    if (busy) {
+        olog("reconnect: a connection is being prepared: nothing asked");
+        return;
+    }
+    knobs();
+    cable = wired();
+    if (cable && !g_askWired) {
+        olog("reconnect: Windows has its network over a cable and leaves Wi-Fi alone: nothing asked");
+        if (hSvc)
+            (void)drv_simple(hSvc, OBW_IHV_ELSEWHERE);
+        return;
+    }
+    if (left && !cable) {
+        olog("reconnect: Windows ended the connection and no cable is there: the user's decision, nothing asked");
+        return;
+    }
+    e = WlanOpenHandle(2, NULL, &ver, &h);
+    if (e != ERROR_SUCCESS) {
+        olog("reconnect: WlanOpenHandle error %lu", e);
+        return;
+    }
+    e = WlanEnumInterfaces(h, NULL, &il);
+    for (i = 0; e == ERROR_SUCCESS && il && i < il->dwNumberOfItems; i++)
+        if (IsEqualGUID(&il->InterfaceInfo[i].InterfaceGuid, &id) || il->dwNumberOfItems == 1)
+            wi = &il->InterfaceInfo[i];
+    if (!wi || wi->isState != wlan_interface_state_disconnected)
+        olog("reconnect: interface state %d (error %lu): nothing asked", wi ? (int)wi->isState : -1, e);
+    else if ((e = WlanGetProfileList(h, &wi->InterfaceGuid, NULL, &pl)) != ERROR_SUCCESS || !pl)
+        olog("reconnect: WlanGetProfileList error %lu", e);
+    else {
+        (void)WlanGetAvailableNetworkList(h, &wi->InterfaceGuid, 0, NULL, &nl);
+        e = ERROR_NOT_FOUND;
+        for (i = 0; i < pl->dwNumberOfItems && e == ERROR_NOT_FOUND; i++) {
+            WLAN_CONNECTION_PARAMETERS cp;
+
+            for (k = 0; nl && k < nl->dwNumberOfItems; k++)
+                if ((nl->Network[k].dwFlags & WLAN_AVAILABLE_NETWORK_HAS_PROFILE) && !wcscmp(nl->Network[k].strProfileName, pl->ProfileInfo[i].strProfileName))
+                    break;
+            if (!nl || k >= nl->dwNumberOfItems || !connects_itself(h, &wi->InterfaceGuid, pl->ProfileInfo[i].strProfileName))
+                continue;
+            ZeroMemory(&cp, sizeof cp);
+            cp.wlanConnectionMode = wlan_connection_mode_profile;
+            cp.strProfile = pl->ProfileInfo[i].strProfileName;
+            cp.dot11BssType = dot11_BSS_type_infrastructure;
+            e = WlanConnect(h, &wi->InterfaceGuid, &cp, NULL);
+            olog("reconnect: Windows is asked to connect with profile %lu of %lu: %lu", i + 1, pl->dwNumberOfItems, e);
+        }
+        if (e == ERROR_NOT_FOUND) {
+            e = WlanScan(h, &wi->InterfaceGuid, NULL, NULL, NULL);
+            olog("reconnect: no network of the %lu profile(s) is there (%lu networks seen): a scan: %lu", pl->dwNumberOfItems, nl ? nl->dwNumberOfItems : 0, e);
+        }
+    }
+    if (nl)
+        WlanFreeMemory(nl);
+    if (pl)
+        WlanFreeMemory(pl);
+    if (il)
+        WlanFreeMemory(il);
+    WlanCloseHandle(h, NULL);
+}
+
 /* ---- pre-association (the worker thread) ---- */
 static void session_wipe(ADP *a)
 {
@@ -442,16 +567,30 @@ static void pre_complete(ADP *a, DWORD reason, DWORD error, const char *why)
     DWORD e;
 
     EnterCriticalSection(&g_cs);
-    pending = a->prePending;
-    a->prePending = FALSE;
+    pending = a->prePending && a->h == t_h; /* never the new instance's session with the old one's result */
     hSvc = a->hSvc;
     hConn = a->hConn;
-    session_wipe(a);
+    if (a->h == t_h) {
+        a->prePending = FALSE;
+        session_wipe(a);
+    }
     LeaveCriticalSection(&g_cs);
     if (!pending)
         return;
     e = g_api.Dot11ExtPreAssociateCompletion(hSvc, hConn, reason, error);
     olog("PreAssociateCompletion(reason 0x%lx, error %lu): %lu (%s)", reason, error, e, why);
+}
+/* nobody gave another key: a stored one gets its tries again */
+static void ui_unanswered(ADP *a)
+{
+    UCHAR ssid[32];
+    ULONG len;
+
+    EnterCriticalSection(&g_cs);
+    len = a->ssidLen;
+    memcpy(ssid, a->ssid, 32);
+    LeaveCriticalSection(&g_cs);
+    key_note(ssid, len, K_UNANSWERED);
 }
 static void ui_ask(ADP *a)
 {
@@ -463,7 +602,8 @@ static void ui_ask(ADP *a)
     ZeroMemory(&r, sizeof r);
     r.dwSessionId = WTSGetActiveConsoleSessionId();
     if (r.dwSessionId == 0xffffffff) {
-        pre_complete(a, WLAN_REASON_CODE_MSMSEC_UI_REQUEST_FAILURE, ERROR_NOT_LOGGED_ON, "no key in the profile and no session to ask in");
+        ui_unanswered(a);
+        pre_complete(a, WLAN_REASON_CODE_MSMSEC_UI_REQUEST_FAILURE, ERROR_NOT_LOGGED_ON, "no key to use and no session to ask in");
         return;
     }
     (void)BCryptGenRandom(NULL, (PUCHAR)&r.guidUIRequest, sizeof r.guidUIRequest, BCRYPT_USE_SYSTEM_PREFERRED_RNG);
@@ -477,8 +617,10 @@ static void ui_ask(ADP *a)
     LeaveCriticalSection(&g_cs);
     e = g_api.Dot11ExtSendUIRequest(hSvc, &r);
     olog("SendUIRequest(session %lu, no page CLSID, %lu bytes): %lu; waiting up to %lu ms for the key box", r.dwSessionId, r.dwByteCount, e, g_uiTimeout);
-    if (e != ERROR_SUCCESS)
+    if (e != ERROR_SUCCESS) {
+        ui_unanswered(a);
         pre_complete(a, WLAN_REASON_CODE_MSMSEC_UI_REQUEST_FAILURE, e, "the UI request was refused");
+    }
 }
 /* the session has a key (a->key): to the driver, the algorithms, the profile, done */
 static void pre_finish(ADP *a)
@@ -516,7 +658,7 @@ static void pre_finish(ADP *a)
          fromUi ? "typed" : "from the profile", net, sae ? "WPA3-SAE" : "WPA2-PSK");
     if (!kind || (kind == 1 && net && !(net & OBW_IHV_NET_PSK))) {
         if (!fromUi)
-            bad_add(ssid, s.ssidLen);
+            key_note(ssid, s.ssidLen, K_USELESS);
         pre_complete(a, WLAN_REASON_CODE_MSMSEC_PSK_MISMATCH_SUSPECTED, ERROR_INVALID_PASSWORD, "the key is no passphrase of 8..63 bytes and no raw key this network takes");
     } else if (g_mode == 1)
         pre_complete(a, WLAN_REASON_CODE_IHV_SECURITY_NOT_SUPPORTED, ERROR_NOT_SUPPORTED, "Mode 1: log only, the key is dropped");
@@ -527,6 +669,8 @@ static void pre_finish(ADP *a)
         e2 = g_api.Dot11ExtSetUnicastCipherAlgorithm(hSvc, DOT11_CIPHER_ALGO_CCMP);
         e3 = g_api.Dot11ExtSetMulticastCipherAlgorithm(hSvc, net & OBW_IHV_NET_TKIP_GROUP ? DOT11_CIPHER_ALGO_TKIP : DOT11_CIPHER_ALGO_CCMP);
         olog("SetAuthAlgorithm %lu, SetUnicastCipherAlgorithm %lu, SetMulticastCipherAlgorithm %lu", e1, e2, e3);
+        if (fromUi)
+            key_note(ssid, s.ssidLen, K_TYPED);
         if (fromUi && (bl = protect(key, keyLen, ssid, s.ssidLen, blob, sizeof blob)) != 0) {
             static WCHAR conn[sizeof OBW_IHV_CONN_FRAG], sec[OBW_IHV_FRAG_MAX]; /* the worker thread only */
             DOT11EXT_IHV_CONNECTIVITY_PROFILE cp = {conn};
@@ -563,8 +707,8 @@ static void pre_start(ADP *a)
     LeaveCriticalSection(&g_cs);
     if (!pending)
         return;
-    if (bl && bad_is(ssid, sl, FALSE)) {
-        olog("pre-association \"%s\": the firmware's handshake refused this profile's key last time: asking again", ssidtext(ssid, sl, st));
+    if (bl && key_ask(ssid, sl)) {
+        olog("pre-association \"%s\": the firmware's handshake keeps refusing this profile's key: asking for another one", ssidtext(ssid, sl, st));
         bl = 0;
     }
     if (bl)
@@ -626,10 +770,12 @@ static void post_run(ADP *a)
     BOOL ok;
 
     EnterCriticalSection(&g_cs);
-    hSvc = a->hSvc;
+    hSvc = a->h == t_h ? a->hSvc : NULL;
     hSec = a->hSec;
     memcpy(peer, a->peer, 6);
     LeaveCriticalSection(&g_cs);
+    if (!hSvc)
+        return;
     ok = drv_state(hSvc, &flags, &status, "post-association") == ERROR_SUCCESS && (flags & OBW_IHV_F_LINK) && (flags & OBW_IHV_F_IHV);
     if (ok && g_dummyKeys)
         dummy_keys(hSvc, &peer);
@@ -666,9 +812,9 @@ static void need_key(ADP *a, const struct obw_ihv_event *ev)
 static DWORD WINAPI worker(void *arg)
 {
     ADP *a = &g_adp;
+    LONG me = (LONG)(LONG_PTR)arg;
 
-    UNREFERENCED_PARAMETER(arg);
-    for (;;) {
+    while (me == g_workers) {
         JOB j;
         BOOL have = FALSE, late = FALSE;
         DWORD wait = INFINITE;
@@ -684,23 +830,28 @@ static DWORD WINAPI worker(void *arg)
         }
         now = GetTickCount64();
         if (a->used && a->uiPending) {
-            if (now >= a->uiDeadline)
+            if (now >= a->uiDeadline) {
                 late = TRUE;
+                t_h = a->h;
+            }
             else
                 wait = (DWORD)(a->uiDeadline - now);
         }
         LeaveCriticalSection(&g_cs);
         if (g_stop)
             break;
-        if (late)
+        if (late) {
+            ui_unanswered(a);
             pre_complete(a, WLAN_REASON_CODE_MSMSEC_UI_REQUEST_FAILURE, ERROR_TIMEOUT, "no answer from the key box in time");
+        }
         if (!have) {
             if (!late)
                 WaitForSingleObject(g_evt, wait);
             continue;
         }
-        if (!a->used && j.type != J_CLEAR)
+        if (!a->used || j.h != a->h) /* nobody there any more, or a job of the instance before this one */
             continue;
+        t_h = j.h;
         switch (j.type) {
         case J_HELLO:
             if (drv_state(a->hSvc, &flags, &status, "adapter start") == ERROR_SUCCESS) {
@@ -718,6 +869,7 @@ static DWORD WINAPI worker(void *arg)
             pre_finish(a);
             break;
         case J_UI_FAIL:
+            ui_unanswered(a);
             pre_complete(a, j.reason, j.error, "the key box gave no key");
             break;
         case J_POST:
@@ -731,10 +883,13 @@ static DWORD WINAPI worker(void *arg)
                  j.ev.bssid[0], j.ev.bssid[1], j.ev.bssid[2], j.ev.bssid[3], j.ev.bssid[4], j.ev.bssid[5], j.ev.status, j.ev.stage, j.ev.flags, j.ev.akm, j.ev.chan, j.ev.band);
             if (j.ev.flags & OBW_IHV_F_IHV) {
                 if (j.ev.status == 0)
-                    (void)bad_is(j.ev.ssid, j.ev.ssidLen, TRUE);
+                    key_note(j.ev.ssid, j.ev.ssidLen, K_OK);
                 else if (j.ev.flags & OBW_IHV_R_KEY)
-                    bad_add(j.ev.ssid, j.ev.ssidLen);
+                    key_note(j.ev.ssid, j.ev.ssidLen, K_FAILED);
             }
+            break;
+        case J_RECON:
+            reconnect(a, (j.ev.flags & OBW_IHV_R_LEFT) != 0);
             break;
         case J_CLEAR: {
             HANDLE hSvc;
@@ -752,7 +907,17 @@ static DWORD WINAPI worker(void *arg)
 }
 
 /* ---- the handlers ---- */
-static ADP *adp(HANDLE h) { return h == (HANDLE)&g_adp && g_adp.used ? &g_adp : NULL; }
+/* the instance behind Windows' handle, NULL for one that is no longer served. Under g_cs, together with what is done to it: InitAdapter may replace it from another thread */
+static ADP *adp(HANDLE h) { return g_adp.used && h == g_adp.h ? &g_adp : NULL; }
+static BOOL served(HANDLE h)
+{
+    BOOL r;
+
+    EnterCriticalSection(&g_cs);
+    r = adp(h) != NULL;
+    LeaveCriticalSection(&g_cs);
+    return r;
+}
 static void ssid_of(const DOT11EXT_IHV_PROFILE_PARAMS *pp, UCHAR *ssid, ULONG *len)
 {
     *len = 0;
@@ -807,7 +972,12 @@ static VOID WINAPI IhvDeinitService(VOID)
     InterlockedExchange(&g_stop, 1);
     SetEvent(g_evt);
     if (g_thread) {
-        WaitForSingleObject(g_thread, 3000);
+        if (WaitForSingleObject(g_thread, 3000) != WAIT_OBJECT_0) { /* it is in a call of the WLAN service or the driver. Windows may unload this DLL now: the thread must not come back into nothing */
+            HMODULE m = NULL;
+
+            (void)GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, (LPCWSTR)worker, &m);
+            olog("DeinitService: the worker is still in a call: the module stays loaded (%p)", m);
+        }
         CloseHandle(g_thread);
         g_thread = NULL;
     }
@@ -819,38 +989,41 @@ static VOID WINAPI IhvDeinitService(VOID)
 static DWORD WINAPI IhvInitAdapter(PDOT11_ADAPTER ad, HANDLE hSvc, PHANDLE ph)
 {
     ADP *a = &g_adp;
+    HANDLE h;
 
     olog("InitAdapter: {%08lx-%04x-%04x-%02x%02x-...} \"%ls\" op mode 0x%lx, service handle %p%s", ad->gAdapterId.Data1, ad->gAdapterId.Data2, ad->gAdapterId.Data3,
          ad->gAdapterId.Data4[0], ad->gAdapterId.Data4[1], ad->pszDescription ? ad->pszDescription : L"", ad->Dot11CurrentOpMode.uCurrentOpMode, hSvc,
-         a->used ? " (a second adapter: refused)" : "");
-    if (a->used)
-        return ERROR_NOT_SUPPORTED;
+         a->used ? " (the device restarts: this instance takes over from the one before)" : "");
     EnterCriticalSection(&g_cs);
-    ZeroMemory(a, sizeof *a);
-    a->used = TRUE;
+    session_wipe(a);
+    SecureZeroMemory(a, sizeof *a);
+    a->h = (HANDLE)(0x0b0000 + 16 * ++g_instances);
     a->hSvc = hSvc;
     a->id = ad->gAdapterId;
+    a->used = TRUE;
+    h = a->h;
     LeaveCriticalSection(&g_cs);
-    *ph = (HANDLE)a;
-    job(J_HELLO, NULL, 0, 0);
+    *ph = h;
+    job(J_HELLO, h, NULL, 0, 0);
     return ERROR_SUCCESS;
 }
 static VOID WINAPI IhvDeinitAdapter(HANDLE h)
 {
-    ADP *a = adp(h);
+    ADP *a;
 
-    olog("DeinitAdapter %p", h);
-    if (!a)
-        return;
     EnterCriticalSection(&g_cs);
-    session_wipe(a);
-    SecureZeroMemory(a, sizeof *a);
+    a = adp(h);
+    if (a) {
+        session_wipe(a);
+        SecureZeroMemory(a, sizeof *a);
+    }
     LeaveCriticalSection(&g_cs);
+    olog("DeinitAdapter %p%s", h, a ? "" : " (not the one that is served: nothing to do)");
 }
 static DWORD WINAPI IhvPerformPreAssociate(HANDLE h, HANDLE hConn, PDOT11EXT_IHV_PROFILE_PARAMS pp, PDOT11EXT_IHV_CONNECTIVITY_PROFILE c, PDOT11EXT_IHV_SECURITY_PROFILE s,
                                            PDOT11_BSS_LIST bl, PDWORD reason)
 {
-    ADP *a = adp(h);
+    ADP *a;
     UCHAR ssid[32], blob[OBW_IHV_BLOB_MAX];
     ULONG sl, net;
     char st[40];
@@ -866,12 +1039,15 @@ static DWORD WINAPI IhvPerformPreAssociate(HANDLE h, HANDLE hConn, PDOT11EXT_IHV
     frag_log("PerformPreAssociate", c, s);
     net = bss_scan(bl, "PerformPreAssociate");
     k = s && s->pszXmlFragmentIhvSecurity ? obw_ihv_sec_parse(s->pszXmlFragmentIhvSecurity, blob, sizeof blob) : -1;
+    EnterCriticalSection(&g_cs);
+    a = adp(h);
     if (!a || !sl || k < 0) {
+        LeaveCriticalSection(&g_cs);
         *reason = WLAN_REASON_CODE_IHV_SECURITY_NOT_SUPPORTED;
-        olog("PerformPreAssociate: refused (%s)", !a ? "not our adapter" : !sl ? "no SSID" : "no security fragment of ours");
+        olog("PerformPreAssociate: refused (%s)", !a ? "not the adapter that is served" : !sl ? "no SSID" : "no security fragment of ours");
+        SecureZeroMemory(blob, sizeof blob);
         return ERROR_NOT_SUPPORTED;
     }
-    EnterCriticalSection(&g_cs);
     if (a->prePending)
         olog("PerformPreAssociate: the session %p before this one never completed: dropped", a->hConn);
     session_wipe(a);
@@ -883,46 +1059,51 @@ static DWORD WINAPI IhvPerformPreAssociate(HANDLE h, HANDLE hConn, PDOT11EXT_IHV
     a->blobLen = (ULONG)k;
     memcpy(a->blob, blob, sizeof blob);
     LeaveCriticalSection(&g_cs);
-    job(J_PRE, NULL, 0, 0);
+    job(J_PRE, h, NULL, 0, 0);
     return ERROR_SUCCESS; /* Dot11ExtPreAssociateCompletion follows from the worker */
 }
 static DWORD WINAPI IhvAdapterReset(HANDLE h)
 {
-    ADP *a = adp(h);
+    ADP *a;
 
     olog("AdapterReset %p", h);
+    EnterCriticalSection(&g_cs);
+    a = adp(h);
     if (a) {
-        EnterCriticalSection(&g_cs);
         a->prePending = FALSE;
         session_wipe(a);
-        LeaveCriticalSection(&g_cs);
-        job(J_CLEAR, NULL, 0, 0);
     }
+    LeaveCriticalSection(&g_cs);
+    if (a)
+        job(J_CLEAR, h, NULL, 0, 0);
     return ERROR_SUCCESS;
 }
 static DWORD WINAPI IhvPerformPostAssociate(HANDLE h, HANDLE hSec, PDOT11_PORT_STATE ps, ULONG n, PDOT11_ASSOCIATION_COMPLETION_PARAMETERS ap)
 {
-    ADP *a = adp(h);
+    ADP *a;
 
     olog("PerformPostAssociate: adapter %p security session %p peer %02x:%02x:%02x:%02x:%02x:%02x port session %lu controlled %d authorized %d; association: %lu bytes, "
          "status %lu, auth %d unicast %d multicast %d",
          h, hSec, ps->PeerMacAddress[0], ps->PeerMacAddress[1], ps->PeerMacAddress[2], ps->PeerMacAddress[3], ps->PeerMacAddress[4], ps->PeerMacAddress[5],
          ps->uSessionId, ps->bPortControlled, ps->bPortAuthorized, n, ap && n >= sizeof *ap ? ap->uStatus : 0xffffffff, ap && n >= sizeof *ap ? (int)ap->AuthAlgo : -1,
          ap && n >= sizeof *ap ? (int)ap->UnicastCipher : -1, ap && n >= sizeof *ap ? (int)ap->MulticastCipher : -1);
+    EnterCriticalSection(&g_cs);
+    a = adp(h);
+    if (a) {
+        a->hSec = hSec;
+        memcpy(a->peer, ps->PeerMacAddress, 6);
+    }
+    LeaveCriticalSection(&g_cs);
     if (!a)
         return ERROR_NOT_SUPPORTED;
-    EnterCriticalSection(&g_cs);
-    a->hSec = hSec;
-    memcpy(a->peer, ps->PeerMacAddress, 6);
-    LeaveCriticalSection(&g_cs);
-    job(J_POST, NULL, 0, 0);
+    job(J_POST, h, NULL, 0, 0);
     return ERROR_SUCCESS; /* Dot11ExtPostAssociateCompletion follows from the worker */
 }
 static DWORD WINAPI IhvStopPostAssociate(HANDLE h, PDOT11_MAC_ADDRESS peer, DOT11_ASSOC_STATUS status)
 {
     olog("StopPostAssociate: adapter %p peer %02x:%02x:%02x:%02x:%02x:%02x status 0x%lx", h, (*peer)[0], (*peer)[1], (*peer)[2], (*peer)[3], (*peer)[4], (*peer)[5], status);
-    if (adp(h))
-        job(J_CLEAR, NULL, 0, 0);
+    if (served(h))
+        job(J_CLEAR, h, NULL, 0, 0);
     return ERROR_SUCCESS;
 }
 static DWORD WINAPI IhvValidateProfile(HANDLE h, PDOT11EXT_IHV_PROFILE_PARAMS pp, PDOT11EXT_IHV_CONNECTIVITY_PROFILE c, PDOT11EXT_IHV_SECURITY_PROFILE s, PDWORD reason)
@@ -1014,7 +1195,7 @@ static DWORD WINAPI IhvReceiveIndication(HANDLE h, DOT11EXT_IHV_INDICATION_TYPE 
             olog("ReceiveIndication: adapter %p type %d, %lu bytes", h, type, len);
         return ERROR_SUCCESS;
     }
-    if (!adp(h) || !buf || !obw_ihv_get_event((const UCHAR *)buf, len, &ev)) {
+    if (!served(h) || !buf || !obw_ihv_get_event((const UCHAR *)buf, len, &ev)) {
         char hex[2 * 24 + 4];
 
         hexline(hex, sizeof hex, (const UCHAR *)buf, buf ? (len < 24 ? len : 24) : 0);
@@ -1022,7 +1203,7 @@ static DWORD WINAPI IhvReceiveIndication(HANDLE h, DOT11EXT_IHV_INDICATION_TYPE 
         return ERROR_SUCCESS;
     }
     olog("ReceiveIndication: driver event 0x%x, %lu bytes", ev.code, len);
-    job(ev.code == OBW_IHV_EV_NEED_KEY ? J_NEED : J_RESULT, &ev, 0, 0);
+    job(ev.code == OBW_IHV_EV_NEED_KEY ? J_NEED : ev.code == OBW_IHV_EV_RECONNECT ? J_RECON : J_RESULT, h, &ev, 0, 0);
     return ERROR_SUCCESS;
 }
 static DWORD WINAPI IhvReceivePacket(HANDLE h, DWORD len, LPVOID buf)
@@ -1047,12 +1228,14 @@ static DWORD WINAPI IhvIsUIRequestPending(GUID g, PBOOL pending)
 static DWORD WINAPI IhvProcessUIResponse(GUID g, DWORD n, LPVOID buf)
 {
     ADP *a = &g_adp;
+    HANDLE h;
     UCHAR key[64];
     int kl = 0;
     BOOL ours;
 
     EnterCriticalSection(&g_cs);
     ours = a->used && a->uiPending && IsEqualGUID(&g, &a->uiGuid);
+    h = a->h;
     if (ours)
         a->uiPending = FALSE;
     LeaveCriticalSection(&g_cs);
@@ -1068,21 +1251,23 @@ static DWORD WINAPI IhvProcessUIResponse(GUID g, DWORD n, LPVOID buf)
         kl = cch ? WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, w, cch, (char *)key, sizeof key, NULL, NULL) : 0;
     }
     if (kl <= 0) {
-        job(J_UI_FAIL, NULL, n ? WLAN_REASON_CODE_MSMSEC_PSK_MISMATCH_SUSPECTED : WLAN_REASON_CODE_USER_CANCELLED, n ? ERROR_INVALID_PASSWORD : ERROR_CANCELLED);
+        job(J_UI_FAIL, h, NULL, n ? WLAN_REASON_CODE_MSMSEC_PSK_MISMATCH_SUSPECTED : WLAN_REASON_CODE_USER_CANCELLED, n ? ERROR_INVALID_PASSWORD : ERROR_CANCELLED);
         return ERROR_SUCCESS;
     }
     EnterCriticalSection(&g_cs);
-    memcpy(a->key, key, (size_t)kl);
-    a->keyLen = (ULONG)kl;
-    a->keyFromUi = TRUE;
+    if (a->h == h) {
+        memcpy(a->key, key, (size_t)kl);
+        a->keyLen = (ULONG)kl;
+        a->keyFromUi = TRUE;
+    }
     LeaveCriticalSection(&g_cs);
     SecureZeroMemory(key, sizeof key);
-    job(J_KEY, NULL, 0, 0);
+    job(J_KEY, h, NULL, 0, 0);
     return ERROR_SUCCESS;
 }
 static DWORD WINAPI IhvQueryUIRequest(HANDLE h, DOT11EXT_IHV_CONNECTION_PHASE phase, PDOT11EXT_IHV_UI_REQUEST *pp)
 {
-    ADP *a = adp(h);
+    ADP *a;
     DOT11EXT_IHV_UI_REQUEST *r = NULL;
     BYTE *payload = NULL;
     BOOL pending;
@@ -1091,6 +1276,7 @@ static DWORD WINAPI IhvQueryUIRequest(HANDLE h, DOT11EXT_IHV_CONNECTION_PHASE ph
     *pp = NULL;
     ZeroMemory(&g, sizeof g);
     EnterCriticalSection(&g_cs);
+    a = adp(h);
     pending = a && a->uiPending;
     if (pending)
         g = a->uiGuid;
@@ -1170,6 +1356,6 @@ DWORD WINAPI Dot11ExtIhvInitService(DWORD ver, PDOT11EXT_APIS api, LPVOID reserv
     hd->Dot11ExtIhvControl = IhvControl;
     InterlockedExchange(&g_stop, 0);
     if (!g_thread)
-        g_thread = CreateThread(NULL, 0, worker, NULL, 0, NULL);
+        g_thread = CreateThread(NULL, 0, worker, (LPVOID)(LONG_PTR)InterlockedIncrement(&g_workers), 0, NULL);
     return g_thread ? ERROR_SUCCESS : ERROR_NOT_ENOUGH_MEMORY;
 }

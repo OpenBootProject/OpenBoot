@@ -17,8 +17,8 @@ call C:\tools\ewdk-env.cmd amd64 >nul 2>&1
 cd /d C:\build\obwlan-ihv-test
 set W=%WDKContentRoot%Include\%Version_Number%
 set L=%WDKContentRoot%Lib\%Version_Number%
-cl /nologo /W4 /WX /O2 /MT /LD /DUNICODE /D_UNICODE /I core /I "%W%\um" /I "%W%\shared" /I "%W%\ucrt" /Fe:obwlanihv.dll ihv\obwlanihv.c /link /dll /def:ihv\obwlanihv.def /libpath:"%L%\um\x64" /libpath:"%L%\ucrt\x64" wlanapi.lib bcrypt.lib crypt32.lib advapi32.lib kernel32.lib || exit /b 1
-cl /nologo /W3 /O1 /MT /I core /I "%W%\um" /I "%W%\shared" /I "%W%\ucrt" /Fe:harness.exe t\ihv_harness.c /link /libpath:"%L%\um\x64" /libpath:"%L%\ucrt\x64" kernel32.lib || exit /b 1
+cl /nologo /W4 /WX /O2 /MT /LD /DUNICODE /D_UNICODE /I core /I "%W%\um" /I "%W%\shared" /I "%W%\ucrt" /Fe:obwlanihv.dll ihv\obwlanihv.c /link /dll /def:ihv\obwlanihv.def /libpath:"%L%\um\x64" /libpath:"%L%\ucrt\x64" wlanapi.lib bcrypt.lib crypt32.lib advapi32.lib iphlpapi.lib kernel32.lib || exit /b 1
+cl /nologo /W3 /O1 /MT /I core /I "%W%\um" /I "%W%\shared" /I "%W%\ucrt" /Fe:harness.exe t\ihv_harness.c /link /libpath:"%L%\um\x64" /libpath:"%L%\ucrt\x64" kernel32.lib advapi32.lib || exit /b 1
 rem as LocalSystem, the account wlanext.exe runs under: DPAPI has no user key in an ssh logon session. The task's last line is the event waited for.
 del /q out.txt 2>nul
 schtasks /create /f /tn obwlanihv-harness /ru SYSTEM /sc once /st 00:00 /tr "cmd /c cd /d C:\build\obwlan-ihv-test && (harness.exe & echo ---- harness done) > out.txt 2>&1" >nul || exit /b 1

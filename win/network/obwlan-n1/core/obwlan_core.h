@@ -105,6 +105,10 @@ struct obw_keep {
     u16 rxFree[OBW_DRX_N];
     u8 rxPosted[OBW_DRX_N];
 };
+/* in the room behind struct obw_keep, where no other build looks: the tag of the wanted network's name for the next device instance (obwlan_sup.h, obw_net_tag). In the buffer and
+ * not in the registry, because a name can be tried against its hash. {magic, tag} */
+#define OBW_KEEP_WANT (OBW_KEEP + 0x7f00u)
+#define OBW_KEEP_WANT_MAGIC 0x5457424fu /* "OBWT" */
 #define OBW_ID_DRX_TR 12u
 #define OBW_ID_DRX_CR 15u
 #define OBW_SLOT_DRX_CR 207u
@@ -555,19 +559,93 @@ struct obw_cand {
 /* the band (0 / 1 / 2) a PreferredBand value names, 0xff for none */
 OBW_INLINE u32 obw_pref_band(u32 pref) { return pref >= OBW_PREF_24 && pref <= OBW_PREF_6 ? pref - 1u : 0xffu; }
 
-/* which of Windows' `n` connect candidates (in its order of preference) to join: the strongest one of the preferred band that is at least
- * OBW_PREF_MIN_DBM and is not `skip` (a preferred pick that just failed; may be NULL); Windows' first when there is none or no preference */
-OBW_INLINE u32 obw_pick_cand(const struct obw_cand *c, u32 n, u32 pref, const u8 *skip)
+/* The access points that refused a join a moment ago. An access point can go on refusing (a status in its association response) or not answering for minutes while
+ * the other ones of the network, and the other bands of the same one, are fine; one remembered BSSID is not enough then: with two such BSSs on the preferred band
+ * the driver went back and forth between them and never tried another band. */
+#define OBW_FAIL_N 8u
+struct obw_fail {
+    u8 bssid[6], used;
+    u64 until; /* ms */
+};
+OBW_INLINE int obw_fail_is(const struct obw_fail *t, const u8 *bssid, u64 now)
+{
+    u32 i;
+
+    for (i = 0; i < OBW_FAIL_N; i++)
+        if (t[i].used && now < t[i].until && !memcmp(t[i].bssid, bssid, 6))
+            return 1;
+    return 0;
+}
+OBW_INLINE void obw_fail_clear(struct obw_fail *t, const u8 *bssid)
+{
+    u32 i;
+
+    for (i = 0; i < OBW_FAIL_N; i++)
+        if (t[i].used && !memcmp(t[i].bssid, bssid, 6))
+            memset(&t[i], 0, sizeof t[i]);
+}
+/* a full table loses the entry that ends first */
+OBW_INLINE void obw_fail_note(struct obw_fail *t, const u8 *bssid, u64 until)
+{
+    u32 i, at = 0;
+
+    obw_fail_clear(t, bssid);
+    for (i = 1; i < OBW_FAIL_N; i++)
+        if (t[at].used && (!t[i].used || t[i].until < t[at].until))
+            at = i;
+    memcpy(t[at].bssid, bssid, 6);
+    t[at].used = 1;
+    t[at].until = until;
+}
+
+/* which of Windows' `n` connect candidates (in its order of preference) to join first: the strongest one of the preferred band that is at least OBW_PREF_MIN_DBM
+ * and did not refuse a moment ago; without one (or without a preference) Windows' first that did not; its first when all did */
+OBW_INLINE u32 obw_pick_cand(const struct obw_cand *c, u32 n, u32 pref, const struct obw_fail *t, u64 now)
 {
     u32 i, best = 0, band = obw_pref_band(pref);
     int found = 0;
 
     for (i = 0; i < n && band != 0xffu; i++)
-        if (c[i].band == band && c[i].rssi >= OBW_PREF_MIN_DBM && c[i].rssi < 0 && !(skip && !memcmp(c[i].bssid, skip, 6)) && (!found || c[i].rssi > c[best].rssi)) {
+        if (c[i].band == band && c[i].rssi >= OBW_PREF_MIN_DBM && c[i].rssi < 0 && !obw_fail_is(t, c[i].bssid, now) && (!found || c[i].rssi > c[best].rssi)) {
+            best = i;
+            found = 1;
+        }
+    for (i = 0; i < n && !found; i++)
+        if (!obw_fail_is(t, c[i].bssid, now)) {
             best = i;
             found = 1;
         }
     return found ? best : 0;
+}
+
+/* The candidate to try after one of the same connect task failed, or `n` when none is left. tried: bit i = candidate i was joined in this task; bands: bit b = a
+ * join on band b failed in it. In this order: a usable signal, no refusal a moment ago, the preferred band (a preference is the user's word, and another access point of that band may take
+ * what the first one declined), a band that did not fail yet, the stronger signal; ties stay in Windows' order. */
+OBW_INLINE u32 obw_next_cand(const struct obw_cand *c, u32 n, u32 pref, u32 tried, u32 bands, const struct obw_fail *t, u64 now)
+{
+    u32 i, best = n, bestKey = 0, band = obw_pref_band(pref);
+
+    for (i = 0; i < n && i < 32; i++) {
+        u32 key;
+        int dbm = c[i].rssi < 0 && c[i].rssi > -128 ? c[i].rssi : -127; /* 0 = not known */
+
+        if (tried >> i & 1)
+            continue;
+        key = (dbm >= OBW_PREF_MIN_DBM ? 0x800u : 0) | (!obw_fail_is(t, c[i].bssid, now) ? 0x400u : 0) | (band != 0xffu && c[i].band == band ? 0x200u : 0) |
+              (!(c[i].band < 3 && (bands >> c[i].band & 1)) ? 0x100u : 0) | (u32)(dbm + 128);
+        if (best == n || key > bestKey) {
+            best = i;
+            bestKey = key;
+        }
+    }
+    return best;
+}
+
+/* May another access point do better after a join that ended with firmware status `code` (spec appendix C: 1..99 = 802.11 reasons, 100..299 = 802.11 status codes + 100,
+ * 300.. = the firmware's own)? Not after a sign of a wrong key: it is the same for every access point of the network, and each try would be one more failed login. */
+OBW_INLINE int obw_join_retry(u32 code)
+{
+    return !(code == 2 || code == 14 || code == 15 || code == 115 || code == 316 || (code >= 358 && code <= 379) || (code >= 382 && code <= 386));
 }
 
 /* a scan's channel list {number, band}[n] with the channels of the preferred band first, the rest in their order */
@@ -595,6 +673,7 @@ OBW_INLINE void obw_scan_order(u8 (*ch)[2], u32 n, u32 pref)
 #define OBW_EVT_BSSID_CHANGED 0x02u
 #define OBW_EVT_CONNECTION_LOSS 0x03u
 #define OBW_EVT_DISCONN_COMPLETE 0x04u
+#define OBW_EVT_BMM 0x4du /* beacon-miss management */
 #define OBW_EVT_4WAY 0x50u
 
 /* a data ring's open messages (spec 1.4, 1.8): `client` = the 10 bytes of client data {0, hardware interface, TID, AC, peer[6]}. Return the length. */

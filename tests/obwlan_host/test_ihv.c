@@ -96,6 +96,52 @@ int main(void)
     assert(obw_ihv_put_simple(m, OBW_IHV_STATE) == OBW_IHV_REQ_MIN && OBW_IHV_REQ_MIN >= OBW_IHV_STATE_LEN + 4 && obw_ihv_code(m, OBW_IHV_REQ_MIN) == OBW_IHV_STATE);
     assert(!obw_ihv_get_event(m, OBW_IHV_REQ_MIN, &g)); /* a request is no event */
 
+    memset(&e, 0, sizeof e);
+    e.code = OBW_IHV_EV_RECONNECT;
+    e.id = 5;
+    assert(obw_ihv_put_event(m, &e) == OBW_IHV_RECON_LEN && obw_ihv_get_event(m, OBW_IHV_RECON_LEN, &g) && g.code == OBW_IHV_EV_RECONNECT && g.id == 5 && g.ssidLen == 0 && g.flags == 0);
+    e.flags = OBW_IHV_R_LEFT;
+    assert(obw_ihv_put_event(m, &e) == OBW_IHV_RECON_LEN && obw_ihv_get_event(m, OBW_IHV_RECON_LEN, &g) && g.flags == OBW_IHV_R_LEFT);
+    e.flags = 0;
+    assert(!obw_ihv_get_event(m, OBW_IHV_RECON_LEN - 1, &g));
+
+    { /* when the user is asked for another key */
+        struct obw_ihv_key t[OBW_IHV_KEYS];
+        const u8 *a = (const u8 *)"net-a", *b = (const u8 *)"net-b";
+        u32 k;
+
+        memset(t, 0, sizeof t);
+        assert(!obw_ihv_key_ask(t, a, 5)); /* nothing known: the stored key */
+        for (k = 0; k < 3; k++) {
+            assert(!obw_ihv_key_ask(t, a, 5));
+            obw_ihv_key_result(t, a, 5, 0);
+        }
+        assert(obw_ihv_key_ask(t, a, 5) && !obw_ihv_key_ask(t, b, 5) && !obw_ihv_key_ask(t, a, 4));
+        obw_ihv_key_unanswered(t, a, 5); /* nobody there: the stored key goes on */
+        assert(!obw_ihv_key_ask(t, a, 5));
+        obw_ihv_key_typed(t, a, 5); /* a typing mistake shows at once */
+        assert(!obw_ihv_key_ask(t, a, 5));
+        obw_ihv_key_result(t, a, 5, 0);
+        assert(obw_ihv_key_ask(t, a, 5));
+        obw_ihv_key_typed(t, a, 5);
+        obw_ihv_key_result(t, a, 5, 1);
+        for (k = 0; k < 8; k++) { /* it has worked: eight failures in a row */
+            assert(!obw_ihv_key_ask(t, a, 5));
+            obw_ihv_key_result(t, a, 5, 0);
+        }
+        assert(obw_ihv_key_ask(t, a, 5));
+        obw_ihv_key_result(t, a, 5, 1);
+        assert(!obw_ihv_key_ask(t, a, 5));
+        for (k = 0; k < OBW_IHV_KEYS; k++) { /* a full table forgets the oldest network */
+            u8 c[2] = {'x', (u8)k};
+
+            obw_ihv_key_result(t, c, 2, 0);
+        }
+        assert(!obw_ihv_key_find(t, a, 5, 0) && obw_ihv_key_find(t, (const u8 *)"x\0", 2, 0) && !obw_ihv_key_find(t, a, 0, 1) && !obw_ihv_key_find(t, a, 33, 1));
+        obw_ihv_key_unanswered(t, a, 5);
+        assert(!obw_ihv_key_find(t, a, 5, 0));
+    }
+
     /* the typed key */
     assert(obw_ihv_key_kind((const u8 *)"1234567", 7, pmk) == 0);
     assert(obw_ihv_key_kind((const u8 *)"12345678", 8, pmk) == 2);

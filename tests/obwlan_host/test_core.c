@@ -141,14 +141,83 @@ int main(void)
         u8 ch[6][2] = {{1, 0}, {36, 1}, {5, 2}, {6, 0}, {37, 2}, {40, 1}};
 
         assert(obw_pref_band(OBW_PREF_NONE) == 0xff && obw_pref_band(OBW_PREF_24) == 0 && obw_pref_band(OBW_PREF_5) == 1 && obw_pref_band(OBW_PREF_6) == 2 && obw_pref_band(4) == 0xff);
-        assert(obw_pick_cand(c, 5, OBW_PREF_NONE, NULL) == 0 && obw_pick_cand(c, 5, 7, NULL) == 0);
-        assert(obw_pick_cand(c, 5, OBW_PREF_6, NULL) == 2);         /* the strongest 6 GHz one, not Windows' first and not the first 6 GHz one */
-        assert(obw_pick_cand(c, 5, OBW_PREF_6, c[2].bssid) == 1);   /* that one just failed: the next 6 GHz one */
-        assert(obw_pick_cand(c, 2, OBW_PREF_6, c[1].bssid) == 0);   /* nothing else on the band: Windows' first */
-        assert(obw_pick_cand(c, 5, OBW_PREF_24, NULL) == 3 && obw_pick_cand(c, 5, OBW_PREF_5, NULL) == 0 && obw_pick_cand(c, 3, OBW_PREF_24, NULL) == 0);
-        assert(obw_pick_cand(weak, 2, OBW_PREF_6, NULL) == 0);      /* too weak to be preferred */
-        assert(obw_pick_cand(zero, 2, OBW_PREF_6, NULL) == 0);      /* a signal of 0 is "not known" */
-        assert(obw_pick_cand(c, 0, OBW_PREF_6, NULL) == 0);
+        static struct obw_fail t[OBW_FAIL_N]; /* nothing refused yet */
+        u32 k;
+
+        assert(obw_pick_cand(c, 5, OBW_PREF_NONE, t, 0) == 0 && obw_pick_cand(c, 5, 7, t, 0) == 0);
+        assert(obw_pick_cand(c, 5, OBW_PREF_6, t, 0) == 2);         /* the strongest 6 GHz one, not Windows' first and not the first 6 GHz one */
+        assert(obw_pick_cand(c, 5, OBW_PREF_24, t, 0) == 3 && obw_pick_cand(c, 5, OBW_PREF_5, t, 0) == 0 && obw_pick_cand(c, 3, OBW_PREF_24, t, 0) == 0);
+        assert(obw_pick_cand(weak, 2, OBW_PREF_6, t, 0) == 0);      /* too weak to be preferred */
+        assert(obw_pick_cand(zero, 2, OBW_PREF_6, t, 0) == 0);      /* a signal of 0 is "not known" */
+        assert(obw_pick_cand(c, 0, OBW_PREF_6, t, 0) == 0);
+        obw_fail_note(t, c[2].bssid, 100);
+        assert(obw_fail_is(t, c[2].bssid, 99) && !obw_fail_is(t, c[2].bssid, 100) && !obw_fail_is(t, c[1].bssid, 0));
+        assert(obw_pick_cand(c, 5, OBW_PREF_6, t, 50) == 1 && obw_pick_cand(c, 5, OBW_PREF_6, t, 100) == 2); /* the next 6 GHz one, until the time is over */
+        obw_fail_note(t, c[1].bssid, 200);
+        assert(obw_pick_cand(c, 5, OBW_PREF_6, t, 50) == 0);        /* both strong 6 GHz ones refused: Windows' first, on another band */
+        obw_fail_note(t, c[0].bssid, 200);
+        assert(obw_pick_cand(c, 5, OBW_PREF_6, t, 50) == 3);        /* Windows' first refused too: its next that did not */
+        obw_fail_note(t, c[3].bssid, 200);
+        obw_fail_note(t, c[4].bssid, 200);
+        assert(obw_pick_cand(c, 5, OBW_PREF_6, t, 50) == 0);        /* all refused: Windows' first */
+        obw_fail_clear(t, c[2].bssid);
+        assert(!obw_fail_is(t, c[2].bssid, 50) && obw_pick_cand(c, 5, OBW_PREF_6, t, 50) == 2);
+        memset(t, 0, sizeof t);
+        for (k = 0; k < OBW_FAIL_N + 1; k++) { /* a full table loses the entry that ends first; one address has one entry */
+            u8 a[6] = {9, 0, 0, 0, 0, (u8)k};
+
+            obw_fail_note(t, a, 1000 + k);
+            obw_fail_note(t, a, 1000 + k);
+            assert(obw_fail_is(t, a, 500));
+        }
+        for (k = 0; k < OBW_FAIL_N + 1; k++) {
+            u8 a[6] = {9, 0, 0, 0, 0, (u8)k};
+
+            assert(obw_fail_is(t, a, 500) == (k != 0));
+        }
+        memset(t, 0, sizeof t);
+        { /* the lists of 2026-12-22 (addresses replaced): both 6 GHz BSSs refuse. Without a preference the task goes to 5 GHz next, not to the other 6 GHz one */
+            static const struct obw_cand d[6] = {{{5, 0, 0, 0, 0, 1}, 1, -44}, {{5, 0, 0, 0, 0, 2}, 2, -34}, {{5, 0, 0, 0, 0, 3}, 0, -50}, {{5, 0, 0, 0, 0, 4}, 2, -61},
+                                                 {{5, 0, 0, 0, 0, 5}, 0, -54}, {{5, 0, 0, 0, 0, 6}, 1, -68}};
+            u32 tried = 0, bands = 0, at = obw_pick_cand(d, 6, OBW_PREF_6, t, 0);
+
+            assert(at == 1);
+            tried = 1u << 1;
+            bands = 1u << 2;
+            assert(obw_next_cand(d, 6, 0, tried, bands, t, 0) == 0); /* 5 GHz, -44 */
+            assert(obw_next_cand(d, 6, OBW_PREF_6, tried, bands, t, 0) == 3); /* 6 GHz preferred: the other one first, then as without */
+            assert(obw_next_cand(d, 6, OBW_PREF_6, tried | 1u << 3, bands, t, 0) == 0);
+            tried |= 1u << 0;
+            bands |= 1u << 1;
+            assert(obw_next_cand(d, 6, 0, tried, bands, t, 0) == 2); /* 2.4 GHz, -50: the last band not tried */
+            tried |= 1u << 2;
+            bands |= 1u << 0;
+            assert(obw_next_cand(d, 6, 0, tried, bands, t, 0) == 4); /* every band failed: the strongest one left */
+            obw_fail_note(t, d[4].bssid, 100);
+            assert(obw_next_cand(d, 6, 0, tried, bands, t, 0) == 3); /* it refused a moment ago: after the others */
+            tried |= 1u << 3 | 1u << 5;
+            assert(obw_next_cand(d, 6, 0, tried, bands, t, 0) == 4);
+            assert(obw_next_cand(d, 6, 0, 0x3f, bands, t, 0) == 6 && obw_next_cand(d, 0, OBW_PREF_5, 0, 0, t, 0) == 0); /* none left */
+            assert(obw_next_cand(weak, 2, 0, 1, 2, t, 0) == 1 && obw_next_cand(zero, 2, 0, 1, 2, t, 0) == 1); /* weak or unknown signals are still tried, at the end */
+        }
+        memset(t, 0, sizeof t);
+        { /* the list of 2026-12-23 21:17Z (addresses replaced), 5 GHz preferred: the near access point declines every join on 5 and 6 GHz, the far one takes us on 5 GHz. A weak one of the
+           * preferred band is still no better than a usable one of another band */
+            static const struct obw_cand d[6] = {{{6, 0, 0, 0, 0, 1}, 1, -35}, {{6, 0, 0, 0, 0, 2}, 2, -36}, {{6, 0, 0, 0, 0, 3}, 2, -52}, {{6, 0, 0, 0, 0, 4}, 1, -58},
+                                                 {{6, 0, 0, 0, 0, 5}, 0, -37}, {{6, 0, 0, 0, 0, 6}, 0, -54}};
+            struct obw_cand w[6];
+
+            assert(obw_pick_cand(d, 6, OBW_PREF_5, t, 0) == 0 && obw_next_cand(d, 6, OBW_PREF_5, 1, 2, t, 0) == 3);
+            assert(obw_next_cand(d, 6, OBW_PREF_5, 1 | 8, 2, t, 0) == 1); /* both of 5 GHz tried: the strongest of the other bands */
+            memcpy(w, d, sizeof w);
+            w[3].rssi = -80;
+            assert(obw_next_cand(w, 6, OBW_PREF_5, 1, 2, t, 0) == 1);
+            obw_fail_note(t, d[3].bssid, 100); /* it refused a moment ago: after those that did not */
+            assert(obw_next_cand(d, 6, OBW_PREF_5, 1, 2, t, 0) == 1);
+        }
+        /* seen on 2026-12-22: 137 (the access point's status 37), 308 (association timeout), 1 (unspecified). Not with a wrong key: 15 / 316 / 362 / 365 / 386 */
+        assert(obw_join_retry(137) && obw_join_retry(308) && obw_join_retry(1) && obw_join_retry(130) && obw_join_retry(306) && obw_join_retry(0));
+        assert(!obw_join_retry(15) && !obw_join_retry(2) && !obw_join_retry(115) && !obw_join_retry(316) && !obw_join_retry(362) && !obw_join_retry(365) && !obw_join_retry(386));
         obw_scan_order(ch, 6, OBW_PREF_6);
         assert(ch[0][0] == 5 && ch[0][1] == 2 && ch[1][0] == 37 && ch[1][1] == 2 && ch[2][0] == 1 && ch[3][0] == 36 && ch[4][0] == 6 && ch[5][0] == 40 && ch[5][1] == 1);
         obw_scan_order(ch, 6, OBW_PREF_NONE);

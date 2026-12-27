@@ -3,7 +3,8 @@
 /* obwlanihv.dll against a fake of what wlanext.exe gives it (the DOT11EXT_APIS) and a fake driver behind Dot11ExtNicSpecificExtension. Windows only: built for
  * the build VM's own architecture and run there by tools/win/test-obwlanihv.sh. Checks the flows of ihv/obwlanihv.c's head comment: discovery profile, the key
  * box request and its answer, PBKDF2 (the IEEE 802.11 test vector: "password" / "IEEE"), the algorithms, the protected blob in the profile fragment and its
- * reuse without a prompt, post-association, the re-prompt after a failed handshake, the answer to NEED_KEY, a refused fragment. No real key is involved. */
+ * reuse without a prompt, post-association, the re-prompt after a failed handshake, the stored key after failures and after an unanswered prompt, the answer to
+ * NEED_KEY, the reconnect event, a refused fragment. No real key is involved. */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <wlanapi.h>
@@ -12,7 +13,7 @@
 #include "obwlan_ihv.h" /* -I win/network/obwlan-n1/core */
 
 static DOT11EXT_IHV_HANDLERS H;
-static HANDLE evPre, evPost, evUi, evSecret;
+static HANDLE evPre, evPost, evUi, evSecret, evElse, nicSvc; /* nicSvc: the service handle the driver was last asked through */
 static GUID uiGuid;
 static DWORD uiCount, preReason, preError, postReason, postError, auth, uni, multi, clears, profSets, uiBytes, uiClsidZero;
 static struct obw_ihv_secret lastSecret;
@@ -54,7 +55,7 @@ static DWORD WINAPI fNic(HANDLE h, DWORD inLen, LPVOID in, DWORD *outLen, LPVOID
     u8 *o = (u8 *)out;
     u32 code = obw_ihv_code(m, inLen);
 
-    (void)h;
+    nicSvc = h;
     if (inLen < OBW_IHV_REQ_MIN) { printf("FAIL: a request of %lu bytes is shorter than OBW_IHV_REQ_MIN\n", inLen); fails++; }
     if (code == OBW_IHV_STATE && *outLen >= OBW_IHV_STATE_LEN) {
         memset(o, 0, OBW_IHV_STATE_LEN);
@@ -68,6 +69,9 @@ static DWORD WINAPI fNic(HANDLE h, DWORD inLen, LPVOID in, DWORD *outLen, LPVOID
     } else if (code == OBW_IHV_CLEAR) {
         clears++;
         *outLen = obw_ihv_put_reply(o, code, 0);
+    } else if (code == OBW_IHV_ELSEWHERE) {
+        *outLen = obw_ihv_put_reply(o, code, 0);
+        SetEvent(evElse);
     } else
         return ERROR_INVALID_PARAMETER;
     return 0;
@@ -81,6 +85,35 @@ static ULONG bss_list(UCHAR *b, const UCHAR *ies, ULONG n)
     return OBW_IHV_BSS_HDR + n;
 }
 static int waitev(HANDLE e, DWORD ms) { return WaitForSingleObject(e, ms) == WAIT_OBJECT_0; }
+/* the old instance goes from another thread, at the moment the new one comes */
+static struct { VOID (WINAPI *deinit)(HANDLE); HANDLE h; volatile LONG go, done, stop; } g_race;
+static DWORD WINAPI race(LPVOID arg)
+{
+    (void)arg;
+    for (;;) {
+        while (!g_race.go)
+            if (g_race.stop)
+                return 0;
+        g_race.deinit(g_race.h);
+        g_race.go = 0;
+        InterlockedExchange(&g_race.done, 1);
+    }
+}
+/* the driver's RESULT for the network "IEEE" */
+static void result(HANDLE ad, u32 status)
+{
+    struct obw_ihv_event ev;
+    UCHAR b[128];
+
+    ZeroMemory(&ev, sizeof ev);
+    ev.code = OBW_IHV_EV_RESULT;
+    ev.status = status;
+    ev.stage = status ? OBW_IHV_STAGE_4WAY : OBW_IHV_STAGE_UP;
+    ev.flags = OBW_IHV_F_IHV | (status ? OBW_IHV_R_KEY : 0u);
+    ev.ssidLen = 4;
+    memcpy(ev.ssid, "IEEE", 4);
+    CHECK(H.Dot11ExtIhvReceiveIndication(ad, IndicationTypeNicSpecificNotification, obw_ihv_put_event(b, &ev), b) == 0);
+}
 
 int main(void)
 {
@@ -120,6 +153,7 @@ int main(void)
     evPost = CreateEventW(NULL, FALSE, FALSE, NULL);
     evUi = CreateEventW(NULL, FALSE, FALSE, NULL);
     evSecret = CreateEventW(NULL, FALSE, FALSE, NULL);
+    evElse = CreateEventW(NULL, FALSE, FALSE, NULL);
     CHECK(getver(&vi) == 0 && vi.dwVerMin == 0);
     ZeroMemory(&api, sizeof api);
     api.Dot11ExtAllocateBuffer = fAlloc;
@@ -224,6 +258,51 @@ int main(void)
     CHECK(H.Dot11ExtIhvProcessUIResponse(uiGuid, 18, L"password\0") == 0);
     CHECK(waitev(evPre, 20000) && preReason == 0 && profSets == 2 && !memcmp(lastSecret.pmk, vec, 32));
 
+    /* the key has worked: seven failures in a row do not bring the key box, the eighth does; nobody answers it, and the stored key is used again */
+    sp.pszXmlFragmentIhvSecurity = savedSec;
+    result(hAd, 0);
+    for (e = 0; e < 8; e++) {
+        CHECK(H.Dot11ExtIhvPerformPreAssociate(hAd, (HANDLE)0x80, &pp, &cp, &sp, &bl, &reason) == 0);
+        CHECK(waitev(evPre, 20000) && preReason == 0 && uiCount == 4);
+        result(hAd, 365);
+    }
+    {
+        HKEY k = NULL;
+        DWORD ms = 1500;
+
+        CHECK(RegCreateKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\OpenBoot\\obwlanihv", 0, NULL, REG_OPTION_VOLATILE, KEY_SET_VALUE, NULL, &k, NULL) == ERROR_SUCCESS);
+        CHECK(RegSetValueExW(k, L"UiTimeoutMs", 0, REG_DWORD, (const BYTE *)&ms, sizeof ms) == ERROR_SUCCESS);
+        CHECK(H.Dot11ExtIhvPerformPreAssociate(hAd, (HANDLE)0x81, &pp, &cp, &sp, &bl, &reason) == 0);
+        CHECK(waitev(evUi, 5000) && uiCount == 5);
+        CHECK(waitev(evPre, 10000) && preError == ERROR_TIMEOUT);
+        CHECK(H.Dot11ExtIhvPerformPreAssociate(hAd, (HANDLE)0x82, &pp, &cp, &sp, &bl, &reason) == 0);
+        CHECK(waitev(evPre, 20000) && preReason == 0 && preError == 0 && uiCount == 5);
+        RegDeleteValueW(k, L"UiTimeoutMs");
+        RegCloseKey(k);
+    }
+
+    /* the driver has no link. This machine has its network over a cable: the driver is told so and Windows is asked nothing. With AskWired the DLL asks Windows all the same
+     * (there is no WLAN interface here: a line in the log, nothing else). It goes on working after both */
+    {
+        HKEY k = NULL;
+        DWORD one = 1;
+
+        ZeroMemory(&ev, sizeof ev);
+        ev.code = OBW_IHV_EV_RECONNECT;
+        ResetEvent(evElse);
+        CHECK(H.Dot11ExtIhvReceiveIndication(hAd, IndicationTypeNicSpecificNotification, obw_ihv_put_event(evb, &ev), evb) == 0);
+        CHECK(waitev(evElse, 20000));
+        CHECK(RegCreateKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\OpenBoot\\obwlanihv", 0, NULL, REG_OPTION_VOLATILE, KEY_SET_VALUE, NULL, &k, NULL) == ERROR_SUCCESS);
+        CHECK(RegSetValueExW(k, L"AskWired", 0, REG_DWORD, (const BYTE *)&one, sizeof one) == ERROR_SUCCESS);
+        CHECK(H.Dot11ExtIhvReceiveIndication(hAd, IndicationTypeNicSpecificNotification, obw_ihv_put_event(evb, &ev), evb) == 0);
+        CHECK(!waitev(evElse, 3000));
+        CHECK(RegDeleteValueW(k, L"AskWired") == ERROR_SUCCESS);
+        ev.flags = OBW_IHV_R_LEFT; /* Windows ended the link: a cable is the reason, and the driver hears it */
+        CHECK(H.Dot11ExtIhvReceiveIndication(hAd, IndicationTypeNicSpecificNotification, obw_ihv_put_event(evb, &ev), evb) == 0);
+        CHECK(waitev(evElse, 20000));
+        RegCloseKey(k);
+    }
+
     /* NEED_KEY: answered with the same id (this machine has no profile for the name: kind NONE) */
     ZeroMemory(&ev, sizeof ev);
     ev.code = OBW_IHV_EV_NEED_KEY;
@@ -233,6 +312,62 @@ int main(void)
     ResetEvent(evSecret);
     CHECK(H.Dot11ExtIhvReceiveIndication(hAd, IndicationTypeNicSpecificNotification, obw_ihv_put_event(evb, &ev), evb) == 0);
     CHECK(waitev(evSecret, 20000) && lastSecret.id == 41 && lastSecret.kind == OBW_IHV_KIND_NONE && lastSecret.ssidLen == 21);
+
+    /* Windows restarts the device (2026-12-23 05:06:48Z, its self-repair, event 4003): it announces the new instance while the old one is still there, then takes the old one away. The
+     * new one has to work, and what still comes for the old one must not touch it */
+    {
+        HANDLE hNew = NULL, hOld = hAd;
+
+        sp.pszXmlFragmentIhvSecurity = savedSec;
+        CHECK(H.Dot11ExtIhvAdapterReset(hOld) == 0);
+        CHECK(H.Dot11ExtIhvInitAdapter(&ad, (HANDLE)0x5678, &hNew) == 0 && hNew && hNew != hOld);
+        if (hNew) {
+            H.Dot11ExtIhvDeinitAdapter(hOld);
+            CHECK(H.Dot11ExtIhvPerformPreAssociate(hNew, (HANDLE)0x90, &pp, &cp, &sp, &bl, &reason) == 0);
+            CHECK(waitev(evPre, 20000) && preReason == 0 && preError == 0 && nicSvc == (HANDLE)0x5678);
+            CHECK(H.Dot11ExtIhvPerformPreAssociate(hOld, (HANDLE)0x91, &pp, &cp, &sp, &bl, &reason) != 0);
+            CHECK(!waitev(evPre, 1000));
+            CHECK(H.Dot11ExtIhvStopPostAssociate(hOld, &peer, 0) == 0 && H.Dot11ExtIhvAdapterReset(hOld) == 0);
+            H.Dot11ExtIhvDeinitAdapter(hOld);
+            CHECK(H.Dot11ExtIhvPerformPreAssociate(hNew, (HANDLE)0x92, &pp, &cp, &sp, &bl, &reason) == 0);
+            CHECK(waitev(evPre, 20000) && preReason == 0 && preError == 0 && nicSvc == (HANDLE)0x5678);
+            hAd = hNew;
+        }
+    }
+    {
+        HANDLE t, hNew;
+        int i, lost = 0;
+
+        g_race.deinit = H.Dot11ExtIhvDeinitAdapter;
+        t = CreateThread(NULL, 0, race, NULL, 0, NULL);
+        for (i = 0; i < 1500; i++) {
+            volatile int spin = (i % 60) * 40; /* the two calls meet at every distance */
+
+            g_race.h = hAd;
+            g_race.done = 0;
+            hNew = NULL;
+            InterlockedExchange(&g_race.go, 1);
+            while (spin-- > 0)
+                ;
+            if (H.Dot11ExtIhvInitAdapter(&ad, (HANDLE)0x5678, &hNew) != 0 || !hNew)
+                lost++;
+            while (!g_race.done)
+                ;
+            if (H.Dot11ExtIhvPerformPostAssociate(hNew, (HANDLE)0x88, &ps, sizeof acp, &acp) != 0) /* refused: the old one took the new one with it */
+                lost++;
+            hAd = hNew;
+        }
+        g_race.stop = 1;
+        waitev(t, 5000);
+        printf("the new instance comes while the old one goes, %d times: lost %d\n", i, lost);
+        CHECK(lost == 0);
+        waitev(evPost, 1000);
+    }
+    /* and the other order, as with a device that is disabled and enabled: the old one goes first */
+    H.Dot11ExtIhvDeinitAdapter(hAd);
+    CHECK(H.Dot11ExtIhvInitAdapter(&ad, (HANDLE)0x9abc, &hAd) == 0 && hAd);
+    CHECK(H.Dot11ExtIhvPerformPreAssociate(hAd, (HANDLE)0x93, &pp, &cp, &sp, &bl, &reason) == 0);
+    CHECK(waitev(evPre, 20000) && preReason == 0 && preError == 0 && nicSvc == (HANDLE)0x9abc);
 
     /* a fragment that is not ours */
     sp.pszXmlFragmentIhvSecurity = other;

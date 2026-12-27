@@ -865,6 +865,14 @@ $(error WLAN_REENUM_RETRY=1 needs WLAN_BOOT=1)
 endif
 DBG_CFG += WLAN_REENUM_RETRY
 endif
+# WLAN_FN1_RESET=1 (opt-in; not run on hardware yet): the guest's Wi-Fi driver can ask for a function-level reset of 01:00.1 (a dword of the vendor capability, flags bit 1 says that it
+# is there): the only way back from a crashed or silent firmware without a reboot. Done in steps by the EL2 tick (wlan_fnrst.h); Bluetooth is not touched.
+ifeq ($(WLAN_FN1_RESET),1)
+ifneq ($(WLAN_FN1),1)
+$(error WLAN_FN1_RESET=1 needs WLAN_FN1=1)
+endif
+DBG_CFG += WLAN_FN1_RESET
+endif
 # WLAN_DMA_SHIFT=<bytes> (bt10): the guest's window as the module sees it moves up by that much (IOVA = PA - 2^40 + shift); the handoff record carries the offset to the guest's driver
 ifneq ($(WLAN_DMA_SHIFT),)
 DBG_CFG_VAL += WLAN_BOOT_DMA_SHIFT=$(WLAN_DMA_SHIFT)

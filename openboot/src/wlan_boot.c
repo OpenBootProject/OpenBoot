@@ -39,6 +39,7 @@
 #include "wlan_dart.h"
 #include "wlan_plan.h"
 #include "wlan_retry.h"
+#include "wlan_fnrst.h"
 #include "wlan_msi.h"
 #include "wlan_vcfg.h"
 #include <stdarg.h>
@@ -873,6 +874,12 @@ static u32 g_msi_spurious, g_msi_other;
 #define MSI_WIFI_N 16u
 static u32 g_msi_vfwd[2]; /* forwards that came by a function's own AIC vector: Bluetooth, Wi-Fi */
 static struct wlan_vcfg g_vcfg1; /* the Wi-Fi function's emulated configuration space (below) */
+#ifdef WLAN_FN1_RESET
+static bool fn1_shut(void); /* below: nothing touches the Wi-Fi function now but its reset */
+#define F1_SHOWN(a) (fn1_shut() ? 0 : rd(a))
+#else
+#define F1_SHOWN(a) rd(a)
+#endif
 static u32 g_msi_gc1 = 1; /* messages the guest enabled on the Wi-Fi function (a power of two): device message n is its message n mod this */
 /* the bring-up check (wlan_msi.h): which delivery the table entries select now. Its own lock: the IRQ paths of any core and the tick change it */
 static struct wlan_msi_trial g_trial;
@@ -1099,7 +1106,7 @@ static void msi_program1(bool en, u64 addr, u16 data)
         msi_vec_mask(MSI_WIFI_POOL, MSI_WIFI_N, true);
         if (!__atomic_load_n(&g_msi_spi, __ATOMIC_ACQUIRE))
             msi_port(false);
-        say("wlan-boot: wifi msi off (guest en %u addr 0x%lx data 0x%x); device msi 0x%08x stays\n", en, addr, data, rd(F1 + c));
+        say("wlan-boot: wifi msi off (guest en %u addr 0x%lx data 0x%x); device msi 0x%08x stays\n", en, addr, data, F1_SHOWN(F1 + c));
         return;
     }
     msi_port(true);
@@ -1108,7 +1115,7 @@ static void msi_program1(bool en, u64 addr, u16 data)
     msi_vec_mask(MSI_WIFI_POOL, MSI_WIFI_N, false);
     aic_unmask_irq(g_msi_pirq);
     say("wlan-boot: wifi msi on: guest addr 0x%lx data %u, %u message(s) -> spi %u..; device msi 0x%08x addr 0x%08x, port mask 0x%08x\n", addr, data, 1u << mme,
-        spi, rd(F1 + c), rd(F1 + c + 4), rd(g_port + PORT_INTMSK));
+        spi, F1_SHOWN(F1 + c), F1_SHOWN(F1 + c + 4), rd(g_port + PORT_INTMSK));
 }
 
 #ifdef WLAN_MSI_PROBE
@@ -1457,6 +1464,11 @@ static bool s3_super(u64 pa, u64 plen)
     return true;
 }
 
+#ifdef WLAN_FN1_RESET
+static u32 g_ww_off, g_ww_len; /* the memswap region of the Wi-Fi function in the secondary memory (msww) */
+static u32 g_fn1_exp;          /* offset of its PCI Express capability, 0: none */
+static u32 g_fn1_id[3];        /* its words 0x00, 0x08 and 0x2c, for the guest while it is being reset */
+#endif
 
 /* WLAN_FN1, after the Bluetooth function is up (a failure here leaves the Wi-Fi function EL2's and hidden; Bluetooth goes on): BAR0, stream 2 on the Bluetooth
  * stream's table, its RID2SID slot, memory and bus master, the memswap hand-over of `msww` (CentauriAlpha's CentauriSubsystem::SetupMemSwapRegion, the same three
@@ -1497,6 +1509,10 @@ static void fn1_up(void)
         say("wlan-boot: wifi: no msww region (off 0x%x len 0x%x): the function stays hidden\n", off, len);
         return;
     }
+#ifdef WLAN_FN1_RESET
+    g_ww_off = off;
+    g_ww_len = len;
+#endif
     dc_civac_range(H(H_SEC + off), len);
     memcpy(H(g_wwc_off), H(H_SEC + off), len);
     dc_civac_range(H(g_wwc_off), len);
@@ -1510,6 +1526,10 @@ static void fn1_up(void)
         say("wlan-boot: wifi cap 0x%02x: 0x%08x\n", p, w);
         if ((w & 0xff) == 0x05 && !g_fn1_msi)
             g_fn1_msi = p;
+#ifdef WLAN_FN1_RESET
+        if ((w & 0xff) == 0x10 && !g_fn1_exp)
+            g_fn1_exp = p;
+#endif
         p = (w >> 8) & 0xfc;
     }
     /* The Wi-Fi firmware latches its MSI enable bit when it posts exec_stage 2 and asserts at ipc_control = 1 if it was off (aciw 0x147d78; runs wifi1-a1, b1, b3
@@ -2116,6 +2136,134 @@ static void ctx_watch(u64 ms, u32 stage_was, u32 ipc_was)
         ctx_say(ms, "ipc_status 2");
 }
 
+#ifdef WLAN_FN1_RESET
+/* ---- the reset of the Wi-Fi function on the guest's request (wlan_fnrst.h): g_lock held, a step per tick ---- */
+static struct wlan_fnrst g_rst;
+static u32 g_rst_count;
+static u64 g_rst_due_us;
+#define RST_SLICE 0x20000u /* of the working copy per step: 128 KiB, far below a millisecond */
+#define RST_TICK_US 2000u
+
+/* The function is being reset, or its last reset failed: nothing but the reset's own (guarded) steps touches it, because an unanswered access may be a fault. The guest
+ * sees its saved id meanwhile, and its driver leaves the registers alone until a reset is done (obwlan.cpp, barDead). */
+static bool fn1_shut(void)
+{
+    return wlan_fnrst_busy(&g_rst) || g_rst.step == WLAN_FNRST_FAILED;
+}
+static u32 rst_cfg_rd(void *ctx, u32 reg)
+{
+    u32 v = 0;
+
+    (void)ctx;
+    return prd(g_ecam + 0x101000 + reg, &v) ? v : ~0u;
+}
+static void rst_cfg_wr(void *ctx, u32 reg, u32 val)
+{
+    u64 esr = 0;
+
+    (void)ctx;
+    (void)io_wr32(NULL, g_ecam + 0x101000 + reg, val, &esr);
+}
+/* first the address, the command register and the MSI capability as fn1_up set them (the port, the streams and the RID2SID slot are not the function's and stay), then the
+ * working copy in slices, then the hand-over words that start the firmware */
+static bool rst_restore(void *ctx, u32 part)
+{
+    u32 c = g_fn1_msi, at;
+
+    if (part == 0) {
+        rst_cfg_wr(ctx, 0x10, BAR0_WIFI);
+        rst_cfg_wr(ctx, 0x14, 0);
+        rst_cfg_wr(ctx, 0x04, (rst_cfg_rd(ctx, 0x04) & 0xffff) | 0x6);
+        if (g_msi_ok && c) {
+            u32 ctl = rst_cfg_rd(ctx, c), mmc = (ctl >> 17) & 7;
+
+            rst_cfg_wr(ctx, c + 4, (u32)g_msi_db);
+            rst_cfg_wr(ctx, c + 8, ctl & 0x00800000u ? (u32)(g_msi_db >> 32) : (MSI_REAL ? MSI_WIFI_POOL : 0));
+            if (ctl & 0x00800000u)
+                rst_cfg_wr(ctx, c + 12, MSI_REAL ? MSI_WIFI_POOL : 0);
+            rst_cfg_wr(ctx, c, (ctl & ~0x00700000u) | (mmc > 4 ? 4 : mmc) << 20 | 0x00010000u);
+        }
+        return true;
+    }
+    at = (part - 1) * RST_SLICE;
+    if (at < g_ww_len) {
+        u32 n = g_ww_len - at < RST_SLICE ? g_ww_len - at : RST_SLICE;
+
+        dc_civac_range(H(H_SEC + g_ww_off + at), n);
+        memcpy(H(g_wwc_off + at), H(H_SEC + g_ww_off + at), n);
+        dc_civac_range(H(g_wwc_off + at), n);
+        sysop("dsb sy");
+        return true;
+    }
+    rst_cfg_wr(ctx, 0xf88, (u32)IO_WWC);
+    rst_cfg_wr(ctx, 0xf8c, 0);
+    rst_cfg_wr(ctx, 0xf90, g_ww_len);
+    return false;
+}
+static bool rst_stage(void *ctx, u32 *exec, u32 *ipc)
+{
+    (void)ctx;
+    if (!prd(B_WIFI + 0x08, exec))
+        return false;
+    return *exec != 2 || prd(B_WIFI + 0x0c, ipc);
+}
+static const struct wlan_fnrst_ops g_rst_ops = {rst_cfg_rd, rst_cfg_wr, rst_restore, rst_stage, NULL};
+
+/* the control dword the guest reads: the last four bytes of the vendor capability (vcfg1_init) */
+static void rst_show(void)
+{
+    u32 v = wlan_fnrst_ctl(&g_rst, g_rst_count);
+
+    memcpy(g_vcfg1.vs + 21, &v, 4);
+}
+static void rst_request(void)
+{
+    if (!g_fn1_exp || !g_ww_len || wlan_fnrst_busy(&g_rst)) {
+        say("wlan-boot: wifi reset request not taken (pcie cap 0x%x, step %u)\n", g_fn1_exp, g_rst.step);
+        return;
+    }
+    if (rst_cfg_rd(NULL, 0x00) == WLAN_FNRST_ID) { /* after a reset that failed the words from before it stay */
+        g_fn1_id[0] = WLAN_FNRST_ID;
+        g_fn1_id[1] = rst_cfg_rd(NULL, 0x08);
+        g_fn1_id[2] = rst_cfg_rd(NULL, 0x2c);
+    }
+    say("wlan-boot: wifi reset %u asked for at +%lu ms: devcap 0x%08x devctl/sta 0x%08x, cfg 0xf80 0x%x\n", g_rst_count + 1, ticks_to_msecs(get_ticks() - g_t_up),
+        rst_cfg_rd(NULL, g_fn1_exp + 4), rst_cfg_rd(NULL, g_fn1_exp + 8), rst_cfg_rd(NULL, 0xf80));
+    wlan_fnrst_begin(&g_rst, g_fn1_exp, ticks_to_msecs(get_ticks()));
+    __atomic_store_n(&g_rst_due_us, 1, __ATOMIC_RELEASE);
+    rst_show();
+}
+/* the guest writes the control dword, at once or in pieces: what counts is the whole word */
+static void rst_write(u32 at, u32 size, u32 val)
+{
+    static u32 word;
+    u32 m = size >= 4 ? ~0u : ((1u << (8 * size)) - 1) << (8 * at);
+
+    word = (word & ~m) | ((val << (8 * at)) & m);
+    if (word != WLAN_FNRST_CTL_REQ)
+        return;
+    word = 0;
+    rst_request();
+}
+static void rst_tick(u64 now_us)
+{
+    u64 ms = ticks_to_msecs(get_ticks());
+    u32 was = g_rst.step, step = wlan_fnrst_step(&g_rst, &g_rst_ops, ms);
+
+    if (step != was)
+        say("wlan-boot: wifi reset: step %u -> %u at %lu ms, cfg 0xf80 0x%x id 0x%08x exec_stage 0x%x ipc_status 0x%x\n", was, step, ms - g_rst.t0, g_rst.f80, g_rst.id, g_rst.exec,
+            g_rst.ipc);
+    if (!wlan_fnrst_busy(&g_rst)) {
+        g_rst_count++;
+        say("wlan-boot: wifi reset %u %s after %lu ms\n", g_rst_count, step == WLAN_FNRST_DONE ? "done" : "FAILED", ms - g_rst.t0);
+        __atomic_store_n(&g_rst_due_us, 0, __ATOMIC_RELEASE);
+        if (g_log)
+            dc_civac_range(g_log, sizeof(*g_log) + g_log->len + 1);
+    } else
+        __atomic_store_n(&g_rst_due_us, now_us + RST_TICK_US, __ATOMIC_RELEASE);
+    rst_show();
+}
+#endif
 
 static void poll_once(u64 now_us)
 {
@@ -2135,6 +2283,10 @@ static void poll_once(u64 now_us)
 
         if ((g_pv_dead >> i & 1) || (pv_device_side(i) && !link) || (i == WLAN_BOOT_PV_BT_IPC && g_pv[WLAN_BOOT_PV_BT_STAGE] != 2))
             continue;
+#ifdef WLAN_FN1_RESET
+        if (i == WLAN_BOOT_PV_F80_1 && fn1_shut())
+            continue;
+#endif
         if (!prd(pv_pa(i), &v)) {
             g_pv_dead |= 1u << i;
             pol(0, "+%lu ms: read of 0x%lx (value %u) faulted: not read again\n", ms, pv_pa(i), i);
@@ -2168,6 +2320,17 @@ static void poll_once(u64 now_us)
 void wlan_boot_poll(u64 now_us)
 {
     msi_trial(TRIAL_TICK);
+#ifdef WLAN_FN1_RESET
+    {
+        u64 due = __atomic_load_n(&g_rst_due_us, __ATOMIC_ACQUIRE);
+
+        if (due && now_us >= due && spin_trylock(&g_lock)) {
+            if (g_rst_due_us && now_us >= g_rst_due_us)
+                rst_tick(now_us);
+            spin_unlock(&g_lock);
+        }
+    }
+#endif
     if (!__atomic_load_n(&g_poll_on, __ATOMIC_ACQUIRE) || now_us < __atomic_load_n(&g_poll_due_us, __ATOMIC_RELAXED))
         return;
     if (!spin_trylock(&g_lock)) {
@@ -2391,12 +2554,20 @@ static struct wlan_vcfg g_vcfg1;
 static u32 cfg_rd1(void *ctx, u32 reg)
 {
     (void)ctx;
+#ifdef WLAN_FN1_RESET
+    if (fn1_shut()) /* it does not look gone to Windows */
+        return reg == 0x00 ? g_fn1_id[0] : reg == 0x08 ? g_fn1_id[1] : reg == 0x2c ? g_fn1_id[2] : reg == 0x04 ? 0x00100006u : 0;
+#endif
     return read32(g_ecam + 0x101000 + reg);
 }
 
 static void cfg_wr1(void *ctx, u32 reg, u32 val)
 {
     (void)ctx;
+#ifdef WLAN_FN1_RESET
+    if (fn1_shut())
+        return;
+#endif
     write32(g_ecam + 0x101000 + reg, val);
     sysop("dsb sy");
 }
@@ -2432,6 +2603,13 @@ static void vcfg1_init(void)
         vs[19] = 1;
     }
     g_vcfg1.vs_len = 20;
+#ifdef WLAN_FN1_RESET
+    if (g_fn1_exp && g_ww_len) {
+        vs[19] |= 2; /* flags bit 1: the dword at +0x18 of the capability takes a reset request and shows its state (wlan_fnrst.h) */
+        g_vcfg1.vs_len = 25;
+        rst_show();
+    }
+#endif
 }
 
 /* ---- WLAN_BAR_SEQ: the guest's BAR0 accesses go through EL2 ---- */
@@ -2640,6 +2818,13 @@ int wlan_boot_handle_dabort(struct el2_frame *f)
 
         if (acc.write) {
             val = acc.rt == 31 ? 0 : f->x[acc.rt];
+#ifdef WLAN_FN1_RESET
+            u32 o = (u32)(ipa - WLAN_BOOT_ECAM_IPA) & 0xfff;
+
+            if (o >= WLAN_VCFG_VS_CAP + 0x18 && o < WLAN_VCFG_VS_CAP + 0x1c && acc.size <= 4 && !(o & (acc.size - 1)) && g_vcfg1.vs_len == 25)
+                rst_write(o & 3, acc.size, (u32)val);
+            else
+#endif
             wlan_vcfg_write(&g_vcfg1, &g_ops1, ipa - WLAN_BOOT_ECAM_IPA, acc.size, (u32)val);
             if ((((ipa - WLAN_BOOT_ECAM_IPA) & 0xffc) == 0x04 || ((ipa - WLAN_BOOT_ECAM_IPA) & 0xff0) == 0x10) && logged < 24) {
                 logged++;
