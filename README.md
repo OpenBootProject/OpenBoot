@@ -11,6 +11,7 @@
 ![Docs: CC-BY-4.0](https://img.shields.io/badge/docs-CC--BY--4.0-3a3f47)
 ![Status: bring-up](https://img.shields.io/badge/status-bring--up-e0a030)
 ![Target: Apple M5 Pro and M5 Max](https://img.shields.io/badge/target-Apple%20M5%20Pro%20%7C%20M5%20Max-3a3f47)
+[![Website](https://img.shields.io/badge/web-openboot.app-3a3f47)](https://openboot.app/)
 [![Documentation](docs-src/assets/badges/documentation.svg)](https://openbootproject.github.io/OpenBoot/)
 [![Discord](https://img.shields.io/badge/chat-Discord-3a3f47)](https://discord.gg/UFf2WC3HTv)
 
@@ -136,6 +137,8 @@ The filesystem and boot-media tests need extra tools; see [Build](docs-src/start
 Generated images, device firmware, research artifacts and local work logs are not tracked.
 
 ## Community
+
+Website, with guides to running Windows on a Mac: **[openboot.app](https://openboot.app/)**.
 
 Questions and bring-up chat: [Discord](https://discord.gg/UFf2WC3HTv). Please do not share firmware, keys or other vendor files there or anywhere else.
 

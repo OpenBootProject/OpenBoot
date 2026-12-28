@@ -84,6 +84,8 @@ passing test on a computer does not prove that a Mac behaves the same; the
 
 ## Community
 
+The project website is [openboot.app](https://openboot.app/).
+
 Questions and bring-up chat happen on [Discord](https://discord.gg/UFf2WC3HTv). Do not share firmware, keys or other vendor files there.
 
 ## Supported machines
