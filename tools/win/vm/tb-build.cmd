@@ -31,7 +31,7 @@ if "%D%"=="obhpm" (
 ) else if "%D%"=="obatc" (
   cl %COMMON% %GLUE% %INCS% /Fo:%OUT%\ win\usb\obatc\kmdf\obatc_drv.c || goto :fail
   cl %COMMON% %GLUE% %INCS% /Fo:%OUT%\ win\usb\obtb\kmdf\obtb_el2_km.c || goto :fail
-  cl %COMMON% %CORE% %INCS% /Fo:%OUT%\ win\usb\obatc\core\obatc_state.c win\usb\obatc\core\obatc_rows.c win\usb\obatc\core\obatc_phycpu.c win\usb\obatc\core\obatc_u3.c win\usb\obtb\core\oblog.c win\usb\obtb\core\obtb_dsd.c win\usb\obtb\core\obtb_el2.c %SOC%\tb_phy_cio_seq.c %SOC%\tb_pmgr_ps.c || goto :fail
+  cl %COMMON% %CORE% %INCS% /Fo:%OUT%\ win\usb\obatc\core\obatc_state.c win\usb\obatc\core\obatc_rows.c win\usb\obatc\core\obatc_phycpu.c win\usb\obatc\core\obatc_u3.c win\usb\obtb\core\oblog.c win\usb\obtb\core\obtb_dsd.c win\usb\obtb\core\obtb_el2.c %SOC%\tb_phy_cio_seq.c %SOC%\tb_pmgr_ps.c %SOC%\usb_ss_pipe.c || goto :fail
   call :hvc || goto :fail
 ) else if "%D%"=="obtb" (
   cl %COMMON% %GLUE% %INCS% /Fo:%OUT%\ win\usb\obtb\kmdf\obtb_drv.c win\usb\obtb\kmdf\obtb_ops.c win\usb\obtb\kmdf\obtb_bringup.c win\usb\obtb\kmdf\obtb_irq.c win\usb\obtb\kmdf\obtb_events.c win\usb\obtb\kmdf\obtb_el2_km.c || goto :fail

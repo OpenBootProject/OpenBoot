@@ -14,6 +14,10 @@ static int fails;
 
 #define W_TS5 0x98800013u
 #define W_USB 0x80000071u
+#define W_USB_FLIP 0x80000073u
+#define W_USB2 0x80000011u   /* a partner without USB3 lanes */
+#define W_UFP 0x800000f1u    /* a Thunderbolt dock right after the plug: R7, the machine is still the device */
+#define W_USB_DP 0x80000573u /* a small USB-C dock: USB3 on one pair, DP on the other */
 #define W_NONE 0u
 #define W_TBT3 0x00010001u /* connected, R16 TBT3 */
 
@@ -21,7 +25,9 @@ static void t_classify(void)
 {
 	CHECK(obtb_ev_cable_of(W_TS5) == OBTB_EV_CABLE_CIO);
 	CHECK(obtb_ev_cable_of(W_TBT3) == OBTB_EV_CABLE_CIO);
-	CHECK(obtb_ev_cable_of(W_USB) == OBTB_EV_CABLE_OTHER);
+	CHECK(obtb_ev_cable_of(W_USB) == OBTB_EV_CABLE_USB3 && obtb_ev_cable_of(W_USB_DP) == OBTB_EV_CABLE_USB3);
+	CHECK(obtb_ev_cable_of(W_USB2) == OBTB_EV_CABLE_OTHER && obtb_ev_cable_of(W_UFP) == OBTB_EV_CABLE_OTHER);
+	CHECK(strcmp(obtb_ev_state_name(OBTB_EV_USB), "usb3") == 0 && strcmp(obtb_ev_cable_name(OBTB_EV_CABLE_USB3), "usb3") == 0);
 	CHECK(obtb_ev_cable_of(W_NONE) == OBTB_EV_CABLE_NONE);
 	CHECK(obtb_ev_cable_of(0x00800000u) == OBTB_EV_CABLE_NONE); /* USB4 bit without the connection bit: not connected */
 	CHECK(strcmp(obtb_ev_state_name(OBTB_EV_WAIT_CABLE), "wait-cable") == 0 && strcmp(obtb_ev_cable_name(OBTB_EV_CABLE_CIO), "cio") == 0);
@@ -55,7 +61,7 @@ static void t_late_cable(void)
 	/* nothing at start (port 3 on the bench): WAIT_CABLE, nothing requested */
 	CHECK(obtb_ev_start(&sm, 1, W_NONE) == OBTB_EV_ACT_NONE && sm.st == OBTB_EV_WAIT_CABLE && sm.n_bringup == 0);
 	/* a USB-only partner: stays waiting, counted */
-	CHECK(obtb_ev_hpm(&sm, W_USB) == OBTB_EV_ACT_NONE && sm.st == OBTB_EV_WAIT_CABLE && sm.n_other == 1);
+	CHECK(obtb_ev_hpm(&sm, W_USB2) == OBTB_EV_ACT_NONE && sm.st == OBTB_EV_WAIT_CABLE && sm.n_other == 1);
 	/* no word at all at start (no EL2 snapshot, no registry): waits too */
 	CHECK(obtb_ev_start(&sm, 0, W_TS5) == OBTB_EV_ACT_NONE && sm.st == OBTB_EV_WAIT_CABLE);
 	/* the dock arrives: bring-up; it fails: FAILED until the next HPM event */
@@ -77,7 +83,7 @@ static void t_moved(void)
 	/* the first event of the worker may be the boot's own plug: not judged */
 	CHECK(obtb_ev_hpm_plug(&sm, W_TS5, 1) == OBTB_EV_ACT_NONE && sm.st == OBTB_EV_UP);
 	CHECK(obtb_ev_hpm_plug(&sm, W_NONE, 1) == OBTB_EV_ACT_TEARDOWN && obtb_ev_teardown_done(&sm) == OBTB_EV_ACT_NONE);
-	CHECK(obtb_ev_hpm_plug(&sm, W_USB, 1) == OBTB_EV_ACT_NONE && sm.st == OBTB_EV_WAIT_CABLE);
+	CHECK(obtb_ev_hpm_plug(&sm, W_USB, 1) == OBTB_EV_ACT_NONE && sm.st == OBTB_EV_USB_SETTLE);
 	CHECK(obtb_ev_hpm_plug(&sm, W_TS5, 0) == OBTB_EV_ACT_BRINGUP && obtb_ev_bringup_done(&sm, 1) == OBTB_EV_ACT_NONE);
 	/* the data status events that follow a plug on the machine carry no plug bit: nothing */
 	CHECK(obtb_ev_hpm_plug(&sm, W_TS5, 0) == OBTB_EV_ACT_NONE && sm.st == OBTB_EV_UP);
@@ -90,6 +96,62 @@ static void t_moved(void)
 	CHECK(obtb_ev_hpm_plug(&sm, W_NONE, 1) == OBTB_EV_ACT_TEARDOWN && obtb_ev_teardown_done(&sm) == OBTB_EV_ACT_NONE);
 	CHECK(obtb_ev_hpm_plug(&sm, W_TS5, 1) == OBTB_EV_ACT_BRINGUP && obtb_ev_bringup_done(&sm, 0) == OBTB_EV_ACT_NONE);
 	CHECK(obtb_ev_hpm_plug(&sm, W_TS5, 1) == OBTB_EV_ACT_BRINGUP);
+}
+
+/* a USB3 partner without CIO: the USB dock whose network chip sits on the SuperSpeed lanes */
+static void t_usb3(void)
+{
+	struct obtb_ev_sm sm;
+
+	/* there at the start: nothing at once, the lanes come up after the settle time */
+	CHECK(obtb_ev_start(&sm, 1, W_USB_DP) == OBTB_EV_ACT_NONE && sm.st == OBTB_EV_USB_SETTLE && sm.n_settle == 1);
+	CHECK(obtb_ev_settled(&sm) == OBTB_EV_ACT_USB_UP && sm.st == OBTB_EV_USB_BRINGUP);
+	CHECK(obtb_ev_usb_up_done(&sm, 1) == OBTB_EV_ACT_NONE && sm.st == OBTB_EV_USB && sm.n_usb_up == 1);
+	/* HPD and other data status changes of the same cable: nothing; the first event of the worker is not judged by its plug bit */
+	CHECK(obtb_ev_hpm_plug(&sm, W_USB_DP | 0x8000u, 1) == OBTB_EV_ACT_NONE && sm.st == OBTB_EV_USB);
+	CHECK(obtb_ev_hpm_plug(&sm, W_USB_DP, 0) == OBTB_EV_ACT_NONE && sm.st == OBTB_EV_USB);
+	CHECK(obtb_ev_power_down(&sm, 1) == OBTB_EV_ACT_NONE && sm.st == OBTB_EV_USB);
+	CHECK(obtb_ev_kick(&sm) == OBTB_EV_ACT_NONE && obtb_ev_settled(&sm) == OBTB_EV_ACT_NONE);
+	/* pulled: down, then waiting */
+	CHECK(obtb_ev_hpm_plug(&sm, W_NONE, 1) == OBTB_EV_ACT_USB_DOWN && sm.st == OBTB_EV_USB_TEARDOWN);
+	CHECK(obtb_ev_usb_down_done(&sm) == OBTB_EV_ACT_NONE && sm.st == OBTB_EV_WAIT_CABLE);
+	/* back the other way round */
+	CHECK(obtb_ev_hpm_plug(&sm, W_USB, 1) == OBTB_EV_ACT_NONE && obtb_ev_settled(&sm) == OBTB_EV_ACT_USB_UP);
+	CHECK(obtb_ev_usb_up_done(&sm, 1) == OBTB_EV_ACT_NONE);
+	/* turned over while the worker was busy, only the newest word is left: down and up with the new orientation */
+	CHECK(obtb_ev_hpm_plug(&sm, W_USB_FLIP, 0) == OBTB_EV_ACT_USB_DOWN);
+	CHECK(obtb_ev_usb_down_done(&sm) == OBTB_EV_ACT_NONE && sm.st == OBTB_EV_USB_SETTLE && obtb_ev_settled(&sm) == OBTB_EV_ACT_USB_UP);
+	CHECK(obtb_ev_usb_up_done(&sm, 1) == OBTB_EV_ACT_NONE);
+	/* out and in the same way: the plug bit says so */
+	CHECK(obtb_ev_hpm_plug(&sm, W_USB_FLIP, 1) == OBTB_EV_ACT_USB_DOWN && obtb_ev_usb_down_done(&sm) == OBTB_EV_ACT_NONE && sm.st == OBTB_EV_USB_SETTLE);
+	/* it failed: the next event tries again; the stop has nothing left to do for the state machine */
+	CHECK(obtb_ev_settled(&sm) == OBTB_EV_ACT_USB_UP && obtb_ev_usb_up_done(&sm, 0) == OBTB_EV_ACT_NONE && sm.st == OBTB_EV_FAILED && sm.n_fail == 1);
+	CHECK(obtb_ev_hpm(&sm, W_USB_FLIP) == OBTB_EV_ACT_NONE && sm.st == OBTB_EV_USB_SETTLE);
+	CHECK(obtb_ev_settled(&sm) == OBTB_EV_ACT_USB_UP && obtb_ev_usb_up_done(&sm, 1) == OBTB_EV_ACT_NONE);
+	CHECK(obtb_ev_stop(&sm) == OBTB_EV_ACT_USB_DOWN && sm.st == OBTB_EV_OFF);
+}
+
+/* the order a Thunderbolt dock reports after a plug (HW replug runs): device role, USB3, then CIO. The USB3 lanes must not come up in between */
+static void t_usb3_then_cio(void)
+{
+	struct obtb_ev_sm sm;
+
+	CHECK(obtb_ev_start(&sm, 1, W_NONE) == OBTB_EV_ACT_NONE);
+	CHECK(obtb_ev_hpm_plug(&sm, 0x800000e1u, 1) == OBTB_EV_ACT_NONE && sm.st == OBTB_EV_WAIT_CABLE);
+	CHECK(obtb_ev_hpm_plug(&sm, W_UFP, 0) == OBTB_EV_ACT_NONE && sm.st == OBTB_EV_WAIT_CABLE);
+	CHECK(obtb_ev_hpm_plug(&sm, W_USB, 0) == OBTB_EV_ACT_NONE && sm.st == OBTB_EV_USB_SETTLE && sm.n_settle == 1);
+	CHECK(obtb_ev_hpm_plug(&sm, W_USB, 0) == OBTB_EV_ACT_NONE && sm.n_settle == 2); /* every event starts the time again */
+	CHECK(obtb_ev_hpm_plug(&sm, 0x98800011u, 0) == OBTB_EV_ACT_BRINGUP && sm.st == OBTB_EV_BRINGUP);
+	CHECK(obtb_ev_settled(&sm) == OBTB_EV_ACT_NONE && sm.st == OBTB_EV_BRINGUP);
+	CHECK(obtb_ev_bringup_done(&sm, 1) == OBTB_EV_ACT_NONE);
+	/* the Thunderbolt dock is replaced by a USB one while the worker was busy */
+	CHECK(obtb_ev_hpm(&sm, W_USB) == OBTB_EV_ACT_TEARDOWN && obtb_ev_teardown_done(&sm) == OBTB_EV_ACT_NONE && sm.st == OBTB_EV_USB_SETTLE);
+	CHECK(obtb_ev_settled(&sm) == OBTB_EV_ACT_USB_UP && obtb_ev_usb_up_done(&sm, 1) == OBTB_EV_ACT_NONE);
+	/* a partner that enters USB4 later than the settle time: the direct lanes go first */
+	CHECK(obtb_ev_hpm(&sm, 0x98800011u) == OBTB_EV_ACT_USB_DOWN && obtb_ev_usb_down_done(&sm) == OBTB_EV_ACT_BRINGUP && sm.st == OBTB_EV_BRINGUP);
+	/* pulled while settling */
+	CHECK(obtb_ev_start(&sm, 1, W_USB) == OBTB_EV_ACT_NONE && obtb_ev_hpm(&sm, W_NONE) == OBTB_EV_ACT_NONE && sm.st == OBTB_EV_WAIT_CABLE);
+	CHECK(OBTB_EV_USB_SETTLE_MS > 1000u); /* tUSB4Timeout / tAMETimeout of the Type-C specification: 1000 ms */
 }
 
 static void t_power_down(void)
@@ -145,7 +207,7 @@ static void t_blocked(void)
 	/* a non-CIO word while blocked: teardown with the cable gone, then waiting */
 	CHECK(obtb_ev_hpm(&sm, W_NONE) == OBTB_EV_ACT_TEARDOWN);
 	CHECK(obtb_ev_teardown_blocked(&sm) == OBTB_EV_ACT_NONE);
-	CHECK(obtb_ev_hpm(&sm, W_USB) == OBTB_EV_ACT_TEARDOWN && sm.cable_gone);
+	CHECK(obtb_ev_hpm(&sm, W_USB2) == OBTB_EV_ACT_TEARDOWN && sm.cable_gone);
 	CHECK(obtb_ev_teardown_done(&sm) == OBTB_EV_ACT_NONE && sm.st == OBTB_EV_WAIT_CABLE);
 	/* stop while blocked: the platform's teardown (everything is still installed) */
 	CHECK(obtb_ev_hpm(&sm, W_TS5) == OBTB_EV_ACT_BRINGUP);
@@ -358,6 +420,8 @@ int main(void)
 	t_dp_hooks();
 	t_settle();
 	t_classify();
+	t_usb3();
+	t_usb3_then_cio();
 	t_boot_cable();
 	t_late_cable();
 	t_moved();

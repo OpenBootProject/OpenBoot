@@ -14,7 +14,7 @@ drivers=("$@")
 ssh "$host" 'rmdir /s /q C:\build\tb 2>nul & mkdir C:\build\tb\win\usb C:\build\tb\openboot\src\tbcore C:\build\tb\openboot\src\soc\t6050 C:\build\tb\tools\win\vm C:\build\tb\win\input\obhid\kmdf' >/dev/null
 for d in obtb obatc obhpm; do scp -rq "$here/win/usb/$d" "$host:C:/build/tb/win/usb/"; done
 scp -q "$here"/openboot/src/tbcore/*.[ch] "$host:C:/build/tb/openboot/src/tbcore/"
-scp -q "$here"/openboot/src/soc/t6050/tb_*.[ch] "$host:C:/build/tb/openboot/src/soc/t6050/"
+scp -q "$here"/openboot/src/soc/t6050/tb_*.[ch] "$here"/openboot/src/soc/t6050/usb_ss_pipe.[ch] "$host:C:/build/tb/openboot/src/soc/t6050/"
 scp -q "$here/win/input/obhid/kmdf/obhid_hvc_msvc.asm" "$host:C:/build/tb/win/input/obhid/kmdf/" # TB_PWR hypercall stub (tb-build.cmd :hvc)
 scp -q "$here/tools/win/vm/tb-build.cmd" "$host:C:/build/tb/"
 for d in "${drivers[@]}"; do

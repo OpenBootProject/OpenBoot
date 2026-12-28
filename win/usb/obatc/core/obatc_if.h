@@ -12,13 +12,17 @@
 DEFINE_GUID(GUID_OBATC_IF, 0x6f1c2b5e, 0x3a47, 0x4d0e, 0x9b, 0x6f, 0x0b, 0x0b, 0x5d, 0x9c, 0x0b, 0x12);
 
 #define IOCTL_OBATC_GET_IF CTL_CODE(FILE_DEVICE_UNKNOWN, 0x801, METHOD_BUFFERED, FILE_READ_ACCESS)
-#define OBATC_IF_VERSION 4u /* 2: port appended; 3: phy_up appended; 4: u3_mux appended */
+#define OBATC_IF_VERSION 5u /* 2: port appended; 3: phy_up appended; 4: u3_mux appended; 5: phy_open(USB) brings the direct USB3 lanes up (same layout) */
+#define OBATC_IF_VERSION_USB3 5u
 
 enum obatc_phy_mode { OBATC_MODE_OFF = 0, OBATC_MODE_USB = 1, OBATC_MODE_CIO = 2 };
 
 typedef struct _OBATC_IF {
     ULONG version;
     PVOID ctx;
+    /* CIO: the PHY power-up, phy_up does the rest; flip is not used. USB (v5, a build with the PHY sequence): the whole way to a SuperSpeed port without a
+     * tunnel: PHY power-up, PHY in USB3 mode for plug orientation flip, pipehandler from the dummy PIPE to the PHY; phy_close undoes all of it. A failure
+     * leaves the PHY off and the port on the dummy PIPE. */
     NTSTATUS (*phy_open)(PVOID ctx, enum obatc_phy_mode mode, ULONG flip);
     NTSTATUS (*phy_close)(PVOID ctx);
     NTSTATUS (*acio_state)(PVOID ctx, ULONG acio_on); /* obtb tells obatc whether ACIO is running */

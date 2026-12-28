@@ -1815,6 +1815,35 @@ NTSTATUS ObtbBringUp(POBTB_DEVICE dev)
     return STATUS_SUCCESS;
 }
 
+NTSTATUS ObtbUsb3DirectUp(POBTB_DEVICE dev, uint32_t word)
+{
+    ULONG flip = hpm_plug_orientation(hpm_data_status_normalise(word, 0)) == 2;
+    NTSTATUS st = STATUS_NOT_SUPPORTED;
+
+    if (dev->atc.version < OBATC_IF_VERSION_USB3)
+        LOG("usb3: obatc interface version %lu does not bring the USB3 lanes up", dev->atc.version);
+    else
+        st = dev->atc.phy_open(dev->atc.ctx, OBATC_MODE_USB, flip);
+    dev->usb3_direct = NT_SUCCESS(st);
+    if (!dev->usb3_direct && dev->atc_file) {
+        ObDereferenceObject(dev->atc_file);
+        dev->atc_file = NULL;
+    }
+    return st;
+}
+
+VOID ObtbUsb3DirectDown(POBTB_DEVICE dev)
+{
+    if (!dev->usb3_direct)
+        return;
+    LOG("usb3: obatc phy_close = 0x%08x", dev->atc.phy_close(dev->atc.ctx));
+    dev->usb3_direct = FALSE;
+    if (dev->atc_file) {
+        ObDereferenceObject(dev->atc_file);
+        dev->atc_file = NULL;
+    }
+}
+
 VOID ObtbTeardownAll(POBTB_DEVICE dev)
 {
     ULONGLONG nhi = RowPa(dev, OBTB_ROW_ACIO0);
@@ -1823,6 +1852,7 @@ VOID ObtbTeardownAll(POBTB_DEVICE dev)
     unsigned n, i, k, bad = 0;
     BOOLEAN keep_phy = FALSE;
 
+    ObtbUsb3DirectDown(dev);
     if (dev->pcie_tun || dev->rc_up || dev->pcie_shown)
         PcieUndo(dev); /* the PCIe side first: PCI1 hidden and its devices removed, then the root complex and the tunnel */
     if (dev->enm)

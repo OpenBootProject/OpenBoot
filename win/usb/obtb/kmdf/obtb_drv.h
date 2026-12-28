@@ -101,6 +101,8 @@ struct obtb_evw {
     BOOLEAN running, stuck;
     BOOLEAN lab_hpm_force;    /* lab op 6 asked for a forced HPM SERVICE after the command */
     struct obtb_ev_sm sm;
+    unsigned settle_seen;     /* sm.n_settle the deadline below belongs to */
+    ULONGLONG settle_end;     /* interrupt time at which the USB3 lanes may come up */
     struct obtb_ev_topo topo;
     ULONG wake_rx, wake_hpm, wake_lab, runs, events, rescans, labcmds;
     ULONG hpm_dpc;            /* HPM DPCs that signalled the worker */
@@ -178,6 +180,7 @@ typedef struct _OBTB_DEVICE {
     BOOLEAN dma_keep; /* a teardown step failed: the device may still reach the pages, never freed */
     OBATC_IF atc;
     PFILE_OBJECT atc_file;
+    BOOLEAN usb3_direct;      /* phy_open(USB) of obatc succeeded: the direct USB3 lanes are up */
     struct obtb_el2 el2; /* TB_PWR client (domains, edge, LSTX at EL2) */
     unsigned lstx_prev;  /* LSTX state QUERY reported before the bring-up: picks rc+0x0c (3, or 2 after a low hold) */
     BOOLEAN acio_requested; /* the ACIO on request went to EL2 in this bring-up: the teardown owes RELEASE_PORT */
@@ -259,6 +262,8 @@ VOID ObtbEvHpmSignal(POBTB_DEVICE dev); /* HPM DPC */
 
 /* obtb_bringup.c */
 NTSTATUS ObtbBringUp(POBTB_DEVICE dev);
+NTSTATUS ObtbUsb3DirectUp(POBTB_DEVICE dev, uint32_t word); /* the direct USB3 lanes for the plug of this data status word; the obatc reference is held */
+VOID ObtbUsb3DirectDown(POBTB_DEVICE dev);                 /* idempotent; releases the obatc reference */
 VOID ObtbBringDown(POBTB_DEVICE dev, BOOLEAN defer);
 VOID ObtbReadHpm(POBTB_DEVICE dev);                        /* have_hpm / hpm_raw (connected), hpm_have / hpm_word (any word), or the forced word */
 VOID ObtbTeardownAll(POBTB_DEVICE dev);                    /* synchronous teardown of what the bring-up reached */

@@ -13,19 +13,22 @@ enum obtb_ev_cable obtb_ev_cable_of(uint32_t raw)
 
 	if (!hpm_plug_orientation(n))
 		return OBTB_EV_CABLE_NONE;
-	return hpm_cio_present(n) ? OBTB_EV_CABLE_CIO : OBTB_EV_CABLE_OTHER;
+	if (hpm_cio_present(n))
+		return OBTB_EV_CABLE_CIO;
+	return (n & HPM_N_USB3) && !(n & HPM_N_UFP) ? OBTB_EV_CABLE_USB3 : OBTB_EV_CABLE_OTHER;
 }
 
 const char *obtb_ev_state_name(enum obtb_ev_state s)
 {
-	static const char *const n[] = {"off", "wait-cable", "bringup", "up", "teardown", "failed", "teardown-blocked"};
+	static const char *const n[] = {"off", "wait-cable", "bringup", "up", "teardown", "failed", "teardown-blocked",
+		"usb3-settle", "usb3-bringup", "usb3", "usb3-teardown"};
 
 	return (unsigned)s < sizeof n / sizeof n[0] ? n[s] : "?";
 }
 
 const char *obtb_ev_cable_name(enum obtb_ev_cable c)
 {
-	return c == OBTB_EV_CABLE_CIO ? "cio" : c == OBTB_EV_CABLE_OTHER ? "not-cio" : "none";
+	return c == OBTB_EV_CABLE_CIO ? "cio" : c == OBTB_EV_CABLE_USB3 ? "usb3" : c == OBTB_EV_CABLE_OTHER ? "not-cio" : "none";
 }
 
 static enum obtb_ev_act go_bringup(struct obtb_ev_sm *sm)
@@ -43,14 +46,26 @@ static enum obtb_ev_act go_teardown(struct obtb_ev_sm *sm, int cable_gone)
 	return OBTB_EV_ACT_TEARDOWN;
 }
 
+/* nothing of this driver is on the port: what the newest word asks for */
+static enum obtb_ev_act go_idle(struct obtb_ev_sm *sm)
+{
+	if (sm->cable == OBTB_EV_CABLE_CIO)
+		return go_bringup(sm);
+	sm->st = OBTB_EV_WAIT_CABLE;
+	if (sm->cable == OBTB_EV_CABLE_USB3) {
+		sm->st = OBTB_EV_USB_SETTLE;
+		sm->n_settle++;
+	}
+	return OBTB_EV_ACT_NONE;
+}
+
 enum obtb_ev_act obtb_ev_start(struct obtb_ev_sm *sm, int have_word, uint32_t raw)
 {
 	memset(sm, 0, sizeof *sm);
 	sm->retries = OBTB_EV_RETRIES;
 	sm->word = raw;
 	sm->cable = have_word ? obtb_ev_cable_of(raw) : OBTB_EV_CABLE_NONE;
-	sm->st = OBTB_EV_WAIT_CABLE;
-	return sm->cable == OBTB_EV_CABLE_CIO ? go_bringup(sm) : OBTB_EV_ACT_NONE;
+	return go_idle(sm);
 }
 
 enum obtb_ev_act obtb_ev_hpm(struct obtb_ev_sm *sm, uint32_t raw)
@@ -61,6 +76,7 @@ enum obtb_ev_act obtb_ev_hpm(struct obtb_ev_sm *sm, uint32_t raw)
 enum obtb_ev_act obtb_ev_hpm_plug(struct obtb_ev_sm *sm, uint32_t raw, unsigned plugs)
 {
 	enum obtb_ev_cable c = obtb_ev_cable_of(raw);
+	uint32_t was = sm->word;
 
 	sm->n_hpm++;
 	sm->word = raw;
@@ -69,9 +85,21 @@ enum obtb_ev_act obtb_ev_hpm_plug(struct obtb_ev_sm *sm, uint32_t raw, unsigned 
 	if (c != OBTB_EV_CABLE_CIO)
 		sm->n_other += c == OBTB_EV_CABLE_OTHER;
 	switch (sm->st) {
-	case OBTB_EV_WAIT_CABLE:
 	case OBTB_EV_FAILED:
-		return c == OBTB_EV_CABLE_CIO ? go_bringup(sm) : OBTB_EV_ACT_NONE;
+		if (c != OBTB_EV_CABLE_CIO && c != OBTB_EV_CABLE_USB3)
+			return OBTB_EV_ACT_NONE;
+		return go_idle(sm);
+	case OBTB_EV_WAIT_CABLE:
+	case OBTB_EV_USB_SETTLE:
+		return go_idle(sm);
+	case OBTB_EV_USB:
+		/* the same rule for the first event as in UP; a plug turned over needs the other lane pair, with or without a plug bit */
+		if (c == OBTB_EV_CABLE_USB3 && !(plugs && sm->n_hpm > 1) && !((was ^ raw) & HPM_R_FLIPPED)) {
+			sm->n_ignored++; /* a data status change of the same cable (HPD of a display beside it) */
+			return OBTB_EV_ACT_NONE;
+		}
+		sm->st = OBTB_EV_USB_TEARDOWN;
+		return OBTB_EV_ACT_USB_DOWN;
 	case OBTB_EV_UP:
 		if (c == OBTB_EV_CABLE_CIO && plugs && sm->n_hpm > 1) {
 			sm->n_moved++;
@@ -125,12 +153,39 @@ enum obtb_ev_act obtb_ev_teardown_done(struct obtb_ev_sm *sm)
 {
 	if (sm->st != OBTB_EV_TEARDOWN)
 		return OBTB_EV_ACT_NONE;
+	if (sm->cable != OBTB_EV_CABLE_CIO)
+		return go_idle(sm);
 	sm->st = OBTB_EV_WAIT_CABLE;
-	if (sm->cable == OBTB_EV_CABLE_CIO && !sm->cable_gone && sm->retries) {
+	if (!sm->cable_gone && sm->retries) {
 		sm->retries--; /* the link went down under a cable the port controller still reports: one more bring-up */
 		return go_bringup(sm);
 	}
 	return OBTB_EV_ACT_NONE;
+}
+
+enum obtb_ev_act obtb_ev_settled(struct obtb_ev_sm *sm)
+{
+	if (sm->st != OBTB_EV_USB_SETTLE)
+		return OBTB_EV_ACT_NONE;
+	sm->st = OBTB_EV_USB_BRINGUP;
+	return OBTB_EV_ACT_USB_UP;
+}
+
+enum obtb_ev_act obtb_ev_usb_up_done(struct obtb_ev_sm *sm, int ok)
+{
+	if (sm->st != OBTB_EV_USB_BRINGUP)
+		return OBTB_EV_ACT_NONE;
+	sm->st = ok ? OBTB_EV_USB : OBTB_EV_FAILED;
+	if (ok)
+		sm->n_usb_up++;
+	else
+		sm->n_fail++;
+	return OBTB_EV_ACT_NONE;
+}
+
+enum obtb_ev_act obtb_ev_usb_down_done(struct obtb_ev_sm *sm)
+{
+	return sm->st == OBTB_EV_USB_TEARDOWN ? go_idle(sm) : OBTB_EV_ACT_NONE;
 }
 
 enum obtb_ev_act obtb_ev_teardown_blocked(struct obtb_ev_sm *sm)
@@ -156,6 +211,8 @@ enum obtb_ev_act obtb_ev_stop(struct obtb_ev_sm *sm)
 	enum obtb_ev_state was = sm->st;
 
 	sm->st = OBTB_EV_OFF;
+	if (was == OBTB_EV_USB)
+		return OBTB_EV_ACT_USB_DOWN;
 	return was == OBTB_EV_UP || was == OBTB_EV_BLOCKED ? OBTB_EV_ACT_TEARDOWN : OBTB_EV_ACT_NONE;
 }
 

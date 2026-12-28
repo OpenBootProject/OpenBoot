@@ -11,6 +11,7 @@
  *   start: the HPM data status word (EL2 live event or boot snapshot) says CIO -> bring-up here (the old D0Entry sequence), else WAIT_CABLE: no
  *     ACIO request, the port's lines stay masked at EL2, only the HPM path is armed.
  *   HPM event: SERVICE (the SPMI side at EL2) and the newest word -> bring-up (CIO partner), teardown (cable gone), or nothing.
+ *   USB3 partner without CIO (start or event): after OBTB_EV_USB_SETTLE_MS without another event the direct USB3 lanes through obatc; down when the cable goes.
  *   RX ring 0: drain (side() hands plug events and notifications to obcm_event), obcm_ev_run (the hooks of core/obtb_ev.c forget or open link
  *     tunnels), then what the hooks left: the first tunnels (late cable / LabNoTunnels), a PCI rescan (RCON(1) = bus check of PCI1), a teardown
  *     (power-down request, e.g. host primary lane unplug).
@@ -179,6 +180,38 @@ static enum obtb_ev_act DoBringUp(POBTB_DEVICE dev)
         Arm(dev);
     LOG("TBV EV BRINGUP %s port=%lu status=0x%08x", dev->up ? "PASS" : "FAIL", dev->port, st);
     return obtb_ev_bringup_done(&w->sm, dev->up);
+}
+
+/* a USB3 partner without CIO: the PHY in USB3 mode and usb-drd on it; usbxhci sees a connection on its SuperSpeed root port */
+static enum obtb_ev_act DoUsbUp(POBTB_DEVICE dev)
+{
+    struct obtb_evw *w = &dev->evw;
+    NTSTATUS st = STATUS_CANCELLED;
+
+    LOG("ev: usb3 lanes port=%lu word=0x%08lx", dev->port, (ULONG)w->sm.word);
+    if (WaitAtc(dev))
+        st = ObtbUsb3DirectUp(dev, w->sm.word);
+    LOG("TBV EV USB3 %s port=%lu status=0x%08x", NT_SUCCESS(st) ? "PASS" : "FAIL", dev->port, st);
+    return obtb_ev_usb_up_done(&w->sm, NT_SUCCESS(st));
+}
+
+static enum obtb_ev_act DoUsbDown(POBTB_DEVICE dev)
+{
+    LOG("ev: usb3 lanes down port=%lu word=0x%08lx", dev->port, (ULONG)dev->evw.sm.word);
+    ObtbUsb3DirectDown(dev);
+    return obtb_ev_usb_down_done(&dev->evw.sm);
+}
+
+/* In USB_SETTLE: the relative timeout until the lanes may come up (0 = now). Every entry of the state starts the time again. */
+static LONGLONG SettleLeft(struct obtb_evw *w)
+{
+    ULONGLONG now = KeQueryInterruptTime();
+
+    if (w->settle_seen != w->sm.n_settle) {
+        w->settle_seen = w->sm.n_settle;
+        w->settle_end = now + OBTB_EV_USB_SETTLE_MS * 10000ull;
+    }
+    return now >= w->settle_end ? 0 : (LONGLONG)(w->settle_end - now);
 }
 
 static enum obtb_ev_act DoTeardown(POBTB_DEVICE dev)
@@ -467,6 +500,7 @@ static VOID ObtbEvWorker(PVOID ctx)
     enum obtb_ev_act act;
     PVOID objs[OBTB_EVW_NOBJ];
     PVOID which[OBTB_EVW_NOBJ];
+    LARGE_INTEGER settle;
     ULONG n;
     NTSTATUS st;
 
@@ -474,6 +508,7 @@ static VOID ObtbEvWorker(PVOID ctx)
     LabOpen(dev);
     ObtbEl2Init(&dev->el2, dev->port);
     dev->hpm_force = FALSE;
+    w->settle_seen = 0;
     ObtbReadHpm(dev);
     act = obtb_ev_start(&w->sm, dev->hpm_have, dev->hpm_word);
     LOG("TBV EV start port=%lu word=0x%08lx have=%d cable=%s -> %s", dev->port, dev->hpm_word, (int)dev->hpm_have, obtb_ev_cable_name(w->sm.cable),
@@ -492,7 +527,23 @@ static VOID ObtbEvWorker(PVOID ctx)
             act = DoTeardown(dev);
             continue;
         }
+        if (act == OBTB_EV_ACT_USB_UP) {
+            act = DoUsbUp(dev);
+            continue;
+        }
+        if (act == OBTB_EV_ACT_USB_DOWN) {
+            act = DoUsbDown(dev);
+            continue;
+        }
         ObtbLogFlush(dev);
+        settle.QuadPart = 0;
+        if (w->sm.st == OBTB_EV_USB_SETTLE) {
+            settle.QuadPart = -SettleLeft(w);
+            if (!settle.QuadPart) {
+                act = obtb_ev_settled(&w->sm);
+                continue;
+            }
+        }
         n = 0;
         objs[n] = &w->stop_ev;
         which[n++] = &w->stop_ev;
@@ -512,7 +563,10 @@ static VOID ObtbEvWorker(PVOID ctx)
             objs[n] = w->lab_ev;
             which[n++] = w->lab_ev;
         }
-        st = KeWaitForMultipleObjects(n, objs, WaitAny, Executive, KernelMode, FALSE, NULL, w->wb); /* no timeout: idle costs nothing */
+        /* no timeout but the one-shot settle time: idle costs nothing */
+        st = KeWaitForMultipleObjects(n, objs, WaitAny, Executive, KernelMode, FALSE, settle.QuadPart ? &settle : NULL, w->wb);
+        if (st == STATUS_TIMEOUT)
+            continue;
         if (st < STATUS_WAIT_0 || (ULONG)st >= (ULONG)STATUS_WAIT_0 + n) {
             LOG("ev: wait 0x%08x", st);
             break;

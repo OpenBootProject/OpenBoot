@@ -8,7 +8,8 @@
  * bounded by its row; phy_open(CIO) runs the CIO power-up that passed on hardware under the monitor (tbmon `tb h3k`: tb_phy_cio_seq
  * probe OFF, then A1..A8, PHY left up), phy_up(flip) (OBATC_IF v3) the rest of it (tbmon `tb phyup`: tunables, crossbar, lane
  * overrides, MXWRAP idle, the PHY CPU start and RTKit boot of core/obatc_phycpu.c, UC_TNBL_DONE, reset release; HW PASS tb5-w9f-6)
- * and phy_close runs shutdown part B. The PHY's PMGR gates
+ * and phy_close runs shutdown part B. phy_open(USB, flip) (OBATC_IF v5) runs the same power-up, the PHY in USB3 mode
+ * (tb_phy_usb3_up_after_rst) and the pipehandler switch to the PHY (usb_ss_pipe; tbmon `tb ss`, HW PASS on port 3 with a USB-C dock). The PHY's PMGR gates
  * (USB_AON_V, COMMON, PHYMXWRAP) are PMGR registers that nobody writes (on at launch on this machine): ObaPlatPower(on) and the A6
  * hook ask the EL2 TB_PWR service (QUERY only, openboot/src/tbsvc/tbsvc_pwr.h, image switch TB_SVC_PWR=1) whether COMMON and
  * PHYMXWRAP read on, and fail otherwise; an image without the service stops phy_open(CIO) there (STATUS_NOT_IMPLEMENTED).
@@ -26,6 +27,7 @@
 #include "obatc_u3.h"
 #include "obtb_dsd.h"
 #include "tb_phy_cio_seq.h"
+#include "usb_ss_pipe.h"
 #include "../../obtb/kmdf/obtb_el2_km.h"
 #include "oblog.h"
 #include <ntstrsafe.h>
@@ -49,6 +51,7 @@ typedef struct _OBATC_DEVICE {
     WDFDEVICE wdf;
     WDFWAITLOCK seq_lock; /* one PHY sequence at a time; held across the bounded waits (PASSIVE_LEVEL) */
     struct tb_ops ops;
+    struct tb_ops pipe_ops; /* ops that also reach the usb-drd rows (the pipehandler switch) */
     struct tb_phy_cio_cfg cfg;
     struct tb_phy_cio phy;
     volatile UCHAR *va[TB_PHY_NROWS];
@@ -63,6 +66,7 @@ typedef struct _OBATC_DEVICE {
     uint64_t u3pa[OBATC_U3_NROWS];
     uint32_t u3len[OBATC_U3_NROWS];
     BOOLEAN u3_ok, u3_on;
+    BOOLEAN ss_on;      /* phy_open(USB) put usb-drd on the PHY */
     uint32_t u3_saved_mux;
     KSPIN_LOCK log_lock;
     struct oblog log; /* mirror of every log line, written to the hardware key value ObLog (ObaLogFlush) */
@@ -297,7 +301,7 @@ static NTSTATUS ObaPhyCioUp(POBATC_DEVICE dev)
         return STATUS_DEVICE_HARDWARE_ERROR;
     }
     dev->phy_up = TRUE;
-    OLOG("phy_open: CIO power-up done, R2+0x260=0x%08x (UC_TNBL_DONE bit 10)", ObaRead32(dev, dev->cfg.row_pa[TB_PHY_ROW_TOP] + 0x260));
+    OLOG("phy_open: PHY power-up done, R2+0x260=0x%08x (UC_TNBL_DONE bit 10)", ObaRead32(dev, dev->cfg.row_pa[TB_PHY_ROW_TOP] + 0x260));
     return STATUS_SUCCESS;
 }
 
@@ -572,6 +576,124 @@ static NTSTATUS ObaU3Mux(PVOID ctx, ULONG tunnel)
     return st;
 }
 
+/* ---- the direct USB3 lanes (phy_open(USB), OBATC_IF v5) ---- */
+static int ObaU3Row(POBATC_DEVICE dev, uint64_t addr, unsigned *row, uint32_t *off)
+{
+    for (unsigned r = 0; r < OBATC_U3_NROWS; r++) {
+        if (dev->u3va[r] && addr >= dev->u3pa[r] && addr - dev->u3pa[r] < dev->u3len[r]) {
+            *row = r;
+            *off = (uint32_t)(addr - dev->u3pa[r]);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static uint32_t ObaPipeRead32(void *ctx, uint64_t addr)
+{
+    unsigned row;
+    uint32_t off;
+
+    return ObaU3Row((POBATC_DEVICE)ctx, addr, &row, &off) ? ObaU3Rd(ctx, row, off) : ObaRead32(ctx, addr);
+}
+
+static void ObaPipeWrite32(void *ctx, uint64_t addr, uint32_t val)
+{
+    unsigned row;
+    uint32_t off;
+
+    if (ObaU3Row((POBATC_DEVICE)ctx, addr, &row, &off))
+        ObaU3Wr(ctx, row, off, val); /* refuses the xHCI and config rows */
+    else
+        ObaWrite32(ctx, addr, val);
+}
+
+static int ObaPipePoll32(void *ctx, uint64_t addr, uint32_t mask, uint32_t want, uint32_t timeout_us)
+{
+    ULONGLONG end = KeQueryInterruptTime() + (ULONGLONG)timeout_us * 10;
+
+    for (;;) {
+        if ((ObaPipeRead32(ctx, addr) & mask) == want)
+            return TB_OK;
+        if (KeQueryInterruptTime() >= end)
+            return (ObaPipeRead32(ctx, addr) & mask) == want ? TB_OK : TB_ERR_TIMEOUT;
+        ObaDelayUs(ctx, 50);
+    }
+}
+
+static void ObaPipe(POBATC_DEVICE dev, struct usb_ss_pipe *p)
+{
+    p->ops = &dev->pipe_ops;
+    p->ph = dev->u3pa[OBATC_U3_ROW_PIPE];
+    p->cfg = dev->u3pa[OBATC_U3_ROW_CFG];
+    p->bist = dev->cfg.row_pa[TB_PHY_ROW_BIST];
+}
+
+static uint32_t ObaPortsc2(POBATC_DEVICE dev)
+{
+    return ObaU3Rd(dev, OBATC_U3_ROW_XHCI, (ObaU3Rd(dev, OBATC_U3_ROW_XHCI, 0) & 0xffu) + OBATC_U3_PORTSC_OFF);
+}
+
+/* the port back on the dummy PIPE, before the PHY goes (seq_lock held) */
+static void ObaUsb3PipeOff(POBATC_DEVICE dev)
+{
+    struct usb_ss_pipe p;
+    struct usb_ss_pipe_res r = {0};
+    int rc;
+
+    if (!dev->ss_on)
+        return;
+    dev->ss_on = FALSE;
+    if (!dev->u3_ok)
+        return;
+    dev->oob = FALSE;
+    ObaPipe(dev, &p);
+    rc = usb_ss_pipe_to_dummy(&p, &r);
+    OLOG("usb3 pipe off: rc=%d mux=%08x ns=%08x lock_to=%u unlock_to=%u oob=%d", rc, r.mux, r.ns, r.lock_to, r.unlock_to, (int)dev->oob);
+}
+
+/* seq_lock held, state OFF; a failure undoes what was done */
+static NTSTATUS ObaUsb3Up(POBATC_DEVICE dev, ULONG flip)
+{
+    struct obatc_u3_io io = {dev, ObaU3Rd, ObaU3Wr, ObaU3Now, ObaU3Pause};
+    struct usb_ss_pipe p;
+    struct usb_ss_pipe_res r = {0};
+    uint32_t ps = 0;
+    NTSTATUS st;
+    int rc, ccs;
+
+    if (!dev->u3_ok || !dev->cpu_ok || !dev->ntun || dev->u3_on) {
+        OLOG("USB3 FAIL step=dsd rows=%d cpu=%d tunables=%lu tunnel=%d", (int)dev->u3_ok, (int)dev->cpu_ok, dev->ntun, (int)dev->u3_on);
+        return STATUS_DEVICE_CONFIGURATION_ERROR;
+    }
+    st = ObaPhyCioUp(dev); /* the power-up is the same for both modes */
+    if (!NT_SUCCESS(st))
+        return st;
+    OLOG("usb3: port=%lu flip=%lu tunables=%lu portsc2=%08x", dev->itf.port, flip, dev->ntun, ObaPortsc2(dev));
+    rc = tb_phy_usb3_up_after_rst(&dev->phy, flip ? 1 : 0);
+    if (rc != TB_OK || dev->oob) {
+        OLOG("USB3 FAIL step=%s r=%d oob=%d r2+260=0x%08x", dev->phy.fail_step ? dev->phy.fail_step : "-", rc, (int)dev->oob,
+             ObaRead32(dev, dev->cfg.row_pa[TB_PHY_ROW_TOP] + 0x260));
+        ObaPhyCioDown(dev);
+        return STATUS_DEVICE_HARDWARE_ERROR;
+    }
+    ObaPipe(dev, &p);
+    rc = usb_ss_pipe_to_usb3(&p, &r);
+    dev->ss_on = rc != TB_ERR_INVAL; /* INVAL: the controller is in reset, nothing was written */
+    OLOG("usb3 pipe: rc=%d mux=%08x ns=%08x cfg28=%08x ready=%u lock_to=%u ns_to=%u unlock_to=%u bist_to=%u oob=%d", rc, r.mux, r.ns, r.cfg28, r.ready,
+         r.lock_to, r.ns_to, r.unlock_to, r.bist_to, (int)dev->oob);
+    if (rc != TB_OK || dev->oob || r.lock_to) {
+        ObaUsb3PipeOff(dev);
+        ObaPhyCioDown(dev);
+        OLOG("USB3 FAIL step=pipe r=%d", rc);
+        return STATUS_DEVICE_HARDWARE_ERROR;
+    }
+    ccs = obatc_u3_wait_ccs(&io, OBATC_U3_CCS_US, &ps); /* a report only: a device may train later, usbxhci owns the port */
+    OLOG("TBV USB3 %s port=%lu flip=%lu portsc2=%08x ccs=%d pls=%u speed=%u", ccs ? "PASS" : "UP-NO-LINK", dev->itf.port, flip, ps, ccs, (ps >> 5) & 0xf,
+         (ps >> 10) & 0xf);
+    return STATUS_SUCCESS;
+}
+
 /* the PHY tunables: each present, non-empty "tunable_*" buffer (12-byte records) copied into one pool block */
 static void ObaTunables(POBATC_DEVICE dev, const PUCHAR dsd, ULONG got)
 {
@@ -700,15 +822,17 @@ static NTSTATUS ObaPhyOpen(PVOID ctx, enum obatc_phy_mode mode, ULONG flip)
     POBATC_DEVICE dev = (POBATC_DEVICE)ctx;
     int rc;
 
+#ifndef OBATC_PHY_SEQ
     UNREFERENCED_PARAMETER(flip);
-#ifdef OBATC_PHY_SEQ
+#else
     WdfWaitLockAcquire(dev->seq_lock, NULL);
-    if (mode == OBATC_MODE_CIO && dev->st.mode == 0 && !dev->st.acio_on) { /* the PHY sequence runs only where the state allows the open */
-        NTSTATUS st = ObaPhyCioUp(dev);
+    /* the PHY sequence runs only where the state allows the open */
+    if ((mode == OBATC_MODE_CIO || mode == OBATC_MODE_USB) && dev->st.mode == 0 && !dev->st.acio_on) {
+        NTSTATUS st = mode == OBATC_MODE_USB ? ObaUsb3Up(dev, flip) : ObaPhyCioUp(dev);
 
         if (!NT_SUCCESS(st)) {
             WdfWaitLockRelease(dev->seq_lock);
-            OLOG("phy_open mode=%d: CIO power-up 0x%08x", (int)mode, st);
+            OLOG("phy_open mode=%d: PHY sequence 0x%08x", (int)mode, st);
             ObaLogFlush(dev);
             return st;
         }
@@ -739,8 +863,10 @@ static NTSTATUS ObaPhyClose(PVOID ctx)
     rc = obatc_state_close(&dev->st);
     WdfSpinLockRelease(dev->lock);
 #ifdef OBATC_PHY_SEQ
-    if (rc == OBATC_ST_OK)
+    if (rc == OBATC_ST_OK) {
+        ObaUsb3PipeOff(dev);
         ObaPhyCioDown(dev);
+    }
     WdfWaitLockRelease(dev->seq_lock);
     OLOG("phy_close rc=%d", rc);
     ObaLogFlush(dev);
@@ -883,6 +1009,10 @@ NTSTATUS EvtObatcDeviceAdd(WDFDRIVER driver, PWDFDEVICE_INIT init)
     dev->ops.alloc = ObaAlloc;
     dev->ops.free = ObaFree;
     dev->ops.log = ObaLog;
+    dev->pipe_ops = dev->ops;
+    dev->pipe_ops.read32 = ObaPipeRead32;
+    dev->pipe_ops.write32 = ObaPipeWrite32;
+    dev->pipe_ops.poll32 = ObaPipePoll32;
 #endif
     dev->itf.version = OBATC_IF_VERSION;
     dev->itf.ctx = dev;

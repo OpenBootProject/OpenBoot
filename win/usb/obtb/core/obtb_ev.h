@@ -29,10 +29,12 @@
 extern "C" {
 #endif
 
-enum obtb_ev_state { OBTB_EV_OFF = 0, OBTB_EV_WAIT_CABLE, OBTB_EV_BRINGUP, OBTB_EV_UP, OBTB_EV_TEARDOWN, OBTB_EV_FAILED, OBTB_EV_BLOCKED };
-enum obtb_ev_act { OBTB_EV_ACT_NONE = 0, OBTB_EV_ACT_BRINGUP, OBTB_EV_ACT_TEARDOWN };
-/* what an HPM data status word says about the port */
-enum obtb_ev_cable { OBTB_EV_CABLE_NONE = 0, OBTB_EV_CABLE_OTHER = 1, OBTB_EV_CABLE_CIO = 2 };
+enum obtb_ev_state { OBTB_EV_OFF = 0, OBTB_EV_WAIT_CABLE, OBTB_EV_BRINGUP, OBTB_EV_UP, OBTB_EV_TEARDOWN, OBTB_EV_FAILED, OBTB_EV_BLOCKED,
+	/* the direct USB3 lanes of a partner without CIO */
+	OBTB_EV_USB_SETTLE, OBTB_EV_USB_BRINGUP, OBTB_EV_USB, OBTB_EV_USB_TEARDOWN };
+enum obtb_ev_act { OBTB_EV_ACT_NONE = 0, OBTB_EV_ACT_BRINGUP, OBTB_EV_ACT_TEARDOWN, OBTB_EV_ACT_USB_UP, OBTB_EV_ACT_USB_DOWN };
+/* what an HPM data status word says about the port. USB3 = a partner with USB3 lanes, no CIO, and this machine the host */
+enum obtb_ev_cable { OBTB_EV_CABLE_NONE = 0, OBTB_EV_CABLE_OTHER = 1, OBTB_EV_CABLE_CIO = 2, OBTB_EV_CABLE_USB3 = 3 };
 
 /* The stop of a device joins its worker inside a PnP callback (D0ExitPreInterruptsDisabled), i.e. with the PnP lock held. A power IRP that waits for that lock
  * longer than 300 s bugchecks (0x9F type 4, args 4 and 0x12c), so every device's join is short and the sum over all devices stays far below it. A worker that does
@@ -44,6 +46,10 @@ enum obtb_ev_cable { OBTB_EV_CABLE_NONE = 0, OBTB_EV_CABLE_OTHER = 1, OBTB_EV_CA
 
 #define OBTB_EV_RETRIES 1u /* bring-ups tried again without a new HPM event (our own bound: no loop on a dead link) */
 
+/* A Thunderbolt or USB4 dock reports USB3 first and CIO after it. The Type-C specification gives a partner 1000 ms for that (tUSB4Timeout, tAMETimeout):
+ * the direct USB3 lanes come up only when no port event arrived for longer than this, so the CIO bring-up finds the PHY off. */
+#define OBTB_EV_USB_SETTLE_MS 1200u
+
 struct obtb_ev_sm {
 	enum obtb_ev_state st;
 	uint32_t word;         /* the last data status word (raw 0x5f) */
@@ -51,9 +57,11 @@ struct obtb_ev_sm {
 	unsigned retries;      /* bring-ups left without a new HPM event */
 	unsigned cable_gone;   /* the teardown in progress was caused by the cable going away */
 	unsigned n_bringup, n_up, n_fail, n_teardown, n_hpm, n_other, n_ignored, n_pd, n_blocked, n_moved;
+	unsigned n_settle;     /* entries into USB_SETTLE: a new value starts the settle time again */
+	unsigned n_usb_up;
 };
 
-/* raw HPM data status word -> none / not a CIO partner / CIO (TBT or USB4 transport) */
+/* raw HPM data status word -> none / CIO (TBT or USB4 transport) / direct USB3 / any other partner */
 enum obtb_ev_cable obtb_ev_cable_of(uint32_t raw);
 const char *obtb_ev_state_name(enum obtb_ev_state s);
 const char *obtb_ev_cable_name(enum obtb_ev_cable c);
@@ -74,9 +82,15 @@ enum obtb_ev_act obtb_ev_bringup_done(struct obtb_ev_sm *sm, int ok);
 enum obtb_ev_act obtb_ev_teardown_done(struct obtb_ev_sm *sm);
 /* the teardown the worker ran could not finish (nothing was torn down): BLOCKED until the next event */
 enum obtb_ev_act obtb_ev_teardown_blocked(struct obtb_ev_sm *sm);
+/* no event for OBTB_EV_USB_SETTLE_MS in USB_SETTLE */
+enum obtb_ev_act obtb_ev_settled(struct obtb_ev_sm *sm);
+/* the USB3 bring-up the worker ran finished: ok != 0 = the lanes are on usb-drd */
+enum obtb_ev_act obtb_ev_usb_up_done(struct obtb_ev_sm *sm, int ok);
+/* the USB3 lanes are down again; the newest word decides what follows */
+enum obtb_ev_act obtb_ev_usb_down_done(struct obtb_ev_sm *sm);
 /* any event that is not an HPM word or a power-down request (ring 0, lab): in BLOCKED the teardown is asked for again, else nothing */
 enum obtb_ev_act obtb_ev_kick(struct obtb_ev_sm *sm);
-/* stop of the worker: UP and BLOCKED need the teardown (the platform's own, D0Exit), everything else just stops */
+/* stop of the worker: UP, BLOCKED and USB need their teardown (the platform's own, D0Exit), everything else just stops */
 enum obtb_ev_act obtb_ev_stop(struct obtb_ev_sm *sm);
 
 /* ---- the PCI eject wait of a teardown (R-UNPLUG). The wake-ups are the ACPI eject notification of the node and the stop of the worker; the timeout is the
