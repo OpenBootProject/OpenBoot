@@ -7,6 +7,11 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request stops the run of the previous one. Runs on main are never stopped.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   hygiene:
     runs-on: ubuntu-latest
@@ -74,6 +79,9 @@ jobs:
             # REUSE-IgnoreEnd
           done < <(git ls-files -z '*.c' '*.h' '*.S' '*.rs' '*.py' '*.sh' '*.ld')
           exit $missing
+      # reads README.md, so it also runs here: the build workflow does not start for a change of README.md alone
+      - name: The removed proxy client is not named again
+        run: bash tests/dbg_host/check_removed.sh
       - name: Repository layout
         run: |
           python3 -I tools/hygiene/layoutcheck.py

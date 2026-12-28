@@ -1,13 +1,41 @@
-# Host checks of the 1TR install kit, the release chain and the firmware extractor on every pull request and push to main.
+# Host checks of the 1TR install kit, the release chain and the firmware extractor on pull requests and pushes to
+# main, unless they change only documentation or GitHub forms (paths-ignore).
 # No secrets, no keys, read-only token.
 name: install-kit
 on:
   pull_request:
+    paths-ignore:
+      - 'docs-src/**'
+      - 'README.md'
+      - 'CONTRIBUTING.md'
+      - 'CODE_OF_CONDUCT.md'
+      - 'SECURITY.md'
+      - 'RULES.md'
+      - 'AGENTS.md'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/pull_request_template.md'
+      - '.github/FUNDING.yml'
   push:
     branches: [main]
+    paths-ignore:
+      - 'docs-src/**'
+      - 'README.md'
+      - 'CONTRIBUTING.md'
+      - 'CODE_OF_CONDUCT.md'
+      - 'SECURITY.md'
+      - 'RULES.md'
+      - 'AGENTS.md'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/pull_request_template.md'
+      - '.github/FUNDING.yml'
 
 permissions:
   contents: read
+
+# A new push to a pull request stops the run of the previous one. Runs on main are never stopped.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   host:

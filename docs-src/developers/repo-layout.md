@@ -114,6 +114,7 @@ variables and the extra commands for the install objects, the firmware volume
 and the Windows driver packages.
 
 CI (`.github/workflows/build.yml`) runs the host suites and the default and
-release image builds on every pull request and push. When a pushed range holds
+release image builds on every pull request and push, except when only
+documentation or GitHub forms change (`paths-ignore`). When a pushed range holds
 a commit whose subject starts with `layout:`, it also builds the start and
 the end of the range and runs `compare`.
