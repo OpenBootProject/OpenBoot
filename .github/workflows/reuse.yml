@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request stops the run of the previous one. Runs on main are never stopped.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   lint:
     runs-on: ubuntu-latest
