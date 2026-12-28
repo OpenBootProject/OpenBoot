@@ -8,6 +8,7 @@ usage: layoutcheck.py [--root DIR] [--record]
 Works on `git ls-files` of the root and reads tools/hygiene/layout.toml:
 
   a. every first path component below win/ is in [win].entries, and a group directory holds driver directories only;
+  a2. every first path component below shared/ is in [shared].entries, and no C file there has a relative "../" include;
   b. every first-level directory below openboot/src is in [openboot_src].dirs;
   c. ratchet: a tracked text file in the [ratchet] scope (outside the exempt directories) that names a SoC id or the board
      id must be listed in [ratchet].files; a listed file that no longer names one must be removed from the list, so the
@@ -29,6 +30,7 @@ import tomllib
 SOC_ID = re.compile(r"(?<![,A-Za-z0-9])[Tt](?:60[0-9]{2}|8[0-9]{3})(?![0-9A-Za-z])")
 BOARD_ID = re.compile(r"(?i)(?<![A-Za-z0-9])j716s?(?![A-Za-z0-9])")
 NAME_ID = re.compile(r"(_t[0-9]{4})|(^t[0-9]{4}[_.])")
+UP_INCLUDE = re.compile(r'(?m)^\s*#\s*include\s+"\.\./')
 NAME_SCOPE = ("openboot/src/", "uefi/OpenBootPkg/")
 
 
@@ -105,6 +107,15 @@ def main():
                 bad.append("%s: new entry win/%s is not in layout.toml [win]: a new directory is a reviewed change" % (p, top))
             elif top not in ("README.md", "apps") and len(p.split("/")) < 4:
                 bad.append("%s: win/%s is a group: a driver goes in win/%s/<driver>/" % (p, top, top))
+    shared_ok = set(cfg["shared"]["entries"])
+    for p in files:
+        if not p.startswith("shared/"):
+            continue
+        top = p.split("/")[1]
+        if top not in shared_ok:
+            bad.append("%s: new entry shared/%s is not in layout.toml [shared]: a new directory is a reviewed change" % (p, top))
+        if p.endswith((".c", ".h")) and UP_INCLUDE.search(read_text(root, p) or ""):
+            bad.append("%s: shared code includes a relative path outside its directory" % p)
     dirs_ok = set(cfg["openboot_src"]["dirs"])
     for p in files:
         parts = p.split("/")

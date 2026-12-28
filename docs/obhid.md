@@ -6,7 +6,7 @@
 
 ## Build
 
-`tools/win/build-obhid.sh debug|release <outdir>` builds `obhid.sys` on Linux: clang (`--target=aarch64-pc-windows-msvc`) compiles `win/input/obhid/kmdf` and `win/input/obhid/core`, `lld-link /driver /entry:FxDriverEntry` links against `ntoskrnl.lib`, `wdfldr.lib`, `wdfdriverentry.lib` and `bufferoverflowfastfailk.lib` of the NuGet WDK cache (`tools/win/fetch-wdk.sh`, KMDF 1.15), and `osslsigncode` signs it with a self-made code-signing certificate kept in `~/.cache/openboot-obhid-sign` (override `OBHID_SIGN_DIR`). The output directory holds `obhid.sys`, `obhid.map`, `obhid.inf` and `obhid-test.cer` (the certificate for the stick's trusted stores). `debug` defines `OBHID_TEST_INPUT`; `release` does not.
+`tools/win/build-obhid.sh debug|release <outdir>` builds `obhid.sys` on Linux: clang (`--target=aarch64-pc-windows-msvc`) compiles `win/input/obhid/kmdf` and `win/input/obhid/core` with the headers of `shared/obhid`, `lld-link /driver /entry:FxDriverEntry` links against `ntoskrnl.lib`, `wdfldr.lib`, `wdfdriverentry.lib` and `bufferoverflowfastfailk.lib` of the NuGet WDK cache (`tools/win/fetch-wdk.sh`, KMDF 1.15), and `osslsigncode` signs it with a self-made code-signing certificate kept in `~/.cache/openboot-obhid-sign` (override `OBHID_SIGN_DIR`). The output directory holds `obhid.sys`, `obhid.map`, `obhid.inf` and `obhid-test.cer` (the certificate for the stick's trusted stores). `debug` defines `OBHID_TEST_INPUT`; `release` does not.
 
 `osslsigncode` is not installed on the host: `apt-get download osslsigncode` and `dpkg -x` into a tmp directory, then `OBHID_TOOLS=<tmp>/root`. `bash tests/obhid_host/check_obhid_pkg.sh` builds both modes and checks the images.
 
@@ -18,7 +18,7 @@ Spike verdict (clang and lld 19.1.7, osslsigncode 2.9, WDK 10.0.28000.2526):
 
 ## Build on the Windows VM (delivered package)
 
-`tools/win/build-obhid-vm.sh debug|release [outdir]` is the one command from Linux (default outdir `out/obhid-vm/<mode>`, git-ignored). It copies `win/input/obhid` and the scripts in `tools/win/vm` to `C:\build\obhid` on the maintainer's build VM (`ssh build-vm`, EWDK 10.0.28000, `C:\tools\ewdk-env.cmd amd64`), and there:
+`tools/win/build-obhid-vm.sh debug|release [outdir]` is the one command from Linux (default outdir `out/obhid-vm/<mode>`, git-ignored). It copies `win/input/obhid`, `shared/obhid` and the scripts in `tools/win/vm` to `C:\build\obhid` on the maintainer's build VM (`ssh build-vm`, EWDK 10.0.28000, `C:\tools\ewdk-env.cmd amd64`), and there:
 
 1. `obhid-build.cmd` compiles with the real WDK (`cl` /W4 /WX, `/kernel`, ARM64 cross from the x64 host, KMDF 1.15 headers) and `armasm64` (`ObhidHvcRegs`, the `hvc #0` of `obhid_hvc.c` has no inline assembly under MSVC), links with `link /DRIVER /ENTRY:FxDriverEntry /INTEGRITYCHECK` against `ntoskrnl.lib hal.lib wdfldr.lib wdfdriverentry.lib bufferoverflowfastfailk.lib`.
 2. `obhid-pkg.cmd` runs `infverif /u /v` (the gate, result `INF is VALID` with the known warning 2084) and `infverif /w /v` (recorded; the self-contained INF fails only ERROR 2084, `build-obhid-vm.sh` accepts nothing else), `Inf2Cat /os:10_NI_ARM64,10_GE_ARM64` (catalog over the exact `obhid.sys`), test-signs `obhid.sys` and `obhid.cat` (`obhid-sign.ps1`), and runs `signtool verify` (`/pa /v` on both files, `/kp /c obhid.cat obhid.sys`).

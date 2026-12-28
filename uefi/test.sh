@@ -120,12 +120,12 @@ clang "${CFLAGS[@]}" -UMDEPKG_NDEBUG -I"$EDK2/MdeModulePkg/Include" -I"$ROOT/uef
 ANS_OBJ="$OUT/ans_native"
 mkdir -p "$ANS_OBJ"
 clang -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -DDBG_HOST -DNVME_NO_WRITE=1 -DOBANS_NATIVE=1 -DNRIG_RAM_IDENTITY \
-  -I"$ROOT/win/storage/obans/core" -I"$ROOT/openboot/src" -I"$ROOT/include" -I"$ROOT/tests/dbg_host" -I"$ROOT/tests/obans_host" \
+  -I"$ROOT/shared/obans" -I"$ROOT/openboot/src" -I"$ROOT/include" -I"$ROOT/tests/dbg_host" -I"$ROOT/tests/obans_host" \
   -c "$ROOT/tests/obans_host/nrig.c" -o "$ANS_OBJ/nrig.o"
 ANS_DXE="$ROOT/uefi/OpenBootPkg/Drivers/OpenBootAnsDxe"
 clang "${CFLAGS[@]}" -UMDEPKG_NDEBUG -Wno-unused-function -I"$EDK2/MdeModulePkg/Include" -I"$ROOT/uefi/tests" \
   -DDBG_HOST -DNVME_NO_WRITE=1 -DOBANS_NATIVE=1 -DNRIG_RAM_IDENTITY \
-  -I"$ROOT/win/storage/obans/core" -I"$ROOT/openboot/src" -I"$ROOT/include" -I"$ROOT/tests/dbg_host" -I"$ROOT/tests/obans_host" \
+  -I"$ROOT/shared/obans" -I"$ROOT/openboot/src" -I"$ROOT/include" -I"$ROOT/tests/dbg_host" -I"$ROOT/tests/obans_host" \
   -include "$ROOT/uefi/tests/vans_window_pcd_stubs.h" \
   "$ROOT/uefi/OpenBootPkg/Library/OpenBootHandoffLib/HandoffValidate.c" \
   "$ANS_DXE/OpenBootAnsDxe.c" "$ANS_DXE"/Core*.c \

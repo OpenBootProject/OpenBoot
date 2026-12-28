@@ -50,7 +50,7 @@
 #include "ui.h"
 #include "el2_obhid.h"
 #define T5A_FN static inline
-#include "../../win/input/obhid/core/obhid_touch5a.h" /* OBHID_CLAIM_F_TOUCH_5A */
+#include "../../shared/obhid/obhid_touch5a.h" /* OBHID_CLAIM_F_TOUCH_5A */
 #include "usb.h"
 #include "utils.h"
 #include "wdt.h"

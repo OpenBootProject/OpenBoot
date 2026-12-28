@@ -36,13 +36,14 @@ else [[ $out != *WRITE* ]] || { echo "build-obans: a read-only build does not go
 host=${OBANS_VM:-build-vm}
 dst='C:/build/obans'
 
-[ -z "$(git -C "$here" status --porcelain --untracked-files=no -- win/storage/obans tools/win include openboot/src)" ] || { echo "build-obans: tracked sources are modified; commit first" >&2; exit 1; }
+[ -z "$(git -C "$here" status --porcelain --untracked-files=no -- win/storage/obans shared/obans tools/win include openboot/src)" ] || { echo "build-obans: tracked sources are modified; commit first" >&2; exit 1; }
 [ ! -e "$out" ] || { echo "build-obans: $out exists" >&2; exit 1; }
 
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/ob/src/dbg" "$stage/ob/build"
 : > "$stage/ob/build/dbg_cfg.h"
+cp -R "$here/shared/obans" "$stage/core" # the core is shared with OpenBootAnsDxe; build.cmd finds it as core\ on the VM
 cp "$here"/openboot/src/*.h "$stage/ob/src/"
 cp "$here"/openboot/src/dbg/*.h "$stage/ob/src/dbg/"
 cp "$here/openboot/src/nvme_bench_core.c" "$here/openboot/src/nvme_tcb.c" "$stage/ob/src/"
@@ -56,7 +57,7 @@ if [ -n "$native" ]; then
 fi
 
 ssh "$host" 'if not exist C:\build\obans mkdir C:\build\obans & if exist C:\build\obans\obj rmdir /s /q C:\build\obans\obj & if exist C:\build\obans\ob rmdir /s /q C:\build\obans\ob & if exist C:\build\obans\tools rmdir /s /q C:\build\obans\tools'
-scp -rq "$src/build.cmd" "$src/vmbuild.cmd" "$src/pack-native.cmd" "$src/mktestcert.ps1" "$src/sign.ps1" "$src/inf-mode.ps1" "$inf" "$src/core" "$src/storport" "$src/tools" "$here/include" "$stage/ob" "$host:$dst/"
+scp -rq "$src/build.cmd" "$src/vmbuild.cmd" "$src/pack-native.cmd" "$src/mktestcert.ps1" "$src/sign.ps1" "$src/inf-mode.ps1" "$inf" "$stage/core" "$src/storport" "$src/tools" "$here/include" "$stage/ob" "$host:$dst/"
 mkdir -p "$out"
 rc=0
 ssh "$host" "${envset}C:\\build\\obans\\vmbuild.cmd $vmargs" > "$out/vmbuild.log" || rc=$?

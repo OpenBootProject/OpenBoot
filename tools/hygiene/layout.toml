@@ -7,6 +7,9 @@
 [win]
 entries = ["README.md", "apps", "debug", "gpu", "input", "network", "storage", "usb"]
 
+[shared]
+entries = ["README.md", "obans", "obhid"]
+
 [openboot_src]
 dirs = ["agxcore", "chickens", "dbg", "dcp", "dcpx", "dlmalloc", "hv", "libfdt", "math", "minilzlib", "soc", "tbcore", "tbsvc", "tinf"]
 

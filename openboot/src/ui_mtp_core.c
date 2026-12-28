@@ -8,7 +8,7 @@
 
 #define UI_STATIC static UI_BX
 #define T5A_FN UI_STATIC
-#include "../../win/input/obhid/core/obhid_touch5a.h" /* the one 0x5a decoder, shared with obhid */
+#include "../../shared/obhid/obhid_touch5a.h" /* the one 0x5a decoder, shared with obhid */
 
 enum { EP_MGMT = 0, EP_CRASHLOG = 1, EP_SYSLOG = 2, EP_DEBUG = 3, EP_IOREPORT = 4, EP_OSLOG = 8 };
 

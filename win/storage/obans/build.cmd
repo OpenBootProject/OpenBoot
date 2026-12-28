@@ -30,12 +30,15 @@ set WDKLIB=%WDKContentRoot%Lib\%Version_Number%\km\arm64
 rem vans_regs.h: include\ next to this file on the build VM, ..\..\..\include in the repository
 set VANS=..\..\..\include
 if exist include set VANS=include
+rem the core: core\ next to this file on the build VM, shared\obans in the repository
+set CORE=..\..\..\shared\obans
+if exist core set CORE=core
 
 rem /arch:armv8.1: at armv8.0 the compiler turns _InterlockedIncrement (ObCount) into a call to a runtime helper that the kernel link does not have (LNK2019);
 rem with LSE it is one inline ldadd. The target is Apple M-series (ARMv8.4 or newer), which has LSE.
 cl /nologo /c /kernel /X /W4 /WX /wd4324 /Zi /O2 /GS- /arch:armv8.1 %NATDEF% /D_ARM64_ %DRVDEF% /FI obans_kernel.h ^
-   /I storport /I core /I %VANS% /I "%WDKINC%\km" /I "%WDKINC%\km\crt" /I "%WDKINC%\shared" ^
-   /Fo:obj\ storport\obans_storport.c core\obans_core.c core\obans_scsi.c core\obans_prp.c core\obans_tags.c core\obans_guard.c core\obans_native.c core\ans_rtkit.c storport\obans_mode.c || goto :fail
+   /I storport /I %CORE% /I %VANS% /I "%WDKINC%\km" /I "%WDKINC%\km\crt" /I "%WDKINC%\shared" ^
+   /Fo:obj\ storport\obans_storport.c %CORE%\obans_core.c %CORE%\obans_scsi.c %CORE%\obans_prp.c %CORE%\obans_tags.c %CORE%\obans_guard.c %CORE%\obans_native.c %CORE%\ans_rtkit.c storport\obans_mode.c || goto :fail
 link /nologo /driver /subsystem:native /entry:DriverEntry /out:obj\obans.sys /debug /nodefaultlib ^
    obj\obans_storport.obj obj\obans_core.obj obj\obans_scsi.obj obj\obans_prp.obj obj\obans_tags.obj obj\obans_guard.obj obj\obans_native.obj obj\ans_rtkit.obj obj\obans_mode.obj ^
    /libpath:"%WDKLIB%" storport.lib ntoskrnl.lib hal.lib BufferOverflowFastFailK.lib || goto :fail

@@ -15,6 +15,9 @@ CHECK = os.path.join(HYG, "layoutcheck.py")
 TOML = """[win]
 entries = ["README.md", "apps", "gpu"]
 
+[shared]
+entries = ["README.md", "obans"]
+
 [openboot_src]
 dirs = ["soc", "hv"]
 
@@ -77,6 +80,17 @@ class LayoutCheck(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.put("win/gpu/loose.c", "x\n")
         self.assertFails("win/gpu/loose.c")
+
+    def test_new_shared_dir_fails(self):
+        self.put("shared/zzz/a.h", "x\n")
+        self.assertFails("shared/zzz")
+
+    def test_shared_relative_include_fails(self):
+        self.put("shared/obans/a.c", '#include "a.h"\n')
+        rc, out = self.run_check()
+        self.assertEqual(rc, 0, out)
+        self.put("shared/obans/b.c", '#include "../../win/gpu/agxkmd/a.h"\n')
+        self.assertFails("shared/obans/b.c")
 
     def test_new_src_dir_fails(self):
         self.put("openboot/src/zzz/a.c", "x\n")

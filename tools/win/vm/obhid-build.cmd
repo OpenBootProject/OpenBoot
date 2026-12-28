@@ -23,7 +23,7 @@ cd /d "%BASE%src" || exit /b 1
 "%CL_ARM64%\cl.exe" /nologo /c /kernel /X /GS- /Gz /W4 /WX /wd4324 /Zi /Fd"%OUT%\obhid.pdb" /Fo"%OUT%\\" %OPT% /std:c11 ^
   /D_ARM64_ /DARM64 /D_WIN64 /DNTDDI_VERSION=0x0A00000E /D_WIN32_WINNT=0x0A00 /DWINVER=0x0A00 /DWINNT=1 ^
   /DKMDF_VERSION_MAJOR=1 /DKMDF_VERSION_MINOR=15 %DEFS% ^
-  /I"%INC%\km" /I"%INC%\km\crt" /I"%INC%\shared" /I"%KIT%Include\wdf\kmdf\%KMDF%" /Icore /Ikmdf ^
+  /I"%INC%\km" /I"%INC%\km\crt" /I"%INC%\shared" /I"%KIT%Include\wdf\kmdf\%KMDF%" /Icore /Ikmdf /Ishared ^
   kmdf\obhid_drv.c kmdf\obhid_hid.c kmdf\obhid_hvc.c core\obhid_core.c core\obhid_desc.c core\obhid_frame.c %INJ% ^
   core\obhid_kbd.c core\obhid_mbox.c core\obhid_ptp.c core\obhid_queue.c > "%OUT%\cl.log" 2>&1
 if errorlevel 1 (echo obhid-build: cl failed, see %OUT%\cl.log & exit /b 1)

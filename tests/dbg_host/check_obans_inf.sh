@@ -115,7 +115,7 @@ out=$(check_inf "$inf") || bad "$out"
 out=$(check_glue "$glue") || bad "$out"
 out=$(check_gate "$gate") || bad "$out"
 
-inc=$(grep -rlE '^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"]storport\.h[>"]' "$ob" || true)
+inc=$(grep -rlE '^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"]storport\.h[>"]' "$ob" "$here/../../shared/obans" || true)
 [ "$inc" = "$glue" ] || bad "storport.h is included by: ${inc:-nothing} (want only obans_storport.c)"
 out=$(check_build "$ob/build.cmd") || bad "$out"
 grep -q 'obans: build ok' "$ob/build.cmd" || bad "build.cmd ok line"

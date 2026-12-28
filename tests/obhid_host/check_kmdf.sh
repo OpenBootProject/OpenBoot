@@ -16,7 +16,7 @@ ls kmdf/*.c >/dev/null 2>&1 || { echo "check_kmdf: no sources in win/input/obhid
 cc=(clang --target=aarch64-pc-windows-msvc -fms-extensions -fms-compatibility -Wall -Werror
     -D_ARM64_ -D_KERNEL_MODE
     -isystem "$WDK_KM" -isystem "$WDK_KM_CRT" -isystem "$WDK_SHARED" -isystem "$SDK_SHARED" -isystem "$WDK_KMDF" -isystem "$WDK_CASEFIX"
-    -Icore -Ikmdf)
+    -Icore -Ikmdf -I"$top/shared/obhid")
 
 for extra in "" "-DOBHID_TEST_INPUT"; do
     "${cc[@]}" $extra -fsyntax-only kmdf/*.c core/*.c

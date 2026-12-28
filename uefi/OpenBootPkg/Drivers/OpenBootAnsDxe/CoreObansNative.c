@@ -5,4 +5,4 @@
   SPDX-FileCopyrightText: 2026 Sasha Kot
 **/
 #include "AnsCoreTypes.h"
-#include "../../../../win/storage/obans/core/obans_native.c"
+#include "../../../../shared/obans/obans_native.c"

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
-/* obhid KMDF glue: device context and the functions shared by the glue files. The report logic is win/input/obhid/core. */
+/* obhid KMDF glue: device context and the functions shared by the glue files. The report logic is win/input/obhid/core, its shared headers are shared/obhid. */
 #ifndef OBHID_KMDF_H
 #define OBHID_KMDF_H
 

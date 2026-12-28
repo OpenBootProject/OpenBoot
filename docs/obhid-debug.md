@@ -63,7 +63,7 @@ root of check_mtp_quiet.sh's reach-deny walk (same deny list as the claim's) wit
 
 4096 bytes, 4096-aligned, one physically contiguous cached page from `MmAllocateContiguousMemory` (write-back; the debug core
 reads and writes it write-back through `dbg_mem_read/write`, so both sides are coherent in the inner-shareable domain, the way
-the vinput page is). Little endian. Defined once, in `win/input/obhid/core/obhid_dbg_page.h` (stdint types, which EL2's types.h also
+the vinput page is). Little endian. Defined once, in `shared/obhid/obhid_dbg_page.h` (stdint types, which EL2's types.h also
 uses; C8 extends it, C12 and P:T16 include it, `_Static_assert` on every offset and the size).
 
 | offset | field | writer |
@@ -73,7 +73,7 @@ uses; C8 extends it, C12 and P:T16 include it, `_Static_assert` on every offset 
 | 0x010 | `u32 rec_flags` (the passthrough Flags value, bits 0..2) | obhid |
 | 0x014 | `u32 collections` (registry `Parameters\Collections` mask in effect) | obhid |
 | 0x018 | `s32 claim_rc` (return of the claim hypercall, P:T10) | obhid |
-| 0x01C | `u32 start_status` (the `OBHID_START_*` value of `win/input/obhid/core/obhid.h`: 1 started, 2 map failed, 3 claim failed, 4 no record) | obhid |
+| 0x01C | `u32 start_status` (the `OBHID_START_*` value of `shared/obhid/obhid.h`: 1 started, 2 map failed, 3 claim failed, 4 no record) | obhid |
 | 0x020 | `u32 start_valid` (1, written last after 0x010..0x01C and a `dmb`) | obhid |
 | 0x024 | `u32 tslots` = 128 | obhid |
 | 0x080 | `u64 ev_head` (events ever written) | debug core |

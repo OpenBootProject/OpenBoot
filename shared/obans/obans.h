@@ -96,7 +96,7 @@ struct obans_tag {
     u8 *buf_va;
 };
 
-struct obans { /* the fields are private to win/storage/obans/core */
+struct obans { /* the fields are private to shared/obans */
     struct obans_os os;
     struct obans_mem mem;
     struct vans_info inf;

@@ -47,7 +47,7 @@ for src in kmdf/*.c core/*.c; do
     clang --target=aarch64-pc-windows-msvc -c -O2 -g0 -fms-extensions -fms-compatibility -ffreestanding -fno-stack-protector \
         -Wall -Werror -D_ARM64_ -D_KERNEL_MODE -DKMDF_VERSION_MAJOR=1 -DKMDF_VERSION_MINOR=15 $define \
         -isystem "$WDK_KM" -isystem "$WDK_KM_CRT" -isystem "$WDK_SHARED" -isystem "$SDK_SHARED" -isystem "$WDK_KMDF" -isystem "$WDK_CASEFIX" \
-        -Icore -Ikmdf "$src" -o "$o"
+        -Icore -Ikmdf -I"$top/shared/obhid" "$src" -o "$o"
     objs+=("$o")
 done
 

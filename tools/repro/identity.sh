@@ -358,8 +358,8 @@ cmd_coverage() {
 drv_inputs() { # <drv>
     local common='(build\.cmd|vmbuild\.cmd|mktestcert\.ps1|sign\.ps1)'
     case $1 in
-    obans) echo "^win/storage/obans/(build\.cmd|vmbuild\.cmd|pack-native\.cmd|mktestcert\.ps1|sign\.ps1|inf-mode\.ps1|obans\.inf)\$|^win/storage/obans/(core|storport|tools)/|^include/|^openboot/src/[^/]*\.h\$|^openboot/src/dbg/[^/]*\.h\$|^openboot/src/(nvme_bench_core|nvme_tcb)\.c\$|^tools/win/build-obans\.sh\$|^tools/obans_package_mode\.sh\$" ;;
-    obhid) echo "^win/input/obhid/(kmdf|core)/|^win/input/obhid/obhid\.inf\$|^tools/win/vm/obhid-[^/]*\$|^tools/win/build-obhid-vm\.sh\$" ;;
+    obans) echo "^win/storage/obans/(build\.cmd|vmbuild\.cmd|pack-native\.cmd|mktestcert\.ps1|sign\.ps1|inf-mode\.ps1|obans\.inf)\$|^win/storage/obans/(storport|tools)/|^shared/obans/|^include/|^openboot/src/[^/]*\.h\$|^openboot/src/dbg/[^/]*\.h\$|^openboot/src/(nvme_bench_core|nvme_tcb)\.c\$|^tools/win/build-obans\.sh\$|^tools/obans_package_mode\.sh\$" ;;
+    obhid) echo "^win/input/obhid/(kmdf|core)/|^shared/obhid/|^win/input/obhid/obhid\.inf\$|^tools/win/vm/obhid-[^/]*\$|^tools/win/build-obhid-vm\.sh\$" ;;
     obusbc) echo "^win/usb/obusbc/($common|obusbc\.inf)\$|^win/usb/obusbc/(core|kmdf)/|^tools/win/build-obusbc\.sh\$" ;;
     obbt) echo "^win/network/obbt-n1/($common|obbt\.inf|obbtscoif\.h)\$|^win/network/obbt-n1/(core|kmdf)/|^tools/win/build-obbt\.sh\$" ;;
     obwlan) echo "^win/network/obwlan-n1/($common|obwlan\.inf)\$|^win/network/obwlan-n1/(core|kmdf|ihv)/|^tools/win/build-obwlan\.sh\$" ;;

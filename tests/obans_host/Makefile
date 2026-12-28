@@ -1,8 +1,8 @@
-# Host tests of win/storage/obans/core, the Storport-independent core of the Windows miniport. One binary per group: build/test_obans_<group> from
+# Host tests of shared/obans, the Storport-independent core of the Windows miniport. One binary per group: build/test_obans_<group> from
 # test_obans_<group>.c, the shared runner (the dbg_host one), the rig and the core. The end-to-end groups link the real mediator
 # (openboot/src/nvme_med*.c) and tests/dbg_host/fake_ans.c. The write group is a write build (core and mediator); every other group is NO_WRITE.
 CC := clang
-OB := ../../win/storage/obans/core
+OB := ../../shared/obans
 M := ../../openboot/src
 H := ../dbg_host
 TOOLS := ../../win/storage/obans/tools
@@ -131,6 +131,6 @@ release: $(addprefix build/r/test_obans_,$(RGROUPS) native)
 
 # the driver holds no disk address: no window, ESP or partition constant, no include of the window config, in the core or the glue
 nolba:
-	@! grep -rn -E 'nvme_window_cfg|NVME_WINDOW_|NVME_WRITE_GATE' ../../win/storage/obans/core ../../win/storage/obans/storport || { echo "obans nolba: a compiled window or gate reference"; exit 1; }
-	@! grep -n -i -E '0x[0-9a-f]{7,}' ../../win/storage/obans/core/obans_guard.c  || { echo "obans nolba: a long hex constant in the guard"; exit 1; }
+	@! grep -rn -E 'nvme_window_cfg|NVME_WINDOW_|NVME_WRITE_GATE' ../../shared/obans ../../win/storage/obans/storport || { echo "obans nolba: a compiled window or gate reference"; exit 1; }
+	@! grep -n -i -E '0x[0-9a-f]{7,}' ../../shared/obans/obans_guard.c  || { echo "obans nolba: a long hex constant in the guard"; exit 1; }
 	@echo "obans nolba: no window, ESP, gate or disk constant in the driver core and glue"

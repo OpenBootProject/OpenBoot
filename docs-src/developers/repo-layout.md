@@ -55,6 +55,7 @@ picks at run time from the `compatible` token (see
 | Debug-core SoC code | `openboot/src/dbg/soc/<soc>/` (reserved; the guards already scan it) |
 | UEFI SoC firmware code | `uefi/OpenBootPkg/Library/<Class>/<block>_<ver>/`, chosen at run time from the handoff; not created yet |
 | ACPI ids | the [ACPI id registry](../drivers/acpi-ids.md) |
+| Code that the boot object or the firmware and a Windows driver both compile | `shared/<driver>/` (see `shared/README.md`); it includes nothing from `win/`, `openboot/` or `uefi/` |
 | Windows drivers | `win/<group>/<driver>/`, groups `network`, `gpu`, `input`, `usb`, `storage`, `debug` (see `win/README.md`): the same driver, a variant inside the driver's `core/`, or an own directory per chip or GPU generation |
 | Windows test and bench programs | `win/apps/` |
 | Host tests | `tests/<sub>_host`, one directory per subsystem |
@@ -69,7 +70,7 @@ the first supported SoC. `openboot/src/soc/README.md` lists them. The
 ratchet in `tools/hygiene/layoutcheck.py` (data in `tools/hygiene/layout.toml`)
 makes that list only shrink: a new flat file that names a SoC id is refused,
 and the fix is to put it under `openboot/src/soc/<soc>/`. The same check keeps
-the set of `win/` entries and of `openboot/src` sub-directories an allowlist,
+the set of `win/` and `shared/` entries and of `openboot/src` sub-directories an allowlist,
 so a new directory is a reviewed change. Compatible strings (a block name, a comma and a SoC token) do not count, so
 common code can still bind a new SoC by `compatible`.
 

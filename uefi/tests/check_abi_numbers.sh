@@ -25,7 +25,7 @@ src() { grep -HnE "$1" "$root/$2" 2>/dev/null; }
     grep -hE '^#define OPENBOOT_EXT_[A-Z0-9_]+ +[0-9]+U?\b' "$root/uefi/OpenBootPkg/Include/OpenBootHandoff.h" | awk '{print "ext", $2, $3}'
     grep -hE '^#define OPENBOOT_HANDOFF_HAS_[A-Z0-9_]+ +(BIT[0-9]+|\(1U << [0-9]+\))' "$root/uefi/OpenBootPkg/Include/OpenBootHandoff.h" | sed -E 's/\(1U << ([0-9]+)\)/BIT\1/' | awk '{print "hdr", $2, $3}'
     grep -hE '^#define EDK2_HANDOFF_LAYOUT_[A-Z0-9_]+ +(BIT[0-9]+|\(1U << [0-9]+\))' "$root/openboot/src/edk2_handoff.h" | sed -E 's/\(1U << ([0-9]+)\)/BIT\1/' | awk '{print "layout", $2, $3}'
-    for f in openboot/src win uefi/OpenBootPkg; do
+    for f in openboot/src shared win uefi/OpenBootPkg; do
         grep -rhE '^#define +[A-Z0-9_]*HVC_FID[A-Z0-9_]* +0x[Cc]6[0-9A-Fa-f]+' "$root/$f" --include=*.h 2>/dev/null | awk '{print "hvc", $2, $3}'
     done
 } | sort -u > "$defs"
