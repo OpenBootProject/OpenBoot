@@ -96,8 +96,8 @@ Each row is a hardware block or function. A footnote number follows the status w
 21. Studio Display XDR: two at 5120x2880 and 60 Hz, one at 3840x2160 and 120 Hz; a cable put back brings the picture back. 120 Hz was run with a newer GPU driver that is not in this tree. Needs an image built with OB_TB_DISPLAY=1 (not in the default release image). 5K at 120 Hz, 10 bits per channel, HDR and sleep are not done.
 22. Needs the GPU driver, which does not support this machine yet.
 23. [Hardware results, area "Built-in keyboard"](hardware-results.md#built-in-keyboard). Keyboard reports on raw EL2, and the keyboard types in Windows Setup.
-24. Works in the boot menu and in the installed Windows. In Windows it must be switched on: the driver's default Collections value (0x1) is the keyboard only, 0x7 is everything. It needs firmware taken from the machine's own macOS.
-25. This board sends its touch frames in another format (report 0x5a); the menu and the obhid driver read it on this board only. In Windows it needs Collections set to 0x7.
+24. Works in the boot menu and in the installed Windows. Up to obhid 0.1.2 the Windows driver switches on the keyboard only until Collections is set to 0x7. It needs firmware taken from the machine's own macOS.
+25. This board sends its touch frames in another format (report 0x5a); the menu and the obhid driver read it on this board only. Up to obhid 0.1.2 it needs Collections set to 0x7 in Windows.
 26. Read-only by default. Single measured runs are in the hardware results, area "Internal storage"; they only read. The installed Windows runs from this disk, but no separate test of the write path is published.
 27. The obusbc driver has no published hardware result; USB devices work through passed-through xHCI nodes (basic, unstable).
 28. Opt-in EL2 service and Windows drivers in the tree, not in the default release image. Display output works, and five cable replugs in a row came back. USB4 storage and power delivery are not verified.

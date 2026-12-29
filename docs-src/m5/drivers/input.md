@@ -52,14 +52,14 @@ Device Mac17,8 (J716s) (descriptor tier supported):
 | Feature | State | Evidence and notes |
 |---|---|---|
 | Built-in keyboard | works | [Hardware results, area "Built-in keyboard"](../hardware-results.md#built-in-keyboard). Keyboard reports on raw EL2, and the keyboard types in Windows Setup. |
-| Built-in trackpad in Windows | experimental | Works in the boot menu and in the installed Windows. In Windows it must be switched on: the driver's default Collections value (0x1) is the keyboard only, 0x7 is everything. It needs firmware taken from the machine's own macOS. |
+| Built-in trackpad in Windows | experimental | Works in the boot menu and in the installed Windows. Up to obhid 0.1.2 the Windows driver switches on the keyboard only until Collections is set to 0x7. It needs firmware taken from the machine's own macOS. |
 
 Device Mac17,10 (K116c) (descriptor tier experimental):
 
 | Feature | State | Evidence and notes |
 |---|---|---|
 | Built-in keyboard | experimental | - |
-| Built-in trackpad in Windows | experimental | This board sends its touch frames in another format (report 0x5a); the menu and the obhid driver read it on this board only. In Windows it needs Collections set to 0x7. |
+| Built-in trackpad in Windows | experimental | This board sends its touch frames in another format (report 0x5a); the menu and the obhid driver read it on this board only. Up to obhid 0.1.2 it needs Collections set to 0x7 in Windows. |
 
 Device T6051 on J716s (unverified) (descriptor tier experimental):
 
@@ -80,9 +80,10 @@ Only the hardware results are a source for this section (see the
 - the input core sleeps when idle.
 
 Since 2026-12-26 they also record the keyboard and the trackpad in the boot menu
-and in the installed Windows, on the M5 Pro and on the M5 Max. For the trackpad
-in Windows set the driver's registry value `Collections` to 7 and restart; the
-default is the keyboard only. The M5 Max sends its touches in another format
+and in the installed Windows, on the M5 Pro and on the M5 Max. The
+driver's registry value `Collections` is 7, which switches on the keyboard, the
+trackpad and the media keys; up to obhid 0.1.2 the INF set 1, the keyboard only,
+again on each install. The M5 Max sends its touches in another format
 (report `0x5a`), which the menu and the driver read on that machine only.
 
 The record does not cover the Fn layer, palm rejection or the mouse fallback.

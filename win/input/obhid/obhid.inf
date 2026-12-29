@@ -61,9 +61,9 @@ ErrorControl=1
 ServiceBinary=%13%\obhid.sys
 AddReg=obhid_Parameters
 
-; Collections: bit0 keyboard, bit1 touchpad + mouse + configuration, bit2 consumer (grows per stage)
+; Collections: bit0 keyboard, bit1 touchpad + mouse + configuration, bit2 consumer (media keys)
 [obhid_Parameters]
-HKR,Parameters,Collections,0x00010001,0x1
+HKR,Parameters,Collections,0x00010001,0x7
 ; FnMode: 1 = top row sends F1-F12 and Fn+key gives the media key (default), 0 = media keys first and Fn+key gives F1-F12
 HKR,Parameters,FnMode,0x00010001,1
 

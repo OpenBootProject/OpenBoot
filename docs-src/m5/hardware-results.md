@@ -70,8 +70,8 @@ from the captured behaviour, so a passing host test does not by itself prove a h
 The trackpad needs its firmware. The firmware is never shipped here; the
 build takes it from the machine's own macOS installation; `MTFW_NONE=1` builds an image without the
 trackpad (see the top-level README). The Windows driver's
-default `Collections` value switches on the keyboard only, so the trackpad collection is off unless
-it is set (`Collections` = 7 switches on everything).
+registry value `Collections` = 7 switches on everything. Up to obhid 0.1.2 the INF set 1, the keyboard
+only, on each install and update, so the trackpad was off until the value was set.
 
 ## Virtual GIC and guest interrupts
 

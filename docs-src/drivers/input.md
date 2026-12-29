@@ -27,7 +27,7 @@ The firmware's ACPI tables publish the device (see [Drivers](index.md#how-the-pi
   reports, with five contacts, palm rejection by a confidence test, and a
   mouse fallback. Feature and input-mode reports are answered.
 - **Collections.** The registry value `Collections` switches the keyboard,
-  touchpad and consumer-control collections on and off.
+  touchpad and consumer-control collections on and off. The INF sets 7, all of them.
 - **Debug input.** A debug build (`OBHID_TEST_INPUT`) accepts synthetic key
   and touch events through a shared page, for tests. The release build does
   not contain this path.

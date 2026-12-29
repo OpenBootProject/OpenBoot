@@ -170,8 +170,8 @@ group = "coproc"
 name = "Built-in trackpad in Windows"
 page = "{gen}/drivers/input.md"
 [feature.status]
-"t6050/j716s" = { state = "experimental", note = "Works in the boot menu and in the installed Windows. In Windows it must be switched on: the driver's default Collections value (0x1) is the keyboard only, 0x7 is everything. It needs firmware taken from the machine's own macOS." }
-"t6050/k116c" = { state = "experimental", note = "This board sends its touch frames in another format (report 0x5a); the menu and the obhid driver read it on this board only. In Windows it needs Collections set to 0x7." }
+"t6050/j716s" = { state = "experimental", note = "Works in the boot menu and in the installed Windows. Up to obhid 0.1.2 the Windows driver switches on the keyboard only until Collections is set to 0x7. It needs firmware taken from the machine's own macOS." }
+"t6050/k116c" = { state = "experimental", note = "This board sends its touch frames in another format (report 0x5a); the menu and the obhid driver read it on this board only. Up to obhid 0.1.2 it needs Collections set to 0x7 in Windows." }
 "t6051/j716s" = { state = "-" }
 
 [[feature]]
