@@ -3,7 +3,7 @@
 Interface for the project's own hardware gates on the maintainer's machine: type and touch in Windows with `monitor input inject`
 while nobody sits at the laptop, and read obhid's counters over the same debug cable. Debug builds only. Version 2 (plan
 C7, design D§6 + D§14 A9) replaces version 1, which never ran (the EL2 side was not built, obhid never loaded); the page
-and the registration accept version 2 only. Implemented by C8-C12 and the deferred P:T16 (section 8). Terms: obhid = win/input/obhid, "page" = the shared page of section 3, "debug core" = the
+and the registration accept version 2 only. Implemented by C8-C12 and the deferred P:T16 (section 8). Terms: obhid = the driver in openboot-windows-drivers (`drivers/input`), "page" = the shared page of section 3, "debug core" = the
 EL2 debug core (cpu17) that serves `monitor`.
 
 Rules that hold everywhere below: events enter obhid at the device path and nowhere else; counters only, the content of
@@ -211,7 +211,7 @@ claim) by these two reads. Gate greps: `obhid: start 0x00000001 claim 0 tp_loade
 
 ## 6. Build gating
 
-- obhid: `OBHID_TEST_INPUT` is defined only by `tools/win/build-obhid.sh debug`. `obhid_inject.c`, the registration, the ring
+- obhid: `OBHID_TEST_INPUT` is defined only by the debug variant of the driver build. `obhid_inject.c`, the registration, the ring
   drain, the page allocation and the diag copy (C12) are inside `#ifdef OBHID_TEST_INPUT`; the page header is plain data and
   harmless. Release check: the symbol test must find none of `obhid_inject_*`, `obhid_probe_*`, `obhid_core_route_inj`,
   `obhid_dbg_*`, nor the string `OBHDDBG1` in a release `obhid.sys`; check_kmdf.sh preprocesses both configurations and greps
@@ -229,7 +229,7 @@ claim) by these two reads. Gate greps: `obhid: start 0x00000001 claim 0 tp_loade
 Removed with the debug core, by the project-wide debug-link decision and not before: `el2_obhid_test_hvc`, the FID, `host_attached`,
 `obhid_test`, the `obhid` read, the inject routing to obhid, and in obhid everything under `OBHID_TEST_INPUT`. Nothing here holds
 a CPU or guest memory beyond one 4 KiB page of Windows non-paged memory, freed at driver stop. Until then a release build
-removes only part of it. On the EL2 side `RELEASE=1` (`build-obhid.sh release` for obhid.sys) removes the test-input FID class,
+removes only part of it. On the EL2 side `RELEASE=1` (the release build for obhid.sys) removes the test-input FID class,
 `el2_obhid_test_hvc` and the monitor `obhid` read (section 6). `host_attached`, `obhid_test` and the inert inject routing to obhid stay
 in every build (`dbg_mon.c` has them outside every `#ifndef RELEASE`) until the debug core is removed. In obhid.sys a release build
 excludes everything under `OBHID_TEST_INPUT`. P:T30 (vinput removal) leaves routing step 1 and 3 only.

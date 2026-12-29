@@ -12,7 +12,7 @@ end links them.
 
 ## What the driver is
 
-`win/input/obhid` is a lower filter in the HID stack for the ACPI device
+`obhid` (`drivers/input` in [openboot-windows-drivers](https://github.com/OpenBootProject/openboot-windows-drivers)) is a lower filter in the HID stack for the ACPI device
 `ACPI\OBHD0001`, below the inbox `mshidkmdf` function driver. It makes the
 built-in keyboard and trackpad appear to Windows as ordinary HID devices.
 The firmware's ACPI tables publish the device (see [Drivers](index.md#how-the-pieces-fit)).
@@ -37,19 +37,10 @@ not its INF, so the service section is carried in `obhid.inf`.
 
 ## Build and host tests
 
-`tools/win/build-obhid.sh debug|release <outdir>` builds on a Linux host:
-Clang compiles, `lld-link` links against the NuGet WDK libraries that
-`tools/win/fetch-wdk.sh` fetches, and `osslsigncode` signs with a
-self-made certificate (stored outside the repository). It writes
-`obhid.sys`, `obhid.inf` and the test certificate. A catalogue cannot be
-made on Linux: the script ends with the message `no catalog route on Linux`
-and a non-zero exit, and `tools/win/build-obhid-vm.sh` with the files under
-`tools/win/vm/` carries out the INF check, catalogue and signature on a
-Windows machine instead. The tools you need are `clang`, `lld-link`,
-`openssl` (3.4 or newer) and `osslsigncode`.
+The driver is built and tested in [openboot-windows-drivers](https://github.com/OpenBootProject/openboot-windows-drivers): see its README. How a test-signed
+package is made and loaded is in the [overview](index.md#build-sign-and-load).
 
-Host tests: `make -C tests/obhid_host test`. They run the core with fake
-devices and prove nothing about hardware.
+The touch report decoder and the debug page in `shared/obhid` are also compiled by the EL2 boot object.
 
 ## Generations
 

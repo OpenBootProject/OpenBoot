@@ -11,14 +11,14 @@ The hardware, the way the code reaches it and the results are on the page of
 each generation; the table at the end links them.
 
 USB4 and Thunderbolt: **experimental**. The tree carries a Thunderbolt
-service in the EL2 boot object and Windows driver skeletons for it (see
-[Thunderbolt and USB4](#thunderbolt-and-usb4) below). The hardware
+service in the EL2 boot object; the Windows drivers for it are in the driver
+repository (see [Thunderbolt and USB4](#thunderbolt-and-usb4) below). The hardware
 observations are display output over a tunnelled DisplayPort link and the return
 of a cable that was pulled; the rest is not verified.
 
 ## What the driver is
 
-`win/usb/obusbc` is a small KMDF function driver for the ACPI nodes
+`obusbc` (`drivers/usb/controller` in [openboot-windows-drivers](https://github.com/OpenBootProject/openboot-windows-drivers)) is a small KMDF function driver for the ACPI nodes
 `ACPI\OBUC0001` and `ACPI\OBUC0002`, one per USB-C port. It does not
 implement USB. The intended design leaves the xHCI registers to Windows'
 own `USBXHCI` driver and has `obusbc` handle the platform-specific glue
@@ -48,10 +48,10 @@ all opt-in and none in the default release image:
   `OPENBOOT_ACPI_MADT=1`) emits the ACPI nodes `OBTB0001` (host interface)
   and `OBAC0001` (USB-C PHY of a Thunderbolt port), and only when the type-23
   record is present. See [ACPI ids](acpi-ids.md).
-- **Windows drivers.** `win/usb/obtb` (host interface, with the connection
-  manager core), `win/usb/obatc` (PHY of a port) and `win/usb/obhpm` (Type-C
-  connector model; a skeleton that no firmware table emits yet). The packages
-  are built by `tools/win/build-tbdrivers.sh`.
+- **Windows drivers.** `obtb` (host interface, with the connection
+  manager core), `obatc` (PHY of a port) and `obhpm` (Type-C
+  connector model; a skeleton that no firmware table emits yet), all under
+  `drivers/usb` of the driver repository.
 - **Display.** DisplayPort tunnelled through a Thunderbolt 5 dock reaches two
   external displays; that stream is described on
   [External displays](display-external.md).
@@ -59,8 +59,8 @@ all opt-in and none in the default release image:
   back, also when that happened while the port was busy. A display plugged in
   directly, without a dock, is accepted too. Five replugs in a row came back on
   the test machine.
-- **Host tests.** `tests/tb_host` covers the service, the connection manager
-  and the drivers' pure logic. A host test is not a hardware result.
+- **Host tests.** `tests/tb_host` covers the service here, and the connection manager
+  and the drivers' pure logic in the driver repository. A host test is not a hardware result.
 
 Not verified: Thunderbolt storage, power delivery, the repeated eject request
 after a program refused one, a monitor without Thunderbolt connected
@@ -70,11 +70,8 @@ a monitor), and the second host port. No published result records which of
 
 ## Build and host tests
 
-- **Host tests:** `make -C tests/obusbc_host test` for `obusbc`;
-  `tests/tb_host` (see its `run.sh`) for the Thunderbolt pieces.
-- **Windows package:** `tools/win/build-obusbc.sh`, following the
-  [overview](index.md#build-sign-and-load). It was not re-run for this
-  page; its default build host belongs to the original build machine.
+The driver is built and tested in [openboot-windows-drivers](https://github.com/OpenBootProject/openboot-windows-drivers): see its README. How a test-signed
+package is made and loaded is in the [overview](index.md#build-sign-and-load).
 
 ## What works today without this driver
 

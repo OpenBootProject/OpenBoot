@@ -30,8 +30,7 @@ documentation builder use `tomllib`).
 | Install kit and release chain | `tests/install_host` | `bash tests/install_host/run.sh` | The 1TR install kit generator and its scripts, the release ceremony and signing chain, the firmware extractor on synthetic input, the release-workflow static checks and the install-slot model, all against fake tools and synthetic fixtures. |
 | Documentation | `tests/docs_host` | `python3 -m pytest -q tests/docs_host` | The documentation builder and its gates: output is deterministic, bad pages are rejected, the page sets agree. It needs the pinned dependencies of `tools/docs/requirements.txt` and `pytest`, which the pin file does not contain. |
 
-| Wi-Fi driver | `tests/obwlan_host` | `tests/obwlan_host/run.sh` | The driver's logic, and the whole driver in a simulation: a simulated firmware, access points, Windows and clock, with fixed scenarios and random runs. It needs the Python package `cryptography`. |
-| Thunderbolt | `tests/tb_host` | `tests/tb_host/run.sh` | The Thunderbolt service, the connection manager, replug and eject handling, and the drivers' pure logic. |
+| Thunderbolt | `tests/tb_host` | `tests/tb_host/run.sh` | The Thunderbolt service and the SoC tables and sequences. The drivers' own tests are in the driver repository. |
 | Device tables | `uefi/tests` | `uefi/test.sh` | The UEFI firmware's own logic and the ACPI tables, including battery, charger and lid. Its last checks need a finished firmware build. |
 
 Other directories under `tests/` hold the host tests of individual

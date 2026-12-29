@@ -12,7 +12,7 @@ links them.
 
 ## What the driver is
 
-`win/network/obwlan-n1` is a WiFiCx client driver (KMDF with NetAdapterCx and WiFiCx)
+`obwlan` (`drivers/wifi` in [openboot-windows-drivers](https://github.com/OpenBootProject/openboot-windows-drivers)) is a WiFiCx client driver (KMDF with NetAdapterCx and WiFiCx)
 for the built-in wireless module's Wi-Fi function, bound by the PCI
 id of that function (given on the generation pages). The function is passed through to the guest as a PCI
 device with one message interrupt; the driver talks to the module's firmware
@@ -84,7 +84,7 @@ the IHV interface (`core/obwlan_ihv.h`) and the supervision
 
 ## Build and host tests
 
-- **Host tests:** `tests/obwlan_host/run.sh` builds and runs all of them.
+- **Host tests:** `tests/obwlan_host/run.sh` of the driver repository builds and runs all of them.
   `test_core`, `test_conn`, `test_ihv` and `test_sup` cover the header-only
   core; `test_handshake.py` is an independent WPA2 supplicant against the
   driver's authenticator (it needs the Python package `cryptography`).
@@ -93,9 +93,8 @@ the IHV interface (`core/obwlan_ihv.h`) and the supervision
   simulated firmware, access points and Windows, with fixed scenarios and
   random runs. `ihv_harness.c` is a Windows-side harness and is not part of
   the host run. A pass is not a result on hardware.
-- **Windows package:** `tools/win/build-obwlan.sh`, following the
+- **Windows package:** built in the driver repository; see its README and the
   [overview](index.md#build-sign-and-load). The build uses the WiFiCx
-  headers of the WDK. It was not re-run for this page; its default build
-  host belongs to the original build machine.
+  headers of the WDK.
 
 @generations@

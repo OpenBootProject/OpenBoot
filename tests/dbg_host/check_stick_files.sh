@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Sasha Kot
 # tools/stick_driver_files.sh stages exactly obans.inf, obans.sys, obans.cat, obans-test.cer and rdbench.exe into <out>/obans/ and nothing
 # else: an extra file (an install.cmd) refuses, so does a missing one, and so does an obans.inf that mentions diskpart, format, clean or bcdedit
-# (the stick carries no partitioning or BCD script). rdbench.c opens the disk for reading only.
+# (the stick carries no partitioning or BCD script).
 # A gated write package is retired (M2) and refused; a read-only package
 # goes into <out>/obans/ and never into a WRITE-named out dir; the other folder must not exist there.
 # Usage: check_stick_files.sh
@@ -68,8 +68,6 @@ rpkg pkg-rel; mkdir -p "$tmp/stick-abc-WRITE-release/obans"; stage pkg-rel stick
 rm -rf "$tmp/stick-abc-WRITE-release"
 wpkg pkg-WRITE-$g $g; stage pkg-WRITE-$g stick-abc-WRITE-release && bad "a gated write package into the release out dir was accepted"
 rpkg pkg-WRITE-release; stage pkg-WRITE-release stick-abc-WRITE-release && bad "a release package in a WRITE-named package dir was accepted"
-
-[ "$(grep -c GENERIC_WRITE "$root/win/storage/obans/tools/rdbench.c")" = 0 ] || bad "rdbench.c mentions GENERIC_WRITE"
 
 [ "$fail" -eq 0 ] && echo "check_stick_files: ok"
 exit $fail

@@ -29,7 +29,7 @@ If this file and `RULES.md` disagree, `RULES.md` wins; report the conflict.
 | `efi/` | UEFI application, filesystem and USB readers, their host tests (`efi/tests`). |
 | `uefi/` | EDK II based firmware (`OpenBootPkg`); `uefi/edk2` is a submodule. |
 | `shared/` | Code compiled both by OpenBoot (`openboot/` or `uefi/`) and by a Windows driver; see `shared/README.md`. |
-| `win/` | Windows driver packages, grouped as `win/<group>/<driver>/`; test programs in `win/apps/`; see `win/README.md`. |
+| `win/` | The Windows graphics driver and a debug transport; the other drivers are in the openboot-windows-drivers repository. Test programs in `win/apps/`; see `win/README.md`. |
 | `devices/` | Device descriptors, one TOML per SoC and board, the quirks table, and the per-board fixture directory `devices/<soc>/<board>/`. |
 | `tests/` | Host tests, one directory per subsystem (`*_host`). |
 | `tools/` | Build, imaging, hardware-run, debug-link and documentation tools. |

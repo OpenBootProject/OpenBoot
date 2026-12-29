@@ -12,24 +12,24 @@ results are on the page of each generation; the table at the end links them.
 ## Two ways to the disk
 
 The internal disk sits behind a storage coprocessor, not behind a standard
-NVMe controller. OpenBoot offers the guest two ways to reach it, and the code
-for both is in the tree.
+NVMe controller. OpenBoot offers the guest two ways to reach it.
 
-### Windows: `win/storage/obans`
+### Windows: `obansn`
 
-`obans.sys` is a boot-start Storport miniport (`StartType` 0, load order
+`obansn.sys` (`drivers/storage` in [openboot-windows-drivers](https://github.com/OpenBootProject/openboot-windows-drivers)) is a boot-start Storport miniport (`StartType` 0, load order
 group "SCSI miniport", class `SCSIAdapter`). The package binds to
-`ACPI\OBNV0001`, the register window that EL2 shows in place of the real
-controller. It is built from a portable core in `core/` and one file,
+`ACPI\OBNV0002` and drives the real coprocessor. It is built from the portable core in
+`shared/obans` of this repository and one file,
 `storport/obans_storport.c`, that is the only place that includes
 `storport.h`.
 
 - The core turns SCSI commands into NVMe commands, builds PRP lists,
   tracks command tags, and runs the controller start and reset sequence.
-- A second transport, selected at build time, drives the real coprocessor
-  directly (`ACPI\OBNV0002`; the core files `ans_rtkit.c` and
-  `obans_native.c`).
-- A write guard in `core/obans_guard.c` refuses a write before it is
+- The transport to the coprocessor is in the core files `ans_rtkit.c` and
+  `obans_native.c`. A second transport, selected at build time, uses the register
+  window that EL2 shows in place of the real controller (`ACPI\OBNV0001`); no
+  package for it is built any more.
+- A write guard in `shared/obans/obans_guard.c` refuses a write before it is
   built unless it lies inside the window of blocks that EL2 allows. EL2
   enforces the same window independently.
 - **Read-only by default.** Builds define `NVME_NO_WRITE`, and the core
@@ -51,12 +51,8 @@ All three refuse writes in firmware.
 
 ## Build and host tests
 
-- **Host tests:** `make -C tests/obans_host test`.
-- **Windows package:** `tools/win/build-obans.sh` builds, catalogues and
-  test-signs on a Windows machine as described in the
-  [overview](index.md#build-sign-and-load). It builds the read-only package
-  by default. It was not re-run for this page; its defaults (build host,
-  output directory) belong to the original build machine.
+- **Core:** `make -C tests/obans_host test` in this repository.
+- **Windows package:** built and tested in [openboot-windows-drivers](https://github.com/OpenBootProject/openboot-windows-drivers): see its README.
 - **UEFI drivers:** part of `./uefi/build.sh`; see
   [Build and host tests](../start/build.md#build-the-uefi-firmware).
 

@@ -34,18 +34,18 @@ each generation, reached from [Supported hardware](../hardware/index.md).
 
 | Page | Hardware | Code |
 |---|---|---|
-| [Input](input.md) | built-in keyboard and trackpad | `win/input/obhid` |
-| [Storage](storage.md) | internal NVMe disk | `win/storage/obans`, UEFI drivers under `uefi/OpenBootPkg/Drivers` |
-| [USB-C](usb-c.md) | USB-C port glue | `win/usb/obusbc` |
-| [Wi-Fi](wifi.md) | built-in wireless function | `win/network/obwlan-n1` |
-| [Bluetooth](bluetooth.md) | built-in Bluetooth function | `win/network/obbt-n1` |
+| [Input](input.md) | built-in keyboard and trackpad | `obhid`, driver repository |
+| [Storage](storage.md) | internal NVMe disk | `obansn`, driver repository; UEFI drivers under `uefi/OpenBootPkg/Drivers` |
+| [USB-C](usb-c.md) | USB-C port glue | `obusbc`, `obtb`, `obatc`, driver repository |
+| [Wi-Fi](wifi.md) | built-in wireless function | `obwlan`, driver repository |
+| [Bluetooth](bluetooth.md) | built-in Bluetooth function | `obbt`, driver repository |
 | [GPU](gpu.md) | Apple GPU | `win/gpu/agxkmd`, `win/gpu/agxumd` |
 | [Display](display.md) | panel output | firmware framebuffer, `win/gpu/agxkmd/dod` |
-| [External displays](display-external.md) | displays behind USB-C and Thunderbolt | `openboot/src/dcpx`, `win/gpu/agxkmd/wddm/agx_wext.c`, `win/usb/obtb` |
+| [External displays](display-external.md) | displays behind USB-C and Thunderbolt | `openboot/src/dcpx`, `win/gpu/agxkmd/wddm/agx_wext.c`, `obtb` |
 | [Battery, lid and brightness](power.md) | battery, charger, lid, panel brightness | no driver of our own: ACPI tables in `uefi/OpenBootPkg/Drivers/OpenBootAcpiDxe` |
 | [Secure Boot](secure-boot.md) | firmware trust set | `uefi/OpenBootPkg/Drivers/OpenBootSecureBootDxe` |
 
-USB4 and Thunderbolt: experimental. An opt-in EL2 service and the drivers `win/usb/obtb` and `win/usb/obatc` are in the tree, outside the default release image. Display output and the return of a pulled cable have been seen on hardware. See [USB-C](usb-c.md).
+USB4 and Thunderbolt: experimental. An opt-in EL2 service and the drivers `obtb` and `obatc` (driver repository) exist, outside the default release image. Display output and the return of a pulled cable have been seen on hardware. See [USB-C](usb-c.md).
 
 ## Per-device values
 
@@ -63,6 +63,11 @@ descriptors, so that a new device needs no driver edit, is open work (see
 [Help wanted](../developers/help-wanted.md)).
 
 ## How the pieces fit
+
+The Windows drivers other than the graphics driver are in their own repository,
+[openboot-windows-drivers](https://github.com/OpenBootProject/openboot-windows-drivers). Code that a driver
+shares with the boot object or the firmware stays here in `shared/`, and the driver
+repository pins a commit of this one.
 
 A Windows driver here is usually the second half of a pair. The EL2 layer
 (see [Architecture](../architecture/overview.md)) hides or reshapes the
@@ -92,11 +97,11 @@ a certificate you generated yourself; the result is not for distribution.
    WDK (EWDK) for ARM64 at a fixed location on a Windows machine that the
    Linux host reaches over SSH. The default host name and location are set
    in each script under `tools/win/` and can be overridden with an
-   environment variable named in the script. `tools/win/build-obhid.sh` is
-   the exception: it builds on the Linux host. `tools/win/fetch-wdk.sh`
-   and `tools/win/fetch-wdk26100.sh` fetch the NuGet WDK and SDK packages
-   that some builds need, with pinned versions and checksums.
-2. **Run the stream's script.** `tools/win/build-<stream>.sh` copies the
+   environment variable named in the script. `tools/win/fetch-wdk26100.sh`
+   fetches the NuGet WDK and SDK packages that the graphics driver needs, with
+   pinned versions and checksums. The driver repository has its own build script
+   and a continuous integration build.
+2. **Run the script.** `tools/win/build-agxkmd.sh` copies the
    sources to the Windows machine, runs the build there (compiler,
    linker, INF check, catalogue) and fetches the result.
 3. **Signature.** A self-signed code-signing certificate is generated for

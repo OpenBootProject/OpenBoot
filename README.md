@@ -126,7 +126,7 @@ The filesystem and boot-media tests need extra tools; see [Build](docs-src/start
 | `efi/` | UEFI application, protocols and host-side tests |
 | `uefi/` | EDK II based firmware (OpenBootPkg), its host tests and notes |
 | `shared/` | Code compiled both by the firmware or boot object and by a Windows driver |
-| `win/` | Windows driver sources (input, GPU, storage, Wi-Fi, Bluetooth, USB) and build scripts |
+| `win/` | The graphics driver for Windows, test programs and build scripts. The other drivers are in [openboot-windows-drivers](https://github.com/OpenBootProject/openboot-windows-drivers) |
 | `devices/` | Device descriptors (one TOML per SoC and board) and the quirks table |
 | `tests/` | Host test suites (about 19: debug core, OBLink, hw-run, UI, docs, drivers) |
 | `tools/` | Build, imaging, hardware-control and debugging utilities |

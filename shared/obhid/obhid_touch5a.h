@@ -4,7 +4,7 @@
  * body into the 0x75 body, so the decoders (openboot/src/ui_mtp_core.c, obhid_ptp.c) and the capture ring keep one format.
  * Shared by the EL2 image and the Windows driver: integers only (neither may use FP registers), no library calls.
  *
- * 0x5a layout, from 256 captured frames of the M5 Max (tests/obhid_host/fixtures/touch5a.h):
+ * 0x5a layout, from 256 captured frames of the M5 Max (tests/obhid_host/fixtures/touch5a.h of openboot-windows-drivers):
  *   +0 id, +7 u64 time in us, +15 u64 sequence, +23 u64 time again, +31 items up to the end.
  *   item: u8 kind, 16 bytes of ids, u8, u8, u8 type (+19), u16 payload length (+20), payload (+22).
  *   type 0x30, contacts: u32 count, u32 flags, count x 48 bytes: u8 id, state, class, side, then 11 floats: x, y (um), x and y

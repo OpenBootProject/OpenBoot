@@ -12,7 +12,7 @@ links them.
 
 ## What the driver is
 
-`win/network/obbt-n1` is a KMDF bus driver for the Bluetooth function of the built-in
+`obbt` (`drivers/bluetooth` in [openboot-windows-drivers](https://github.com/OpenBootProject/openboot-windows-drivers)) is a KMDF bus driver for the Bluetooth function of the built-in
 wireless module, bound by the PCI id of that function (given on the generation pages). It
 does not implement a Bluetooth stack. It carries HCI packets between Windows
 and the module and creates one static child device with a hardware ID of its
@@ -40,9 +40,7 @@ From the header of `kmdf/obbt_fdo.c`:
 
 ## Build and host tests
 
-- **Host tests:** `make -C tests/obbt_host test`.
-- **Windows package:** `tools/win/build-obbt.sh`, following the
-  [overview](index.md#build-sign-and-load). It was not re-run for
-  this page; its default build host belongs to the original build machine.
+The driver is built and tested in [openboot-windows-drivers](https://github.com/OpenBootProject/openboot-windows-drivers): see its README. How a test-signed
+package is made and loaded is in the [overview](index.md#build-sign-and-load).
 
 @generations@
