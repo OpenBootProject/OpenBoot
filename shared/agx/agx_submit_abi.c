@@ -134,7 +134,7 @@ static const struct { uint64_t zls, flags; } user_trip_zls_pair[] = {
     { 0x0008c155ull, 0x0000000101010000ull },   /* g13_d32s8_dload_stest_keep */
 };
 /* CAPIMPL4 P2: the pass without attachments of the 2026-11-27 g4 trip (g4_psuav_noatt, ./scratch/agxcap-m5-2026-11-27-g4/scenes/g4_psuav_noatt, CHECKS 0 failed; the user block of the record with
- * the highest pass id, test data tests/agxumd_host/data/capimpl3_cap.h): +0x638 = 0x000001003f800000 (depth clear 1.0, stencil 0, flag_63c_b8 1, b9 0). Allowed as the whole word, and only with
+ * the highest pass id, test data openboot-windows-drivers/tests/agxumd_host/data/capimpl3_cap.h): +0x638 = 0x000001003f800000 (depth clear 1.0, stencil 0, flag_63c_b8 1, b9 0). Allowed as the whole word, and only with
  * ZLS control +0x3c8 = 0 (no depth / stencil plane is loaded or stored, as in that pass): the value reaches no plane */
 /* G7IMPLA2 (G7DECA 4): +0x3f8 and +0x420 (regs 0x15400 / 0x15420, agx3_user.xml zero_reg15400 / zero_reg15420; both on the zero list) are 0x4001 in the render passes into slice 2, level 0 and level 1, of g7_dsrv_arrmip
  * (D32F 64x64, an array of 3 x 4 levels; ./scratch/agxcap-m5-2026-11-28-g7/scenes/g7_dsrv_arrmip, CHECKS clean; ZLS control 0x80044 in both passes).  Allowed as the whole word, at those two

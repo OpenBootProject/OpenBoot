@@ -13,7 +13,7 @@ HYG = os.path.dirname(HERE)
 CHECK = os.path.join(HYG, "layoutcheck.py")
 
 TOML = """[win]
-entries = ["README.md", "apps", "gpu"]
+entries = ["README.md", "debug"]
 
 [shared]
 entries = ["README.md", "obans"]
@@ -38,7 +38,7 @@ class LayoutCheck(unittest.TestCase):
         self.git("init", "-q")
         self.put("tools/hygiene/layout.toml", TOML)
         self.put("win/README.md", "x\n")
-        self.put("win/gpu/agxkmd/a.c", "x\n")
+        self.put("win/debug/kdcom-samsung/a.c", "x\n")
         self.put("openboot/src/hv/h.c", "x\n")
         self.put("openboot/src/soc/README.md", "x\n")
         self.put("openboot/src/old.c", "uses T6040 here\n")
@@ -75,11 +75,11 @@ class LayoutCheck(unittest.TestCase):
         self.assertFails("win/zzz")
 
     def test_driver_in_group_passes_loose_file_fails(self):
-        self.put("win/gpu/other/a.c", "x\n")
+        self.put("win/debug/other/a.c", "x\n")
         rc, out = self.run_check()
         self.assertEqual(rc, 0, out)
-        self.put("win/gpu/loose.c", "x\n")
-        self.assertFails("win/gpu/loose.c")
+        self.put("win/debug/loose.c", "x\n")
+        self.assertFails("win/debug/loose.c")
 
     def test_new_shared_dir_fails(self):
         self.put("shared/zzz/a.h", "x\n")
@@ -89,7 +89,7 @@ class LayoutCheck(unittest.TestCase):
         self.put("shared/obans/a.c", '#include "a.h"\n')
         rc, out = self.run_check()
         self.assertEqual(rc, 0, out)
-        self.put("shared/obans/b.c", '#include "../../win/gpu/agxkmd/a.h"\n')
+        self.put("shared/obans/b.c", '#include "../../win/debug/kdcom-samsung/a.h"\n')
         self.assertFails("shared/obans/b.c")
 
     def test_new_src_dir_fails(self):

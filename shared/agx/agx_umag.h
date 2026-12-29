@@ -3,7 +3,7 @@
 /* SECS6 (SECS6-DESIGN.md, 2026-11-29): the pure logic of the UMA page-pool guard (UmaGuard) and of the P-SNAP read-only instrumentation (PSnap, agxlog -S).
  *
  * Header only (static inline), no OS call, no allocation, no log: agx_gpu.c / agx_gpu_render.c include it, so no object has to be added to the Windows `sources` file or to the EL2 monitor's list.
- * The host tests (tests/agxkmd_host/test_secs6.c) include it directly.
+ * The host tests (openboot-windows-drivers/tests/agxkmd_host/test_secs6.c) include it directly.
  *
  * What the hardware does with the pool (SECS6-DESIGN section 0, from the package 161 UmaTrace log): UMA slot 0 word 1 is the ring's head (low half) and tail (high half) of the page list UMAL;
  * they move between render jobs, tail - head = the pool size (pages) at every job boundary that was logged; words 0 and 2..7 never change. So UMA / UMAL are a RING that is fully returned at a job

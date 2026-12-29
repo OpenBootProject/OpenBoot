@@ -38,9 +38,10 @@ Some directories and files carry another licence. The main groups are:
 | EDK II and files in `uefi/OpenBootPkg` derived from it | BSD-2-Clause-Patent |
 | libfdt, including the m1n1 device tree files built on it | GPL-2.0-or-later or BSD-2-Clause |
 | GPU structures under `openboot/rust/src/gpu` | GPL-2.0-only or MIT |
-| GPU compiler and texture layout code that follows Mesa | MIT |
 | Bundled fonts | SIL Open Font License 1.1 |
-| One patch of the Wine d3d11 tests | LGPL-2.1-or-later |
+
+The driver repository, [openboot-windows-drivers](https://github.com/OpenBootProject/openboot-windows-drivers),
+has its own `NOTICE`; its graphics driver holds MIT, BSD-3-Clause, Apache-2.0 and LGPL-2.1-or-later parts.
 
 This is a summary. The complete list, with copyright holders, is in
 `NOTICE`, and the files of `uefi/OpenBootPkg` that derive from EDK II are
@@ -50,8 +51,8 @@ mapped to their originals in `THIRD_PARTY.md`.
 
 - No Apple code, firmware or binaries are included.
 - No Microsoft binaries or driver samples are included. The only
-  Microsoft-copyrighted material is a few MIT-licensed files and public
-  Secure Boot trust data, all listed in `NOTICE`.
+  Microsoft-copyrighted material is public Secure Boot trust data, listed in
+  `NOTICE`.
 - No whole captured or vendor-compiled program, shader library or capture
   file is shipped, and the vendor's shader compiler, which was used as a
   reference oracle, is not distributed. See "Provenance of hardware
@@ -66,11 +67,11 @@ Interface and instruction-set facts used by this project were derived from
 observation of the hardware, from captured driver behaviour and, in part, by
 comparing against the output of the vendor's own shader compiler, run on the
 maintainer's machine as a reference oracle. The harness for that comparison,
-`tools/agxoracle`, is part of this tree; the vendor compiler itself is not
+`tools/agxoracle`, is in the driver repository; the vendor compiler itself is not
 distributed. Some facts were also derived by static analysis (disassembly and decompilation) of vendor binaries, and by
 running individual vendor functions, for example an instruction-immediate encoder, in an emulator on the maintainer's machine
 to learn what they compute. The outputs of those analyses (decompiler listings, disassembly, emulator traces) are not shipped;
-only the derived facts are. No vendor code, firmware or binaries are included, and no captured or vendor-compiled instruction data (shader or kernel programs, state-loader programs, captured memory images) is shipped. Facts observed on the hardware are included as facts: register offsets, command-word and descriptor layouts, field encodings and constants. The places that need vendor-compiled or captured data are built against stub files and report "vendor data not supplied"; the list is in win/gpu/agxkmd/README.md. Contributors supply their own data or regenerate it with their own tooling. The host tests whose reference values are such data are compiled out or skip with a message, and the suites that include held-back headers build only when those headers are supplied. What does stay are short instruction encodings produced by the project's own assembler and emitters, the addk and mulk kernels assembled from the project's own listings, hardware-reported tag payloads, descriptor states observed on the hardware, and DXIL/DXBC containers compiled from the project's own HLSL. The rules
+only the derived facts are. No vendor code, firmware or binaries are included, and no captured or vendor-compiled instruction data (shader or kernel programs, state-loader programs, captured memory images) is shipped. Facts observed on the hardware are included as facts: register offsets, command-word and descriptor layouts, field encodings and constants. The places that need vendor-compiled or captured data are built against stub files and report "vendor data not supplied"; the list is in [drivers/gpu/agxkmd/README.md](https://github.com/OpenBootProject/openboot-windows-drivers/blob/main/drivers/gpu/agxkmd/README.md) of the driver repository. Contributors supply their own data or regenerate it with their own tooling. What does stay are short instruction encodings produced by the project's own assembler and emitters, the addk and mulk kernels assembled from the project's own listings, and hardware-reported tag payloads. The rules
 for facts on these pages are in the [Hardware facts policy](../facts/policy.md).
 
 ## Microsoft Secure Boot trust data

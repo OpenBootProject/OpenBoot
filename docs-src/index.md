@@ -52,8 +52,8 @@ passing test on a computer does not prove that a Mac behaves the same; the
 ## New on 27 December 2026
 
 - The [MacBook Pro M5 Max](m5/devices/t6050-k116c.md) boots and runs Windows 11.
-  It has no graphics acceleration yet: do not install the GPU driver of this
-  tree on it.
+  It has no graphics acceleration yet: do not install the published GPU
+  driver on it.
 - Windows shows the [battery, the charger and the lid](drivers/power.md).
 - One [external display](drivers/display-external.md) ran at 3840x2160 and
   120 Hz, and a pulled cable can be put back.
@@ -62,7 +62,8 @@ passing test on a computer does not prove that a Mac behaves the same; the
 
 ## What is not here yet
 
-- **The newer GPU driver.** The driver in the tree is older. The newer one also
+- **The newer GPU driver.** The published driver is older and does not
+  build from the public sources yet. The newer one also
   holds the Windows side of the brightness control and the 120 Hz support for
   external displays.
 - **Direct output**, where a game's picture goes to the panel without a copy. It

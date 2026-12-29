@@ -43,7 +43,7 @@ Device Mac17,10 (K116c) (descriptor tier experimental):
 
 | Feature | State | Evidence and notes |
 |---|---|---|
-| Display output (through the display coprocessor) | experimental | The panel is 3472x2266. Without acceleration: the GPU driver of this tree does not support the 40-core GPU. |
+| Display output (through the display coprocessor) | experimental | The panel is 3472x2266. Without acceleration: the published GPU driver does not support the 40-core GPU. |
 
 Device T6051 on J716s (unverified) (descriptor tier experimental):
 

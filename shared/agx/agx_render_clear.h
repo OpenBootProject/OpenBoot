@@ -8,7 +8,7 @@
  * plane (one byte 0x03 per 128 storage bytes), the second the 32-byte solid-colour header of every 1 KiB block of the storage. The 3D job
  * has no background program and end-of-tile programs that load zero descriptors. Nothing else of the 64x64 target is written.
  *
- * The builder works IN PLACE on a writable copy of a replay container (tools/agxcap/gen_replay.py, AGXRPL01) of such a clear: the container
+ * The builder works IN PLACE on a writable copy of a replay container (openboot-windows-drivers/tools/agxcap/gen_replay.py, AGXRPL01) of such a clear: the container
  * supplies the layout (one segment per pass allocation with its GPU VA, the relocation sites for a rebase) and the two device-level blobs
  * the programs need, the USC shader heap (driver kernels and end-of-tile shader) and the driver constant table. Every other byte (user block,
  * VDM stream, state records, descriptor pool, attachment descriptors, the six ESL programs, scissor entry) is zeroed and rewritten here.

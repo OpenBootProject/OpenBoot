@@ -105,7 +105,7 @@ const char *agx_rplf_check(const void *buf, size_t len, uint32_t want_crc, uint3
 }
 
 /* ---- triangle sets and the expected render target ---- */
-/* The three triangle sets that merge pieces; every other set is one full container whose name is the scene, the user block and the expectation (tools/agxtri/mkset1*.py
+/* The three triangle sets that merge pieces; every other set is one full container whose name is the scene, the user block and the expectation (openboot-windows-drivers/tools/agxtri/mkset1*.py
  * read the S1() rows). The table is a packed string, not an array of structs: 130 rows of three pointers were 5.3 KiB of data and 9.4 KiB of relocations in the EL2 image. */
 static const struct agx_rplf_set sets3[] = {
     {"tri", {"tri_t0", "tri_usc", "tri_pipe"}, "tri_t0"},
@@ -114,7 +114,7 @@ static const struct agx_rplf_set sets3[] = {
 };
 #define S1(n) n "\0"
 static const char sets1[] =
-    /* gate 12 (tools/agxtri/mkset12.py SETS, same order; ids 9..): one full container each, expectation AGXEXP02 with every target */
+    /* gate 12 (openboot-windows-drivers/tools/agxtri/mkset12.py SETS, same order; ids 9..): one full container each, expectation AGXEXP02 with every target */
     S1("g12_rtri")
     S1("g12_cullb")
     S1("g12_cullf")
@@ -143,7 +143,7 @@ static const char sets1[] =
     S1("g12_idx16")
     S1("g12_2draw")
     S1("g12_vbo16")
-    /* batch 2 (tools/agxtri/mkset13.py SETS, same order; ids 37..): gates 16-20 and MSAA 2x/8x, one full container + AGXEXP02 each */
+    /* batch 2 (openboot-windows-drivers/tools/agxtri/mkset13.py SETS, same order; ids 37..): gates 16-20 and MSAA 2x/8x, one full container + AGXEXP02 each */
     S1("b2_bgra8")
     S1("b2_srgb8")
     S1("b2_rgb10a2")
@@ -184,7 +184,7 @@ static const char sets1[] =
     S1("b2_front")
     S1("b2_ms2")
     S1("b2_ms8")
-    /* batch 3 (tools/agxtri/mkset14.py, corpus 3 ./scratch/agxcap-m5-2026-11-21/scenes3, replay14/): ids 77.. */
+    /* batch 3 (openboot-windows-drivers/tools/agxtri/mkset14.py, corpus 3 ./scratch/agxcap-m5-2026-11-21/scenes3, replay14/): ids 77.. */
     S1("b3_geo10k")
     S1("b3_geo100k")
     S1("b3_geo1m")
@@ -516,13 +516,13 @@ static const char sets1[] =
  * the generator's rows own 320..353; every id of the first segment keeps its name. Same packed-string form; a separate table so that nothing below 354 depends on it. */
 #define S1(n) n "\0"
 static const char sets2[] =
-    /* batch 4 (tools/agxtri/mkset15.py): big clear targets, AGXEXP03 expectation (chunk checksums); ids 400, 401, 402 */
+    /* batch 4 (openboot-windows-drivers/tools/agxtri/mkset15.py): big clear targets, AGXEXP03 expectation (chunk checksums); ids 400, 401, 402 */
     S1("b4_clr1000x600")
     S1("b4_clr1920x1080")
     S1("b4_clr3840x2160");
 #undef S1
 /* The third id segment: ids AGX_RPLF_ID3 .. (500..514: ub_tri0..ub_tri7, then ub_v2_0..ub_v2_3 of generator v2 = ids 508..511, then ub_v2_0_256 / ub_v2_0_1080p = ids 512 / 513: ub_v2_0 at 256x256 and 1920x1080, task agx-rtsize; ub_v2_4 = id 514: two triangles with a depth32_float target, depth LESS, task agx-depth): bridge containers (flags bit 0, the ABI blob of one submission after the segment bodies, see agx_rplf_abi), written by
- * tools/agxgen/bridge_exp.py; <name>.rpl + .crc (+ .exp / .rgba / .mask for `render 17` / `render 12`) like every other set. Same packed form. */
+ * openboot-windows-drivers/tools/agxgen/bridge_exp.py; <name>.rpl + .crc (+ .exp / .rgba / .mask for `render 17` / `render 12`) like every other set. Same packed form. */
 #define S1(n) n "\0"
 static const char sets_ub[] =
     S1("ub_tri0")
@@ -800,7 +800,7 @@ void agx_exp2_prefill(const struct agx_exp2_tgt *t, uint8_t *dst)
             dst[t->run[k][0] + i] = (uint8_t)t->run[k][2];
 }
 
-/* Dead bytes of a compressed target (render-open3-report.md item 2): the layout of agx_fbc.h / tools/agxcap/agxfb.py (16x16 tiles of 8 subtile records packed from the
+/* Dead bytes of a compressed target (render-open3-report.md item 2): the layout of agx_fbc.h / openboot-windows-drivers/tools/agxcap/agxfb.py (16x16 tiles of 8 subtile records packed from the
  * tile start, record size = tag + 1 (1 B/px: tag & 0x1f, 2 B/px: tag & 0x3f), tag 0 = empty), re-done here because the verdict is built without AGX_FBC. */
 static unsigned exp2_bpp(uint32_t fmt)
 {

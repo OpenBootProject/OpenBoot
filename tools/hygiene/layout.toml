@@ -5,7 +5,7 @@
 # accepts an addition.
 
 [win]
-entries = ["README.md", "apps", "debug", "gpu"]
+entries = ["README.md", "debug"]
 
 [shared]
 entries = ["README.md", "agx", "obans", "obhid"]

@@ -2,7 +2,7 @@
 /* SPDX-FileCopyrightText: 2026 Sasha Kot */
 /* Q4 ray-tracing replay containers read from the carrier stick at run time (`agxfw kern 505..509`), pure part: the paths, CRC-32, the sidecar parse and the AGXRTQ01 parser that
  * turns a container into the struct agx_rp2 / agx_ktab_ent / agx_ktab_cfg the proven rp2 replay path consumes. No I/O here (the reads are the agx_rplfile_size / agx_rplfile_read hooks
- * of agx_rplfile.h, strong in agx_fwboot_hw.c). No captured byte lives in the source tree: tools/agx3asm/gate25.py write_q4 writes the files, tools/agx3asm/agxrtq-stage.sh puts them on
+ * of agx_rplfile.h, strong in agx_fwboot_hw.c). No captured byte lives in the source tree: openboot-windows-drivers/tools/agx3asm/gate25.py write_q4 writes the files, openboot-windows-drivers/tools/agx3asm/agxrtq-stage.sh puts them on
  * the stick:
  *     /agxreplay/<stem>.rtq   the container          /agxreplay/<stem>.crc   8 hex digits, the CRC-32 (zlib) of the .rtq, then anything
  *

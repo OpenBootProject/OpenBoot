@@ -1,5 +1,5 @@
 # Host tests of the OpenBoot AGX EL2 pieces (pure code in openboot/src/agx_*.c). One binary per group,
-# same shape as tests/agxkmd_host/Makefile. GROUPS lists every group.
+# same shape as openboot-windows-drivers/tests/agxkmd_host/Makefile. GROUPS lists every group.
 # irqfwd: the AGX AIC->vGIC forwarder rows (openboot/src/agx_irqfwd.c), the same shape as usbpt_irq.
 # reserve: the iBoot gfx-* DRAM reservation planner (openboot/src/agx_reserve.c).
 # agxpwr: the debug-core step of AGX_PWRPROBE=1 (openboot/src/dbg/dbg_agxpwr.c) with dbg_util.c built as for tests/dbg_host (DBG_HOST),
@@ -23,11 +23,11 @@ HELD_PWR := pwrblk pwrblk2 agxpwr fwboot adtpow attach
 HELD_DVFS := dvfs fwboot
 ifeq ($(wildcard ../../shared/agx/agx_pwrblk.h ../../shared/agx/agx_pwrblk2.h),)
 GROUPS := $(filter-out $(HELD_PWR),$(GROUPS))
-$(info agx_el2_host: SKIPPED $(HELD_PWR) (the power-block headers are not part of the public tree, see win/gpu/agxkmd/README.md))
+$(info agx_el2_host: SKIPPED $(HELD_PWR) (the power-block headers are not part of the public tree, see openboot-windows-drivers/drivers/gpu/agxkmd/README.md))
 endif
 ifeq ($(wildcard ../../shared/agx/agx_dvfs.h),)
 GROUPS := $(filter-out $(HELD_DVFS),$(GROUPS))
-$(info agx_el2_host: SKIPPED $(HELD_DVFS) (agx_dvfs.h is not part of the public tree, see win/gpu/agxkmd/README.md))
+$(info agx_el2_host: SKIPPED $(HELD_DVFS) (agx_dvfs.h is not part of the public tree, see openboot-windows-drivers/drivers/gpu/agxkmd/README.md))
 endif
 SRC_irqfwd := $(S)/agx_irqfwd.c
 # guest (task H): the pure AGX_GUEST launch gate, the IRQ take plan and the stage-2 self-check (openboot/src/agx_guest.c).

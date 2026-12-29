@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Sasha Kot
 /* OS abstraction every core module uses. The core is freestanding C11 and touches hardware and
  * memory only through this vtable, so the same code links under the WDDM miniport (wddm/) and
- * the Linux host tests (tests/agxkmd_host/fake_os.c).
+ * the Linux host tests (openboot-windows-drivers/tests/agxkmd_host/fake_os.c).
  *
  * addr is a CPU physical / MMIO address; the OS layer owns the mapping. */
 #ifndef AGX_OS_H

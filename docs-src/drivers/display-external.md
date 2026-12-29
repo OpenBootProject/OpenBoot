@@ -22,7 +22,7 @@ operating system has no model for. The design therefore has two halves:
   and gate requests for the guest. The switch is off by default and refused in
   a release image. A display that does not answer stays absent; it cannot stop
   the boot.
-- **Guest driver.** `win/gpu/agxkmd` (`wddm/agx_wext.c`) exposes the external
+- **Guest driver.** `agxkmd` (`drivers/gpu/agxkmd/wddm/agx_wext.c` in the driver repository) exposes the external
   displays to Windows as video present sources. Each frame goes to the display
   by one of two routes: the **zero-copy** route, where the display scans the
   buffer Windows rendered into, or the **copy** route, where every frame is
@@ -48,7 +48,7 @@ off) controls this.
 
 - 8 bits per colour channel, RGB, SDR. More bits per channel and HDR are not
   built.
-- The guest driver in this tree offers at most 60 Hz by default and was tested
+- The published guest driver offers at most 60 Hz by default and was tested
   only there. The boot image's half also handles 120 Hz, which was run with a
   newer guest driver that is not published yet.
 - A mode that needs two display pipes, such as 5K at 120 Hz, is not built.

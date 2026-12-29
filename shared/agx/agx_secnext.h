@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
 /* SECNEXT (SECNEXT-DESIGN.md, 2026-11-29): the pure parts of the package-205 security defaults. Header only, no OS call, so the Windows glue (wddm/agx_wddm_aux.c, wddm/agx_wddm.c) and the host tests
- * (tests/agxkmd_host/test_secnext.c) use the same code.
+ * (openboot-windows-drivers/tests/agxkmd_host/test_secnext.c) use the same code.
  *
  *  - the KMD defaults of the two SECS6 runtime knobs: UmaGuard 1 (check and log; writes nothing) and RFaultAttr 1 (attribute a render fault-stop, only for a NAMED process that is not dwm.exe);
  *    the registry words UmaGuard / RFaultAttr override them (0 = rollback), `agxlog -k` still sets them at run time;

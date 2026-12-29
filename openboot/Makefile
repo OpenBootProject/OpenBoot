@@ -2168,7 +2168,7 @@ build/agx_fwboot.o: CFLAGS += -DAGX_RT_DIAG=$(AGX_RT_DIAG)
 # AGX_POOL_EXTRA_MB=<n>: n more MiB in the EL2 GPU pool (batch 3, gate 21: a tiler heap of PM_BLOCKS > 4 blocks without partial render); unset = 12 with more than 8 UMA blocks (the low area and USC heap of gate 25 and the list of the ring pool were proven with 12; boots ur-*), 0 otherwise
 AGX_POOL_EXTRA_MB ?= $(if $(filter-out 1 2 3 4 5 6 7 8,$(AGX_UMA_BLOCKS)),12)
 build/agx_fwboot_hw.o: CFLAGS += $(if $(AGX_POOL_EXTRA_MB),-DAGX_POOL_EXTRA_MB=$(AGX_POOL_EXTRA_MB)u)
-# AGX_REPLAY_C=<file>: replay data (a C file written by tools/agxcap/gen_replay.py --c-out from a macOS capture; Apple user-driver bytes for replay on the same
+# AGX_REPLAY_C=<file>: replay data (a C file written by openboot-windows-drivers/tools/agxcap/gen_replay.py --c-out from a macOS capture; Apple user-driver bytes for replay on the same
 # machine, never committed) linked into the AGX_FWBOOT image for `agxfw render 9`. Unset: the image has no replay data and the command says so.
 # a bare file name (hw-run allows no '/' in flags) is looked up in the local capture folder
 ifneq ($(AGX_REPLAY_C),)

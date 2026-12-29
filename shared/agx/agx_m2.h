@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* SPDX-FileCopyrightText: 2026 Sasha Kot */
-/* Milestone M2 (D3D12 triangle through WDDM): the pure parts of the kernel side, host-tested (tests/agxkmd_host/test_m2.c), no WDK types.
+/* Milestone M2 (D3D12 triangle through WDDM): the pure parts of the kernel side, host-tested (openboot-windows-drivers/tests/agxkmd_host/test_m2.c), no WDK types.
  *   1. the fixed-VA policy: the low window (the layout's first 32 MiB = root entry 0, which VidMm never maps) is reached through an ALIAS window, and the reservations CreateProcess makes;
  *   2. the validation of the UMD's private data (agx_alloc_priv, agx_ctx_priv: shared/agx/agx_submit_abi.h);
  *   3. the list of extents a process has mapped (what the core's submit path may treat as "staged");

@@ -3,7 +3,7 @@
 /* Render replay (gate 10, replay mode): load the user-side objects of one macOS pass (the 0x9d0-byte user block, the VDM control stream, state blocks,
  * ESL end-of-tile / background programs, attachment and render-target descriptors, driver tables, ...) from a small data file, put them at GPU VAs of our
  * layout, relocate every address inside them, and point the render knobs at them. The data file is GENERATED on the host from a macOS 27.3 capture by
- * tools/agxcap/gen_replay.py (a development stream) and holds Apple user-driver bytes for replay on the same machine: it lives outside
+ * openboot-windows-drivers/tools/agxcap/gen_replay.py (a development stream) and holds Apple user-driver bytes for replay on the same machine: it lives outside
  * win/ and is never committed here. This module only reads it (pure code, no hardware, no allocation).
  *
  * Container (little endian; gen_replay.py is the writer, the layout comment there is the same text):

@@ -92,16 +92,16 @@ Each row is a hardware block or function. A footnote number follows the status w
 17. Not checked on this machine.
 18. This tree has the boot image's half only (OB_PANEL_BRIGHTNESS=1). The Windows half is in a newer GPU driver that is not published, so the slider does not work with this tree alone.
 19. [Hardware results, area "Display"](hardware-results.md#display). Zero-copy UEFI graphics output. It needs a build with DCP_ZC=1; the default image does not link it, and zc=0 at launch selects the converter fallback. Whether DCP_ZC_MODE120 (default 0) was set in the evidence run is not recorded. The guest's own GPU driver is a separate row.
-20. The panel is 3472x2266. Without acceleration: the GPU driver of this tree does not support the 40-core GPU.
-21. Studio Display XDR: two at 5120x2880 and 60 Hz, one at 3840x2160 and 120 Hz; a cable put back brings the picture back. 120 Hz was run with a newer GPU driver that is not in this tree. Needs an image built with OB_TB_DISPLAY=1 (not in the default release image). 5K at 120 Hz, 10 bits per channel, HDR and sleep are not done.
+20. The panel is 3472x2266. Without acceleration: the published GPU driver does not support the 40-core GPU.
+21. Studio Display XDR: two at 5120x2880 and 60 Hz, one at 3840x2160 and 120 Hz; a cable put back brings the picture back. 120 Hz was run with a newer GPU driver that is not published. Needs an image built with OB_TB_DISPLAY=1 (not in the default release image). 5K at 120 Hz, 10 bits per channel, HDR and sleep are not done.
 22. Needs the GPU driver, which does not support this machine yet.
 23. [Hardware results, area "Built-in keyboard"](hardware-results.md#built-in-keyboard). Keyboard reports on raw EL2, and the keyboard types in Windows Setup.
 24. Works in the boot menu and in the installed Windows. Up to obhid 0.1.2 the Windows driver switches on the keyboard only until Collections is set to 0x7. It needs firmware taken from the machine's own macOS.
 25. This board sends its touch frames in another format (report 0x5a); the menu and the obhid driver read it on this board only. Up to obhid 0.1.2 it needs Collections set to 0x7 in Windows.
 26. Read-only by default. Single measured runs are in the hardware results, area "Internal storage"; they only read. The installed Windows runs from this disk, but no separate test of the write path is published.
 27. The obusbc driver has no published hardware result; USB devices work through passed-through xHCI nodes (basic, unstable).
-28. Opt-in EL2 service and Windows drivers in the tree, not in the default release image. Display output works, and five cable replugs in a row came back. USB4 storage and power delivery are not verified.
+28. Opt-in EL2 service and Windows drivers exist, not in the default release image. Display output works, and five cable replugs in a row came back. USB4 storage and power delivery are not verified.
 29. The radio starts; pairing was not tested.
 30. Direct3D 11 only. The largest and least finished driver stream; one conformance figure is in the hardware results, area "GPU".
-31. The driver of this tree is written for the 20-core GPU of the M5 Pro. Do not install it on this machine.
+31. The published driver is written for the 20-core GPU of the M5 Pro. Do not install it on this machine.
 32. [Hardware results, area "Debug link (OBLink)"](hardware-results.md#debug-link-oblink). Host ping, info and reading the hold log work; the throughput target is not met.

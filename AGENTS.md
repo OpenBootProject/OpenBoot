@@ -29,7 +29,7 @@ If this file and `RULES.md` disagree, `RULES.md` wins; report the conflict.
 | `efi/` | UEFI application, filesystem and USB readers, their host tests (`efi/tests`). |
 | `uefi/` | EDK II based firmware (`OpenBootPkg`); `uefi/edk2` is a submodule. |
 | `shared/` | Code compiled both by OpenBoot (`openboot/` or `uefi/`) and by a Windows driver; see `shared/README.md`. |
-| `win/` | The Windows graphics driver and a debug transport; the other drivers are in the openboot-windows-drivers repository. Test programs in `win/apps/`; see `win/README.md`. |
+| `win/` | A kernel-debug transport for Windows; see `win/README.md`. The Windows drivers, the graphics driver included, are in the openboot-windows-drivers repository. |
 | `devices/` | Device descriptors, one TOML per SoC and board, the quirks table, and the per-board fixture directory `devices/<soc>/<board>/`. |
 | `tests/` | Host tests, one directory per subsystem (`*_host`). |
 | `tools/` | Build, imaging, hardware-run, debug-link and documentation tools. |
@@ -69,9 +69,9 @@ Needs an extra toolchain (do not claim it passed unless you ran it):
 git submodule update --init uefi/edk2 && ./uefi/build.sh   # EDK II toolchain
 ```
 
-The Windows code under `win/` builds on a Windows machine with the driver kit;
-there is no host command for them here. Their pure logic is covered by the
-`tests/*_host` directory of the same name.
+The Windows drivers build in the openboot-windows-drivers repository. `win/`
+holds only a kernel-debug transport, which needs a Windows machine with the
+driver kit.
 
 ## Host tests
 
@@ -103,7 +103,6 @@ Notes:
   name before you run it.
 - The filesystem and boot-media tests in `efi/tests` need extra tools and,
   for one of them, a Windows ISO you supply. See `docs-src/start/build.md`.
-- `tests/winetests` runs on the target machine only.
 
 ## Documentation
 
@@ -164,7 +163,7 @@ generated: change their inputs and run `gen_ref.py`, never edit the output.
     failure under OpenBoot is a bug in OpenBoot, not a hardware limit.
 12. **One supported machine, one experimental.** The MacBook Pro with M5 Pro is
     the supported device. The MacBook Pro with M5 Max has been run and is
-    experimental: the GPU driver of this tree must not be installed on it.
+    experimental: the published GPU driver must not be installed on it.
     Other Macs enter through a descriptor in `devices/` and the analysis mode. Put per-device values in descriptors and tables,
     not in driver code, and do not claim support that was not run.
 13. **No vendor material.** No vendor code, firmware, binaries, captured or

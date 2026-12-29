@@ -109,24 +109,9 @@ License: OFL-1.1
 
 # Round 3: own shaders, scripts, fixtures and metadata without an in-file header (own work; the generated binaries are compiler
 # output of the own sources in the same tree or recordings of the own drivers).
-Files: *.hlsl *.fxh *.csh *.cmd *.ps1 *.asm *.def *.sha256 *.xml *.agx3s *.frag *.comp *.vert *.cl *.metal *.msl *.m *.mm *.list *.service *.timer *.build *.asl *.dxil *.dxbc *.cso *.spv *.nir *.blob *.ext *.hevc *.rle *.plane *.stencil *.log *.out *.gz *.ico tools/docs/templates/page.html .gitattributes tools/agxload/agxgen-load.patch tools/hw-run/hw-run tools/install/media-root/install tools/install/media-root/rollback tools/macos/obnvram win/gpu/agxkmd/sources tests/hwrun_host/fixtures/sideload-ref/tools/obpack.py
+Files: *.cmd *.ps1 *.service *.timer *.asl *.rle *.log *.gz *.ico tools/docs/templates/page.html tools/hw-run/hw-run tools/install/media-root/install tools/install/media-root/rollback tools/macos/obnvram tests/hwrun_host/fixtures/sideload-ref/tools/obpack.py
 Copyright: 2026 Sasha Kot
 License: GPL-2.0-or-later
-
-# Third-party material inside the globs above.
-Files: tools/agx3c/tests/data/psuav/t_oit_cs_real.hlsl
-Copyright: Microsoft Corporation
-License: MIT
-Comment: the MIT notice is in the file head; see NOTICE.
-
-Files: tools/agx3c/native/NOTICE win/gpu/agxumd/NOTICE
-Copyright: 2015 Intel Corporation
- 2019, 2025 Collabora Ltd.
- 2021-2023 Alyssa Rosenzweig
- 2023-2024 Valve Corporation
- Microsoft Corporation
-License: MIT
-Comment: Mesa and Microsoft notices; the files are the notices themselves (see NOTICE).
 
 # The edk2 licence file, shipped verbatim (binary distributions must reproduce it).
 Files: THIRD_PARTY/edk2-License.txt

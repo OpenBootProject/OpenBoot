@@ -26,9 +26,10 @@ for particular machines.
 
 ## Can I play games on it?
 
-Not with what is in the tree today. The published GPU driver is an early one:
+Not with what is published today. The published GPU driver is an early one:
 Direct3D 11 only, for the M5 Pro only, and it fails a part of the conformance
-tests (see [Hardware results](../m5/hardware-results.md#gpu)). A newer driver is
+tests (see [Hardware results](../m5/hardware-results.md#gpu)). Its public
+sources do not build on their own yet. A newer driver is
 being worked on and is not published yet.
 
 ## Does it show the battery and work with an external display?

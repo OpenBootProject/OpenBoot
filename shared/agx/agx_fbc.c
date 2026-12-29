@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
-/* GPU framebuffer compression decoder / encoder: see agx_fbc.h. Pure code. Labels: P = verified by tools/agxcap/agxfb.py verify against the CPU-read reference
- * of the capture textures (fb-compress-report.md), and this port agrees with agxfb.py on every texture of both corpora (tests/agxkmd_host/fbc_corpus.c). */
+/* GPU framebuffer compression decoder / encoder: see agx_fbc.h. Pure code. Labels: P = verified by openboot-windows-drivers/tools/agxcap/agxfb.py verify against the CPU-read reference
+ * of the capture textures (fb-compress-report.md), and this port agrees with agxfb.py on every texture of both corpora (openboot-windows-drivers/tests/agxkmd_host/fbc_corpus.c). */
 #include "agx_fbc.h"
 
 /* ---- format table: bytes per pixel, channels in memory order from bit 0 with bits, mode-field bits, width-field bits, group-code bits (P per format) ---- */

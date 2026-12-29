@@ -1709,7 +1709,7 @@ void agx_store_shader_copy(uint8_t dst[AGX_STORE_SHADER_BYTES])
 }
 
 /* The absolute-VA immediate pair of a G17 ESL state block (U:ESLStateLoadEncoderGen2::EslBuilder::loadAbsolute, decoded by running it in the emulator
- * for single bits and 300 random VAs, tools/agxcap/esl_va.py): two 8-byte instructions {op, b1, 02, b3, data32}, the first for VA[31:0], the second for VA[63:32].
+ * for single bits and 300 random VAs, openboot-windows-drivers/tools/agxcap/esl_va.py): two 8-byte instructions {op, b1, 02, b3, data32}, the first for VA[31:0], the second for VA[63:32].
  * Per half v: b1 = 0x80 | v[6:0], b3 = v[31:25] << 1, data = v[10:7] << 1 | v[12:11] << 10 | v[24:13] << 16. The op bytes (register numbers) stay as they are.
  * This is the long form. The encoder emits it only when the low half has a bit >= 7 and the high half a bit >= 7 (VA bit >= 39); otherwise it writes a 2-byte short
  * form that would change the block length, so such VAs are refused. */
@@ -1752,13 +1752,13 @@ agx_status agx_esl_rld(uint8_t ins[8], unsigned dest, unsigned pair_reg, unsigne
 /* The kernel byte data of store, iota and copy is vendor-compiled and is not part of the public tree: see agx_vendor_data.h.  addk and mulk are the project's own
  * assembly and stay. */
 
-/* M3C-21 addk, assembled by tools/agx3asm/agx3asm.py asm tools/agx3asm/kernels/addk.s (tests/agx3asm checks this array against the assembler output):
+/* M3C-21 addk, assembled by openboot-windows-drivers/tools/agx3asm/agx3asm.py asm openboot-windows-drivers/tools/agx3asm/kernels/addk.s (tests/agx3asm checks this array against the assembler output):
  *   rld r1, sr23 | ldimm r2, 0x100 | iadd32 r0, r1, r2 | stdev.10 [u2 + r1], r0 | nop | end
  * This iadd32 form adds 16 * its second source (HW run gpu-real-m3c21-addk: ldimm 0x1000 gave out[i] = 0x10000 + i), so the immediate is K / 16. */
 static const uint8_t addk_shader[40] = {0x1c, 0xa0, 0x10, 0x06, 0x2c, 0x80, 0x02, 0x00, 0x04, 0x00, 0x00, 0x00, 0x27, 0x06, 0x04, 0x1a, 0x21, 0x00, 0xa3, 0x02,
                                         0x08, 0x81, 0x00, 0x00, 0x0f, 0x04, 0x03, 0x02, 0x01, 0x06, 0x10, 0xc0, 0x00, 0x20, 0x06, 0x00, 0x0e, 0x00, 0x00, 0x00};
 
-/* M3C-22 mulk, assembled by tools/agx3asm/agx3asm.py asm tools/agx3asm/kernels/mulk.s (needs the MC layer; tests/agx3asm checks this array against the assembler output):
+/* M3C-22 mulk, assembled by openboot-windows-drivers/tools/agx3asm/agx3asm.py asm openboot-windows-drivers/tools/agx3asm/kernels/mulk.s (needs the MC layer; tests/agx3asm checks this array against the assembler output):
  *   rld r1, sr23 | ldimm r2, 3 | ldimm r0, 0 | imadd32 r4, r1, r2, r0l | ldimm r3, 7 | iadd32 r0, r4, r3, lsl 0 | stdev.10 [u2 + r1], r0 | end
  * imadd32 (MC opcode 11758, 14 bytes) is INFERRED (operand roles); iadd32 with shift field 0 is the plain add. */
 static const uint8_t mulk_shader[68] = {0x1c, 0xa0, 0x10, 0x06, 0x2c, 0x83, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0c, 0x80, 0x02, 0x00,

@@ -25,11 +25,6 @@ Exceptions, by SPDX tag in each file or by directory (the tag in each file gover
     derive from; the tag in each file governs, the
     directory default does not
   libfdt (incl. m1n1 src/adt.c, adt.h) ........ GPL-2.0-or-later OR BSD-2-Clause
-  Mesa-derived GPU compiler and layout code
-    (tools/agx3c, win/gpu/agxumd/agxumd_layout.*) .. MIT (Rosenzweig, Valve, Intel, Collabora,
-                                                 Microsoft), tag in each file
-  tests/winetests/patches (a diff of one Wine
-    test file) ................................. LGPL-2.1-or-later (the Wine project)
   Documentation (docs-src/) .................... CC-BY-4.0; code snippets inside the documentation
                                                  remain GPL-2.0-or-later
   Third-party components ....................... see NOTICE
@@ -39,5 +34,5 @@ a tag (images, data, generated files).
 
 Full texts are in LICENSES/ (REUSE layout): GPL-2.0-or-later.txt,
 BSD-2-Clause-Patent.txt, BSD-2-Clause.txt, BSD-3-Clause.txt, MIT.txt,
-Zlib.txt, CC0-1.0.txt, CC-BY-4.0.txt, OFL-1.1.txt, GPL-2.0-only.txt, LGPL-2.1-or-later.txt,
+Zlib.txt, CC0-1.0.txt, CC-BY-4.0.txt, OFL-1.1.txt, GPL-2.0-only.txt,
 LicenseRef-Powell-Weiss-snprintf.txt.

@@ -11,7 +11,6 @@ on:
       - 'docs-src/**'
       - 'tools/docs/**'
       - 'devices/**'
-      - 'win/**/driver.toml'
       - 'drivers/**'
       - '.github/workflows/docs.yml'
   pull_request:

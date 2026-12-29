@@ -14,7 +14,7 @@
  *                       interpretation follows the FBC_UNCOMP knob (bit 0 set = plain).
  *   render 18 <arg>     pre-fill the staged render target in a valid state: bits 0..2 mode (1 all solid, 2 all raw, 3 plain Morton, 4 back to the sentinel pre-fill), bit 3 = the
  *                       colour is arg >> 32 (RGBA8, R lowest byte), else the CLR_RGBA knob. RGBA8 targets, RT_W x RT_H from the knobs.
- * Log lines read by tools/agxcap/agxfb.py `fromlog` are documented in agx_fbc_view.h. */
+ * Log lines read by openboot-windows-drivers/tools/agxcap/agxfb.py `fromlog` are documented in agx_fbc_view.h. */
 #ifndef AGX_FBC_CMD_H
 #define AGX_FBC_CMD_H
 

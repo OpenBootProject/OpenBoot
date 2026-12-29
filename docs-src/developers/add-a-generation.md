@@ -37,8 +37,7 @@ which says "no descriptor yet".
 
 6. Put code in its home: SoC register maps and sequences in
    `openboot/src/soc/<soc>/`, the board fixture in `devices/<soc>/<board>/`,
-   the graphics driver by the rule in `win/README.md` (a GPU generation gets its
-   own directory), and the other Windows drivers in the driver repository. The full table is
+   and Windows drivers in the driver repository. The full table is
    [Repository layout](repo-layout.md).
 7. Fill the scaffolded pages. Every statement needs a source: a descriptor,
    the code or a hardware result. What is not known stays "not verified or

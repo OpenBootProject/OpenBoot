@@ -3,8 +3,8 @@
 /* Replay containers read from the carrier stick at run time (`agxfw render 11 <id>`), pure part: the id -> file name table, the paths, CRC-32, the
  * sidecar parse and the container check. No I/O here; the reads are the two hooks agx_rplfile_size / agx_rplfile_read (strong in agx_fwboot_hw.c: the
  * stick's FAT32 volume of the OpenBoot USB host stack; host tests define their own). Layout on the stick (volume PIXEL), written by
- * tools/agx3asm/agxreplay-stage.sh + `file-carrier send --verify`:
- *     /agxreplay/<name>.rpl   the container (tools/agxcap/gen_replay.py output, magic AGXRPL01)
+ * openboot-windows-drivers/tools/agx3asm/agxreplay-stage.sh + `file-carrier send --verify`:
+ *     /agxreplay/<name>.rpl   the container (openboot-windows-drivers/tools/agxcap/gen_replay.py output, magic AGXRPL01)
  *     /agxreplay/<name>.crc   8 hex digits, the CRC-32 (zlib) of the .rpl, then anything (a newline, the file name) */
 #ifndef AGX_RPLFILE_H
 #define AGX_RPLFILE_H
@@ -73,7 +73,7 @@ int agx_exp_open(struct agx_exp *e, const void *buf, size_t len); /* 0, or -1 (m
 /* compare the replayed render target segment (rt, rt_len bytes) with the expectation; sentinel = the RT_SENTINEL knob (pre-run storage word) */
 void agx_exp_check(const struct agx_exp *e, const uint8_t *rt, uint32_t rt_len, uint32_t sentinel, struct agx_exp_res *r);
 
-/* Gate 12 sets (tools/agxtri/mkset12.py, gate12-prep-report.md): one full container + AGXEXP02, every render target of the pass with a CPU mapping:
+/* Gate 12 sets (openboot-windows-drivers/tools/agxtri/mkset12.py, gate12-prep-report.md): one full container + AGXEXP02, every render target of the pass with a CPU mapping:
  *   header (0x40): "AGXEXP02", u32 version 2 @8, u32 target count n @0xc (1..AGX_EXP2_MAXT), u32 total_len @0x10, u32 crc32 of bytes 0x40..total_len @0x14, rest 0;
  *   n descriptors of 0x80 bytes from 0x40: u64 captured GPU VA @0 (the target's segment in the replay, by its captured VA), u32 len @8, u32 data_off @0xc
  *   (the post-pass bytes), u32 w @0x10, h @0x14, MTLPixelFormat @0x18, samples @0x1c, u32 nrun @0x20 (0..AGX_EXP2_RUNS), runs from @0x28: {u32 off, u32 len,
@@ -87,7 +87,7 @@ void agx_exp_check(const struct agx_exp *e, const uint8_t *rt, uint32_t rt_len, 
 #define AGX_EXP2_MAXT 8
 /* header flags (u32 @0x18, 0 in every file written before; the header is outside the crc): bit 0 = "pixels only": the .exp bytes are an encoding of the reference
  * image (our codec's solid / raw records, not the GPU's compressed ones), so a byte difference at an edge subtile is no failure; `render 12` prints the byte lines as
- * information and the PASS / FAIL of the set is the pixel verdict (<name>.rgba + <name>.mask against the decoded target 0). tools/agxtri/exp_flags.py sets it. */
+ * information and the PASS / FAIL of the set is the pixel verdict (<name>.rgba + <name>.mask against the decoded target 0). openboot-windows-drivers/tools/agxtri/exp_flags.py sets it. */
 #define AGX_EXP2_H_PIXELS 1u
 #define AGX_EXP2_RUNS 4
 struct agx_exp2_tgt {

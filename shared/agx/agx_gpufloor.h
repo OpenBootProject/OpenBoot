@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Sasha Kot
 /* GPUFLOOR (RE-ANSWER-NATIVEPERF-Q3.md K1 / K4 / K6 / K7 / K8): the pure logic of the run-time GPU floor, the FA (wake ladder) override block and the
  * live idle-off decision. Header only, integer math, no OS call: the glue in core/agx_gpu.c does the memory and the cache maintenance, the host tests
- * (tests/agxkmd_host/test_gpufloor.c) check the logic. Every knob defaults to 0 = nothing is written, so the default output is byte-identical (R8).
+ * (openboot-windows-drivers/tests/agxkmd_host/test_gpufloor.c) check the logic. Every knob defaults to 0 = nothing is written, so the default output is byte-identical (R8).
  *
  * K1  PerfFloorRt f (0..top): cfg+0xec = f * 100 = the fixed requester-9 demand ("deadline transfer"); GFX1 copies it to PB+0x22d0 on every requester-9 tick
  *     (F1:0x2d5c0, F1:0x2e550), no reload byte. Caps (cfg+0x9c, PerfTempC) still bound it. Unproven until T1: requester 9 may not be live with our init.

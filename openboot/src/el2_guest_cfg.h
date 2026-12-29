@@ -381,7 +381,7 @@ u64 el2_timer_run_mask(u32 lines);
 #define EL2_HVC_FID_OBHID_TEST  0xC6000003U /* a debug obhid.sys registers its test-input page (el2_obhid.h, docs/obhid-debug.md 2); ABI-NUMBERS.md hvc row */
 #define EL2_BOOT_FAIL_FID 0xC6000004U /* x1 = failure code (3: the firmware started nothing), x0 = 0 back; OPENBOOT_HVC_FID_BOOT_FAIL in OpenBootHandoff.h; spelled without HVC_FID so the ABI registry check does not see two defines of one id */
 #define EL2_HVC_FID_WLAN_FW 0xC6000005U /* WLAN_BOOT: x1 = guest address of the N1 firmware blob, x2 = its length; x0 = WLAN_BOOT_* back (wlan_boot.h); the firmware takes the id from the OPENBOOT_EXT_WLAN record; ABI-NUMBERS.md hvc row */
-#define EL2_HVC_FID_GPU_TLBI 0xC6000006U /* agxkmd: the GPU TLB invalidate of a user GPU context in the EL2&0 regime (el2_gpu_tlbi_decode); ABI-NUMBERS.md hvc row; win/gpu/agxkmd TLB.md */
+#define EL2_HVC_FID_GPU_TLBI 0xC6000006U /* agxkmd: the GPU TLB invalidate of a user GPU context in the EL2&0 regime (el2_gpu_tlbi_decode); ABI-NUMBERS.md hvc row; openboot-windows-drivers/drivers/gpu/agxkmd TLB.md */
 #define EL2_HVC_FID_DCP_FLIP 0xC6000007U /* display flip service (OB_DCP_FLIP / OB_DCPX images): x1 bits 0..15 op, bits 16..23 display index (v2); only the number is defined here; ABI-NUMBERS.md hvc row */
 
 #define EL2_HVC_FID_GPU_FLOOR 0xC6000009U /* agxkmd: the lease of the GPU clock floor (SMC_TELEM images; floor_lease.h has the ops and answers); ABI-NUMBERS.md hvc row (0xC6000008 is taken) */

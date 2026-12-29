@@ -39,9 +39,9 @@ each generation, reached from [Supported hardware](../hardware/index.md).
 | [USB-C](usb-c.md) | USB-C port glue | `obusbc`, `obtb`, `obatc`, driver repository |
 | [Wi-Fi](wifi.md) | built-in wireless function | `obwlan`, driver repository |
 | [Bluetooth](bluetooth.md) | built-in Bluetooth function | `obbt`, driver repository |
-| [GPU](gpu.md) | Apple GPU | `win/gpu/agxkmd`, `win/gpu/agxumd` |
-| [Display](display.md) | panel output | firmware framebuffer, `win/gpu/agxkmd/dod` |
-| [External displays](display-external.md) | displays behind USB-C and Thunderbolt | `openboot/src/dcpx`, `win/gpu/agxkmd/wddm/agx_wext.c`, `obtb` |
+| [GPU](gpu.md) | Apple GPU | `agxkmd`, `agxumd`, driver repository |
+| [Display](display.md) | panel output | firmware framebuffer; `agxdod`, driver repository |
+| [External displays](display-external.md) | displays behind USB-C and Thunderbolt | `openboot/src/dcpx`; `agxkmd` and `obtb`, driver repository |
 | [Battery, lid and brightness](power.md) | battery, charger, lid, panel brightness | no driver of our own: ACPI tables in `uefi/OpenBootPkg/Drivers/OpenBootAcpiDxe` |
 | [Secure Boot](secure-boot.md) | firmware trust set | `uefi/OpenBootPkg/Drivers/OpenBootSecureBootDxe` |
 
@@ -64,7 +64,7 @@ descriptors, so that a new device needs no driver edit, is open work (see
 
 ## How the pieces fit
 
-The Windows drivers other than the graphics driver are in their own repository,
+The Windows drivers are in their own repository,
 [openboot-windows-drivers](https://github.com/OpenBootProject/openboot-windows-drivers). Code that a driver
 shares with the boot object or the firmware stays here in `shared/`, and the driver
 repository pins a commit of this one.
@@ -93,20 +93,17 @@ The repository documents one path, the test-signed contributor path, and
 nothing else. It produces drivers for a machine that has been told to trust
 a certificate you generated yourself; the result is not for distribution.
 
-1. **Get a Windows build environment.** Most scripts assume the Enterprise
-   WDK (EWDK) for ARM64 at a fixed location on a Windows machine that the
-   Linux host reaches over SSH. The default host name and location are set
-   in each script under `tools/win/` and can be overridden with an
-   environment variable named in the script. `tools/win/fetch-wdk26100.sh`
-   fetches the NuGet WDK and SDK packages that the graphics driver needs, with
-   pinned versions and checksums. The driver repository has its own build script
-   and a continuous integration build.
-2. **Run the script.** `tools/win/build-agxkmd.sh` copies the
-   sources to the Windows machine, runs the build there (compiler,
-   linker, INF check, catalogue) and fetches the result.
-3. **Signature.** A self-signed code-signing certificate is generated for
-   the build, and the driver and catalogue are signed with it. The
-   certificate is never in the repository. A catalogue made this way is
+1. **Get the packages.** The driver repository builds them with
+   `tools/build.ps1` on a Windows machine, or with
+   `tools/remote-build.sh` from Linux on a Windows machine it reaches over
+   SSH. Its continuous integration builds the same packages. The graphics
+   driver is not among them: it does not build from the public sources yet
+   (see [GPU](gpu.md)).
+2. **Check them.** `out/manifest.json` records the versions, hashes, source
+   commits and tools of a build.
+3. **Sign them.** The packages are unsigned. Generate a self-signed
+   code-signing certificate and sign the driver and the catalogue with it.
+   The certificate is never in a repository. A catalogue made this way is
    accepted only by a Windows that trusts that certificate and permits
    test-signed code.
 4. **Allow test-signed code.** `tools/win/bcd-testsigning.sh` turns the test
@@ -120,16 +117,6 @@ a certificate you generated yourself; the result is not for distribution.
 
 The signed Secure Boot path (drivers trusted without test mode) is
 described only in outline on the [Secure Boot](secure-boot.md) page.
-
-## What is not documented
-
-The build scripts under `tools/win/` and the per-driver `build.cmd`,
-`mktestcert.ps1` and `sign.ps1` are in the tree, but some carry
-assumptions of the original build machine (host name, EWDK path, output
-directory), and wrappers that drive a build on a private virtual machine
-are not part of the public tree. Where a stream has a `build.cmd`, run that
-in your own EWDK environment. The pages describe what the scripts do; they
-were not re-run for the documentation.
 
 ## Not covered
 

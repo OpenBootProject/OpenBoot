@@ -12,6 +12,8 @@ commit of this repository. There is one copy, and OpenBoot owns it.
 | `obans/` | NVMe core for the Apple ANS controller: queues, PRP lists, the write guard, SCSI translation and the RTKit start | `uefi/OpenBootPkg/Drivers/OpenBootAnsDxe` | `obansn` |
 | `obhid/` | Keyboard and trackpad: the types, the shared debug page and the touch report decoder | `openboot/src/el2_obhid.c`, `openboot/src/main.c`, `openboot/src/ui_mtp_core.c`, `openboot/src/dbg/dbg_obhid_inj.c` | `obhid` |
 
+Comments name a file of the driver repository as `openboot-windows-drivers/<path>`.
+
 Rules:
 
 - Dependencies point one way. A file here includes only its own directory, `include/` and the compiler's headers;

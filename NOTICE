@@ -44,18 +44,10 @@ Each file keeps its own notice; texts are in LICENSES/ and openboot/3rdparty_lic
 - Fonts (OFL-1.1): Source Code Pro (c) 2010-2019 Adobe, Reserved Font Name
   "Source"; Inter (c) 2016 The Inter Project Authors; JetBrains Mono
   (c) 2020 The JetBrains Mono Project Authors.
-- Mesa (https://www.mesa3d.org, MIT): the GPU compiler in tools/agx3c follows Mesa's AGX compiler (register allocation, GS / tessellation
-  lowering) and win/gpu/agxumd/agxumd_layout.* ports Mesa's ail texture layout. Copyright 2019 Collabora Ltd., 2021-2023 Alyssa Rosenzweig,
-  2015 Intel Corporation, 2023-2025 Valve Corporation, 2025 Collabora Ltd. The notices are in the file heads, tools/agx3c/native/NOTICE
-  and win/gpu/agxumd/NOTICE. The comments of tools/agxcap/agxfb.py, tools/agxgen/fbc.py and shared/agx/agx_fbc.h name Mesa's layout rules;
-  the MIT notice of agxumd_layout.c applies to any line that was ported from Mesa there.
-- Microsoft Corporation (MIT): the D3D11 reference tessellator (tools/agx3c/tess/agx_tess.h, .cl, the generated agx3c_tess_spv.h, as adapted
-  by Mesa) and the HLSL sample tools/agx3c/tests/data/psuav/t_oit_cs_real.hlsl keep their Microsoft copyright and the MIT notice in the file.
-- eiln/avd (MIT) and libvpx (BSD-3-Clause, Copyright 2010 The WebM Project authors, with the WebM "Additional IP Rights Grant (Patents)" of
-  https://www.webmproject.org/license/additional/): the VP9 default probability tables in win/gpu/agxkmd/avd/gen/vp9_tables.py and gen_vp9_tables.py.
-- Wine (LGPL-2.1-or-later, Copyright the Wine project contributors): tests/winetests/patches/d3d11-winetests.patch is a diff of Wine's
-  dlls/d3d11/tests/d3d11.c and carries that licence (LICENSES/LGPL-2.1-or-later.txt). Wine itself is not part of this tree: build.sh fetches a
-  release tarball and builds a separate test binary that is never linked into a driver or shipped with one.
+- Mesa (https://www.mesa3d.org, MIT): the comments of shared/agx/agx_fbc.h name the layout rules of Mesa's AGX driver; Mesa's MIT notice
+  applies to any line that was ported from it there. Copyright 2019 and 2025 Collabora Ltd., 2021-2023 Alyssa Rosenzweig.
+- The Windows drivers, the graphics driver with its shader compiler and tests included, are in
+  https://github.com/OpenBootProject/openboot-windows-drivers and carry their own NOTICE.
 - Microsoft UEFI Secure Boot trust data in uefi/OpenBootPkg/Tools/secure_boot_ms_trust.json (Copyright Microsoft Corporation, BSD-2-Clause-Patent,
   LICENSES/BSD-2-Clause-Patent.txt). Source: Microsoft's published Secure Boot objects, https://github.com/microsoft/secureboot_objects
   (licence file License.txt: BSD-2-Clause-Patent), checked against repository commit 81b51ff1a4bcbba9f61464df6c2d9413b86f687d on 2026-12-03.
@@ -75,22 +67,21 @@ Each file keeps its own notice; texts are in LICENSES/ and openboot/3rdparty_lic
 Trademarks: Apple, macOS, Apple silicon, M1, M5, Windows and Microsoft are
 trademarks of their owners. This project is independent and is not
 affiliated with or endorsed by them. No Apple code or firmware is included.
-The Microsoft-copyrighted material is limited to the MIT-licensed files listed
-above (the D3D11 reference tessellator and one HLSL sample) and public Secure
-Boot trust data; no Microsoft binaries or driver samples are included.
+The Microsoft-copyrighted material is limited to the public Secure Boot trust
+data listed above; no Microsoft binaries or driver samples are included.
 
 Provenance of hardware knowledge: interface and instruction-set facts used by this
 project were derived from observation of the hardware, from captured driver behaviour
 and, in part, by comparing against the output of the vendor's own shader compiler,
 run on the maintainer's machine as a reference oracle. The harness for that comparison
-(tools/agxoracle) is part of this tree; the vendor compiler itself is not distributed.
+(tools/agxoracle) is in openboot-windows-drivers; the vendor compiler itself is not distributed.
 Some facts were also derived by static analysis (disassembly and decompilation) of vendor binaries, and by
 running individual vendor functions, for example an instruction-immediate encoder, in an emulator on the maintainer's
 machine to learn what they compute. The outputs of those analyses (decompiler listings, disassembly, emulator traces)
 are not shipped; only the derived facts are.
 No vendor code, firmware or binaries are included, and no captured or vendor-compiled instruction data (shader or kernel programs, state-loader programs, captured memory images) is shipped. Facts observed on the hardware are included as facts: register offsets, command-word and descriptor layouts, field encodings and constants.
-The places that need vendor-compiled or captured data are built against stub files and report "vendor data not supplied"; the list is in win/gpu/agxkmd/README.md. Contributors supply their own data or regenerate it with their own tooling. The host tests whose reference values are such data are compiled out or skip with a message, and the suites that include held-back headers (tests/agxkmd_host, tests/agxumd_host) build only when those headers are supplied; tests/agx_el2_host builds the groups that do not need them and skips the others.
-What does stay are short instruction encodings that the project's own assembler and emitters produce (for example the four 4-byte move instructions in shared/agx/agx_chan.c, the 8-byte constant program of win/gpu/agxumd/agxumd_cs.c, the 10-byte plain template end in win/gpu/agxumd/agxumd_pipe.c and the 8 to 20 byte sequences the tests compare emitted code against), the addk and mulk kernels assembled from the project's own listings (tools/agx3asm), hardware-reported tag payloads (tests/dbg_host/pmp_m5a_span.h), descriptor states observed on the hardware (tests/agxumd_host/data/texdesc_golden.h), and the DXIL and DXBC containers compiled from the project's own HLSL with Microsoft's compiler.
+The places in shared/agx that need vendor-compiled or captured data are built against stub files and report "vendor data not supplied"; the list is in drivers/gpu/agxkmd/README.md of openboot-windows-drivers. Contributors supply their own data or regenerate it with their own tooling. tests/agx_el2_host builds the groups that do not need such data and skips the others.
+What does stay are short instruction encodings that the project's own assembler and emitters produce (for example the four 4-byte move instructions in shared/agx/agx_chan.c), the addk and mulk kernels assembled from the project's own listings, and hardware-reported tag payloads (tests/dbg_host/pmp_m5a_span.h).
 The device-tree fixtures under devices/t6050/j716s (adt*.bin and the
 manifest) and tests/dbg_host/fixtures (adt_*.bin) are a sanitised capture of the structure of the maintainer's device tree: node names,
 compatible strings, address, interrupt and cluster properties and chip and board ids only; every

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
 /* Image-level verdict and log dumps on top of agx_fbc (pure code, no hardware): the expected-image file of a replay set (<name>.rgba), the pixel comparison, the
- * colour classes of the ASCII-art dump and the hex lines. The log formats are read back by tools/agxcap/agxfb.py `fromlog` (console.log -> PNG).
+ * colour classes of the ASCII-art dump and the hex lines. The log formats are read back by openboot-windows-drivers/tools/agxcap/agxfb.py `fromlog` (console.log -> PNG).
  *
- * Expected-image file "AGXRGB01" (little endian), written by tools/agxcap/gen_rgba.py from the capture's CPU-read reference of the render target:
+ * Expected-image file "AGXRGB01" (little endian), written by openboot-windows-drivers/tools/agxcap/gen_rgba.py from the capture's CPU-read reference of the render target:
  *   0x00 "AGXRGB01"  0x08 u32 version = 1  0x0c u32 w  0x10 u32 h  0x14 u32 format = 0 (RGBA8, rows of w*4 bytes)  0x18 u32 data_off = 0x20  0x1c u32 crc32 (zlib) of the pixels
  *   0x20 w*h*4 bytes.  File length = 0x20 + w*h*4.
  *
@@ -43,7 +43,7 @@ struct agx_fbv_res {
 /* compare two RGBA8 images; got_w x got_h against the expectation. A size mismatch is reported in res and counts every pixel of the expectation as different. */
 void agx_fbv_compare(const uint8_t *got, uint32_t got_w, uint32_t got_h, const struct agx_rgba *exp, struct agx_fbv_res *res);
 
-/* Confidence mask file "AGXMSK01" (tools/agxgen refrast, Image.to_mask_file): 0x00 magic, 0x08 u32 w, 0x0c u32 h, 0x10 u32 0, 0x14 w*h bytes, one per pixel: 0 exact (must
+/* Confidence mask file "AGXMSK01" (openboot-windows-drivers/tools/agxgen refrast, Image.to_mask_file): 0x00 magic, 0x08 u32 w, 0x0c u32 h, 0x10 u32 0, 0x14 w*h bytes, one per pixel: 0 exact (must
  * equal), 1 edge (within one pixel of a triangle edge: counted, never required), 2 approx (every byte within AGX_FBV_APPROX codes: required), 3 undefined (skipped). */
 #define AGX_MSK_HDR 0x14u
 #define AGX_FBV_APPROX 2

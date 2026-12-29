@@ -2282,7 +2282,7 @@ TEST(render_20_latches_when_the_recovery_after_partial_renders_does_not_complete
     fake_fw_detach(&ffw);
 }
 
-/* ---- containers made from EXISTING replay sets (tests/agxumd_host/rpl2bridge, `make -C tests/agxumd_host bridge2`): ub_tri1 = gen_geo100k (the twin of set 78), ub_tri2 = rb_geo_1m_256 (set 343).
+/* ---- containers made from EXISTING replay sets (openboot-windows-drivers/tests/agxumd_host/rpl2bridge, `make -C openboot-windows-drivers/tests/agxumd_host bridge2`): ub_tri1 = gen_geo100k (the twin of set 78), ub_tri2 = rb_geo_1m_256 (set 343).
  * The files are read from $AGX_BRIDGE2_DIR (default ./scratch/agxkmd-night-build/bridge2); a test whose files are absent SKIPs, visibly. The scripted firmware raises the growth requests / partial-render
  * indicators the hardware results name; what these tests prove is the
  * monitor's and the core's handling of the REAL containers (the blob's address words against the staged segments, the stage in the arena, the order partial -> recovery -> next job), not the hardware. ---- */
@@ -2360,7 +2360,7 @@ TEST(r2b_ub_tri2_set_343_in_context_0_gives_partial_renders_then_recovery_then_a
     const char *m, *first;
 
     if (r2b_stick() != 0) {
-        agx_skip("the containers ub_tri1 / ub_tri2 are not readable (make -C tests/agxumd_host bridge2; AGX_BRIDGE2_DIR)");
+        agx_skip("the containers ub_tri1 / ub_tri2 are not readable (make -C tests/agxumd_host bridge2 in openboot-windows-drivers; AGX_BRIDGE2_DIR)");
         return;
     }
     boot_gen(&ffw, 1);
@@ -2418,7 +2418,7 @@ TEST(r2b_ub_tri1_and_ub_tri2_growth_requests_are_answered_during_render_20_0_wit
     uint32_t memreq0;
 
     if (r2b_stick() != 0) {
-        agx_skip("the containers ub_tri1 / ub_tri2 are not readable (make -C tests/agxumd_host bridge2; AGX_BRIDGE2_DIR)");
+        agx_skip("the containers ub_tri1 / ub_tri2 are not readable (make -C tests/agxumd_host bridge2 in openboot-windows-drivers; AGX_BRIDGE2_DIR)");
         return;
     }
     want_big_pool = 1; /* 48 MiB of heap for the instance of context 0 */
@@ -2474,7 +2474,7 @@ TEST(r2b_render_20_0_a_refused_growth_prints_one_clear_line_recovers_reruns_with
     const char *m;
 
     if (r2b_stick() != 0) {
-        agx_skip("the containers ub_tri1 / ub_tri2 are not readable (make -C tests/agxumd_host bridge2; AGX_BRIDGE2_DIR)");
+        agx_skip("the containers ub_tri1 / ub_tri2 are not readable (make -C tests/agxumd_host bridge2 in openboot-windows-drivers; AGX_BRIDGE2_DIR)");
         return;
     }
     want_big_pool = 1;
@@ -2524,7 +2524,7 @@ TEST(r2b_ub_tri1_with_the_pc_e4_knobs_4_listed_of_96_answers_three_requests_per_
     uint32_t memreq0;
 
     if (r2b_stick() != 0) {
-        agx_skip("the containers ub_tri1 / ub_tri2 are not readable (make -C tests/agxumd_host bridge2; AGX_BRIDGE2_DIR)");
+        agx_skip("the containers ub_tri1 / ub_tri2 are not readable (make -C tests/agxumd_host bridge2 in openboot-windows-drivers; AGX_BRIDGE2_DIR)");
         return;
     }
     want_big_pool = 1;
@@ -2569,7 +2569,7 @@ TEST(r2b_ub_tri2_with_an_address_word_outside_the_staged_memory_is_refused_by_th
     const char *m;
 
     if (r2b_stick() != 0) {
-        agx_skip("the containers ub_tri1 / ub_tri2 are not readable (make -C tests/agxumd_host bridge2; AGX_BRIDGE2_DIR)");
+        agx_skip("the containers ub_tri1 / ub_tri2 are not readable (make -C tests/agxumd_host bridge2 in openboot-windows-drivers; AGX_BRIDGE2_DIR)");
         return;
     }
     img = malloc(r2b_f[1].rpl_len);
@@ -2889,7 +2889,7 @@ TEST(kern_q4_loads_the_container_from_the_stick_and_refuses_what_is_wrong) {
     fake_fw_detach(&ffw);
 }
 
-/* The real files (tools/agx3asm/gate25.py write_q4 -> ./scratch/agxrt4-2026-11-21/, from captured dumps: not in the tree, so this test runs only where they exist). The canonical CRC of what
+/* The real files (openboot-windows-drivers/tools/agx3asm/gate25.py write_q4 -> ./scratch/agxrt4-2026-11-21/, from captured dumps: not in the tree, so this test runs only where they exist). The canonical CRC of what
  * the parser hands the kern path is the one recorded from the arrays the first (committed-bytes) version of these entries embedded, scene n17 / n64, structure variant c0. */
 static uint8_t *slurp(const char *p, size_t *n)
 {
@@ -3291,7 +3291,7 @@ TEST(render_load_gate12_set_prefills_every_target_and_gives_one_verdict_line_per
     fake_fw_detach(&ffw);
 }
 
-/* The real gate 12 files (tools/agxtri/mkset12.py output): AGX_G12_DIR=<dir> loads every g12_* set of the table through `render 11` from a stick of those
+/* The real gate 12 files (openboot-windows-drivers/tools/agxtri/mkset12.py output): AGX_G12_DIR=<dir> loads every g12_* set of the table through `render 11` from a stick of those
  * files, stages it (`render 3`, `render 9 1`), checks that each target starts as its pre-pass image, that the untouched targets FAIL, and that writing the
  * macOS post-pass bytes into the stage makes `render 12` PASS. Optional: skipped without the variable. */
 static uint8_t *g12_file(const char *dir, const char *name, const char *ext, size_t *len)
@@ -3333,7 +3333,7 @@ TEST(gate12_files_load_stage_prefill_and_pass_with_the_macos_bytes) {
         unsigned untouched_fail = 0;
 
         if (strncmp(set->name, getenv("AGX_G12_PREFIX") ? getenv("AGX_G12_PREFIX") : "g12_", strlen(getenv("AGX_G12_PREFIX") ? getenv("AGX_G12_PREFIX") : "g12_")))
-            continue; /* AGX_G12_PREFIX=b2_ with AGX_G12_DIR=replay13: the batch-2 sets (tools/agxtri/mkset13.py) */
+            continue; /* AGX_G12_PREFIX=b2_ with AGX_G12_DIR=replay13: the batch-2 sets (openboot-windows-drivers/tools/agxtri/mkset13.py) */
         rpl = g12_file(dir, set->name, ".rpl", &lr);
         crc = g12_file(dir, set->name, ".crc", &lc);
         exp = g12_file(dir, set->name, ".exp", &le);
@@ -3719,7 +3719,7 @@ TEST(render_12_without_the_pixels_flag_keeps_the_byte_lines_and_the_byte_verdict
 }
 
 /* a real generated set (agxgen batch sz: .rpl .crc .exp .rgba .mask): AGX_GEN_DIR, default ./scratch/agxgen/sz; skipped when absent. The files carry no pixels-only flag
- * yet, the test sets it in memory (tools/agxtri/exp_flags.py does it on disk). The GPU result is played by the .exp's own post-pass bytes (our codec's encoding). */
+ * yet, the test sets it in memory (openboot-windows-drivers/tools/agxtri/exp_flags.py does it on disk). The GPU result is played by the .exp's own post-pass bytes (our codec's encoding). */
 TEST(generated_sets_pixel_verdict_with_real_files) {
     const char *dir = getenv("AGX_GEN_DIR") ? getenv("AGX_GEN_DIR") : "./scratch/agxgen/sz";
     static const char *const names[] = {"gen_sz_64x64", "gen_sz_128x128", "gen_sz_256x256", "gen_sz_192x192", "gen_sz_128x128_scis48"};
@@ -4105,7 +4105,7 @@ TEST(render_12_with_an_agxexp03_expectation_gives_one_verdict_line_per_target) {
     fake_fw_detach(&ffw);
 }
 
-/* the real big sets (tools/agxtri/mkset15.py): AGX_BIG_DIR, default ./scratch/agxbig-2026-11-21/replay15; skipped when absent. Pure logic against the macOS target image
+/* the real big sets (openboot-windows-drivers/tools/agxtri/mkset15.py): AGX_BIG_DIR, default ./scratch/agxbig-2026-11-21/replay15; skipped when absent. Pure logic against the macOS target image
  * (<name>.post, host only), then the whole path through the fake stick when the EL2 pool holds the staged target (the pool of this test is as the image's unless built with
  * AGX_POOL_EXTRA_MB=<n>: `make -C tests/agx_el2_host test AGX_POOL_EXTRA_MB=64` stages all three). */
 TEST(big_sets_agxexp03_files_check_against_the_macos_image_and_replay_through_the_stick) {
@@ -4670,7 +4670,7 @@ TEST(render_fbc_commands_load_verdict_dump_and_prefill) {
     m = logtext + strlen(logtext);
     CHECK_EQ(agx_fwboot_render(&s, 16, 15, 20), 0); /* verdict + ASCII + both planes */
     CHECK(strstr(m, "agxfw fbc data 0 ") != NULL && strstr(m, "agxfw fbc data 1fe0 ") != NULL);
-    if (getenv("AGX_FBC_LOGFILE")) { /* the dump of tools/agxcap/agxfb.py fromlog */
+    if (getenv("AGX_FBC_LOGFILE")) { /* the dump of openboot-windows-drivers/tools/agxcap/agxfb.py fromlog */
         FILE *lf = fopen(getenv("AGX_FBC_LOGFILE"), "w");
 
         if (lf) {
@@ -6130,7 +6130,7 @@ TEST(a_boot_that_stops_at_the_hello_wait_prints_the_ext_block_once_by_itself) {
 /* ---- a parallel work stream-fixes, defect 1: the bvC3 batch (hardware run reg-bvC3-1) on the host, ONE boot ----
  * Hardware: `render 11 <id>; render 17 <id>; render 9 1; render 6; render 12; render 16 0x3` per set, 145 then 169 ...; render 12 of the 2nd set (169) never answered.
  * Here: the same commands for the real files of the batch (AGX_BVC3_DIR = ./scratch/agxgen, sets in m2 m4 m4b; skipped when absent), every .exp flagged pixels-only in
- * memory (tools/agxtri/exp_flags.py does it on disk), all files on the stick at once. `render 6` has no GPU here: the "GPU result" is written into the stage (mode 0: the
+ * memory (openboot-windows-drivers/tools/agxtri/exp_flags.py does it on disk), all files on the stick at once. `render 6` has no GPU here: the "GPU result" is written into the stage (mode 0: the
  * macOS post bytes of every target, mode 1: nothing = the untouched pre-pass image, mode 2: 0xff noise). The pool is the one of the image (POOL_BYTES = AGXFW_POOL_BYTES). */
 struct bvc3_ent { unsigned id; char name[96], dir[16]; };
 
@@ -10033,7 +10033,7 @@ TEST(r2b_render_23_1_ub_tri2_growth_requests_are_answered_under_the_driver_polic
     const struct agx_rnd *r;
 
     if (r2b_stick() != 0) {
-        agx_skip("the containers ub_tri1 / ub_tri2 are not readable (make -C tests/agxumd_host bridge2; AGX_BRIDGE2_DIR)");
+        agx_skip("the containers ub_tri1 / ub_tri2 are not readable (make -C tests/agxumd_host bridge2 in openboot-windows-drivers; AGX_BRIDGE2_DIR)");
         return;
     }
     r2b_u3_boot(&ffw, 1);
@@ -10067,7 +10067,7 @@ TEST(r2b_render_23_op_4_ub_tri2_partial_renders_then_recovery_then_a_second_subm
     const struct agx_rnd *r;
 
     if (r2b_stick() != 0) {
-        agx_skip("the containers ub_tri1 / ub_tri2 are not readable (make -C tests/agxumd_host bridge2; AGX_BRIDGE2_DIR)");
+        agx_skip("the containers ub_tri1 / ub_tri2 are not readable (make -C tests/agxumd_host bridge2 in openboot-windows-drivers; AGX_BRIDGE2_DIR)");
         return;
     }
     r2b_u3_boot(&ffw, 0);
@@ -10112,7 +10112,7 @@ TEST(r2b_render_23_op_4_ub_tri1_with_the_pc_e4_knobs_answers_three_requests_per_
     const struct agx_rnd *r;
 
     if (r2b_stick() != 0) {
-        agx_skip("the containers ub_tri1 / ub_tri2 are not readable (make -C tests/agxumd_host bridge2; AGX_BRIDGE2_DIR)");
+        agx_skip("the containers ub_tri1 / ub_tri2 are not readable (make -C tests/agxumd_host bridge2 in openboot-windows-drivers; AGX_BRIDGE2_DIR)");
         return;
     }
     r2b_u3_boot(&ffw, 1);

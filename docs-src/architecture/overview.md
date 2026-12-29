@@ -34,7 +34,7 @@ different.
 | UEFI firmware | `uefi/OpenBootPkg`, EDK II submodule | Standard UEFI services for the guest: boot manager, storage, ACPI tables, graphics output, runtime services. |
 | Device descriptors | `devices/` | Per-machine data: chip and board identity, tier, known-good layout, CPU data, quirks. |
 | Debug monitor and link | `openboot/src/dbg/`, `tools/oblink/` | A command monitor on the target and OBLink, the link to a host over plain USB. |
-| Windows drivers | `win/` | Drivers for hardware Windows has no driver for on Apple silicon, one directory per driver stream. They are experimental. |
+| Windows drivers | [openboot-windows-drivers](https://github.com/OpenBootProject/openboot-windows-drivers) | Drivers for hardware Windows has no driver for on Apple silicon, one directory per function. They are experimental. |
 | Host tools and tests | `tools/`, `tests/`, `efi/tests/` | Generators, test harnesses and the debug daemon. |
 
 ## From power-on to a guest
@@ -116,7 +116,8 @@ feature, and is not documented here.
 
 ## Windows drivers
 
-Windows drivers live under `win/`: input devices, storage, USB-C, Wi-Fi,
+Windows drivers have their own repository, [openboot-windows-drivers](https://github.com/OpenBootProject/openboot-windows-drivers):
+input devices, storage, USB-C, Wi-Fi,
 Bluetooth, and the GPU stack. They are experimental. The
 [drivers overview](../drivers/index.md) links one status page per stream.
 

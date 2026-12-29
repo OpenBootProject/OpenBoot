@@ -105,7 +105,7 @@ def main():
             top = p.split("/")[1]
             if top not in win_ok:
                 bad.append("%s: new entry win/%s is not in layout.toml [win]: a new directory is a reviewed change" % (p, top))
-            elif top not in ("README.md", "apps") and len(p.split("/")) < 4:
+            elif top != "README.md" and len(p.split("/")) < 4:
                 bad.append("%s: win/%s is a group: a driver goes in win/%s/<driver>/" % (p, top, top))
     shared_ok = set(cfg["shared"]["entries"])
     for p in files:

@@ -33,7 +33,8 @@ A monitor on a Type-C port without a dock is a different path, designed in
 - **Zero-copy flip.** The guest maps its buffer into the display's IOMMU
   through a checked map request and flips between slots; the display scans
   the buffer Windows drew into.
-- **Guest driver.** `win/gpu/agxkmd/wddm/agx_wext.c` exposes up to four
+- **Guest driver.** `agxkmd` (`drivers/gpu/agxkmd/wddm/agx_wext.c` in the
+  driver repository) exposes up to four
   external sources. `DisplayExtCopy` 1 forces every frame through a copy into
   the home buffer; `DisplayExtHzMax` (default 60) caps the offered refresh
   rate.
@@ -85,7 +86,7 @@ Device Mac17,8 (J716s) (descriptor tier supported):
 
 | Feature | State | Evidence and notes |
 |---|---|---|
-| External displays | experimental | Studio Display XDR: two at 5120x2880 and 60 Hz, one at 3840x2160 and 120 Hz; a cable put back brings the picture back. 120 Hz was run with a newer GPU driver that is not in this tree. Needs an image built with OB_TB_DISPLAY=1 (not in the default release image). 5K at 120 Hz, 10 bits per channel, HDR and sleep are not done. |
+| External displays | experimental | Studio Display XDR: two at 5120x2880 and 60 Hz, one at 3840x2160 and 120 Hz; a cable put back brings the picture back. 120 Hz was run with a newer GPU driver that is not published. Needs an image built with OB_TB_DISPLAY=1 (not in the default release image). 5K at 120 Hz, 10 bits per channel, HDR and sleep are not done. |
 
 Device Mac17,10 (K116c) (descriptor tier experimental):
 
@@ -120,7 +121,7 @@ back in 4 to 8 seconds. The guest driver of that run was a newer one that is
 
 | Mode | State |
 |---|---|
-| 5120x2880 at 60 Hz, two displays | seen with the driver of this tree |
+| 5120x2880 at 60 Hz, two displays | seen with the published driver |
 | 3840x2160 at 120 Hz, one display | seen with a newer driver that is not published |
 | 5120x2880 at 120 Hz | not built |
 

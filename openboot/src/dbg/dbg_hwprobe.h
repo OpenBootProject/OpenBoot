@@ -167,7 +167,7 @@ struct agxlog_io {
 
 size_t dbg_hwprobe_format_agxlog(const void *adt, const struct agxlog_io *io, char *buf, size_t cap);
 
-/* `hwprobe gpu` (the hazard list 13, firmware-side hang diagnostics): the read-only GPU / ASC dump for a hung Windows guest, the EL2 half of the KMD's `agxlog -g` (win/gpu/agxkmd/core/agx_gpudiag.h; the text of the
+/* `hwprobe gpu` (the hazard list 13, firmware-side hang diagnostics): the read-only GPU / ASC dump for a hung Windows guest, the EL2 half of the KMD's `agxlog -g` (openboot-windows-drivers/drivers/gpu/agxkmd/core/agx_gpudiag.h; the text of the
  * crash log and the ring tail is the same code, core/agx_diag_fmt.c). Command: `hwprobe gpu [crash <pa> [bytes]] [ring <hdr_pa> <data_pa> <slots> [n]] [rec <e730_pa>]`; the KMD prints the addresses
  * ready to paste in its report line `GPUDIAG monitor: hwprobe gpu crash .. ring .. rec ..`. Read only: every access is io->readable (EL2-readable, per 4 KiB page) and io->rd (one guarded load); no write, no select,
  * no ack, no power action. Lines:

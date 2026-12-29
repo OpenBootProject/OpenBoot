@@ -27,9 +27,7 @@ Four names appear in paths. Each has one meaning.
 
 The marketing generations `m1` to `m5` appear in documentation only
 (`docs-src/m<N>/` and the generation list in `docs-src/_notes/hardware.toml`).
-Do not invent new `m<N>` milestone names in source paths. A few older paths
-use the project's own milestone numbers; they are frozen and explained in
-`win/README.md`.
+Do not invent new `m<N>` milestone names in source paths.
 
 ## Where a thing goes
 
@@ -56,9 +54,8 @@ picks at run time from the `compatible` token (see
 | UEFI SoC firmware code | `uefi/OpenBootPkg/Library/<Class>/<block>_<ver>/`, chosen at run time from the handoff; not created yet |
 | ACPI ids | the [ACPI id registry](../drivers/acpi-ids.md) |
 | Code that the boot object or the firmware and a Windows driver both compile | `shared/<driver>/` (see `shared/README.md`); it includes nothing from `win/`, `openboot/` or `uefi/` |
-| Windows graphics driver | `win/gpu/` (see `win/README.md`), an own directory per GPU generation |
-| Other Windows drivers | [openboot-windows-drivers](https://github.com/OpenBootProject/openboot-windows-drivers), one driver per function; the code they share with OpenBoot is in `shared/` |
-| Windows test and bench programs | `win/apps/` |
+| Windows drivers, graphics included | [openboot-windows-drivers](https://github.com/OpenBootProject/openboot-windows-drivers), one driver per function; the code they share with OpenBoot is in `shared/` |
+| Windows test and bench programs | `tests/apps/` in the driver repository |
 | Host tests | `tests/<sub>_host`, one directory per subsystem |
 | Documentation | `docs-src/m<N>/` for the facts of one generation (device pages are generated), generic pages elsewhere |
 

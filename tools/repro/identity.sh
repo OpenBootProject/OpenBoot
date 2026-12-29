@@ -10,21 +10,16 @@
 #   identity.sh build <ref> <outdir> [--profiles LIST]     LIST default G1,G2,G3,G3p (comma separated); G4r,G4n,G5 on request
 #   identity.sh compare <refdir> <newdir> [--guards-ref <dir>]
 #   identity.sh coverage <baseref> <ref> <outdir>
-#   identity.sh drivers <ref> <outdir> <drv>...            drv: obans obhid obusbc obbt obwlan (needs OB_DRV_VM)
-#   identity.sh drivers-compare <refdir> <newdir>
-#   identity.sh drivers-touched <baseref> <ref>            drivers whose input set intersects the diff
 # profiles:
 #   G1   default dev image                  G2  published release (ci-build.sh: openboot.bin)
 #   G3   integrated dev image + KC          G3p G3 + PMP_M5C=1
 #   G4r / G4n   install objects (release / nowrite); need OB_FD (the firmware volume to pack)
 #   G5   firmware volume (uefi/build.sh in the fixed clone $W/fdtree, certificates from $W/certs; needs EDK2_REFERENCE)
-#   G6   driver packages: `drivers` (not part of `build`), compared on normalised PE images (tools/repro/pe_norm.py)
 # environment:
 #   OB_IDENTITY_DIR  work directory (default $HOME/.cache/openboot-identity)
 #   OB_SECUREBOOT_CERT_DIR  G2 only; must be set for ci-build.sh, the openboot build does not read it
 #   OB_FD            G4r/G4n: firmware volume path
 #   EDK2_REFERENCE   G5: a local checkout of the pinned uefi/edk2 submodule (object store reference, avoids a network clone)
-#   OB_DRV_VM        drivers: the ssh name of the Windows build VM (given to each driver script through its own variable)
 # build writes in <outdir>: REF toolchain.txt golden.txt objects-<P>.txt <P>/ (outputs, objs.tar) and for G1 and G3p
 # guards-<P>.txt + guards-<P>/ (the verdict of every tests/dbg_host/check_*.sh run in the identity tree).
 set -euo pipefail
@@ -353,176 +348,6 @@ cmd_coverage() {
     [ "$fail" -eq 0 ] || exit 1
 }
 
-# ---- drivers (G6) ----
-# Input sets: the files each build script copies to the build VM (ERE over repository paths). Kept here as data, one line per driver.
-drv_inputs() { # <drv>
-    local common='(build\.cmd|vmbuild\.cmd|mktestcert\.ps1|sign\.ps1)'
-    case $1 in
-    obans) echo "^win/storage/obans/(build\.cmd|vmbuild\.cmd|pack-native\.cmd|mktestcert\.ps1|sign\.ps1|inf-mode\.ps1|obans\.inf)\$|^win/storage/obans/(storport|tools)/|^shared/obans/|^include/|^openboot/src/[^/]*\.h\$|^openboot/src/dbg/[^/]*\.h\$|^openboot/src/(nvme_bench_core|nvme_tcb)\.c\$|^tools/win/build-obans\.sh\$|^tools/obans_package_mode\.sh\$" ;;
-    obhid) echo "^win/input/obhid/(kmdf|core)/|^shared/obhid/|^win/input/obhid/obhid\.inf\$|^tools/win/vm/obhid-[^/]*\$|^tools/win/build-obhid-vm\.sh\$" ;;
-    obusbc) echo "^win/usb/obusbc/($common|obusbc\.inf)\$|^win/usb/obusbc/(core|kmdf)/|^tools/win/build-obusbc\.sh\$" ;;
-    obbt) echo "^win/network/obbt-n1/($common|obbt\.inf|obbtscoif\.h)\$|^win/network/obbt-n1/(core|kmdf)/|^tools/win/build-obbt\.sh\$" ;;
-    obwlan) echo "^win/network/obwlan-n1/($common|obwlan\.inf)\$|^win/network/obwlan-n1/(core|kmdf|ihv)/|^tools/win/build-obwlan\.sh\$" ;;
-    agxkmd) echo "^win/gpu/agxkmd/(build\.cmd|vmbuild\.cmd|mktestcert\.ps1|sign\.ps1|agxkmd\.inf)\$|^win/gpu/agxkmd/(core|wddm|msvc|dod|sys)/|^win/gpu/agxumd/(agx_submit_abi\.c|agx_submit_abi\.h|agx_user_block\.h|agx_user_seen\.h)\$|^tools/win/build-agxkmd\.sh\$" ;;
-    agxumd) echo "^win/gpu/agxumd/build-night\.cmd\$|^win/gpu/agxumd/[^/]*\.[ch]\$|^win/gpu/agxumd/gen/[^/]*\.h\$|^win/gpu/agxkmd/core/|^win/gpu/agxumd/build-vm\.sh\$" ;;
-    kdcom-samsung) echo "^win/debug/kdcom-samsung/" ;;
-    *) die "no input set for $1" ;;
-    esac
-}
-
-drv_dir() { # <drv>: the repository directory of a driver package
-    case $1 in
-    obans) echo win/storage/obans ;;
-    obhid) echo win/input/obhid ;;
-    obusbc) echo win/usb/obusbc ;;
-    obbt) echo win/network/obbt-n1 ;;
-    obwlan) echo win/network/obwlan-n1 ;;
-    agxkmd) echo win/gpu/agxkmd ;;
-    agxumd) echo win/gpu/agxumd ;;
-    kdcom-samsung) echo win/debug/kdcom-samsung ;;
-    *) die "no directory for $1" ;;
-    esac
-}
-
-drv_required() { # <drv>: the repository files the build script copies (without them the build cannot start)
-    case $1 in
-    obans) echo "win/storage/obans/build.cmd win/storage/obans/vmbuild.cmd win/storage/obans/pack-native.cmd win/storage/obans/mktestcert.ps1 win/storage/obans/sign.ps1 win/storage/obans/inf-mode.ps1 win/storage/obans/obans.inf" ;;
-    obhid) echo "tools/win/vm/obhid-build.cmd tools/win/vm/obhid-pkg.cmd tools/win/vm/obhid-sign.ps1 win/input/obhid/obhid.inf" ;;
-    obusbc | obbt | obwlan) local dd; dd=$(drv_dir "$1"); echo "$dd/build.cmd $dd/vmbuild.cmd $dd/mktestcert.ps1 $dd/sign.ps1 $dd/$1.inf" ;;
-    esac
-}
-
-cmd_drivers_touched() {
-    [ $# -eq 2 ] || usage
-    local d changed re
-    changed=$(git -C "$repo" diff --name-only "$1" "$2")
-    for d in obans obhid obusbc obbt obwlan agxkmd agxumd kdcom-samsung; do
-        re=$(drv_inputs "$d")
-        if printf '%s\n' "$changed" | grep -Eq "$re"; then echo "$d"; fi
-    done
-}
-
-drv_record() { # <label> <srcdir> <outdir> <file...>: list files of a driver output directory in <outdir>/drivers.txt
-    local label=$1 src=$2 out=$3 f t raw norm
-    shift 3
-    mkdir -p "$out/$label"
-    for f in "$@"; do
-        [ -f "$src/$f" ] || continue
-        cp "$src/$f" "$out/$label/$f"
-        raw=$(md5sum "$src/$f" | cut -d' ' -f1)
-        case $f in
-        *.sys | *.dll | *.exe)
-            norm=$(python3 -I "$repo/tools/repro/pe_norm.py" "$src/$f" /dev/stdout | md5sum | cut -d' ' -f1)
-            echo "$label $f raw=$raw norm=$norm" >> "$out/drivers.txt" ;;
-        *.inf)
-            norm=$(python3 -I "$repo/tools/repro/pe_norm.py" --inf "$src/$f" /dev/stdout | md5sum | cut -d' ' -f1)
-            echo "$label $f raw=$raw norm=$norm" >> "$out/drivers.txt" ;;
-        *.cat | *.pdb | *.cer | *.map)
-            echo "$label $f raw=$raw derived" >> "$out/drivers.txt" ;;
-        esac
-    done
-}
-
-cmd_drivers() {
-    [ $# -ge 3 ] || usage
-    local ref=$1 out=$2 sha d t miss f
-    shift 2
-    : "${OB_DRV_VM:?drivers needs OB_DRV_VM (the ssh name of the Windows build VM)}"
-    sha=$(git -C "$repo" rev-parse --verify "$ref^{commit}") || die "unknown ref $ref"
-    mkdir -p "$W" "$out"
-    local dt="$W/drvtree"
-    [ -d "$dt/.git" ] || git clone -q "$repo" "$dt"
-    git -C "$dt" fetch -q "$repo" "$sha"
-    git -C "$dt" checkout -q --detach -f "$sha"
-    git -C "$dt" clean -q -fdx -- win tools
-    touch "$out/drivers.txt"
-    for d in "$@"; do
-        sed -i "/^$d\(-[A-Za-z]*\)\? /d" "$out/drivers.txt"
-        case $d in
-        agxkmd | agxumd | kdcom-samsung)
-            echo "agx drivers: input-level proof only ($d is not built by this script)" >&2
-            continue ;;
-        obans | obhid | obusbc | obbt | obwlan) ;;
-        *) die "unknown driver $d" ;;
-        esac
-        miss=
-        for f in $(drv_required "$d"); do [ -e "$dt/$f" ] || miss="$miss $f"; done
-        if [ -n "$miss" ]; then
-            echo "$d - not buildable here: build inputs missing from the tree:$miss" | tee -a "$out/drivers.txt" >&2
-            continue
-        fi
-        echo "identity: building driver $d" >&2
-        local log="$W/drv-$d.log"
-        case $d in
-        obans)
-            rm -rf "$out/obans-build" "$out/obans-RELEASE-build"
-            ( cd "$dt" && OBANS_VM=$OB_DRV_VM OBANS_OUT=$out/obans-build bash tools/win/build-obans.sh ) > "$log" 2>&1 \
-                || { tail -20 "$log" >&2; echo "obans - not buildable here: build failed (see $log)" >> "$out/drivers.txt"; continue; }
-            drv_record obans "$out/obans-build" "$out" obans.sys obans.inf obans.cat obans-test.cer obans.pdb rdbench.exe rdbench.pdb
-            ( cd "$dt" && OBANS_VM=$OB_DRV_VM OBANS_OUT=$out/obans-RELEASE-build bash tools/win/build-obans.sh --release ) > "$log" 2>&1 \
-                || { tail -20 "$log" >&2; echo "obans-RELEASE - not buildable here: build failed (see $log)" >> "$out/drivers.txt"; continue; }
-            drv_record obans-RELEASE "$out/obans-RELEASE-build" "$out" obans.sys obans.inf obans.cat obans-test.cer obans.pdb rdbench.exe rdbench.pdb
-            rm -rf "$out/obans-build" "$out/obans-RELEASE-build" ;;
-        obhid)
-            rm -rf "$out/obhid-build"
-            ( cd "$dt" && OBHID_VM_HOST=$OB_DRV_VM bash tools/win/build-obhid-vm.sh release "$out/obhid-build" ) > "$log" 2>&1 \
-                || { tail -20 "$log" >&2; echo "obhid - not buildable here: build failed (see $log)" >> "$out/drivers.txt"; continue; }
-            drv_record obhid "$out/obhid-build" "$out" obhid.sys obhid.inf obhid.cat obhid-test.cer obhid.pdb obhid.map
-            rm -rf "$out/obhid-build" ;;
-        obusbc | obbt | obwlan)
-            local var=${d^^}_VM
-            rm -rf "$dt/$(drv_dir "$d")/out"
-            ( cd "$dt" && env "$var=$OB_DRV_VM" bash "tools/win/build-$d.sh" ) > "$log" 2>&1 \
-                || { tail -20 "$log" >&2; echo "$d - not buildable here: build failed (see $log)" >> "$out/drivers.txt"; continue; }
-            local files="$d.sys $d.inf $d.cat $d-test.cer"
-            [ "$d" != obwlan ] || files="$files obwlanihv.dll"
-            # shellcheck disable=SC2086
-            drv_record "$d" "$dt/$(drv_dir "$d")/out" "$out" $files ;;
-        esac
-    done
-    echo "identity: drivers done: $(grep -c . "$out/drivers.txt") lines in $out/drivers.txt" >&2
-}
-
-cmd_drivers_compare() {
-    [ $# -eq 2 ] || usage
-    local a=$1 b=$2 fail=0 label f rest rawn normn nb dir
-    while read -r label f rest; do
-        [ -n "$label" ] || continue
-        if [ "$f" = "-" ]; then
-            echo "SKIP $label ($rest)"
-            continue
-        fi
-        case $rest in *derived) echo "info $label $f (derived)"; continue ;; esac
-        normn=${rest##*norm=}
-        nb=$(awk -v l="$label" -v f="$f" '$1 == l && $2 == f { sub(/.*norm=/, "", $0); print $0 }' "$b/drivers.txt")
-        if [ -z "$nb" ]; then
-            echo "NOT BUILT $label $f"
-            fail=1
-        elif [ "$nb" = "$normn" ]; then
-            echo "PASS $label $f"
-        else
-            echo "FAIL $label $f"
-            fail=1
-            case $f in
-            *.inf) dir=inf ;;
-            *) dir=pe ;;
-            esac
-            local t
-            t=$(mktemp -d)
-            if [ "$dir" = pe ]; then
-                python3 -I "$repo/tools/repro/pe_norm.py" "$a/$label/$f" "$t/a"
-                python3 -I "$repo/tools/repro/pe_norm.py" "$b/$label/$f" "$t/b"
-            else
-                python3 -I "$repo/tools/repro/pe_norm.py" --inf "$a/$label/$f" "$t/a"
-                python3 -I "$repo/tools/repro/pe_norm.py" --inf "$b/$label/$f" "$t/b"
-            fi
-            cmp -l "$t/a" "$t/b" | head || true
-            rm -rf "$t"
-        fi
-    done < "$a/drivers.txt"
-    [ "$fail" -eq 0 ] || exit 1
-}
-
 [ $# -ge 1 ] || usage
 sub=$1
 shift
@@ -530,9 +355,6 @@ case $sub in
 build) cmd_build "$@" ;;
 compare) cmd_compare "$@" ;;
 coverage) cmd_coverage "$@" ;;
-drivers) cmd_drivers "$@" ;;
-drivers-compare) cmd_drivers_compare "$@" ;;
-drivers-touched) cmd_drivers_touched "$@" ;;
 -h | --help | help) usage ;;
 *) usage ;;
 esac

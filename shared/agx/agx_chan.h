@@ -718,7 +718,7 @@ void agx_esl_helper_copy(uint8_t dst[AGX_CS_HELPER_BYTES]);
 agx_status agx_esl_patch_va_pair(uint8_t pair[AGX_ESL_VA_PAIR_BYTES], uint64_t va);
 /* The state block of macOS's `out[0] = 0x12345678` kernel (capture/cap-store), tail left out: 0x30 bytes of register loads (pair 0 = VA of the buffer-pointer table slot
  * whose qword is the out VA, pair 1 = abi_va + 0x20, two 8-byte loads through them, copied), SPECLM, LDSHDR, sizes, optionally the four register moves, end. The capture
- * has slot_va 0x100000e1ba0, abi_va 0x10000018000 (decode: NOTES in tools/agxcap/esl_va.py). AGX_ESL_STORE_BYTES bytes. AGX_EINVAL on NULL, a shader VA that is not
+ * has slot_va 0x100000e1ba0, abi_va 0x10000018000 (decode: NOTES in openboot-windows-drivers/tools/agxcap/esl_va.py). AGX_ESL_STORE_BYTES bytes. AGX_EINVAL on NULL, a shader VA that is not
  * 64-byte aligned or >= 2^48, or a slot/abi VA agx_esl_patch_va_pair refuses. */
 #define AGX_ESL_STORE_BYTES 0x60u
 agx_status agx_esl_store_block(uint8_t out[AGX_ESL_STORE_BYTES], uint64_t shader_va, size_t shader_bytes, uint64_t slot_va, uint64_t abi_va, _Bool moves);
@@ -734,7 +734,7 @@ void agx_store_desc_fill(uint8_t *area, uint64_t zero_va);
 void agx_store_shader_copy(uint8_t dst[AGX_STORE_SHADER_BYTES]);
 
 /* ---- M3C-20: the macOS `iota` (out[tid] = tid) and `copy` (out[tid] = in[tid]) kernels, 64 threads in one threadgroup (captures m5-20261118/cap-iota, cap-copy,
- * diffed against cap-store; tools/agxcap/gen_kernel_vectors.py prints the diff and writes the host-test vectors). What differs from the store job:
+ * diffed against cap-store; openboot-windows-drivers/tools/agxcap/gen_kernel_vectors.py prints the diff and writes the host-test vectors). What differs from the store job:
  *  - CDM launch: only words 4 and 7 (thread count x, local size x) = 64; Y and Z stay 1 (agx_cdm_set_dims).
  *  - the thread position is NOT in the launch or the state block: iota's state block, ABI table, pool and descriptors are byte-identical to the store job's; the thread id
  *    is read by the shader itself (first instruction, 4 bytes `0c a0 10 06`).
@@ -742,11 +742,11 @@ void agx_store_shader_copy(uint8_t dst[AGX_STORE_SHADER_BYTES]);
  *    block loading 4 dwords (`e8 0c 00 40`, r10..r13) instead of 2; copy has NO pair 1 / second load (the driver table is not read).
  *  - the kernel's constant program (the bytes at S - 0x40 up to its `0e`; empty for store/iota, 8 bytes for copy) is inlined at the end of the state block, before the final 0e.
  * No tail, helper or ABI-table content beyond the store job's (same elisions as the proven store config). Both need gen_layout (the pool slot is where they put their VAs). */
-/* M3C-21: `addk`, out[tid] = tid + AGX_KERNEL_ADDK_K, a kernel macOS never compiled: assembled by tools/agx3asm (kernels/addk.s, 40 bytes) with the copy capture's rld and
+/* M3C-21: `addk`, out[tid] = tid + AGX_KERNEL_ADDK_K, a kernel macOS never compiled: assembled by openboot-windows-drivers/tools/agx3asm (kernels/addk.s, 40 bytes) with the copy capture's rld and
  * store verbatim around an ldimm r2 (K / 16) and the captured ESL iadd32 form (adds 16 * its second source, observed on HW). Built like copy (two bindings [in, out], no pair 1, copy's constant program), the in words are
  * AGX_KERNEL_ADDK_IN + i and never read. AGX_KERNEL_N stays the number of CAPTURED kernels (agxsys chains exactly these); AGX_KERNEL_ALL counts addk too.
  * EL2 knob `agxfw nop 0x50400` (cl_store 5). */
-/* M3C-22: `mulk`, out[tid] = tid * 3 + 7, assembled by tools/agx3asm (kernels/mulk.s, 68 bytes) through Apple's own AGX3 MC layer: the copy capture's rld and store around two
+/* M3C-22: `mulk`, out[tid] = tid * 3 + 7, assembled by openboot-windows-drivers/tools/agx3asm (kernels/mulk.s, 68 bytes) through Apple's own AGX3 MC layer: the copy capture's rld and store around two
  * 8-byte ldimm, a multiply form (imadd32, MC opcode 11758, INFERRED: operand roles not proven) and the PLAIN iadd32 (shift field 0). Same job configuration as addk; its in words are
  * AGX_KERNEL_MULK_IN + i and never read. EL2 knob `agxfw nop 0x60400` (cl_store 6). */
 /* M3C-23: AGX_KERNEL_TAB = a kernel of the table below (agxfw kern), cl_store 7; which one is k->cl_tab. AGX_KERNEL_N and everything before it are unchanged. */
@@ -773,7 +773,7 @@ _Bool agx_kernel_uses_abi(enum agx_kernel kind);
  * as agx_esl_store_block; abi_va is ignored for copy; iota/copy refuse moves = 0 (no negative control for them). */
 agx_status agx_esl_kernel_block(uint8_t out[AGX_ESL_STORE_BYTES], enum agx_kernel kind, uint64_t shader_va, size_t shader_bytes, uint64_t slot_va, uint64_t abi_va, _Bool moves);
 /* One 8-byte register load through the absolute-VA pair in register pair_reg: dest register dest (< 16), count 1..4 dwords: {dest << 4 | 0xf, pair_reg << 1, 3, 0,
- * (count + 3) << 5 | 8, count == 1 ? 4 : 0xc, 0, 0x40} (the encoder's own output for count 1..4, tools/agxcap/esl_va.py --check-rld). AGX_EINVAL on bad arguments. */
+ * (count + 3) << 5 | 8, count == 1 ? 4 : 0xc, 0, 0x40} (the encoder's own output for count 1..4, openboot-windows-drivers/tools/agxcap/esl_va.py --check-rld). AGX_EINVAL on bad arguments. */
 agx_status agx_esl_rld(uint8_t ins[8], unsigned dest, unsigned pair_reg, unsigned count);
 agx_status agx_esl_rld_ex(uint8_t ins[8], unsigned dest, unsigned pair_reg, unsigned count); /* dest 0..31: bit 4 of dest is bit 6 of byte 2 (assembler: lddev.8 r18, [r6], 0xf -> 2f 0c 43 ..) */
 /* Launch words 4..9 of a page built by agx_cdm_build_launch: thread counts = groups * local per axis, local sizes & 0x7ff (U:performEnqueueKernel, 5-answer.md). The
@@ -796,7 +796,7 @@ uint32_t agx_kernel_check(enum agx_kernel kind, const uint8_t *area, uint32_t *s
 agx_status agx_ksm_kernel_send(agx_dev *dev, struct agx_ksm *k, uint32_t value, enum agx_kernel kind);
 uint32_t agx_ksm_kernel_check(const struct agx_ksm *k, enum agx_kernel kind, uint32_t *stray);
 
-/* M3C-23: the op-semantics batch (tools/agx3asm/gen_ktab.py writes agx_ktab_data.h): out[tid] = OP(in[tid], constants) for 64 threads, one table entry per kernel, run back to
+/* M3C-23: the op-semantics batch (openboot-windows-drivers/tools/agx3asm/gen_ktab.py writes agx_ktab_data.h): out[tid] = OP(in[tid], constants) for 64 threads, one table entry per kernel, run back to
  * back on one boot by `agxfw kern`. Same job configuration as copy / addk / mulk (two bindings, u0:u1 = in, u2:u3 = out). code = the shader bytes incl. end (4-byte aligned, <=
  * AGX_KTAB_CODE_MAX); in / exp = the 64 words of the in buffer and the 64 words the kernel is expected to write; fk = 1: float results (the verdict also counts the words
  * within 1 ulp of the expectation). opcode = the MC opcode id under test (0 for the proven controls). Entry 0 is `copy` (control). */
@@ -836,7 +836,7 @@ struct agx_ktab_cfg {
 };
 /* The 8 bytes of pointer-table slot k of c (k < c->nbuf): in = area + AGX_KTAB_X_IN, out = area, raw slot = raw[k], other = area + slot_off[k]. */
 uint64_t agx_ktab_slot_qword(const struct agx_ktab_cfg *c, unsigned k, uint64_t area_gpu);
-/* Replay of a captured macOS state block (tools/agx3asm/gen_replay.py, agx_replay_data.h): the bytes, and the offsets of the relocated instructions: off_args / off_drv =
+/* Replay of a captured macOS state block (openboot-windows-drivers/tools/agx3asm/gen_replay.py, agx_replay_data.h): the bytes, and the offsets of the relocated instructions: off_args / off_drv =
  * LoadImmediate32 pairs (argument table, driver constant), off_ldshdr = LDSHDR (shader VA; its size class byte is kept), off_hlo / off_hhi = the two LoadImmediate32 of the
  * cluster-helper base (low / high half). drv_word = the 8 bytes the driver constant holds (Apple: 0xc0de0000, the kernel's 0xC0DE0000u literal). */
 struct agx_ktab_rp {
@@ -852,7 +852,7 @@ struct agx_ktab_rp {
 /* 279 rp2x_alu_64g (16384 threads = 64 groups of 256), 280 rp2x_alu_1024g (262144), 281 rp2x_alu_full (1048576 threads = 4096 groups of 256 = the macOS grid of c_bench_alu), 282 rp2x_int_64g, 283 rp2x_int_full
  * 284 rp2x_alu_full_x8 (the full grid with 65536 trips, our byte-equal generator: the job outlasts the ~42 ms completion-poll floor) (c_bench_int): Apple's own program, 8192 trips from the captured np, output in AGX_KSM_B_BIG, sparse check of ~76 lanes against the capture's out-b0.bin. */
 #define AGX_RP_COUNT (7u + AGX_RP2_COUNT)
-/* agxgen compiler kernels (tools/agx3asm/gen_ktab_k6.py, agx_k6_data.h): AGX_K6_COUNT entries from AGX_K6_BASE (= one past the last rp2 index 452), built when K6_ON(i) (-DAGX_K6_WIN=a*1000+b, own window) */
+/* agxgen compiler kernels (openboot-windows-drivers/tools/agx3asm/gen_ktab_k6.py, agx_k6_data.h): AGX_K6_COUNT entries from AGX_K6_BASE (= one past the last rp2 index 452), built when K6_ON(i) (-DAGX_K6_WIN=a*1000+b, own window) */
 #define AGX_K6_BASE 453u
 #define AGX_K6_COUNT 52u
 /* Q4 ray-tracing query replays: ids AGX_Q4_BASE.. = one past the k6 range, one id per (scene, structure variant): 505 n17 c0 (captured structure re-inserted, control), 506 n17 t1
@@ -870,7 +870,7 @@ struct agx_q4_row {
  * shader reads, at +0x100 drv_word, at +0x1000 the 1024-entry reciprocal table (argument 2: entry i = shift << 32 | magic for divisor i + 1). Argument table (4 qwords at the
  * slot): [data, data + 12, data + 0x1000, out]. */
 #define AGX_RP_DATA 0x1c000u
-/* Replays of other captured kernels (tools/agx3asm/gen_replay2.py, zeros-replay-report.md): 247 rp2_f32 (c_f32, 64 lanes, fma), 248 rp2_alu_1x256 / 249 rp2_alu_3x256 (c_bench_alu, float loop,
+/* Replays of other captured kernels (openboot-windows-drivers/tools/agx3asm/gen_replay2.py, zeros-replay-report.md): 247 rp2_f32 (c_f32, 64 lanes, fma), 248 rp2_alu_1x256 / 249 rp2_alu_3x256 (c_bench_alu, float loop,
  * 4 fma chains, 8192 trips), 250 rp2_regp40, 251 rp2_regp64 (40 / 64 live values), 252 rp2_tex_read, 253 rp2_tex_sample, 254 rp2_tex_write (one 8 x 8 group). The kernel, its state block,
  * its 0x40-byte preamble program and the 16 KiB pages it reads are Apple's; the pages live in the out resource (8 pages) at their captured page offsets and every address that
  * points into them is relocated. A shader above AGX_KTAB_CODE_MAX bytes is placed at CS offset AGX_KTAB_BIG_OFF. */

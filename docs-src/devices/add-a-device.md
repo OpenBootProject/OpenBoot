@@ -32,7 +32,8 @@ a real machine.
    `tests/dbg_host/check_device_fixtures.sh` checks them against the
    descriptor. Code the board needs goes where
    [Repository layout](../developers/repo-layout.md) says: SoC register maps
-   in `openboot/src/soc/<soc>/`, Windows drivers by the rule in `win/README.md`.
+   in `openboot/src/soc/<soc>/`, Windows drivers in the driver repository,
+   [openboot-windows-drivers](https://github.com/OpenBootProject/openboot-windows-drivers).
 
 ## Check it with devgen
 

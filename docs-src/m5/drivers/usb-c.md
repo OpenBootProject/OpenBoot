@@ -44,7 +44,7 @@ Device Mac17,8 (J716s) (descriptor tier supported):
 | Feature | State | Evidence and notes |
 |---|---|---|
 | USB-C ports | experimental | The obusbc driver has no published hardware result; USB devices work through passed-through xHCI nodes (basic, unstable). |
-| USB4 and Thunderbolt | experimental | Opt-in EL2 service and Windows drivers in the tree, not in the default release image. Display output works, and five cable replugs in a row came back. USB4 storage and power delivery are not verified. |
+| USB4 and Thunderbolt | experimental | Opt-in EL2 service and Windows drivers exist, not in the default release image. Display output works, and five cable replugs in a row came back. USB4 storage and power delivery are not verified. |
 
 Device Mac17,10 (K116c) (descriptor tier experimental):
 
@@ -81,10 +81,10 @@ behaviour in Windows.
   addressed.
 - USB4 and Thunderbolt: an EL2 Thunderbolt service (`TB_SVC_PWR=1`), the
   firmware nodes `OBTB0001` and `OBAC0001` (`OPENBOOT_ACPI_TB=1`) and the
-  drivers `obtb` and `obatc` are in the tree; none is in the default release
+  drivers `obtb` and `obatc` (driver repository) exist; none is in the default release
   image. Display output works, and on 2026-12-26 five cable replugs in a row
   came back in 4 to 8 seconds with `obtb` 1.2.25.0 on the M5 Pro (see
-  [External displays](display-external.md)). The tree holds 1.2.26.0, which also
+  [External displays](display-external.md)). The driver repository holds 1.2.26.0, which also
   repeats a refused eject; that part has not been tried with a cable.
 - Not verified: Thunderbolt storage, power delivery, a monitor without
   Thunderbolt on a Type-C port, and the second host port.

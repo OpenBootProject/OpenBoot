@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
 /* GPU framebuffer compression (Apple M5 Pro, AGX G17X): decoder and encoder for the lossless compressed storage of render targets and 2-D textures.
- * Format (verified by tools/agxcap/agxfb.py on 265 of 267 capture textures; this file is a C port,
- * host-tested against agxfb.py pixel for pixel, tests/agxkmd_host/fbc_corpus.c). Pure code: integer only, no allocation, no libc, bounded stack (about 1.2 KiB).
+ * Format (verified by openboot-windows-drivers/tools/agxcap/agxfb.py on 265 of 267 capture textures; this file is a C port,
+ * host-tested against agxfb.py pixel for pixel, openboot-windows-drivers/tests/agxkmd_host/fbc_corpus.c). Pure code: integer only, no allocation, no libc, bounded stack (about 1.2 KiB).
  *
  *   geometry   16x16-pixel tiles of 8 subtiles of 8x4 pixels; subtile k = Morton pixels 32k..32k+31 of the tile. The data plane is Mesa's GPU-tiled layout
  *              (64x64 px tiles for 4 B/px, 128x128 1 B, 128x64 2 B, 64x32 8 B, 32x32 16 B; smaller surfaces: power-of-two Morton), 16x16 tile = 256*bpp

@@ -19,7 +19,7 @@ static void w64(uint8_t *b, size_t o, uint64_t v)
 }
 
 /* ---- ESL absolute-VA pair: two 8-byte LoadImmediate32 {op, b1, b2, b3, data le32}; half v: v[6:0] = b1 & 0x7f, v[10:7] = data[4:1], v[12:11] = data[11:10],
- * v[24:13] = data[27:16], v[31:25] = b3 >> 1 (tools/agxcap/esl_va.py; decoded 2026-11-18 from the user driver's loadAbsolute). The long form is always valid. ---- */
+ * v[24:13] = data[27:16], v[31:25] = b3 >> 1 (openboot-windows-drivers/tools/agxcap/esl_va.py; decoded 2026-11-18 from the user driver's loadAbsolute). The long form is always valid. ---- */
 static uint32_t esl_half_get(const uint8_t *p)
 {
     uint32_t d = r32(p, 4);

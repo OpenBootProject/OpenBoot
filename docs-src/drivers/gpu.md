@@ -13,18 +13,27 @@ generation; the table at the end links them. Display output has its own
 
 ## What the drivers are
 
-Windows has no driver for the Apple GPU, so the tree contains a kernel-mode
-driver, a user-mode driver and the supporting tools.
+Windows has no driver for the Apple GPU, so the project has a kernel-mode
+driver, a user-mode driver and the supporting tools. They are in the driver
+repository, [openboot-windows-drivers](https://github.com/OpenBootProject/openboot-windows-drivers),
+and the paths on this page are paths there. The part of the kernel driver's
+core that OpenBoot compiles too is `shared/agx` in OpenBoot.
+
+**The driver does not build from the public sources yet.** Some headers hold
+data taken from Apple software and are not published, and parts of the shader
+compiler are missing for the same reason. The
+[README of the driver](https://github.com/OpenBootProject/openboot-windows-drivers/blob/main/drivers/gpu/agxkmd/README.md)
+lists the files.
 
 | Component | Directory | Role |
 |---|---|---|
-| `agxkmd` | `win/gpu/agxkmd` | WDDM kernel-mode miniport, Display class, bound to the ACPI node `ACPI\OBG0001`; render-only by default (the INF value `DisplayMode` is 0) |
-| `agxdod` | `win/gpu/agxkmd/dod` | display-only miniport bound to `ACPI\OBD0001`; see [Display](display.md) |
-| `agxsys` | `win/gpu/agxkmd/sys` | a plain WDM driver (System class) that hosts the same core on the same GPU node without the Windows graphics kernel; an alternative package to `agxkmd` |
-| `agxumd` | `win/gpu/agxumd` | user-mode driver DLL; exports `OpenAdapter12` and `OpenAdapter10_2` (the Direct3D 12 and Direct3D 10/11 entry points) |
-| `avd` | `win/gpu/agxkmd/avd` | video decode support in the kernel driver, with its own host-side tools and tests |
+| `agxkmd` | `drivers/gpu/agxkmd` | WDDM kernel-mode miniport, Display class, bound to the ACPI node `ACPI\OBG0001`; render-only by default (the INF value `DisplayMode` is 0) |
+| `agxdod` | `drivers/gpu/agxkmd/dod` | display-only miniport bound to `ACPI\OBD0001`; see [Display](display.md) |
+| `agxsys` | `drivers/gpu/agxkmd/sys` | a plain WDM driver (System class) that hosts the same core on the same GPU node without the Windows graphics kernel; an alternative package to `agxkmd` |
+| `agxumd` | `drivers/gpu/agxumd` | user-mode driver DLL; exports `OpenAdapter12` and `OpenAdapter10_2` (the Direct3D 12 and Direct3D 10/11 entry points) |
+| `avd` | `drivers/gpu/agxkmd/avd` | video decode support in the kernel driver, with its own host-side tools and tests |
 
-Within `agxkmd`, `core/` is the operating-system-independent part:
+Within `agxkmd`, `core/` together with `shared/agx` is the operating-system-independent part:
 power-on, the GPU's address translation, the coprocessor mailbox and its
 firmware protocol, command rings, firmware ring draining, job submission
 and fences, and a bring-up ladder that stops at the first step it cannot
@@ -36,7 +45,7 @@ whether a start is armed; unarmed, it only reads and logs.
 The user-mode driver implements a native Direct3D 11 path, its own
 formats, resource layout, command encoding and shader front end. Part of
 its layout code is a port of the MIT-licensed Mesa Asahi layout code;
-`win/gpu/agxumd/NOTICE` carries the notice.
+`drivers/gpu/agxumd/NOTICE` carries the notice.
 
 Several INF variants exist, differing in which user-mode driver slots they
 register: `agxkmd.inf` (no user-mode driver), `agxkmd-umd.inf`,
@@ -48,26 +57,18 @@ test machine, loading a Display-class driver blanked the panel.
 
 ## Build and host tests
 
-- **Kernel driver:** `win/gpu/agxkmd/build.cmd`, run in an EWDK ARM64
-  cross-build environment (the script asks for `WDKContentRoot`). It
-  compiles `core\*.c` and `wddm\*.c` with warnings as errors, links
-  `agxkmd.sys`, stamps the INF, makes the catalogue with
-  `Inf2Cat /os:10_NI_ARM64`, creates a self-signed test certificate with
-  `mktestcert.ps1` if none exists, signs with `sign.ps1`, and then builds
-  `agxdod` and `agxsys`. Output goes to `obj\`. A further variant of the
-  same sources, `agxkmd-init`, is compiled against a second, older WDK that
-  must already be staged at a fixed path; without it that last step stops
-  with a message, after the main drivers are built.
-- **Scripted build:** a wrapper script drives `build.cmd` on a remote
-  Windows machine; it assumes a particular build machine, so use `build.cmd`
-  directly in your own EWDK environment. The stream's own README in
-  `win/gpu/agxkmd` has the build notes.
-- **User-mode driver:** `win/gpu/agxumd/build-m2.cmd` builds `agxumd.dll`
+These are the build entry points for somebody who has the missing files:
+
+- **Kernel driver:** `tools/win/build-agxkmd.sh` copies `drivers/gpu/agxkmd` and
+  `shared/agx` to a Windows machine with the EWDK and builds `agxkmd.sys`,
+  `agxdod.sys` and `agxsys.sys` there with `build.cmd`. The README of
+  the driver has the build notes.
+- **User-mode driver:** `drivers/gpu/agxumd/build-m2.cmd` builds `agxumd.dll`
   unsigned for ARM64 (or x64 for a harness) with plain `cl` and `link`. It
   embeds shader packs generated by the Python scripts under `m2/`.
 - **Host tests:** `make -C tests/agxkmd_host test` and
-  `make -C tests/agxumd_host test`. Some tests need the NuGet WDK headers
-  and are skipped without them.
+  `make -C tests/agxumd_host test`. They need the missing headers too. Some
+  tests also need the NuGet WDK headers and are skipped without them.
 
 Install and load follow the [overview](index.md#build-sign-and-load).
 

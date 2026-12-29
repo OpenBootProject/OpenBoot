@@ -33,7 +33,8 @@ A monitor on a Type-C port without a dock is a different path, designed in
 - **Zero-copy flip.** The guest maps its buffer into the display's IOMMU
   through a checked map request and flips between slots; the display scans
   the buffer Windows drew into.
-- **Guest driver.** `win/gpu/agxkmd/wddm/agx_wext.c` exposes up to four
+- **Guest driver.** `agxkmd` (`drivers/gpu/agxkmd/wddm/agx_wext.c` in the
+  driver repository) exposes up to four
   external sources. `DisplayExtCopy` 1 forces every frame through a copy into
   the home buffer; `DisplayExtHzMax` (default 60) caps the offered refresh
   rate.
@@ -102,7 +103,7 @@ back in 4 to 8 seconds. The guest driver of that run was a newer one that is
 
 | Mode | State |
 |---|---|
-| 5120x2880 at 60 Hz, two displays | seen with the driver of this tree |
+| 5120x2880 at 60 Hz, two displays | seen with the published driver |
 | 3840x2160 at 120 Hz, one display | seen with a newer driver that is not published |
 | 5120x2880 at 120 Hz | not built |
 

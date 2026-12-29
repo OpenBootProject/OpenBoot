@@ -5064,7 +5064,7 @@ __attribute__((weak)) int agx_rplfile_read(const char *path, uint64_t off, void 
     return -1;
 }
 
-/* replay data of `agxfw render 9`: the container of tools/agxcap/gen_replay.py when the image is built with AGX_REPLAY_C=<its --c-out file>, else none */
+/* replay data of `agxfw render 9`: the container of openboot-windows-drivers/tools/agxcap/gen_replay.py when the image is built with AGX_REPLAY_C=<its --c-out file>, else none */
 __attribute__((weak)) const void *agx_replay_data(size_t *len)
 {
     *len = 0;

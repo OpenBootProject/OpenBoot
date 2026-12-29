@@ -30,7 +30,7 @@
  * Power: agx_power_on is the only PMGR writer here (AFR, GPX, GFX in ApplePMGR's order, plan AU2-4) and writes nothing when iBoot left
  * the domains on; agx_power_off is never called (Ruling D-6). Nothing here touches disp0 or the DCP.
  * What is NOT on this ladder (pure code and decoders written by plan AU1-AU3, not called from an armed path, each with its
- * UNRESOLVED id in win/gpu/agxkmd/README.md "UNRESOLVED ids after the amendment tasks"): the live-leaf encoder and the FW_MMIO leaf
+ * UNRESOLVED id in openboot-windows-drivers/drivers/gpu/agxkmd/README.md "UNRESOLVED ids after the amendment tasks"): the live-leaf encoder and the FW_MMIO leaf
  * class (U-15), the SPTM unmap invalidate and the secure-unmap MemDesc ring (U-1a, U-1c), the DataMaster channel state, header and push
  * and the barrier record (U-4b, U-4c), the recovery-packet and GPU MMU fault-record decoders and agx_mmu_fault_read (U-16, U-16f), Table D fills (F-10a-D) and
  * agx_fwinit_region17. Armed-path changes of the AU tasks that are NOT on this list: the allowlist (AU1-7), buffer units (AU1-8), the crashlog

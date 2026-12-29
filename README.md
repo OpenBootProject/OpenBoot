@@ -47,7 +47,7 @@ seen on one machine of each kind.
 | Wi-Fi | experimental | experimental |
 | Bluetooth | experimental | the radio starts, pairing not tested |
 | Battery, charger and lid in Windows | yes | not checked |
-| Graphics acceleration | experimental, Direct3D 11 only | no: do not install the GPU driver of this tree |
+| Graphics acceleration | experimental, Direct3D 11 only | no: do not install the published GPU driver |
 | External displays | experimental | no |
 | Panel brightness from Windows | boot program only, see below | no |
 
@@ -65,7 +65,8 @@ little tested. The full list, with notes, is on the
 
 ### Not here yet
 
-- **The newer GPU driver.** The one in this tree is older. The Windows side of the brightness control and of the lid with an
+- **The newer GPU driver.** The one in [openboot-windows-drivers](https://github.com/OpenBootProject/openboot-windows-drivers)
+  is older and does not build from the public sources yet. The Windows side of the brightness control and of the lid with an
   external display is in the newer driver, and so is the driver that ran the display at 120 Hz.
 - **Direct output** (a game's picture goes to the panel without a copy). It has run only as a lab trial and is not in this tree.
 - An installer, Direct3D 12, HDR, 5K at 120 Hz, and Macs other than the two above.
@@ -126,7 +127,7 @@ The filesystem and boot-media tests need extra tools; see [Build](docs-src/start
 | `efi/` | UEFI application, protocols and host-side tests |
 | `uefi/` | EDK II based firmware (OpenBootPkg), its host tests and notes |
 | `shared/` | Code compiled both by the firmware or boot object and by a Windows driver |
-| `win/` | The graphics driver for Windows, test programs and build scripts. The other drivers are in [openboot-windows-drivers](https://github.com/OpenBootProject/openboot-windows-drivers) |
+| `win/` | A kernel-debug transport for Windows. The Windows drivers are in [openboot-windows-drivers](https://github.com/OpenBootProject/openboot-windows-drivers) |
 | `devices/` | Device descriptors (one TOML per SoC and board) and the quirks table |
 | `tests/` | Host test suites (about 19: debug core, OBLink, hw-run, UI, docs, drivers) |
 | `tools/` | Build, imaging, hardware-control and debugging utilities |

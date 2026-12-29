@@ -176,7 +176,7 @@ static int colour_verdict(struct agx_fwboot *s, const char *name, const uint8_t 
     }
 }
 
-/* read <name>.depth.bin (a raw depth32float plane, w * h little-endian words, no header: tools/agxgen, .depth.pix "plane depth bpp 4") into OFF_EXP; 0 or 1 (one log line) */
+/* read <name>.depth.bin (a raw depth32float plane, w * h little-endian words, no header: openboot-windows-drivers/tools/agxgen, .depth.pix "plane depth bpp 4") into OFF_EXP; 0 or 1 (one log line) */
 static int fbc_load_depth(struct agx_fwboot *s, const char *name, uint32_t w, uint32_t h)
 {
     char path[96];

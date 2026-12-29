@@ -27,9 +27,9 @@ import devgen  # noqa: E402
 STATES = ("works", "experimental", "WIP", "not started", "-")
 STATE_TEXT = {
     "works": "Observed on the device and recorded in the hardware results.",
-    "experimental": "Code is in the tree; there is no published hardware result, or only a partial one.",
+    "experimental": "Code is published; there is no published hardware result, or only a partial one.",
     "WIP": "Under active development and known to be incomplete.",
-    "not started": "No code in the tree.",
+    "not started": "No published code.",
     "-": "Nothing is known for this device: never run, or no descriptor.",
 }
 MODEL_ID = re.compile(r"^(Mac\d+,\d+)\b")
