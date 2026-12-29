@@ -8,7 +8,7 @@
 #include "agx_test.h"
 #include "agx_scancap.h"
 #include "agx_fbc.h"
-#include "../../win/gpu/agxumd/agx_submit_abi.h"
+#include "agx_submit_abi.h"
 
 typedef uint32_t ULONG;
 typedef int32_t LONG;

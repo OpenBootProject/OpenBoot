@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Sasha Kot
 /* DISPLAY.md 12 (084): the full-path flip machine (agx_fflip.h). Pure: no OS call, no global. */
 #include "agx_fflip.h"
-#include "../../agxumd/agx_submit_abi.h"
+#include "agx_submit_abi.h"
 
 static void ff_zero(void *p, uint64_t n)
 {

@@ -3,7 +3,7 @@
 #include "agx_chan.h"
 #include "agx_rtkit.h"
 #include "agx_winram.h"
-#include "../../agxumd/agx_submit_abi.h" /* agx_cmd_compute: the user compute job (agx_ksm_cl_user_compute_send) */
+#include "agx_submit_abi.h" /* agx_cmd_compute: the user compute job (agx_ksm_cl_user_compute_send) */
 
 static void agx_chan_copy(uint8_t *dst, const uint8_t *src, size_t n)
 {

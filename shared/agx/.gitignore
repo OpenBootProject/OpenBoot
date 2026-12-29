@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2026 Sasha Kot
+# held back: data taken from vendor software, never committed (see README.md one level up)
+agx_ktab_data.h
+agx_k6_data.h
+agx_replay_data.h
+agx_replay2_data.h
+agx_pwrblk.h
+agx_pwrblk2.h
+agx_dvfs.h

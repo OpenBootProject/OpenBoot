@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
 /* Host tests 'measured 2026-11-12 a-pwr-1' of the EL2 step `agxpwr` (openboot/src/dbg/dbg_agxpwr.c, plan run 10 task A10-MEAS): the step runs
- * against a fake that replays the words hardware run a-pwr-1 read on the M5 Pro (tests/agxkmd_host/meas_a_pwr_1.h). AFR and GFX read their
+ * against a fake that replays the words hardware run a-pwr-1 read on the M5 Pro (tests/agx_fakes/meas_a_pwr_1.h). AFR and GFX read their
  * 'before' word until written, then the written word (bits 7:4 not 0xf: the poll right after the write missed, which is all the run printed
  * about it) until 10 us have passed since the write, then their measured 'on' word; GPX reads its measured on word throughout and is never
  * written; CS, the four GFX-die words and the 22 GPU-window rows read their measured values. A read of any other address is counted as

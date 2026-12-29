@@ -17,6 +17,7 @@ grep -Fq 'SPTM writes the magic there' "$f" && { echo "check_readme_ids: stale h
 grep -Eq 'design U-13 .*U-15 .*U-16' "$f" || { echo "check_readme_ids: open design ids sentence missing"; bad=1; }
 # AU-README guard: the README and the bring-up header comments follow the branch after the AU1..AU3 amendment tasks.
 core="$(cd "$(dirname "$f")" && pwd)/core"
+shared="${AGX_SHARED:-$(cd "$(dirname "$0")/../.." && pwd)/shared/agx}"
 for t in AU1-1 AU1-2 AU1-3 AU1-4 AU1-5 AU1-6 AU1-7 AU1-8 AU1-9 AU1-10 AU2-1 AU2-2 AU2-3 AU2-4 AU2-5 AU2-6 AU3-1 AU3-2 AU3-3 AU3-4 AU3-5 AU3-6; do
     grep -Fq "| $t |" "$f" || { echo "check_readme_ids: amendment task $t has no row in the run table"; bad=1; }
 done
@@ -40,8 +41,8 @@ done
 # fix1 M-1: the AU tasks changed the armed path after the ASC starts; the text must not claim otherwise
 grep -Fq 'added to the armed path only what is PROVEN' "$f" && { echo "check_readme_ids: README claims no armed-path change beyond pre-ASC writes"; bad=1; }
 grep -Fq 'none is called from an armed path' "$f" && { echo "check_readme_ids: Layout note says no AU addition is armed"; bad=1; }
-grep -Fq 'none of them called from an armed path' "$core/agx_bringup.h" && { echo "check_readme_ids: agx_bringup.h says no AU addition is armed"; bad=1; }
-grep -Fq 'type-4 / type-7 event and fault-record decoders' "$core/agx_bringup.h" && { echo "check_readme_ids: agx_bringup.h lists the type-4/7 handling as uncalled"; bad=1; }
+grep -Fq 'none of them called from an armed path' "$shared/agx_bringup.h" && { echo "check_readme_ids: agx_bringup.h says no AU addition is armed"; bad=1; }
+grep -Fq 'type-4 / type-7 event and fault-record decoders' "$shared/agx_bringup.h" && { echo "check_readme_ids: agx_bringup.h lists the type-4/7 handling as uncalled"; bad=1; }
 for a in AU1-7 AU1-8 AU2-2 AU2-3 AU2-4; do
     grep -Fq "armed-path changes after the ASC starts" "$f" && awk '/armed-path changes after the ASC starts/{on=1} on&&n++<8' "$f" | grep -Fq "$a" \
         || { echo "check_readme_ids: README does not name armed-path change $a"; bad=1; }
@@ -53,19 +54,19 @@ awk '/^## UNRESOLVED ids after the amendment tasks/{on=1;next} /^## /{on=0} on' 
     || { echo "check_readme_ids: F-10c row does not say accel+0x6b0 has no hw-queue entry"; bad=1; }
 awk '/^## UNRESOLVED ids after the amendment tasks/{on=1;next} /^## /{on=0} on' "$f" | grep -Fq 'HWQ-A19 names two entries' \
     || { echo "check_readme_ids: table preamble does not disclose the HWQ-A19 collision"; bad=1; }
-grep -Fq 'agx_chan_auxtab' "$core/agx_bringup.h" || { echo "check_readme_ids: agx_bringup.h does not name the agx_chan_auxtab step"; bad=1; }
-grep -Fq 'fw-regwin' "$core/agx_bringup.h" || { echo "check_readme_ids: agx_bringup.h lost fw-regwin"; bad=1; }
-grep -Fq 'agx_fwring_poll' "$core/agx_fwring.h" && { echo "check_readme_ids: agx_fwring.h names agx_fwring_poll, which does not exist"; bad=1; }
-grep -Fq 'announced set UNRESOLVED' "$core/agx_rtkit.c" && { echo "check_readme_ids: stale announced-set comment in agx_rtkit.c"; bad=1; }
-grep -Fq 'never started.' "$core/agx_rtkit.h" && { echo "check_readme_ids: agx_rtkit.h says never started"; bad=1; }
-grep -Fq 'stale check' "$core/agx_fwring.h" || { echo "check_readme_ids: agx_fwring.h lacks the recovery-packet stale-check note"; bad=1; }
+grep -Fq 'agx_chan_auxtab' "$shared/agx_bringup.h" || { echo "check_readme_ids: agx_bringup.h does not name the agx_chan_auxtab step"; bad=1; }
+grep -Fq 'fw-regwin' "$shared/agx_bringup.h" || { echo "check_readme_ids: agx_bringup.h lost fw-regwin"; bad=1; }
+grep -Fq 'agx_fwring_poll' "$shared/agx_fwring.h" && { echo "check_readme_ids: agx_fwring.h names agx_fwring_poll, which does not exist"; bad=1; }
+grep -Fq 'announced set UNRESOLVED' "$shared/agx_rtkit.c" && { echo "check_readme_ids: stale announced-set comment in agx_rtkit.c"; bad=1; }
+grep -Fq 'never started.' "$shared/agx_rtkit.h" && { echo "check_readme_ids: agx_rtkit.h says never started"; bad=1; }
+grep -Fq 'stale check' "$shared/agx_fwring.h" || { echo "check_readme_ids: agx_fwring.h lacks the recovery-packet stale-check note"; bad=1; }
 for stale in 'No call site maps with it' 'is INFERRED (0x005' 'flags INFERRED]' 'descriptor direction of an' ; do
-    grep -Fq "$stale" "$core/agx_uat.h" && { echo "check_readme_ids: stale AU4-3 text in agx_uat.h: $stale"; bad=1; }
+    grep -Fq "$stale" "$shared/agx_uat.h" && { echo "check_readme_ids: stale AU4-3 text in agx_uat.h: $stale"; bad=1; }
 done
 for stale in '(AGX_UAT_CLASS_FW)' 'FW_MMIO / 0x9 / 0xb' 'A buffer class change is not made on a guess'; do
-    grep -Fq "$stale" "$core/agx_bringup.h" && { echo "check_readme_ids: stale AU4-3 text in agx_bringup.h: $stale"; bad=1; }
+    grep -Fq "$stale" "$shared/agx_bringup.h" && { echo "check_readme_ids: stale AU4-3 text in agx_bringup.h: $stale"; bad=1; }
 done
-grep -Fq 'agx_fwinit_res_kext, AU4-3' "$core/agx_bringup.h" || { echo "check_readme_ids: agx_bringup.h lacks the per-resource class note"; bad=1; }
+grep -Fq 'agx_fwinit_res_kext, AU4-3' "$shared/agx_bringup.h" || { echo "check_readme_ids: agx_bringup.h lacks the per-resource class note"; bad=1; }
 # FR3-LOWS L-B: the fix rounds and the AU4 round have rows, the build results are recorded, and the stated test count is the sum of its group counts
 for t in FR2-M1 FR2-N2 FR2-R1 FR2-TEXT FR2-WB AU4-1 AU4-2 AU4-3 AU4-4 AU4-5 FR3-LOWS FR3-WB; do
     grep -Fq "| $t |" "$f" || { echo "check_readme_ids: round row $t is missing"; bad=1; }
@@ -86,7 +87,7 @@ done
 grep -Fq 'FR3-WB' "$f" && awk '/^\| FR3-WB /{next} {print}' "$f" | grep -F 'FR3-WB' | grep -Fvq 'task-FR3-WB-report' && { echo "check_readme_ids: README names FR3-WB as the final-head build"; bad=1; }
 grep -Fq 'A9-WB' "$f" || { echo "check_readme_ids: README does not name the newest WB task (A9-WB)"; bad=1; }
 # every "HWQ-A18 add. 6" / "HWQ-A18 addendum 6" (also across a comment line break) must be followed by " item 3 (unk-Q3-r4" or " item 3, unk-Q3-r4"
-if cat "$core"/*.c "$core"/*.h | tr '\n' ' ' | sed 's/ \+\* \+/ /g' | grep -oE 'HWQ-A18 (add\.|addendum) 6[^;]{0,24}' | grep -Ev '^HWQ-A18 (add\.|addendum) 6 item 3 \(unk-Q3-r4|^HWQ-A18 (add\.|addendum) 6 item 3, unk-Q3-r4' | grep -q .; then echo "check_readme_ids: HWQ-A18 add. 6 without item 3 and (unk-Q3-r4) in core/"; bad=1; fi
+if cat "$core"/*.c "$core"/*.h "$shared"/*.c "$shared"/*.h | tr '\n' ' ' | sed 's/ \+\* \+/ /g' | grep -oE 'HWQ-A18 (add\.|addendum) 6[^;]{0,24}' | grep -Ev '^HWQ-A18 (add\.|addendum) 6 item 3 \(unk-Q3-r4|^HWQ-A18 (add\.|addendum) 6 item 3, unk-Q3-r4' | grep -q .; then echo "check_readme_ids: HWQ-A18 add. 6 without item 3 and (unk-Q3-r4) in core/"; bad=1; fi
 para9=$(awk '/^Host suite at the A9-TEXT README commit/{on=1} on&&/^$/{exit} on' "$f" | tr '\n' ' ')
 total9=$(printf '%s' "$para9" | sed -n 's/.*\*\*\([0-9][0-9]*\) tests in 16 groups\*\*.*/\1/p')
 sum9=$(printf '%s' "$para9" | sed -n 's/.*(\([^)]*\)).*/\1/p' | grep -o '[0-9][0-9]*' | awk '{n += $1} END {print n}') || true

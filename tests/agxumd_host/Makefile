@@ -4,7 +4,9 @@ U := ../../win/gpu/agxumd
 CC ?= cc
 SAN ?= -fsanitize=address,undefined -fno-sanitize-recover=undefined
 K := ../../win/gpu/agxkmd/core
-CFLAGS := -pthread -std=gnu11 -O1 -g -Wall -Wextra -Werror -Wno-unused-parameter -Wshadow $(SAN) -I$(U) -I$(U)/third_party/agx3c -I$(U)/gen -I$(K) -I.
+G := ../../shared/agx
+F := ../agx_fakes
+CFLAGS := -pthread -std=gnu11 -O1 -g -Wall -Wextra -Werror -Wno-unused-parameter -Wshadow $(SAN) -I$(U) -I$(U)/third_party/agx3c -I$(U)/gen -I$(K) -I$(G) -I. -I$(F)
 
 # every test_<group>.c is a group (a new round adds its file, nothing else to edit here); the two files below need the compiler library (rtc_lib / bridge_v2 targets)
 NOT_GROUPS := bridge_v2 shcache_lib
@@ -21,7 +23,7 @@ GROUPS := $(filter-out $(CAP_SKIPPED),$(GROUPS))
 ifneq ($(CAP_SKIPPED),)
 $(info agxumd_host: SKIPPED groups that need captured data, which the public tree does not ship: $(CAP_SKIPPED) (see data/README-rtc.txt))
 endif
-CORE := $(U)/agxumd_cmd.c $(U)/agx_submit_abi.c $(U)/agxumd_gg.c
+CORE := $(U)/agxumd_cmd.c $(G)/agx_submit_abi.c $(U)/agxumd_gg.c
 SRC_cmd := $(CORE)
 SRC_abi := $(CORE)
 SRC_s1w1 := $(CORE)
@@ -31,10 +33,10 @@ SRC_kwait :=
 SRC_logbuf :=
 SRC_skip := $(U)/agxumd_skip.c
 # gen: the template instantiator + the core replay code linked UNCHANGED (agxumd_core_stub.c satisfies the one symbol it references and the UMD never calls)
-SRC_gen := $(CORE) $(U)/agxumd_kmt_fake.c $(U)/agxumd_gen.c $(K)/agx_render_replay.c $(U)/agxumd_core_stub.c
+SRC_gen := $(CORE) $(U)/agxumd_kmt_fake.c $(U)/agxumd_gen.c $(G)/agx_render_replay.c $(U)/agxumd_core_stub.c
 
 # front: the portable DDI layer (agxumd_front.c) over the generator and the kmt fake
-SRC_front := $(SRC_gen) $(U)/agxumd_cdisp.c $(U)/agxumd_cfront.c $(U)/agxumd_cs.c $(U)/agxumd_rtc.c $(U)/agxumd_dcache.c $(U)/agxumd_pipe.c $(U)/agxumd_bind.c $(U)/agxumd_front.c $(U)/agxumd_d3d11.c $(U)/agxumd_scene.c $(U)/agxumd_shader.c $(U)/agxumd_dxbc.c $(U)/agxumd_gen1.c $(U)/agxumd_progpack.c $(U)/agxumd_props.c $(U)/agxumd_video.c $(U)/agxumd_fmt.c $(U)/agxumd_layout.c $(U)/agxumd_skip.c $(U)/agxumd_msaa.c $(U)/agxumd_fmt_hw.c $(U)/agxumd_texdesc.c $(U)/agxumd_smpdesc.c $(K)/agx_fbc.c
+SRC_front := $(SRC_gen) $(U)/agxumd_cdisp.c $(U)/agxumd_cfront.c $(U)/agxumd_cs.c $(U)/agxumd_rtc.c $(U)/agxumd_dcache.c $(U)/agxumd_pipe.c $(U)/agxumd_bind.c $(U)/agxumd_front.c $(U)/agxumd_d3d11.c $(U)/agxumd_scene.c $(U)/agxumd_shader.c $(U)/agxumd_dxbc.c $(U)/agxumd_gen1.c $(U)/agxumd_progpack.c $(U)/agxumd_props.c $(U)/agxumd_video.c $(U)/agxumd_fmt.c $(U)/agxumd_layout.c $(U)/agxumd_skip.c $(U)/agxumd_msaa.c $(U)/agxumd_fmt_hw.c $(U)/agxumd_texdesc.c $(U)/agxumd_smpdesc.c $(G)/agx_fbc.c
 
 SRC_depthrb := $(SRC_front)
 SRC_gen1 := $(SRC_front) bridge_emit.c parity.c scene_drive.c rpl2bridge.c $(U)/agxumd_scene_json.c
@@ -75,7 +77,7 @@ SRC_props := $(U)/agxumd_props.c
 SRC_m2 := $(SRC_front) $(U)/agxumd_m2.c $(U)/agxumd_m2_pack_stub.c $(K)/agx_m2.c
 SRC_rtc := $(SRC_front) $(U)/agxumd_m2.c $(U)/agxumd_m2_pack_stub.c
 SRC_dcache := $(SRC_rtc)
-SRC_progpack := $(U)/agxumd_progpack.c $(U)/agxumd_props.c $(K)/agx_render_replay.c $(U)/agxumd_core_stub.c
+SRC_progpack := $(U)/agxumd_progpack.c $(U)/agxumd_props.c $(G)/agx_render_replay.c $(U)/agxumd_core_stub.c
 SRC_pack :=
 SRC_scene := $(SRC_front)
 SRC_cdisp := $(SRC_front)
@@ -111,7 +113,7 @@ SRC_parity := $(SRC_front) bridge_emit.c parity.c scene_drive.c rpl2bridge.c $(U
 SRC_bridge_dxil := $(SRC_front) bridge_emit.c
 
 # rpl2bridge: an existing replay set -> bridge container (rpl2bridge.[ch]); the tool links the core's replay loader / relocator unchanged and the UMD's ABI builder / validator
-SRC_rpl2bridge := $(U)/agx_submit_abi.c $(K)/agx_render_replay.c $(U)/agxumd_core_stub.c rpl2bridge.c
+SRC_rpl2bridge := $(G)/agx_submit_abi.c $(G)/agx_render_replay.c $(U)/agxumd_core_stub.c rpl2bridge.c
 
 # `make -C tests/agxumd_host bridge2 BRIDGE2_DIR=<dir>`: the containers ub_tri1 (growth: gen_geo100k, the twin of set 78) and ub_tri2 (partial renders / policy growth: set 343, rb_geo_1m_256),
 # with their sidecars (.crc, .exp). Outputs stay outside the repository.
@@ -125,7 +127,7 @@ bridge2: build/rpl2bridge
 	build/rpl2bridge $(SET_RB)/rb_geo_1m_256.rpl $(BRIDGE2_DIR) ub_tri2
 	@ls -l $(BRIDGE2_DIR)
 
-build/rpl2bridge: r2b_main.c rpl2bridge.c rpl2bridge.h $(SRC_rpl2bridge) $(U)/agx_submit_abi.h $(U)/agx_user_block.h $(U)/agx_user_seen.h | build
+build/rpl2bridge: r2b_main.c rpl2bridge.c rpl2bridge.h $(SRC_rpl2bridge) $(G)/agx_submit_abi.h $(G)/agx_user_block.h $(G)/agx_user_seen.h | build
 	$(CC) $(CFLAGS) -o $@ r2b_main.c $(SRC_rpl2bridge)
 
 # `make bridge BRIDGE_DIR=<dir>`: run the host triangle and write the bridge container, its .crc sidecar and the expected-pixel files there
@@ -253,24 +255,24 @@ DXLIBS := $(DXIL_BUILD)/libdxil-spirv-c-static.a $(DXIL_BUILD)/libdxil-converter
 RTC_SAN ?=      # no ASan: the encoder maps its table image at fixed addresses (0x2_2xxx_xxxx) that ASan keeps for its shadow memory
 .PHONY: rtc_lib
 rtc_lib: | build
-	$(CC) -std=gnu11 -O1 -g -Wall -Wextra -Werror -Wno-unused-parameter -Wshadow $(RTC_SAN) -DAGXUMD_WITH_AGX3C -I$(U) -I$(U)/third_party/agx3c -I$(U)/gen -I$(K) -I. -c test_rtc.c -o build/test_rtc_lib.o
-	for f in $(SRC_rtc) agx_test_main.c; do $(CC) -std=gnu11 -O1 -g -Wall -Wextra -Werror -Wno-unused-parameter -Wshadow $(RTC_SAN) -DAGXUMD_WITH_AGX3C -I$(U) -I$(U)/third_party/agx3c -I$(U)/gen -I$(K) -I. -c $$f -o build/rtclib_$$(basename $$f .c).o || exit 1; done
+	$(CC) -std=gnu11 -O1 -g -Wall -Wextra -Werror -Wno-unused-parameter -Wshadow $(RTC_SAN) -DAGXUMD_WITH_AGX3C -I$(U) -I$(U)/third_party/agx3c -I$(U)/gen -I$(K) -I$(G) -I. -I$(F) -c test_rtc.c -o build/test_rtc_lib.o
+	for f in $(SRC_rtc) agx_test_main.c; do $(CC) -std=gnu11 -O1 -g -Wall -Wextra -Werror -Wno-unused-parameter -Wshadow $(RTC_SAN) -DAGXUMD_WITH_AGX3C -I$(U) -I$(U)/third_party/agx3c -I$(U)/gen -I$(K) -I$(G) -I. -I$(F) -c $$f -o build/rtclib_$$(basename $$f .c).o || exit 1; done
 	g++ $(RTC_SAN) -o build/test_rtc_lib build/test_rtc_lib.o build/rtclib_*.o -Wl,--start-group $(AGX3C_OUT)/libagx3c-dxil.a $(DXLIBS) $(MESALIBS) $(DXIL_BUILD)/third_party/SPIRV-Tools/source/libSPIRV-Tools.a -Wl,--end-group -lz -lm -lpthread -ldl -fopenmp
 	build/test_rtc_lib
 
 # `make -C tests/agxumd_host shcache_lib AGX3C_OUT=<dir of libagx3c-dxil.a>`: SHADERCACHE (test_shcache_lib.c): disk-cache hits byte-identical to fresh compiles over the shader corpus, cold / warm times
 .PHONY: shcache_lib
 shcache_lib: | build
-	$(CC) -std=gnu11 -O1 -g -Wall -Wextra -Werror -Wno-unused-parameter -Wshadow $(RTC_SAN) -DAGXUMD_WITH_AGX3C -I$(U) -I$(U)/third_party/agx3c -I$(U)/gen -I$(K) -I. -c test_shcache_lib.c -o build/test_shcache_lib.o
-	for f in $(SRC_rtc) agx_test_main.c; do $(CC) -std=gnu11 -O1 -g -Wall -Wextra -Werror -Wno-unused-parameter -Wshadow $(RTC_SAN) -DAGXUMD_WITH_AGX3C -I$(U) -I$(U)/third_party/agx3c -I$(U)/gen -I$(K) -I. -c $$f -o build/rtclib_$$(basename $$f .c).o || exit 1; done
+	$(CC) -std=gnu11 -O1 -g -Wall -Wextra -Werror -Wno-unused-parameter -Wshadow $(RTC_SAN) -DAGXUMD_WITH_AGX3C -I$(U) -I$(U)/third_party/agx3c -I$(U)/gen -I$(K) -I$(G) -I. -I$(F) -c test_shcache_lib.c -o build/test_shcache_lib.o
+	for f in $(SRC_rtc) agx_test_main.c; do $(CC) -std=gnu11 -O1 -g -Wall -Wextra -Werror -Wno-unused-parameter -Wshadow $(RTC_SAN) -DAGXUMD_WITH_AGX3C -I$(U) -I$(U)/third_party/agx3c -I$(U)/gen -I$(K) -I$(G) -I. -I$(F) -c $$f -o build/rtclib_$$(basename $$f .c).o || exit 1; done
 	g++ $(RTC_SAN) -o build/test_shcache_lib build/test_shcache_lib.o build/rtclib_*.o -Wl,--start-group $(AGX3C_OUT)/libagx3c-dxil.a $(DXLIBS) $(MESALIBS) $(DXIL_BUILD)/third_party/SPIRV-Tools/source/libSPIRV-Tools.a -Wl,--end-group -lz -lm -lpthread -ldl -fopenmp
 	build/test_shcache_lib
 
 # `make -C tests/agxumd_host dwmset_lib AGX3C_OUT=<dir of libagx3c-dxil.a>`: test_dwmset.c (DWM's real shader set in one list) with the compiler library; without it `make test` runs it and it SKIPs
 .PHONY: dwmset_lib
 dwmset_lib: | build
-	$(CC) -std=gnu11 -O1 -g -Wall -Wextra -Werror -Wno-unused-parameter -Wshadow $(RTC_SAN) -DAGXUMD_WITH_AGX3C -I$(U) -I$(U)/third_party/agx3c -I$(U)/gen -I$(K) -I. -c test_dwmset.c -o build/test_dwmset_lib.o
-	for f in $(SRC_rtc) agx_test_main.c; do $(CC) -std=gnu11 -O1 -g -Wall -Wextra -Werror -Wno-unused-parameter -Wshadow $(RTC_SAN) -DAGXUMD_WITH_AGX3C -I$(U) -I$(U)/third_party/agx3c -I$(U)/gen -I$(K) -I. -c $$f -o build/rtclib_$$(basename $$f .c).o || exit 1; done
+	$(CC) -std=gnu11 -O1 -g -Wall -Wextra -Werror -Wno-unused-parameter -Wshadow $(RTC_SAN) -DAGXUMD_WITH_AGX3C -I$(U) -I$(U)/third_party/agx3c -I$(U)/gen -I$(K) -I$(G) -I. -I$(F) -c test_dwmset.c -o build/test_dwmset_lib.o
+	for f in $(SRC_rtc) agx_test_main.c; do $(CC) -std=gnu11 -O1 -g -Wall -Wextra -Werror -Wno-unused-parameter -Wshadow $(RTC_SAN) -DAGXUMD_WITH_AGX3C -I$(U) -I$(U)/third_party/agx3c -I$(U)/gen -I$(K) -I$(G) -I. -I$(F) -c $$f -o build/rtclib_$$(basename $$f .c).o || exit 1; done
 	g++ $(RTC_SAN) -o build/test_dwmset_lib build/test_dwmset_lib.o build/rtclib_*.o -Wl,--start-group $(AGX3C_OUT)/libagx3c-dxil.a $(DXLIBS) $(MESALIBS) $(DXIL_BUILD)/third_party/SPIRV-Tools/source/libSPIRV-Tools.a -Wl,--end-group -lz -lm -lpthread -ldl -fopenmp
 	build/test_dwmset_lib
 
@@ -281,8 +283,8 @@ SRC_bridge_v2 := $(SRC_rtc) bridge_emit.c
 .PHONY: bridge_v2
 bridge_v2: | build
 	mkdir -p $(BRIDGE_V2_DIR)
-	$(CC) -std=gnu11 -O1 -g -Wall -Wextra -Werror -Wno-unused-parameter -Wshadow $(RTC_SAN) -DAGXUMD_WITH_AGX3C -I$(U) -I$(U)/third_party/agx3c -I$(U)/gen -I$(K) -I. -c test_bridge_v2.c -o build/test_bridge_v2.o
-	for f in $(SRC_bridge_v2) agx_test_main.c; do $(CC) -std=gnu11 -O1 -g -Wall -Wextra -Werror -Wno-unused-parameter -Wshadow $(RTC_SAN) -DAGXUMD_WITH_AGX3C -I$(U) -I$(U)/third_party/agx3c -I$(U)/gen -I$(K) -I. -c $$f -o build/b2lib_$$(basename $$f .c).o || exit 1; done
+	$(CC) -std=gnu11 -O1 -g -Wall -Wextra -Werror -Wno-unused-parameter -Wshadow $(RTC_SAN) -DAGXUMD_WITH_AGX3C -I$(U) -I$(U)/third_party/agx3c -I$(U)/gen -I$(K) -I$(G) -I. -I$(F) -c test_bridge_v2.c -o build/test_bridge_v2.o
+	for f in $(SRC_bridge_v2) agx_test_main.c; do $(CC) -std=gnu11 -O1 -g -Wall -Wextra -Werror -Wno-unused-parameter -Wshadow $(RTC_SAN) -DAGXUMD_WITH_AGX3C -I$(U) -I$(U)/third_party/agx3c -I$(U)/gen -I$(K) -I$(G) -I. -I$(F) -c $$f -o build/b2lib_$$(basename $$f .c).o || exit 1; done
 	g++ $(RTC_SAN) -o build/test_bridge_v2 build/test_bridge_v2.o build/b2lib_*.o -Wl,--start-group $(AGX3C_OUT)/libagx3c-dxil.a $(DXLIBS) $(MESALIBS) $(DXIL_BUILD)/third_party/SPIRV-Tools/source/libSPIRV-Tools.a -Wl,--end-group -lz -lm -lpthread -ldl -fopenmp
 	AGXUMD_BRIDGE_V2_OUT=$(BRIDGE_V2_DIR) build/test_bridge_v2
 	@ls -l $(BRIDGE_V2_DIR)
@@ -290,5 +292,5 @@ bridge_v2: | build
 # `make -C tests/agxumd_host gg1_shapes`: regenerates build/gg1_shapes.tsv from the CURRENT code (the checked-in data/gg1_shapes.tsv came from r176; with GG1_NEW the rows of memory-only shapes are skipped, so `diff` against it must be empty)
 .PHONY: gg1_shapes
 gg1_shapes: | build
-	$(CC) -pthread -std=gnu11 -O1 -w -DGG1_NEW -I$(U) -I$(U)/third_party/agx3c -I$(U)/gen -I$(K) -I. -o build/gg1_shapes_gen tools/gg1_shapes_gen.c $(SRC_d11)
+	$(CC) -pthread -std=gnu11 -O1 -w -DGG1_NEW -I$(U) -I$(U)/third_party/agx3c -I$(U)/gen -I$(K) -I$(G) -I. -I$(F) -o build/gg1_shapes_gen tools/gg1_shapes_gen.c $(SRC_d11)
 	build/gg1_shapes_gen > build/gg1_shapes.tsv

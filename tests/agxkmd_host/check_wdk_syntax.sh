@@ -21,7 +21,7 @@ fi
 files=("$a"/wddm/*.c)
 if compgen -G "$a/dod/*.c" >/dev/null; then files+=("$a"/dod/*.c); fi
 if compgen -G "$a/sys/*.c" >/dev/null; then files+=("$a"/sys/*.c); fi
-inc=(-I"$a/core" -I"$a/wddm" -I"$a/sys" -I"$a/avd")
+inc=(-I"$a/core" -I"$here/shared/agx" -I"$a/wddm" -I"$a/sys" -I"$a/avd")
 [ -d "$a/dod" ] && inc+=(-I"$a/dod")
 
 clang --target=aarch64-pc-windows-msvc -fms-extensions -fms-compatibility -fsyntax-only \

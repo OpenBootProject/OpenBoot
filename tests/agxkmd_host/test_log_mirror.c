@@ -468,6 +468,10 @@ static char *read_core_file(const char *name)
 
     snprintf(path, sizeof path, "%s/%s", AGX_CORE_DIR, name);
     fp = fopen(path, "rb");
+    if (!fp) {
+        snprintf(path, sizeof path, "%s/%s", AGX_SHARED_DIR, name);
+        fp = fopen(path, "rb");
+    }
     if (!fp)
         return NULL;
     n = fread(buf, 1, sizeof buf - 1, fp);

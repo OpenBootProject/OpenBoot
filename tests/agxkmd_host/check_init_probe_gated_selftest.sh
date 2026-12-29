@@ -57,16 +57,16 @@ EOF
 cp "$tmp/bad1/core/agx_bringup.c" "$tmp/good/core/agx_bringup.c"
 
 for bad in bad1 bad2; do
-    if AGXKMD_ROOT="$tmp/$bad" bash "$here/check_init_probe_gated.sh" >/dev/null 2>&1; then
+    if AGXKMD_ROOT="$tmp/$bad" AGXKMD_SHARED="$tmp/$bad/core" bash "$here/check_init_probe_gated.sh" >/dev/null 2>&1; then
         echo "check_init_probe_gated selftest: FAIL ($bad passed)"
         exit 1
     fi
 done
-if ! AGXKMD_ROOT="$tmp/good" bash "$here/check_init_probe_gated.sh" >/dev/null 2>&1; then
+if ! AGXKMD_ROOT="$tmp/good" AGXKMD_SHARED="$tmp/good/core" bash "$here/check_init_probe_gated.sh" >/dev/null 2>&1; then
     echo "check_init_probe_gated selftest: FAIL (a clean tree was refused)"
     exit 1
 fi
-if AGXKMD_ROOT="$tmp/missing" bash "$here/check_init_probe_gated.sh" >/dev/null 2>&1; then
+if AGXKMD_ROOT="$tmp/missing" AGXKMD_SHARED="$tmp/missing/core" bash "$here/check_init_probe_gated.sh" >/dev/null 2>&1; then
     echo "check_init_probe_gated selftest: FAIL (a missing tree passed)"
     exit 1
 fi

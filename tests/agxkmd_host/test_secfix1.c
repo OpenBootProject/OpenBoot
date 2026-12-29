@@ -386,7 +386,7 @@ TEST(f9_the_jobstamp_read_returns_only_the_owners_entries_with_the_device_sequen
 TEST(f9_the_escapes_filter_by_process_use_a_per_call_buffer_and_cap_the_waiter) {
     char *w = slurp(KMD "wddm/agx_wddm.c");
     char *e = w ? body_of(w, "static NTSTATUS AgxDdiEscape(") : NULL;
-    char *s = slurp(KMD "core/agx_gpu_submit.c");
+    char *s = slurp(AGX_SHARED_DIR "/agx_gpu_submit.c");
 
     CHECK(e != NULL);
     CHECK(e && strstr(e, "static struct agx_jobstamp") == NULL && strstr(e, "ExAllocatePool2(") != NULL && strstr(e, "agx_jobstamp_read_owner(&a->g.js, from, tmp, want, &total, ctx)") != NULL);
@@ -399,7 +399,7 @@ TEST(f9_the_escapes_filter_by_process_use_a_per_call_buffer_and_cap_the_waiter) 
 /* ---- F11: the stale comments ---- */
 
 TEST(f11_no_comment_says_the_per_process_address_space_is_not_designed) {
-    static const char *const files[] = {KMD "core/agx_gpu_submit.h", KMD "core/agx_gpu_submit.c", KMD "wddm/agx_wddm.c"};
+    static const char *const files[] = {AGX_SHARED_DIR "/agx_gpu_submit.h", AGX_SHARED_DIR "/agx_gpu_submit.c", KMD "wddm/agx_wddm.c"};
 
     for (unsigned i = 0; i < 3; i++) {
         char *t = slurp(files[i]);

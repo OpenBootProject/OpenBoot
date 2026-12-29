@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* SPDX-FileCopyrightText: 2026 Sasha Kot */
-/* S4 of the second driver-night list: the core function the kernel driver's submit DDI calls with the private data of one WDDM submission (ABI v2, win/gpu/agxumd/agx_submit_abi.h),
+/* S4 of the second driver-night list: the core function the kernel driver's submit DDI calls with the private data of one WDDM submission (ABI v2, shared/agx/agx_submit_abi.h),
  * and the EL2 monitor's `agxfw render 20` calls with the ABI blob of the loaded container. Freestanding, no OS include beyond agx_os.h.
  *
  * What it does, in order (every step that fails ends the submission; nothing is sent after a refusal):
@@ -72,7 +72,7 @@
 #include "agx_gpu.h"
 #include "agx_gpu_job.h"
 #include "agx_m2.h"
-#include "../../agxumd/agx_submit_abi.h"
+#include "agx_submit_abi.h"
 
 enum agx_submit_why {
     AGX_SUBMIT_WHY_NONE,      /* every pass ran to its stamps */

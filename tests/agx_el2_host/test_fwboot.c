@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
 /* Host tests of the EL2 host of the AGX driver core: openboot/src/agx_os_el2.c (the agx_os over callbacks) and
- * openboot/src/agx_fwboot.c (`agxfw`: the armed ladder, the poll and the state block). MMIO goes to the agxkmd_host fake_os so the
+ * openboot/src/agx_fwboot.c (`agxfw`: the armed ladder, the poll and the state block). MMIO goes to the agx_fakes fake_os so the
  * scripted gfx-asc (fake_fw.c) plays the firmware; memory comes from the EL2 host's own pool. The register words are the ones hardware
  * run gpu-s1-h1-power measured before the power step (GFX off, iBoot's UAT enabled, ASC resident and not running). */
 #include <stdarg.h>
@@ -605,7 +605,7 @@ TEST(a_supplied_init_magic_is_qword_0_of_the_init_block_and_the_default_stays_th
 
 TEST(devctl_0x1b_round_trip_after_ready_completes_and_drains_the_event) {
     struct fake_fw ffw;
-    /* the agxkmd_host table walker compares descriptors with the mirrors' host addresses, so this test gives the pool a PA
+    /* the agx_fakes table walker compares descriptors with the mirrors' host addresses, so this test gives the pool a PA
      * that is its host address in the UAT's 41-bit field */
     uint64_t pool_pa = (uint64_t)(uintptr_t)pool & 0x1ffffffc000ULL;
 
@@ -1985,7 +1985,7 @@ TEST(render_load_reads_a_container_from_the_stick_checks_crc_and_feeds_render_9)
  * above (the same three segments) with a one-pass ABI v2 blob after the segment bodies; the stick serves it as ub_tri0 (id AGX_RPLF_ID3). The jobs complete in the swapped udelay
  * (stamps and, when asked, the partial-render indicators in the PM state buffer). */
 #include "agx_gpu_submit.h"
-#include "../agxumd_host/user_block_fill.h"
+#include "user_block_fill.h"
 static uint8_t sub_img[0x4000], sub_user[AGX_USER_BLOCK_BYTES];
 static size_t sub_len;
 static char sub_crc[16];

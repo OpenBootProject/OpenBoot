@@ -127,7 +127,7 @@ size_t dbg_hwprobe_format_agxmem(const void *adt, const struct agxmem_io *io, ch
 size_t dbg_hwprobe_format_agxstat(dbg_hwprobe_rd rd, void *ctx, char *buf, size_t cap);
 
 /* `hwprobe agxlog` (H2-INIT6 P-LOG, owner direction 2026-11-17): the bounded read-only answer of the KMD's
- * guest-RAM log mirror (win/gpu/agxkmd/core/agx_logbuf.h). The KMD formats every agx_log line into one fixed
+ * guest-RAM log mirror (shared/agx/agx_logbuf.h). The KMD formats every agx_log line into one fixed
  * record of a 16 KiB Windows-owned coherent page — 24-byte header (u64 magic 0x4147584c4f470001, u64 next_seq,
  * u32 count, u32 reserved) plus 80 fixed 192-byte records at +24 + i*192 (u32 seq, u16 len, u16 reserved,
  * 184-byte NUL-terminated text) — and publishes the page PA in the GFX handoff region at +0x10. This reader

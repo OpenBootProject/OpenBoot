@@ -34,7 +34,7 @@ ssh "$host" '(if not exist C:\build\agxkmd mkdir C:\build\agxkmd) & (if exist C:
 scp -rq "$src/build.cmd" "$src/vmbuild.cmd" "$src/mktestcert.ps1" "$src/sign.ps1" "$src/agxkmd.inf" "$src/core" "$src/wddm" "$src/msvc" "$src/dod" "$src/sys" "$host:$dst/"
 # core\agx_submit_abi_unit.c includes ..\..\agxumd\agx_submit_abi.c (the ABI validator shared with the UMD): the three files go next to the build directory, C:\build\agxumd
 ssh "$host" '(if not exist C:\build\agxumd mkdir C:\build\agxumd)'
-scp -q "$here/win/gpu/agxumd/agx_submit_abi.c" "$here/win/gpu/agxumd/agx_submit_abi.h" "$here/win/gpu/agxumd/agx_user_block.h" "$here/win/gpu/agxumd/agx_user_seen.h" "$host:C:/build/agxumd/"
+scp -q "$here/shared/agx/agx_submit_abi.c" "$here/shared/agx/agx_submit_abi.h" "$here/shared/agx/agx_user_block.h" "$here/shared/agx/agx_user_seen.h" "$host:C:/build/agxumd/"
 # 26100 headers + km libs for the agxkmd-init H2-INIT3 build (see the header note above). The scp of the
 # extracted NuGet trees goes to C:\build\wdk26100 matching the paths in win/gpu/agxkmd/build.cmd's init block.
 c=$(bash "$here/tools/win/fetch-wdk26100.sh" --check)

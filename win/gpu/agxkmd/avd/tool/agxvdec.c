@@ -19,7 +19,7 @@
 #include "../agx_avd_abi.h"
 #include "../core/avd_ioctl.h"
 #include "avd_job.h"
-#include "../../../agxumd/agx_submit_abi.h"
+#include "agx_submit_abi.h"
 
 static D3DKMT_HANDLE g_ad, g_dev, g_pq, g_pq_sync, g_ctx;
 

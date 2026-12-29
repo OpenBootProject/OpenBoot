@@ -595,7 +595,7 @@ TEST(rfault_attr_sets_user_fault_for_the_jobs_own_context_only)
 /* the wiring that no host object can run: the three call sites and the knob rows */
 TEST(call_sites_are_wired_and_default_off)
 {
-    FILE *f1 = fopen(AGX_CORE_DIR "/agx_gpu_render.c", "r"), *f2 = fopen(AGX_CORE_DIR "/agx_gpu.c", "r");
+    FILE *f1 = fopen(AGX_SHARED_DIR "/agx_gpu_render.c", "r"), *f2 = fopen(AGX_SHARED_DIR "/agx_gpu.c", "r");
     static char r[200000], c[200000];
     size_t nr = f1 ? fread(r, 1, sizeof r - 1, f1) : 0, nc = f2 ? fread(c, 1, sizeof c - 1, f2) : 0;
 

@@ -3,7 +3,7 @@
 /* agxkmd node 1 (AVD-WDDM.md B1 part 2): the extent lookup of the dart-avd0 mirror over a process's agx_vmap (what UPDATE_PAGE_TABLE mapped, core/agx_m2.h:
  * sorted by va, touching extents that continue each other in va and pa merged). Pure; the caller holds the adapter's mm_mutex. */
 #include "agx_avd_mirror.h"
-#include "../core/agx_m2.h"
+#include "agx_m2.h"
 
 int agx_avd_vmap_find(void *vm, uint64_t va, struct agx_avd_ext *o, uint64_t *next)
 {

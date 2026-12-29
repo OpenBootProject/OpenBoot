@@ -5,7 +5,7 @@ D := ../../openboot/src/dbg
 
 CC := clang
 CFLAGS := -DOBLINK -DDBG_USB_AUTORECOVER=1 -std=gnu11 -O1 -g -Wall -Wextra -Werror -Wno-unused-parameter -Wno-unused-function \
-	-fsanitize=undefined -fsanitize-trap=undefined -pthread -DDBG_HOST -I../../openboot/src -I../../win/gpu/agxkmd/core -I../../include -I../../uefi/OpenBootPkg/Include -I. -Ibuild -I../fixtures
+	-fsanitize=undefined -fsanitize-trap=undefined -pthread -DDBG_HOST -I../../openboot/src -I../../shared/agx -I../../include -I../../uefi/OpenBootPkg/Include -I. -Ibuild -I../fixtures
 
 # SAN=1: build with gcc and AddressSanitizer + UBSan (clang here has no ASan runtime) (make SAN=1 build/test_devanalyze); not part of the default run
 ifdef SAN
@@ -152,7 +152,7 @@ SRC_tsens := ../../openboot/src/soc/t6050/tsens_t6050.c
 SRC_tsensgts := ../../openboot/src/tsens_gts.c ../../openboot/src/soc/t6050/tsens_t6050.c ../../openboot/src/cpuperf_guard.c
 # the G-TS producer of the EL2 service core (cpuperf_gts_host.c); its hardware glue is the test's recorders
 SRC_gtshost := ../../openboot/src/cpuperf_gts_host.c ../../openboot/src/tsens_gts.c ../../openboot/src/soc/t6050/tsens_t6050.c ../../openboot/src/cpuperf_guard.c
-GPUDIAG_SRC := ../../win/gpu/agxkmd/core/agx_crash.c ../../win/gpu/agxkmd/core/agx_diag_fmt.c
+GPUDIAG_SRC := ../../shared/agx/agx_crash.c ../../shared/agx/agx_diag_fmt.c
 SRC_hwprobe := $(GPUDIAG_SRC) $(D)/dbg_hwprobe.c $(D)/dbg_util.c fake_mem.c ../../openboot/src/ptd_decode.c ../../openboot/src/soc/t6050/tsens_t6050.c adt_shim.c
 # M5A (plan 2026-11-15-pmp-m5a.md): the pure read-only resolver behind `hwprobe pmp`
 SRC_pmp_m5a := $(D)/dbg_pmp_m5a.c $(D)/dbg_util.c fake_mem.c

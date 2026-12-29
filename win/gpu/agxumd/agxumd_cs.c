@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // SPDX-FileCopyrightText: 2026 Sasha Kot
-/* agxumd_cs.h: the CS buffer of one compute dispatch.  Byte-for-byte the proven kernel-job encodings of win/gpu/agxkmd/core/agx_chan.c (see the header). */
+/* agxumd_cs.h: the CS buffer of one compute dispatch.  Byte-for-byte the proven kernel-job encodings of shared/agx/agx_chan.c (see the header). */
 #include <string.h>
 #include "agxumd_cs.h"
 

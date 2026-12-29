@@ -10,6 +10,9 @@
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 root="${CHECK_NO_FW_PAYLOAD_ROOT:-$here/../../win/gpu/agxkmd}"
+# the part of the core that the firmware compiles too; the self-test sets only the root above
+shared=()
+[ -n "${CHECK_NO_FW_PAYLOAD_ROOT:-}" ] || shared=("$here/../../shared/agx")
 pat='crc32|crc_32|image_crc|fw_crc|payload_crc|firmware_crc|sha256|memcmp'
 if [ ! -d "$root" ]; then
     echo "check_no_fw_payload: FAIL (root is not a directory: $root)"
@@ -24,7 +27,7 @@ allow='(agx_fbc_view\.[ch]:[0-9]+:.*(agx_fbv_crc32|crc32 \(zlib\) of the pixels)
 # AVD-WDDM.md B1 (decision D7): the AVD M3 firmware is NOT a GPU firmware: agxkmd loads it into the decoder itself and must check it (size, vector table,
 # sha256 allowlist of the blob the fp contract was reverse-engineered for). avd/ and its glue wddm/agx_wavd.c are therefore outside this GPU-firmware guard.
 out=$(grep -rniE --binary-files=without-match --include='*.c' --include='*.h' \
-      --exclude-dir=out --exclude-dir=obj --exclude-dir=avd --exclude=agx_wavd.c -e "$pat" "$root" 2>&1)
+      --exclude-dir=out --exclude-dir=obj --exclude-dir=avd --exclude=agx_wavd.c -e "$pat" "$root" "${shared[@]}" 2>&1)
 rc=$?
 if [ $rc -eq 0 ]; then
     out=$(printf '%s\n' "$out" | grep -vE -e "$allow")

@@ -98,7 +98,7 @@ TEST(nps1_vmap_copy_and_range_pieces_carry_the_flag) {
     CHECK_EQ(agx_vmap_copy(&c, &m), AGX_OK);
     CHECK_EQ(c.e[0].nocpu, 1);
     {   /* agx_vmap_clip and the range phase live in core/agx_gpu_submit.c (not in this group): text guard */
-        char *g = slurp("../../win/gpu/agxkmd/core/agx_gpu_submit.c");
+        char *g = slurp("../../shared/agx/agx_gpu_submit.c");
 
         CHECK(g && strstr(g, "out[k].nocpu = e[i].nocpu;") != NULL && strstr(g, "piece.nocpu = e->nocpu;") != NULL);
         free(g);

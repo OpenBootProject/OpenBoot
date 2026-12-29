@@ -11,7 +11,7 @@
  * checked against staged memory by the core (agx_gpu_submit_render).  Words that feed the knobs of the core (agx_rpl_knobs_keep: sizes, flags, register
  * values; agx_rpl_mirror: the 3D record words) are covered by these checks: every one of the 314 words of the block is an address word, a must-be-zero word, or
  * one of the words below.  AGX UNRESOLVED(user-block-unknown-words): what the unknown words mean is not understood; a value outside the captured set may be
- * harmless, but nobody has shown it.  Regenerate: python3 tests/agxumd_host/tools/gen_user_block_seen.py <agx3_user.xml> ./scratch/agxgen win/gpu/agxumd/agx_user_seen.h
+ * harmless, but nobody has shown it.  Regenerate: python3 tests/agxumd_host/tools/gen_user_block_seen.py <agx3_user.xml> ./scratch/agxgen shared/agx/agx_user_seen.h
  * Two words are NOT here: render_width / target_width (0x3e0 / 0x498 / 0x840) must equal the record target descriptor (agx_submit_abi.c), any size 1..AGX_SUBMIT_MAX_DIM.
  */
 #ifndef AGX_USER_SEEN_H

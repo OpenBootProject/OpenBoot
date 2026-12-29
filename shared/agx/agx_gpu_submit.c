@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* SPDX-FileCopyrightText: 2026 Sasha Kot */
-/* S4: agx_gpu_submit_render, see agx_gpu_submit.h. Needs the validator of the ABI, win/gpu/agxumd/agx_submit_abi.c, linked unchanged: the kernel driver gets it through
+/* S4: agx_gpu_submit_render, see agx_gpu_submit.h. Needs the validator of the ABI, shared/agx/agx_submit_abi.c, linked unchanged: the kernel driver gets it through
  * core/agx_submit_abi_unit.c, the monitor through openboot/src/agxcore/agx_submit_abi.c, the host tests list it. */
 #include "agx_gpu_submit.h"
 #include "agx_render_replay.h"

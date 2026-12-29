@@ -883,7 +883,7 @@ TEST(two_hundred_process_cycles_leave_the_pool_flat_the_private_tables_are_freed
 
 TEST(glue_pool_reuses_freed_blocks_and_overflow_blocks_are_kept_and_the_park_trims_the_tables) {
     char *os = slurp("../../win/gpu/agxkmd/wddm/agx_os_wdm.c");
-    char *gr = slurp("../../win/gpu/agxkmd/core/agx_gpu_render.c");
+    char *gr = slurp("../../shared/agx/agx_gpu_render.c");
     const char *al = at(os, "static void *agx_os_wdm_alloc_coherent(");
     const char *fr = at(os, "static void agx_os_wdm_free_coherent(");
     const char *ds = at(gr, "agx_status agx_gpu_rctx_destroy(");

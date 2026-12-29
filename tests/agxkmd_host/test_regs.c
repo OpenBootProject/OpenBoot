@@ -97,6 +97,10 @@ static int file_has(const char *name, const char *needle) {
     static char buf[1 << 17];
     snprintf(path, sizeof path, "%s/%s", AGX_CORE_DIR, name);
     FILE *fp = fopen(path, "r");
+    if (!fp) {
+        snprintf(path, sizeof path, "%s/%s", AGX_SHARED_DIR, name);
+        fp = fopen(path, "r");
+    }
     if (!fp) return 0;
     size_t n = fread(buf, 1, sizeof buf - 1, fp);
     fclose(fp);

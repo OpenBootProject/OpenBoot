@@ -3845,7 +3845,7 @@ static NTSTATUS AgxDdiCreateAllocation(IN_CONST_HANDLE hAdapter, INOUT_PDXGKARG_
 
         struct agx_m2_alloc ad = {0};
 
-        if (ai->PrivateDriverDataSize != 0 || ai->pPrivateDriverData != NULL) { /* M2: the UMD's agx_alloc_priv (win/gpu/agxumd/agx_submit_abi.h): checked in full; an allocation with NO private data (dxgkrnl's own) gets one 64 KB page */
+        if (ai->PrivateDriverDataSize != 0 || ai->pPrivateDriverData != NULL) { /* M2: the UMD's agx_alloc_priv (shared/agx/agx_submit_abi.h): checked in full; an allocation with NO private data (dxgkrnl's own) gets one 64 KB page */
             enum agx_m2_priv_why why;
 
             if (agx_m2_alloc_priv_check(ai->pPrivateDriverData, ai->PrivateDriverDataSize, &ad, &why) != AGX_OK) {

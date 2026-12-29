@@ -288,7 +288,7 @@ TEST(glue_maps_crs_interrupt_roles_by_index_and_logs_the_index) {
 }
 
 TEST(glue_hands_agx_mm_to_the_core_after_its_init_and_before_the_ladder) {
-    char *core = slurp("../../win/gpu/agxkmd/core/agx_gpu.c");
+    char *core = slurp("../../shared/agx/agx_gpu.c");
     char *setup = core ? body_of(core, "int agx_gpu_setup(") : NULL;
 
     /* S13a: agx_mm_start moved into the core's agx_gpu_setup (the same function the monitor calls): the table is initialised, handed to the device as dev.mm, and only then the ladder runs */
@@ -324,7 +324,7 @@ TEST(glue_start_device_tears_down_when_agx_mm_start_fails) {
 TEST(glue_start_device_never_clears_agx_mm_directly) {
     char *src = slurp(GLUE);
     char *start = src ? body_of(src, "static NTSTATUS AgxDdiStartDevice(") : NULL;
-    char *core = slurp("../../win/gpu/agxkmd/core/agx_gpu.c");
+    char *core = slurp("../../shared/agx/agx_gpu.c");
 
     CHECK(start != NULL);
     CHECK(start != NULL && strstr(start, "agx_mm_init(") == NULL);
@@ -436,7 +436,7 @@ TEST(glue_reads_both_owner_switches_after_agx_armed_and_only_through_the_core_de
      * inputs have exactly one writer (0x3) and agx_gpu_setup exactly one reader into the ladder */
     {
         char *sys = slurp("../../win/gpu/agxkmd/sys/agx_sys.c");
-        char *gpu = slurp("../../win/gpu/agxkmd/core/agx_gpu.c");
+        char *gpu = slurp("../../shared/agx/agx_gpu.c");
 
         CHECK(sys != NULL && gpu != NULL);
         CHECK_EQ(count_of(src, "buf_flags ="), 0);
@@ -1042,7 +1042,7 @@ TEST(glue_cache_cb_cleans_extents_outside_the_segment_window_through_a_pa_alias)
 
 /* M2-PREP 45: the 0xd08030 register invalidate at unpark was tried in 44 (no effect, gate7b: a no-op at raw EL2) and is reverted: the unpark uses the CPU TLBI only */
 TEST(core_ctx_unpark_uses_the_cpu_tlb_invalidate_only) {
-    char *src = slurp("../../win/gpu/agxkmd/core/agx_gpu.c");
+    char *src = slurp("../../shared/agx/agx_gpu.c");
     char *b = src ? body_of(src, "agx_status agx_gpu_ctx_unpark(") : NULL;
 
     CHECK(src != NULL && b != NULL);
@@ -1179,7 +1179,7 @@ TEST(glue_tlb_invalidate_knobs_modes_and_the_hvc_routine) {
 
 /* TLB.md (b2): agx_gpu_ctx_cycle = park's remove + unpark's install on a ready context, both with the CPU TLBI; a failure takes the context out of service */
 TEST(core_ctx_cycle_removes_and_writes_the_record_with_the_tlbi_and_refuses_a_parked_context) {
-    char *src = slurp("../../win/gpu/agxkmd/core/agx_gpu.c");
+    char *src = slurp("../../shared/agx/agx_gpu.c");
     char *b = src ? body_of(src, "agx_status agx_gpu_ctx_cycle(") : NULL;
 
     CHECK(b != NULL);

@@ -11,7 +11,7 @@
  * form, a record reference naming an item whose range contains the referenced offset), every hole (inside its item), the pipeline table (item names that exist) and the
  * property table.  Nothing in the file is trusted after that for more than what these checks say; agx_pp_place checks the caller's resolver answers too.
  *
- * Relocation encoders: the core's pure encoders of win/gpu/agxkmd/core/agx_render_replay.c are used unchanged (agx_esl_pair_set, agx_rpl_shdr_set, agx_rpl_jmp_set); the q64 and sh4 forms
+ * Relocation encoders: the core's pure encoders of shared/agx/agx_render_replay.c are used unchanged (agx_esl_pair_set, agx_rpl_shdr_set, agx_rpl_jmp_set); the q64 and sh4 forms
  * are the two plain word updates the core's agx_rpl_apply does inline.  The semantics are those of the Python reference (container.PUT): a q64 site is REPLACED by the address
  * (BLOBPACK.md says "keeps its high bits / bias"; container.q64_put overwrites the 64-bit word, and the payloads of all packs on hand hold only the canonical address there: the
  * test compares with the Python placement), an sh4 site replaces the 40-bit field and keeps the other bits.

@@ -7,7 +7,7 @@
  *   total words 314: ADDR 29 (xml status P 6, H 21, U 2; range-checked here, staged-checked by the core), ZERO 220 (zero_* only; must be zero), MIXED 22, KNOWN 17, UNKNOWN 26 (may hold an address; covered by the value list of agx_user_seen.h)
  * The validator checks the address words against the user VA range only; that range is NOT a boundary (the kernel-owned buffers of the core lie inside it: in a submitter's own user
  * context (U2, agx_gpu_rctx) the TA / 3D records, channel pages, PM state, RTM and context-store buffer; the kick queues are mapped in context 0 only there, but in the device's own
- * context-0 instance they are inside it too; AGX UNRESOLVED(user-writable-kernel-pages), see agx_gpu_submit.h): the core (agx_gpu_submit_render) checks every non-zero address word against the memory staged for the context, and win/gpu/agxumd/agx_user_seen.h (generated from the captured
+ * context-0 instance they are inside it too; AGX UNRESOLVED(user-writable-kernel-pages), see agx_gpu_submit.h): the core (agx_gpu_submit_render) checks every non-zero address word against the memory staged for the context, and shared/agx/agx_user_seen.h (generated from the captured
  * sets by gen_user_block_seen.py) says where zero is allowed and which values the other words may hold.  AGX UNRESOLVED(user-block-unknown-words): what the UNKNOWN words mean is not
  * understood, addresses hidden in 32-bit forms inside the pass memory (ESL programs, descriptors, the stream) are not validated either. */
 #ifndef AGX_USER_BLOCK_H

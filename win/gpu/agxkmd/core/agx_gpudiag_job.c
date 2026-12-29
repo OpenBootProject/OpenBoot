@@ -4,7 +4,7 @@
 #include "agx_gpudiag_job.h"
 #include "agx_fwring.h"
 #include "agx_regs.h"
-#include "../../agxumd/agx_submit_abi.h"
+#include "agx_submit_abi.h"
 
 /* F:0x48c0c of armfw_g17x 3514.60.8 (DWMHANG.md Q2): per BIF requestor (status bits 16:9) the pipe flags F:0x6780 hands to F:0x9938: 1 = try pipes 0, 1, 2 in turn, 2 = pipe 0, 4 = pipe 1,
  * 8 = pipe 2 (pipe names INFERRED: fence 6's 3D-queue blame suggests 1 = 3D). One hex digit per requestor. */

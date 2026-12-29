@@ -1092,8 +1092,8 @@ static char *fn_body(const char *src, const char *sig)
 TEST(the_wddm_glue_sets_both_attach_hooks_between_uat_init_and_uat_program) {
     char *src = slurp("../../win/gpu/agxkmd/wddm/agx_os_wdm.c");
     char *hdr = slurp("../../win/gpu/agxkmd/wddm/agx_os_wdm.h");
-    char *core = slurp("../../win/gpu/agxkmd/core/agx_bringup.c");
-    char *gpu = slurp("../../win/gpu/agxkmd/core/agx_gpu.c");
+    char *core = slurp("../../shared/agx/agx_bringup.c");
+    char *gpu = slurp("../../shared/agx/agx_gpu.c");
     char *light = slurp("../../win/gpu/agxkmd/core/agx_gpu_light.c");
     char *setup, *bring, *start;
     const char *init, *map, *unmap, *prog;
@@ -1791,7 +1791,7 @@ static char *body_of(const char *src, const char *sig)
 TEST(shl2_code_has_no_atomic_read_modify_write_and_no_clean_on_the_view) {
     static const char *const rmw[] = {"cas64", "_InterlockedCompareExchange", "_InterlockedExchange", "__atomic_", "__sync_bool_compare_and_swap",
                                       "__sync_val_compare_and_swap", "__ldxr", "__stxr", "__ldaxr", "__stlxr"};
-    char *src = slurp(AGX_CORE_DIR "/agx_uat.c");
+    char *src = slurp(AGX_SHARED_DIR "/agx_uat.c");
     char *link = body_of(src, "agx_status agx_uat_shl2_link(");
     char *unlink = body_of(src, "agx_status agx_uat_shl2_unlink_all(");
     char *map = body_of(src, "static agx_status slot2_map(struct agx_uat *uat, uint64_t va, uint64_t pa, uint64_t len, enum agx_uat_class cls)\n{");

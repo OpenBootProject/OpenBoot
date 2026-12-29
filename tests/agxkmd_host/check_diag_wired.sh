@@ -28,7 +28,7 @@ if grep -nE 'agx_wr(32|64)|->hdr\[[0-9]+\] *=[^=]|agx_dcache_clean' "$j" | grep 
 need "$j" 'kind == 3 && g->latch_hung'; need "$j" 'agx_wr64(os, base + AGX_GFX_OFF_MMU_FAULT_SEL, d800_was);'
 need "$d/core/agx_gpudiag.c" 'agx_diag_hung_job(s, g);'
 # 6. F6V3.md Q1: the MMU fault snapshot is taken in agx_gpu_recover before the ack (state 2), only at state 1 for a firmware kind-3 stop or (P9HANG.md round 7) a host stop, and d800 is put back
-gc="$d/core/agx_gpu.c"
+gc="$d/../../../shared/agx/agx_gpu.c"
 need "$gc" '(kind == 3 && rec_state == 1 && host == 0) || (rec_state == 1 && hs)'; need "$gc" 'agx_wr64(os, base + AGX_GFX_OFF_MMU_FAULT_SEL, d800_was);'
 s6=$(line "$gc" '    rec_fault_snap(g, !self);'); a6=$(grep -n 'agx_gpu_rec_blk(g) + AGX_GPU_REC_ST) = 2;' "$gc" | head -1 | cut -d: -f1)
 [ -n "$s6" ] && [ -n "$a6" ] && [ "$s6" -lt "$a6" ] || { echo "check_diag_wired: the fault snapshot is not before the ack ($s6 / $a6)"; rc=1; }

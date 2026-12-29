@@ -1173,6 +1173,10 @@ static char *read_core_file(const char *name) {
 
     snprintf(path, sizeof path, "%s/%s", AGX_CORE_DIR, name);
     f = fopen(path, "rb");
+    if (!f) {
+        snprintf(path, sizeof path, "%s/%s", AGX_SHARED_DIR, name);
+        f = fopen(path, "rb");
+    }
     if (!f) return NULL;
     n = fread(buf, 1, sizeof buf - 1, f);
     fclose(f);

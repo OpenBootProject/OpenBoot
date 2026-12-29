@@ -13,7 +13,7 @@
 #include "agx_crumb.h"
 #include "agx_wflip.h"
 #include "agx_wext.h"
-#include "../../agxumd/agx_submit_abi.h"
+#include "agx_submit_abi.h"
 
 #define AGX_WDISP_TAG 'dxgA'
 #define AGX_WDISP_SOURCE 0u

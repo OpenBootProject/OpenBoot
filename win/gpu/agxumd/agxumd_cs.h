@@ -4,7 +4,7 @@
  * agxumd_cs.h - the compute launch of the UMD: the "CS buffer" of one dispatch (CDM control stream, USC state block, kernel pointer table, root-constant pool, shader) built from the compiled kernel
  * and the bound buffers, plus the compute record (agx_cmd_compute, agx_submit_abi.h) that names it.  Portable C, no Windows headers.
  *
- * The encodings are the ones the KMD's proven kernel jobs use (win/gpu/agxkmd/core/agx_chan.c: agx_cdm_build_launch_at, agx_cdm_set_dims_ex, agx_esl_tab_block_ex, agx_ktab_place_at; hardware: `agxlog -r`
+ * The encodings are the ones the KMD's proven kernel jobs use (shared/agx/agx_chan.c: agx_cdm_build_launch_at, agx_cdm_set_dims_ex, agx_esl_tab_block_ex, agx_ktab_place_at; hardware: `agxlog -r`
  * compute PASS, kernel table) re-implemented here without the KMD's device types; tests/agxkmd_host/test_cs_umd.c links both and compares the bytes (a drift between the two fails the test).
  *
  *   +0x0000 CDM stream: 10 launch words, barrier, end       +0x0200 USC state block (pointer-table loads, SPECLM, LDSHDR, sizes, moves, end)

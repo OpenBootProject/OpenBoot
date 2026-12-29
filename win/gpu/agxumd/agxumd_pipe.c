@@ -378,7 +378,7 @@ int agx_pipe_derive(const agx_pipe_in *in, agx_pipe_out *out, char *why, size_t 
 /* vertex ESL block                                                                                                                                    */
 /* ------------------------------------------------------------------------------------------------------------------------------------------------ */
 
-/* agx_esl_rld_ex of the core (win/gpu/agxkmd/core/agx_chan.c): r<dest>.. = count words at [r<pair>:r<pair+1>] (the compute-state-block form, hardware-proven for compute) */
+/* agx_esl_rld_ex of the core (shared/agx/agx_chan.c): r<dest>.. = count words at [r<pair>:r<pair+1>] (the compute-state-block form, hardware-proven for compute) */
 static void put_rld(uint8_t *ins, unsigned dest, unsigned pair, unsigned count)
 {
     ins[0] = (uint8_t)((dest & 15u) << 4 | 0xf);

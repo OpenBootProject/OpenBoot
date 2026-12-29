@@ -8,7 +8,7 @@
 entries = ["README.md", "apps", "debug", "gpu"]
 
 [shared]
-entries = ["README.md", "obans", "obhid"]
+entries = ["README.md", "agx", "obans", "obhid"]
 
 [openboot_src]
 dirs = ["agxcore", "chickens", "dbg", "dcp", "dcpx", "dlmalloc", "hv", "libfdt", "math", "minilzlib", "soc", "tbcore", "tbsvc", "tinf"]

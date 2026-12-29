@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Sasha Kot
 """census: which instructions block how many hardware-passed kernels (the priority list for extending the interpreter).
 
-Kernels: (a) the 223 generated entries of the kernel table (win/gpu/agxkmd/core/agx_ktab_data.h), (b) the replayed Apple kernels of win/gpu/agxkmd/core/agx_replay2_data.h (their main
+Kernels: (a) the 223 generated entries of the kernel table (shared/agx/agx_ktab_data.h), (b) the replayed Apple kernels of shared/agx/agx_replay2_data.h (their main
 shader bytes; they are not RUN here: they need the captured memory pages and the ESL state block). Hardware-passed = at least one PASS / RETRY_PASS row of the DB table
 `run_kernels` (read-only gpudb snapshot cached in tests/data/hw_verdicts.json). Instructions are named by the learned decoder's tree (opcode id of every instruction of the stream).
 

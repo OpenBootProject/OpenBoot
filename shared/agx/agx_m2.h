@@ -2,7 +2,7 @@
 /* SPDX-FileCopyrightText: 2026 Sasha Kot */
 /* Milestone M2 (D3D12 triangle through WDDM): the pure parts of the kernel side, host-tested (tests/agxkmd_host/test_m2.c), no WDK types.
  *   1. the fixed-VA policy: the low window (the layout's first 32 MiB = root entry 0, which VidMm never maps) is reached through an ALIAS window, and the reservations CreateProcess makes;
- *   2. the validation of the UMD's private data (agx_alloc_priv, agx_ctx_priv: win/gpu/agxumd/agx_submit_abi.h);
+ *   2. the validation of the UMD's private data (agx_alloc_priv, agx_ctx_priv: shared/agx/agx_submit_abi.h);
  *   3. the list of extents a process has mapped (what the core's submit path may treat as "staged");
  *   4. the submission queue with its watchdog (who completes which SubmissionFenceId, and when a request is overdue).
  * Labels as in MEMORY-MODEL.md: [doc] Microsoft documentation, [reason] reasoning, [unv] not verified by anything that ran. */
@@ -10,11 +10,7 @@
 #define AGX_M2_H
 
 #include "agx.h"
-#ifdef AGX_M2_ABI_LOCAL
-#include "agx_submit_abi.h" /* the UMD harness build keeps the ABI header beside this file */
-#else
-#include "../../agxumd/agx_submit_abi.h"
-#endif
+#include "agx_submit_abi.h"
 
 /* ---- 1. fixed VAs ------------------------------------------------------------------------------------------------------------------------------------------------- */
 /* [doc] "The first entry in the root page table (page table entry index 0) will always be initialized as invalid by the video memory manager" (DXGKCB_RESERVEGPUVIRTUALADDRESSRANGE).
