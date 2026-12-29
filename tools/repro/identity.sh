@@ -253,6 +253,14 @@ obj_diff() { # <profile> <refdir> <newdir>
     rm -rf "$t"
 }
 
+same_without_debug() { # <elf> <elf>: a moved source changes the paths in the debug info, which is not part of the image
+    local t rc=1
+    t=$(mktemp -d)
+    if llvm-objcopy --strip-debug "$1" "$t/a" && llvm-objcopy --strip-debug "$2" "$t/b" && cmp -s "$t/a" "$t/b"; then rc=0; fi
+    rm -rf "$t"
+    return $rc
+}
+
 cmd_compare() {
     [ $# -ge 2 ] || usage
     local refdir=$1 newdir=$2 gref=$1 fail=0 p f sha msha got
@@ -271,6 +279,8 @@ cmd_compare() {
             fail=1
         elif [ "$got" = "$sha" ]; then
             echo "PASS $p $f"
+        elif [[ $f == *.elf ]] && same_without_debug "$refdir/$p/$f" "$newdir/$p/$f"; then
+            echo "PASS $p $f (only the debug info differs)"
         else
             echo "FAIL $p $f"
             fail=1
