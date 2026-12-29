@@ -69,7 +69,7 @@ Needs an extra toolchain (do not claim it passed unless you ran it):
 git submodule update --init uefi/edk2 && ./uefi/build.sh   # EDK II toolchain
 ```
 
-Windows drivers under `win/` build on a Windows machine with the driver kit;
+The Windows code under `win/` builds on a Windows machine with the driver kit;
 there is no host command for them here. Their pure logic is covered by the
 `tests/*_host` directory of the same name.
 

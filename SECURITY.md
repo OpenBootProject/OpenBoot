@@ -15,7 +15,8 @@ Please give us a reasonable time to ship a fix before you disclose it.
 In scope are the code and the signing chain of this project:
 
 - the boot firmware and its monitor code (`openboot/`, `uefi/`);
-- the Windows drivers and tooling in this tree (`win/`, `tools/`);
+- the Windows code and tooling in this tree (`win/`, `tools/`), and the Windows drivers in
+  [openboot-windows-drivers](https://github.com/OpenBootProject/openboot-windows-drivers);
 - Secure Boot: our key hierarchy, the signed policy, the key-enrolment and signing tools, and anything that lets
   unsigned or differently signed code run where only our signed code should;
 
